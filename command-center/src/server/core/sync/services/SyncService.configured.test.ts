@@ -397,8 +397,7 @@ describe("SyncService configured projects", () => {
             { dir: notes, name: "notes" },
           ]),
         );
-        yield* run((sync) => sync.track([earlier]));
-
+        // Nothing read demo's folder yet, as after a start: the earlier session isn't tracked.
         yield* run((sync) => sync.track([started]));
         expect(projectOf(started)).toBe(configuredProjectId(app));
 
