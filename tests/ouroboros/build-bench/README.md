@@ -89,8 +89,8 @@ Options: `--model`, `--effort`, `--judge-model`, `--max-replies` (20), `--timeou
 fetched, 200), `--out <dir>`, `--keep` (leave the box running), `--rebuild-image`.
 
 The same cases also run on Pixie's hosted envd service, in the `ob` service of an environment named `bb`, through
-the evals' shared remote runner. It needs an environment of at least 8 vCPUs (`pixie-env project size ouroboros
-large`), and each case's limits come from its PR-count band (`lib/limits.mjs`):
+the evals' shared remote runner. It needs an environment of at least 8 vCPUs, which `x-env.runtime.resources` in
+`compose.env.yaml` sets (4 today), and each case's limits come from its PR-count band (`lib/limits.mjs`):
 
 ```sh
 node tests/ouroboros/hosted/run.mjs build-bench --envs bb --case fastmcp-4626  # one case

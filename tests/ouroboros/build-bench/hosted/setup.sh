@@ -4,7 +4,7 @@
 # the system trust store. Idempotent; writes /work/.setup-done when finished.
 set -eu
 # Each case builds and tests a real project; the project's default size can't hold several at once.
-[ "$(nproc)" -ge 8 ] || { echo "the environment has $(nproc) vCPUs; run \`pixie-env project size ouroboros large\`, then bring it up again"; exit 1; }
+[ "$(nproc)" -ge 8 ] || { echo "the environment has $(nproc) vCPUs; build-bench needs 8 or more: raise x-env.runtime.resources.cpus in compose.env.yaml, then bring it up again"; exit 1; }
 mkdir -p /work
 [ -f /work/.setup-done ] && { echo "setup already done"; exit 0; }
 export DEBIAN_FRONTEND=noninteractive
