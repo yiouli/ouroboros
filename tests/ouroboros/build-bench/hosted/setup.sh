@@ -1,8 +1,10 @@
 #!/bin/sh
-# One-time setup of the hosted environment's `ob` service for build-bench: the agent toolchain the local box had
-# (sandbox/agent.Dockerfile), mitmproxy for the per-case filtering proxies, and its CA in the system trust store.
-# Idempotent; writes /work/.setup-done when finished. Logs to /work/setup.log.
+# One-time setup of the hosted environment's `ob` service for build-bench, which hosted/run.mjs runs once: the agent
+# toolchain the local box had (sandbox/agent.Dockerfile), mitmproxy for the per-case filtering proxies, and its CA in
+# the system trust store. Idempotent; writes /work/.setup-done when finished.
 set -eu
+# Each case builds and tests a real project; the project's default size can't hold several at once.
+[ "$(nproc)" -ge 8 ] || { echo "the environment has $(nproc) vCPUs; build-bench needs 8 or more: raise x-env.runtime.resources.cpus in compose.env.yaml, then bring it up again"; exit 1; }
 mkdir -p /work
 [ -f /work/.setup-done ] && { echo "setup already done"; exit 0; }
 export DEBIAN_FRONTEND=noninteractive
@@ -13,8 +15,6 @@ apt-get install -y -q --no-install-recommends \
 curl -LsSf https://astral.sh/uv/0.5.11/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
 npm install -g --force pnpm@9.15.0 bun@1.1.38 >/dev/null 2>&1 || true
 corepack enable || true
-# The Claude Code the local runs used (the image pins an older one that may not know the newest models).
-npm install -g --force @anthropic-ai/claude-code@2.1.333 >/dev/null 2>&1; claude --version
 
 # mitmproxy's standalone build (bundles its own Python).
 arch=$(uname -m); [ "$arch" = aarch64 ] && arch=aarch64 || arch=x86_64
