@@ -4,10 +4,11 @@
  */
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type CliIo, parseArgs, readSecretValue, runCli, secretCall } from "../src/cli.js";
+import { type CliIo, ENVD_WAIT_MS, parseArgs, readSecretValue, runCli, secretCall } from "../src/cli.js";
 import { statePaths } from "../src/daemon.js";
 import { silentLogger } from "../src/log.js";
 import { listen } from "../src/server.js";
@@ -118,5 +119,27 @@ describe("pixie-env secret set's value", () => {
     const cli = io({ stdin: Readable.from([]) });
     expect(await runCli(["secret", "set", "API_KEY"], cli)).toBe(2);
     expect(cli.errs[0]).toMatch(/^no value on stdin; run pixie-env secret set API_KEY in a terminal/);
+  });
+});
+
+describe("pixie-env secret's wait for envd", () => {
+  it("gives up after its limit when envd accepts the connection and never answers, naming envd's log", async () => {
+    const state = mkdtempSync(join(tmpdir(), "pixie-secret-"));
+    const paths = statePaths(state);
+    const held: Socket[] = [];
+    const silent = createServer((s) => void held.push(s));
+    await new Promise<void>((r) => silent.listen(paths.socket, r));
+    cleanup.push(() => { held.forEach((s) => s.destroy()); silent.close(); });
+    writeFileSync(paths.cliToken, "some-token\n");
+    process.env.PIXIE_ENV_HOME = state;
+    delete process.env.PIXIE_ENV_TOKEN;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    cleanup.push(() => vi.useRealTimers());
+    const cli = io({});
+    const code = runCli(["secret", "list", "--project", "shop"], cli);
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(ENVD_WAIT_MS);
+    expect(await code).toBe(1);
+    expect(cli.errs).toEqual([`envd didn't answer within 55 s; its log is ${paths.log}`]);
   });
 });

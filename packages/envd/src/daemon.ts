@@ -56,7 +56,7 @@ import { HttpControl, startCheckIns } from "./local/http-control.js";
 import { osKeychain, type Keychain } from "./local/keychain.js";
 import { Credentials, httpJson, LOGIN, relayKey } from "./local/login.js";
 import { routedControl, routedRpc, RoutedOps, Router } from "./local/route.js";
-import { IpcError } from "./protocol/ipc.js";
+import { IpcError, type StepFn } from "./protocol/ipc.js";
 import { RelayClient } from "./relay/client.js";
 import type { Wire } from "./relay/session.js";
 import { ConnectorLink, dialSession, ExecutorLink } from "./relay/ws.js";
@@ -329,10 +329,11 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
     ...sides, tokens: store, clock, ...(gateway ? { gateway: cfg.gateway } : {}),
     // Secrets are set through envd for the hosted service's projects; a local project's are refs in the config.
     ...(relayed ? { secrets: {
-      set: (p: string, n: string, v: Uint8Array) => (hostedProject(router, p), relayed.secretSet(p, n, v)),
-      list: (p: string) => (hostedProject(router, p), relayed.secretList(p)),
-      remove: (p: string, n: string) => (hostedProject(router, p), relayed.secretRemove(p, n)),
+      set: (p: string, n: string, v: Uint8Array, step: StepFn) => (hostedProject(router, p), relayed.secretSet(p, n, v, step)),
+      list: (p: string, step: StepFn) => (hostedProject(router, p), relayed.secretList(p, step)),
+      remove: (p: string, n: string, step: StepFn) => (hostedProject(router, p), relayed.secretRemove(p, n, step)),
     } } : {}),
+    log,
     publicLogin: async () => {
       cfg.public = loadConfig(cfg.stateDir).public;
       if (!cfg.public.pixie) throw new IpcError("invalid", "the config names no pixie.ai connector: run pixie-env public login");

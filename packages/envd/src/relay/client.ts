@@ -9,7 +9,7 @@ import { createServer, type Server } from "node:net";
 import type { Readable } from "node:stream";
 import type { ControlApi, Resolution } from "../protocol/control.js";
 import type { BuildRequest } from "../protocol/images.js";
-import { IpcError, type ErrorCode } from "../protocol/ipc.js";
+import { IpcError, type ErrorCode, type StepFn } from "../protocol/ipc.js";
 import type { AgentRpc, EvidenceFile, LiveVerb, RpcTarget, SourcePushHeader, SyncPlan } from "../protocol/live.js";
 import type { ExecRequest, ExecResult, LogLine, LogsRequest, Upstream } from "../protocol/types.js";
 import type { ScenarioListing } from "../protocol/ipc.js";
@@ -101,7 +101,8 @@ export class RelayClient implements AgentRpc {
   }
 
   /** The session to a project's executor, opened with the first grant it needs. */
-  private async session(project: string, first: { key: string; target: { project: string; env?: string }; verbs: LiveVerb[] }) {
+  private async session(project: string, first: { key: string; target: { project: string; env?: string }; verbs: LiveVerb[] }, step: StepFn) {
+    step(`asking the control plane where ${project} runs`);
     const ex = await this.executor(project);
     const live = this.sessions.get(ex.id);
     if (live) {
@@ -110,12 +111,15 @@ export class RelayClient implements AgentRpc {
       this.sessions.delete(ex.id);
     }
     const opening = (async () => {
+      step("asking the control plane for a grant");
       const g = await this.grant(first.target, first.verbs);
       const grants: Grants = { list: [g.token], at: new Map([[first.key, { index: 0, expiresAt: g.expiresAt, target: first.target, verbs: first.verbs }]]), pending: new Map() };
       const executorKey = Buffer.from(ex.relayKey, "base64");
       await this.d.sawKey?.(ex.id, fingerprint(executorKey));
       // The grants are the proofs (#572): the executor takes the member from them, so no ID token goes with them.
-      const s = await openSession(await this.dialWhenLinked(ex.brokerUrl, ex.id), {
+      const wire = await this.dialWhenLinked(ex.brokerUrl, ex.id, step);
+      step("opening the encrypted session with the project's executor");
+      const s = await openSession(wire, {
         key: this.d.key, executorKey, pinned: this.d.pinned(), proofs: { grants: grants.list },
       });
       s.onClose(() => { if (this.sessions.get(ex.id) === opening) this.sessions.delete(ex.id); });
@@ -131,27 +135,29 @@ export class RelayClient implements AgentRpc {
    * plane, which runs the broker, comes back (acceptance check 12 dialled 20 s after check 11's restart, live run 3).
    * A dial waits that out, a minute by default; any other failure, or one past the wait, is the caller's.
    */
-  private async dialWhenLinked(brokerUrl: string, executorId: string): Promise<Wire> {
+  private async dialWhenLinked(brokerUrl: string, executorId: string, step: StepFn): Promise<Wire> {
     const until = this.d.now() + (this.d.brokerWaitMs ?? 60_000);
+    step("reaching the project's executor through the broker");
     for (let wait = 1_000; ; wait = Math.min(wait * 2, 10_000)) {
       try {
         return await this.d.dial(brokerUrl, executorId);
       } catch (e) {
         if (!/the broker answered 503\b/.test(String((e as Error)?.message ?? e)) || this.d.now() + wait > until) throw e;
+        step("waiting for the broker to link the project's executor (it answers 503 until then)");
         await new Promise((r) => setTimeout(r, wait));
       }
     }
   }
 
   /** A stream for this verb, under the grant for its env (or project), asked for when the session lacks one. */
-  async stream(verb: LiveVerb, project: string, env: string | null, args: unknown): Promise<RelayStream> {
+  async stream(verb: LiveVerb, project: string, env: string | null, args: unknown, step: StepFn = () => {}): Promise<RelayStream> {
     const admin = ADMIN_VERBS.includes(verb);
     const own = SECRETS_VERBS.includes(verb);
     const scope = env && !PROJECT_VERBS.includes(verb) && !own ? { project, env } : { project };
     const verbs = own ? SECRETS_VERBS : admin ? ADMIN_VERBS : scope.env ? ENV_VERBS : PROJECT_VERBS;
     const key = `${scope.project}|${scope.env ?? ""}|${own ? "secrets" : admin ? "admin" : ""}`;
     try {
-      const { s, grants } = await this.sessionWhereItRuns(project, { key, target: scope, verbs });
+      const { s, grants } = await this.sessionWhereItRuns(project, { key, target: scope, verbs }, step);
       let g = grants.at.get(key);
       // A secrets grant is asked for each call, never kept: a kept one would still name the executor a project has
       // since left, and that executor would go on storing the project's secrets.
@@ -160,6 +166,7 @@ export class RelayClient implements AgentRpc {
         let p = grants.pending.get(key);
         if (!p) {
           p = (async () => {
+            step("asking the control plane for a grant");
             const fresh = await this.grant(scope, verbs);
             const old = grants.at.get(key);
             const index = old ? old.index : grants.list.push(fresh.token) - 1;
@@ -180,15 +187,15 @@ export class RelayClient implements AgentRpc {
   }
 
   /** The session to the project's executor. When the one held can't be reached, asks once where the project runs now. */
-  private async sessionWhereItRuns(project: string, first: { key: string; target: { project: string; env?: string }; verbs: LiveVerb[] }) {
+  private async sessionWhereItRuns(project: string, first: { key: string; target: { project: string; env?: string }; verbs: LiveVerb[] }, step: StepFn) {
     const held = await this.executor(project);
     try {
-      return await this.session(project, first);
+      return await this.session(project, first, step);
     } catch (e) {
       this.forget(project);
       const now = await this.executor(project).catch(() => held);
       if (now.id === held.id) throw e;
-      return this.session(project, first);
+      return this.session(project, first, step);
     }
   }
 
@@ -196,20 +203,21 @@ export class RelayClient implements AgentRpc {
    * One JSON call. An executor that answers that the grant is for another executor no longer runs the project: the
    * call asks where it runs now and is made once more, there.
    */
-  async call<T>(verb: LiveVerb, project: string, env: string | null, args: unknown, body?: Uint8Array): Promise<T> {
+  async call<T>(verb: LiveVerb, project: string, env: string | null, args: unknown, body?: Uint8Array, step: StepFn = () => {}): Promise<T> {
     try {
-      return await this.callOnce<T>(verb, project, env, args, body);
+      return await this.callOnce<T>(verb, project, env, args, body, step);
     } catch (e) {
       if (!(e instanceof IpcError) || !/this grant is for another executor/.test(e.message)) throw e;
       this.forget(project);
-      return this.callOnce<T>(verb, project, env, args, body);
+      return this.callOnce<T>(verb, project, env, args, body, step);
     }
   }
 
   /** OPEN with its arguments (and a body), then the executor's `{ result }` or `{ error }`. */
-  private async callOnce<T>(verb: LiveVerb, project: string, env: string | null, args: unknown, body?: Uint8Array): Promise<T> {
-    const s = await this.stream(verb, project, env, args);
+  private async callOnce<T>(verb: LiveVerb, project: string, env: string | null, args: unknown, body: Uint8Array | undefined, step: StepFn): Promise<T> {
+    const s = await this.stream(verb, project, env, args, step);
     s.end(body ? Buffer.from(body) : undefined);
+    step("waiting for the project's executor to answer");
     let out: { result?: T; error?: { code: string; message: string; needsHuman?: string } };
     try {
       out = JSON.parse((await readAll(s)).toString() || "{}");
@@ -296,9 +304,9 @@ export class RelayClient implements AgentRpc {
   }
 
   /** Sets a project's secret on its executor. The value travels as the stream's body, inside the relay's encryption. */
-  secretSet(project: string, name: string, value: Uint8Array): Promise<{ name: string }> { return this.call("secrets", project, null, { op: "set", name }, value); }
-  secretList(project: string): Promise<{ names: string[] }> { return this.call("secrets", project, null, { op: "list" }); }
-  secretRemove(project: string, name: string): Promise<{ removed: boolean }> { return this.call("secrets", project, null, { op: "remove", name }); }
+  secretSet(project: string, name: string, value: Uint8Array, step?: StepFn): Promise<{ name: string }> { return this.call("secrets", project, null, { op: "set", name }, value, step); }
+  secretList(project: string, step?: StepFn): Promise<{ names: string[] }> { return this.call("secrets", project, null, { op: "list" }, undefined, step); }
+  secretRemove(project: string, name: string, step?: StepFn): Promise<{ removed: boolean }> { return this.call("secrets", project, null, { op: "remove", name }, undefined, step); }
 
   syncPlan(project: string): Promise<SyncPlan> { return this.call("source", project, null, { op: "syncPlan" }); }
   sourceKnown(project: string, candidates: string[]): Promise<string[]> { return this.call("source", project, null, { op: "known", candidates }); }

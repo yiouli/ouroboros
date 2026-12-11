@@ -178,6 +178,23 @@ export interface Request<M extends Method = Method> { type: "req"; id: number; m
 
 export type ErrorCode = "unauthorized" | "forbidden" | "not_found" | "invalid" | "busy" | "internal";
 
+/**
+ * How long envd lets a `secret.*` call wait on the hosted service before it fails, saying what it was waiting on
+ * (GH-3): under a caller's 60 s limit, and above the slow answers the hosted service gives while its executor links
+ * to the broker.
+ */
+export const SECRET_CALL_MS = 45_000;
+
+/** Told each step a relayed call takes, such as "asking the control plane for a grant". */
+export type StepFn = (step: string) => void;
+
+/** `p`'s outcome, or a rejection with `late()` once `ms` pass first. The work behind `p` goes on; its outcome is dropped. */
+export function within<T>(p: Promise<T>, ms: number, late: () => Error): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(late()), ms); });
+  return Promise.race([p, expired]).finally(() => clearTimeout(timer));
+}
+
 export interface Response { type: "res"; id: number; ok: true; result: unknown }
 export interface ErrorResponse {
   type: "res"; id: number; ok: false;
