@@ -238,3 +238,21 @@ yes of its own.
 | `ok: true` | Say the time the summary goes out, from `file`. Quote each of `warnings` once |
 | `invalid_input` naming `--morning-summary` | Ask for the time again as `HH:MM`, then step 2 once more |
 | `invalid_input` naming an unknown step | This build has no supervisor yet: say the status update needs a newer command center, and go on |
+
+## 7. The setup in Slack (hello's steps 7 to 10)
+
+The command center's supervisor shows the owner a build in their Slack direct messages from its work
+record: one status message edited in place, and a reply with buttons for each question only the owner can
+answer. A setup writes the same record, with kind `setup`, so the owner follows it and answers round two
+there too. Start it only when the command center runs after hello's step 7.1, whether this sitting set
+it up or an earlier one did: with no command center, nothing reads the record. In one message:
+
+1. `work_start` with `kind: "setup"`.
+2. `work_requirements` with one short paragraph: what round one picked, and which project-wide tools work.
+3. `work_stage setting_criteria`, then `work_criteria` with one item per picked activity of each unit, in
+   the status table's order, such as "api: checks" and "api: run".
+4. `work_stage planning_tasks`, then `work_tasks` with one task per unit you set up, named by the unit.
+5. `work_stage building`.
+
+Keep the ids each call returns, so each later call names the right task, criterion or blocker. Without a
+record, skip every `work_` call this skill names.

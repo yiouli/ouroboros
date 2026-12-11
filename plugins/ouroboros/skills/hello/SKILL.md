@@ -414,6 +414,7 @@ Start the lanes, then let the engineer go.
 
 1. When the command center step still waits for its install, wait for its notification, then ask its
    Slack sign-in and status update questions, as `command-center.md` §4 and §6 give them.
+   Then, when the command center runs, start the setup's work record, as `command-center.md` §7 says.
 2. Unless the early environment build already made them, make the run folder, `<run>` =
    `$(ob work dir)/hello/<nonce>` with a fresh nonce, and one worktree for the sitting, shared by every
    lane, so units that share an environment spec share one copy of it:
@@ -441,7 +442,8 @@ Start the lanes, then let the engineer go.
    **With one or two units to set up, start no lanes**: after the `homework` line, do each unit's work
    yourself, unit by unit, following `lanes.md` as its lane would, phases included, and record it as step
    8 says. *Why:* a lane's start-up and hand-back cost more than they save on a small repo.
-4. Post `questions.md`'s `homework` line, which ends round one. With no unit to set up, leave the line out
+4. With a work record, record each unit you set up as started: `work_task <its task> building`.
+5. Post `questions.md`'s `homework` line, which ends round one. With no unit to set up, leave the line out
    and go straight to step 8.
 
 ## Homework
@@ -529,6 +531,8 @@ its check found: put it in the close as the finding's fix.
    finding, and never send a lane back to make a failing check pass: a red check is a finding, recorded
    as it ran.
 4. Post one line on where the unit stands, such as "api: checks and run work; deploy needs your pick".
+5. With a work record, mark the unit's task done with `work_task`, and each of its criteria with
+   `work_verified`: `passed` for a working activity, `failed` for one blocked or parked.
 
 ## Round two
 
@@ -546,7 +550,10 @@ What is left is a choice only a person can make, or a step only a person can do.
 1. **The status table**, as `questions.md` gives it: the project-wide tools and each unit's activities,
    each as Working, Blocked, Needs you, Not picked or Not needed.
 2. **One parked item at a time**, most consequential first. Write its question as `questions.md`'s
-   round-two rules say and ask it alone, one question in its own prompt. Act on the answer (the table
+   round-two rules say and ask it alone, one question in its own prompt. With a work record, first record
+   it with `work_block`: `actions` is what the owner does, `why` the parked item's `why`, and `question` the
+   same question with the same option labels as the prompt. Once it is answered, wherever the answer came
+   from, clear it with `work_unblock`. Act on the answer (the table
    below), post one line on what the answer changed, such as "The control plane now starts on Pixie, and I
    signed in to it as a test user.", then ask the next item. When acting takes longer than about two
    minutes, such as a resumed lane's whole driver run, post that it is running, ask the next item, and
@@ -555,6 +562,12 @@ What is left is a choice only a person can make, or a step only a person can do.
 3. A `build-fix` answered Fix it now gets its where-to-check question right after it.
 
 With nothing parked, round two is the status table alone.
+
+**An answer from Slack.** The owner can pick an option under the blocker's reply in Slack instead of in
+the terminal. The command center then takes the session over from the terminal, which closes the prompt,
+and the session gets "The owner answered your blocker's question: <label>". That label is the answer: act
+on it as the table below says, as if picked in the prompt. From then on the session runs in the command
+center, so ask each later item by its `work_block` alone and end the turn; its answer arrives the same way.
 
 **Act on each answer:**
 
@@ -581,7 +594,9 @@ each return as step 8 says. Whatever still fails, or waits on the engineer, beco
 
 ### 10. Close
 
-Once every lane and the command center step have finished:
+Once every lane and the command center step have finished, and with a work record, mark each criterion
+whose item was skipped with `work_verified skipped_by_owner`, then call `work_stage delivered`, so the
+status message in Slack turns Delivered. Then:
 
 1. Gather each lane's `findings`: what the unit's whole checks found, which the lane read before it
    returned (`lanes.md`, Proving a check). Never run a check again to count or list its failures: a whole
