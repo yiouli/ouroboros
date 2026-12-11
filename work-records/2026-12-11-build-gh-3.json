@@ -37,7 +37,7 @@
     {
       "id": "C5",
       "text": "With the hosted service answering, `pixie-env secret list` still prints the project's secret names or `no secrets in <project>` and exits 0. Verified by a vitest test through the CLI and a served Api, and by the run-envd driver passing.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C6",
@@ -68,5 +68,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:39:14.554Z"
+  "updated_at": "2026-12-11T20:39:14.764Z"
 }
