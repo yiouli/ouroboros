@@ -129,15 +129,15 @@ const MIGRATIONS: string[][] = [
   [
     `UPDATE envs SET observed_json = json_set(observed_json, '$.summary', json_object(
       'specDigest', json_extract(desired_json, '$.compiled.specDigest'),
-      'routes', (SELECT json_group_array(CASE WHEN json_extract(r.value, '$.hostname') IS NULL
+      'routes', json((SELECT json_group_array(CASE WHEN json_extract(r.value, '$.hostname') IS NULL
           THEN json_object('name', json_extract(r.value, '$.name'), 'kind', json_extract(r.value, '$.kind'))
           ELSE json_object('name', json_extract(r.value, '$.name'), 'hostname', json_extract(r.value, '$.hostname'), 'kind', json_extract(r.value, '$.kind')) END)
-        FROM json_each(desired_json, '$.compiled.routes') r),
+        FROM json_each(desired_json, '$.compiled.routes') r)),
       'urls', json(coalesce(json_extract(desired_json, '$.compiled.urls'), '{}')),
       'lifecycle', json(json_extract(desired_json, '$.compiled.lifecycle')),
       'services', json(coalesce(json_extract(desired_json, '$.compiled.services'), '[]')),
-      'builds', (SELECT json_group_array(json_extract(b.value, '$.service')) FROM json_each(desired_json, '$.compiled.builds') b),
-      'checks', (SELECT json_group_array(c.key) FROM json_each(desired_json, '$.compiled.verify.scenarios') c),
+      'builds', json((SELECT json_group_array(json_extract(b.value, '$.service')) FROM json_each(desired_json, '$.compiled.builds') b)),
+      'checks', json((SELECT json_group_array(c.key) FROM json_each(desired_json, '$.compiled.verify.scenarios') c)),
       'shipIgnored', json(coalesce(json_extract(desired_json, '$.compiled.sync.shipIgnored'), '[]'))))
      WHERE json_type(desired_json, '$.compiled') = 'object'`,
     `UPDATE envs SET desired_json = json_remove(json_set(desired_json, '$.specDigest', json_extract(desired_json, '$.compiled.specDigest')),

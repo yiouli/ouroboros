@@ -1,12 +1,13 @@
-# Type checks, unit suites and the Docker suites that fit a hosted runner, once before a merge into main:
-# when a pull request into main is opened ready or marked ready for review, and by hand. Pushes, drafts and
-# stacked pull requests run nothing, to spend the account's Actions minutes only where a merge is near (GH-16).
+# Type checks, unit suites and the Docker suites that fit a hosted runner, before a merge into main: on a pull
+# request into main that is opened ready, marked ready, or pushed to while ready, and by hand. main takes only
+# commits whose unit and docker-e2e checks passed (GH-18), and only a pull request's own run counts for it.
+# Drafts and pull requests into dev or a stack branch run nothing (GH-16).
 name: ci
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, synchronize]
   workflow_dispatch:
 
 concurrency:

@@ -32,7 +32,7 @@ describe("decideBuild", () => {
     // A builder VM serves one build (GH-983): the builds running take none of a new build's memory, which is its own VM's.
     ["a VM per build: 8 GB fits on a 16 GB type though an 8 GB build runs, which on a shared VM it wouldn't", { memoryGb: 8 }, { memoryGb: 16, running: [8], perBuild: true }, { action: "start" }],
     ["a VM per build still counts slots", { memoryGb: 8 }, { memoryGb: 16, running: [8, 8], perBuild: true }, { action: "wait", reason: expect.stringMatching(/build slot/) }],
-    ["a VM per build: a build bigger than its VM minus 8 GB still waits", { memoryGb: 9 }, { memoryGb: 16, perBuild: true }, { action: "wait", reason: expect.stringMatching(/needs 9 GB, 8\.0 GB/) }],
+    ["a VM per build: a build bigger than its VM minus the reserve still waits", { memoryGb: 15 }, { memoryGb: 16, perBuild: true }, { action: "wait", reason: expect.stringMatching(/needs 15 GB, 14\.0 GB/) }],
   ])("%s", (_name, b, bl, want) => {
     expect(decideBuild(build(b), builder(bl), NOW, LIMITS)).toEqual(want);
   });

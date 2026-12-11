@@ -3,7 +3,7 @@ project:
   name: ouroboros
   repo: yiouli/ouroboros
 source_control:
-  trunk: main
+  trunk: dev
   check:
     call: gh repo view yiouli/ouroboros --json viewerPermission
     expect: WRITE|MAINTAIN|ADMIN
@@ -11,7 +11,6 @@ meta:
   detected:
     - project-name
     - github-repo
-    - default-branch
 tickets:
   adapter: builtin:github
 queue:
