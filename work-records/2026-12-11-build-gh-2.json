@@ -32,7 +32,7 @@
     {
       "id": "C10",
       "text": "build-bench goes through the shared runner as far as this project's environments allow. `node tests/ouroboros/hosted/run.mjs build-bench --case fastmcp-4626` runs build-bench's hosted/setup.sh in the ob service. On today's 4-vCPU environment, the setup stops with `build-bench needs 8 or more: raise x-env.runtime.resources.cpus in compose.env.yaml`, and the runner exits with `setup failed` before starting any case. The old runner stopped at the same check, with a command this pixie-env doesn't have.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C11",
@@ -76,5 +76,5 @@
     "criteria": 12,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:46:01.972Z"
+  "updated_at": "2026-12-11T20:46:02.059Z"
 }
