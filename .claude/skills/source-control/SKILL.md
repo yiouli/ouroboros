@@ -11,10 +11,15 @@ description: Reach this project's repository on GitHub with the access ob needs.
 
 ## Work with the repository
 
-The repository is `yiouli/ouroboros` on GitHub. Its trunk is `main`, and every pull request targets it
-unless it stacks on another open one. CI (`.github/workflows/ci.yml`) runs once before a merge into `main`:
-when a pull request into `main` is opened ready or marked ready for review. A push, a draft or a stacked pull
-request runs nothing; re-run it by hand with `gh workflow run ci --ref <branch>` after pushing a fix.
+The repository is `yiouli/ouroboros` on GitHub. Its trunk is `dev`: agents branch from `dev`, and every pull
+request targets it unless it stacks on another open one. Only the owner merges into `main`, which the plugin ships
+from, by hand on GitHub. To release, an agent opens a pull request from `dev` into `main` and asks the owner to
+merge it. A Claude Code hook on the owner's machine (`~/.claude/hooks/ouroboros-main-guard.mjs`) refuses an agent's
+merge or push into `main`.
+
+CI (`.github/workflows/ci.yml`) runs once before a merge into `main`: when a pull request into `main` is opened
+ready or marked ready for review. A pull request into `dev`, a push, a draft or a stacked pull request runs
+nothing; re-run it by hand with `gh workflow run ci --ref <branch>` after pushing a fix.
 
 **Check access** with the call above. It prints `{"viewerPermission":"ADMIN"}` for the owner.
 
@@ -46,8 +51,8 @@ under `plugins/ouroboros/` belong to no package; they ship as the `ob` unit.
 
 ## Gotchas
 
-- **Other sessions share this machine and this repo.** Work in a worktree of your own, never on `main` in
+- **Other sessions share this machine and this repo.** Work in a worktree of your own, never on `dev` or `main` in
   the main checkout.
-- **Stacked pull requests** have a base other than `main`, and CI runs on them too.
+- **Stacked pull requests** have a base other than `dev`, and CI doesn't run on them.
 
 ## Troubleshooting
