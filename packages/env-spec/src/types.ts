@@ -48,6 +48,11 @@ export interface MergedService {
   def: ComposeService;
   /** Absolute directory relative paths in this service resolve against (compose semantics). */
   baseDir: string;
+  /**
+   * What `extends` brings in, its chain resolved and its relative paths made absolute: the policy lint reads it with
+   * `def`, since Compose merges it in at `up` (design §14.3). Compiling uses `def` alone and lets Compose merge.
+   */
+  extended?: ComposeService;
 }
 
 export interface ExposeRule {
