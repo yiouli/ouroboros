@@ -32,7 +32,7 @@
     {
       "id": "C4",
       "text": "When envd itself never answers on its socket (an older envd, or a hang outside the secret path), `pixie-env secret list` fails within 60 s with exit 1, saying envd didn't answer within 55 s and naming envd.log. Verified with the real CLI built from the branch against a socket that accepts and never replies, timed with `time`.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -68,5 +68,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:39:14.340Z"
+  "updated_at": "2026-12-11T20:39:14.554Z"
 }
