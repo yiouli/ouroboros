@@ -12,8 +12,9 @@ description: Reach this project's repository on GitHub with the access ob needs.
 ## Work with the repository
 
 The repository is `yiouli/ouroboros` on GitHub. Its trunk is `main`, and every pull request targets it
-unless it stacks on another open one. CI (`.github/workflows/ci.yml`) runs on every pull request, on `main`
-and on `sprint/**` branches.
+unless it stacks on another open one. CI (`.github/workflows/ci.yml`) runs once before a merge into `main`:
+when a pull request into `main` is opened ready or marked ready for review. A push, a draft or a stacked pull
+request runs nothing; re-run it by hand with `gh workflow run ci --ref <branch>` after pushing a fix.
 
 **Check access** with the call above. It prints `{"viewerPermission":"ADMIN"}` for the owner.
 
