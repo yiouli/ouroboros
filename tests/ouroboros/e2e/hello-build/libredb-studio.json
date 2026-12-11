@@ -1,0 +1,7 @@
+{
+  "repo": "libredb/libredb-studio",
+  "sha": "5fe58b6e6c7a446ca138a73c6b6032bc52ebd9e5",
+  "copy": "yiouli/ob-eval-libredb-studio",
+  "request": "Show LibreDB Studio's version number under the sign-in form on the login page, so a user can tell which release a server runs.",
+  "answers": []
+}
