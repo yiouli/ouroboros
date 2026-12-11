@@ -65,10 +65,18 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/25"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Review and merge https://github.com/yiouli/ouroboros/pull/25, or comment on it with what to change.",
+      "why": "Every criterion is verified on the branch. After the merge, the build reruns envd's checks and the real hang runs on main and closes out. Merging is the owner's call, not the build's.",
+      "opened_at": "2026-12-11T20:39:28.139Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:39:19.454Z"
+  "updated_at": "2026-12-11T20:39:28.139Z"
 }
