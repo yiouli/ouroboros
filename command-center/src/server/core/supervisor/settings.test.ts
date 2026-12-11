@@ -16,7 +16,7 @@ describe("supervisor settings", () => {
     expect(DEFAULT_SETTINGS).toEqual({
       enabled: true,
       morningSummary: "08:30",
-      stallHours: 2,
+      stallHours: 0.25,
       answerMinutes: 30,
     });
   });
