@@ -8,13 +8,44 @@
   "stage": "setting_criteria",
   "requirements": "Problem: `pixie-env secret list` (and `secret set` / `secret rm`, which take the same path) can hang past a caller's 60 s limit. On 2026-12-11 it hung over 60 s in the ouroboros checkout; ten minutes later it answered \"no secrets in ouroboros\" in under 40 s.\n\nCause found in the code: the call goes CLI → envd socket → control plane (resolve the project, get a grant) → broker → executor session → answer, and nothing on that path has a time limit. envd's relay client also waits up to 60 s on purpose while the broker answers 503 (the executor has no link to it yet), with backoff up to 10 s more, so that wait alone can outlast a 60 s caller. envd's log records nothing about secret calls, so a hang leaves no trace.\n\nUsers: owners and agents (ob builds, /ob:hello) who run `pixie-env secret ...` against a hosted project.\n\nGoals:\n- Every `pixie-env secret` call answers or fails within a set time: envd gives up after 45 s, and the CLI gives up after 55 s even if envd itself never answers (an older envd, or a hang outside the secret path).\n- The failure names what envd was waiting on (the control plane, a grant, the broker linking the executor, the executor's answer), and envd writes the same line to envd.log.\n\nOut of scope: making the hosted service faster, changing the broker's 503 wait for other calls, time limits on other pixie-env commands.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "When the hosted control plane accepts connections but never answers, `pixie-env secret list` in a checkout fails within 50 s with exit 1, printing `busy: ...didn't answer within 45 s...` and naming the step envd was waiting on (asking the control plane where the project runs). Verified on the real CLI and a real envd built from the branch, run in a throwaway state directory with a fake sign-in, against a local server that accepts TCP and never replies; the command is timed with `time`.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "envd writes the same failure to envd.log as a `warn` line naming the method, the project and the step. Verified by reading the throwaway envd's envd.log after the run above.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "When the broker answers 503 the whole time (the executor never links), the secret call fails after 45 s naming the broker wait, not after the relay's own 60 s wait. Verified by a vitest test with fake timers through the real RelayClient and Api.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "When envd itself never answers on its socket (an older envd, or a hang outside the secret path), `pixie-env secret list` fails within 60 s with exit 1, saying envd didn't answer within 55 s and naming envd.log. Verified with the real CLI built from the branch against a socket that accepts and never replies, timed with `time`.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "With the hosted service answering, `pixie-env secret list` still prints the project's secret names or `no secrets in <project>` and exits 0. Verified by a vitest test through the CLI and a served Api, and by the run-envd driver passing.",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "envd's checks pass: typecheck, unit tests and the open-boundary check from check-envd, run in the hosted environment.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 6,
     "tasks": 0
   },
-  "updated_at": "2026-12-11T19:55:27.603Z"
+  "updated_at": "2026-12-11T19:55:30.665Z"
 }
