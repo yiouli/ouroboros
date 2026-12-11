@@ -7,6 +7,8 @@ before it starts. It proves each change works by running your app for real. It r
 decision and who made it, and keeps you posted in plain words in Slack. It stops only for what only
 you can answer.
 
+<!-- Demo video goes here: drag the recording into GitHub's editor, which puts its link on this line. -->
+
 ```text
 /plugin marketplace add yiouli/ouroboros
 /plugin install ob@ouroboros
@@ -34,7 +36,10 @@ result works. ob does both of those checks itself, and shows you the evidence.
 5. **It proves the change like a user would.** ob launches your app and uses it through its real
    interface: its pages, its API, its command line or its agent. Each pull request carries a Proof
    section of screenshots, clips and command output, so you can judge it without running anything.
-6. **It remembers why.** Requirements, decisions and who made them go into a project context graph
+6. **It keeps you posted.** Each session gets its own Slack channel, so you can follow the work and
+   reply to steer it from your phone. ob checks every message it sends you, in Slack or a pull
+   request, for plain, readable prose before it goes out.
+7. **It remembers why.** Requirements, decisions and who made them go into a project context graph
    that every later session reads first, so a decision made last month still holds today.
 
 ob stops to ask only for what only you can do, such as a sign-in, or a call that would be costly
@@ -66,8 +71,6 @@ try. Then hand ob some work:
   set it up.
 - **Pixie environments.** A full-stack environment for each worktree, on local Docker or on a cloud
   VM through Pixie's hosted service. Agents use it to launch your app and verify their changes.
-- **A writing standard.** Before ob sends you a message in a pull request, Slack or a question, it
-  checks the message for plain, readable prose.
 
 ## Requirements
 
