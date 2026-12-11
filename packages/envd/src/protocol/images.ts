@@ -285,3 +285,21 @@ export function auditableRequest(req: unknown): unknown {
   if (!r?.context) return req;
   return { ...r, context: strip(r.context), ...(r.namedContexts ? { namedContexts: Object.fromEntries(Object.entries(r.namedContexts).map(([k, v]) => [k, strip(v)])) } : {}) };
 }
+
+/** A git object id in full, SHA-1 or SHA-256: an abbreviation could resolve to any object a repository holds. */
+export const FULL_OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** Every context of a request, its main one first. */
+export function contextsOf(req: BuildRequest): ContextSource[] {
+  return [req.context, ...Object.values(req.namedContexts ?? {})];
+}
+
+/** The request without its git contexts' localRepo paths, which mean nothing off the machine that wrote them. */
+export function withoutLocalRepos(req: BuildRequest): BuildRequest {
+  const strip = (c: ContextSource): ContextSource => {
+    if (!("git" in c) || c.git.localRepo === undefined) return c;
+    const { localRepo: _l, ...git } = c.git;
+    return { ...c, git };
+  };
+  return { ...req, context: strip(req.context), ...(req.namedContexts ? { namedContexts: Object.fromEntries(Object.entries(req.namedContexts).map(([k, v]) => [k, strip(v)])) } : {}) };
+}

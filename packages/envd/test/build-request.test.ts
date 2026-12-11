@@ -9,6 +9,7 @@ import { contentFree, requestHash, type BuildRecord, type BuildRequest } from ".
 import type { Params } from "../src/protocol/ipc.js";
 import type { TokenScope } from "../src/protocol/tokens.js";
 import { harness } from "./fakes.js";
+import { relayingBuildRequests } from "../src/local/hosted-images.js";
 
 const req: BuildRequest = {
   project: "shop", output: { push: { repo: "rbb/case-1", tag: "v1" } }, context: { files: [{ path: "Dockerfile", mode: "100644", sha256: "0".repeat(64), content: "RlJPTSBzY3JhdGNo" }] },
@@ -135,5 +136,31 @@ describe("build requests in the stack's bucket (increment 21)", () => {
     expect(await replacement.get(requestHash(req))).toEqual(req);
     bucket.objects.set(`build-requests/${"0".repeat(64)}.json`, Buffer.from(JSON.stringify(req)));
     expect(await replacement.get("0".repeat(64))).toBeNull();
+  });
+});
+
+describe("a relayed build request names no path on the executor (design §14.5)", () => {
+  const tree = "a".repeat(40);
+  const withRepo: BuildRequest = { ...req, context: { git: { tree, localRepo: "/var/lib/pixie-executor/sources/org_victim.shop.git" } } };
+
+  it("the executor refuses a relayed request whose git context names a localRepo, or a tree by an abbreviated id", async () => {
+    const store = new BuildRequestStore(mkdtempSync(join(tmpdir(), "pixie-breq-")));
+    await expect(store.putRelayed(requestHash(withRepo), withRepo)).rejects.toThrow(/localRepo/);
+    const short: BuildRequest = { ...req, context: { git: { tree: "abcd" } } };
+    await expect(store.putRelayed(requestHash(short), short)).rejects.toThrow(/full object id/);
+    const named: BuildRequest = { ...req, namedContexts: { src: { git: { tree, localRepo: "/etc" } } } };
+    await expect(store.putRelayed(requestHash(named), named)).rejects.toThrow(/localRepo/);
+    const clean: BuildRequest = { ...req, context: { git: { tree } } };
+    expect(await store.putRelayed(requestHash(clean), clean)).toEqual({ stored: true });
+    expect(await store.get(requestHash(clean))).toEqual(clean);
+  });
+
+  it("the developer's machine leaves its own paths out of what it relays, under the same hash", async () => {
+    const pushed: { hash: string; request: BuildRequest }[] = [];
+    const control = { image: async (_s: unknown, _m: unknown, p: unknown) => p } as unknown as Parameters<typeof relayingBuildRequests>[0];
+    const relayed = relayingBuildRequests(control, async (_project, hash, request) => { pushed.push({ hash, request }); });
+    await relayed.image(rbb as never, "image.build" as never, { ...withRepo, namedContexts: { src: { git: { tree, localRepo: "/home/me/repo" } } } } as never, () => {});
+    expect(JSON.stringify(pushed[0]!.request)).not.toContain("localRepo");
+    expect(pushed[0]!.hash).toBe(requestHash(pushed[0]!.request));
   });
 });

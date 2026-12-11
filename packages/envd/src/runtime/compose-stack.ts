@@ -4,7 +4,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { posix } from "node:path";
-import { checkRendered, type CompiledEnv } from "@pixie/env-spec";
+import { checkRendered, renderedHostPaths, type CompiledEnv } from "@pixie/env-spec";
 import { jobError } from "../protocol/jobs.js";
 import type {
   ExecRequest, ExecResult, HostObservation, HostSpec, LogLine, LogsRequest, Peak, RuntimeHandle, ServiceObservation, SourceSnapshot, Upstream,
@@ -278,10 +278,21 @@ async function checkWhatRuns(t: HostTransport, compiled: CompiledEnv): Promise<v
   }
   const a = compiled.composeArgs;
   const root = a[a.indexOf("--project-directory") + 1] ?? ".";
-  const refused = checkRendered(model, { project: compiled.project, root, compiledDir: compiledDir(compiled), allow: compiled.policy?.allow ?? [] });
+  const dir = compiledDir(compiled);
+  const realPaths = await resolveOnHost(t, renderedHostPaths(model, [root, dir]));
+  const refused = checkRendered(model, { project: compiled.project, root, compiledDir: dir, allow: compiled.policy?.allow ?? [], realPaths });
   if (refused.length) {
     throw jobError("policy", `the stack Compose would run reaches its host:\n${refused.map((f) => `${f.path}: ${f.message}`).join("\n")}`, { retryable: false });
   }
+}
+
+/** Each path's real path on the host, after symlinks; a path that doesn't resolve stays as it is. */
+async function resolveOnHost(t: HostTransport, paths: string[]): Promise<Record<string, string>> {
+  // NUL-separated, since a path may hold a newline.
+  const r = await t.run(["sh", "-c", 'for p; do r=$(readlink -f -- "$p" 2>/dev/null) || r=$p; printf "%s\\0" "$r"; done', "sh", ...paths], { timeoutMs: 60_000 });
+  if (r.code !== 0) throw jobError("policy", `couldn't resolve the stack's host paths, so they can't be checked: ${r.stderr.trim()}`, { retryable: false });
+  const lines = r.stdout.split("\0");
+  return Object.fromEntries(paths.map((p, i) => [p, lines[i] || p]));
 }
 
 /** Compiled dir from the overlay's `-f` path (the compiler puts it last). */

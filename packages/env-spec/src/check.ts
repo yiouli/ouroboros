@@ -1,5 +1,5 @@
 import { activeServices } from "./digest.js";
-import { bindSource, envFiles, resolveHostPath, volumeDevice, type LoadedSpec } from "./load.js";
+import { bindSource, envFiles, resolveHostPath, volumeDevice, withExtended, type LoadedSpec } from "./load.js";
 import { referencedVars } from "./tokens.js";
 import type { ComposeBuild, ComposeService, Finding } from "./types.js";
 
@@ -191,7 +191,7 @@ function interpolates(v: unknown): boolean {
 }
 
 /** The fields whose value decides what a service can reach on its host. */
-const BOUNDARY_FIELDS = ["privileged", "security_opt", ...NAMESPACES, "devices", "cap_add", "volumes", "volumes_from", "env_file"] as const;
+const BOUNDARY_FIELDS = ["extends", "privileged", "security_opt", ...NAMESPACES, "devices", "cap_add", "volumes", "volumes_from", "env_file"] as const;
 
 /**
  * The written files: every field the rules read must be a literal, because Compose fills in `${…}` after this check
@@ -204,7 +204,7 @@ function policyLint(spec: LoadedSpec, policy: CheckPolicy): Finding[] {
   };
   const root = spec.root;
   const active = new Set(activeServices(spec));
-  const services = Object.values(spec.services).filter((s) => active.has(s.name));
+  const services = Object.values(spec.services).filter((s) => active.has(s.name)).map((s) => ({ ...s, def: withExtended(s) }));
   for (const s of services) {
     for (const k of BOUNDARY_FIELDS) if (s.def[k as keyof ComposeService] !== undefined) literal(`services.${s.name}.${k}`, s.def[k as keyof ComposeService]);
     const ctx = (s.def.build as ComposeBuild | undefined)?.context;
@@ -232,7 +232,7 @@ function policyLint(spec: LoadedSpec, policy: CheckPolicy): Finding[] {
  * with the environment `up` gets. Paths are absolute; the worktree and the compiled dir, which holds the staged
  * secrets, are inside.
  */
-export function checkRendered(model: unknown, o: { project: string; root: string; compiledDir: string; allow: readonly PolicyFeature[] }): Finding[] {
+export function checkRendered(model: unknown, o: { project: string; root: string; compiledDir: string; allow: readonly PolicyFeature[]; realPaths?: Record<string, string> }): Finding[] {
   const doc = (model && typeof model === "object" ? model : {}) as Record<string, unknown>;
   const map = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, Record<string, unknown>> : {});
   const files: PolicyModel["files"] = [];
@@ -240,11 +240,32 @@ export function checkRendered(model: unknown, o: { project: string; root: string
     for (const [name, v] of Object.entries(map(doc[section]))) if (typeof v.file === "string") files.push({ path: v.file, source: `${section}.${name}.file` });
   }
   const under = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith("/") ? dir : `${dir}/`);
+  // Compose leaves a symlinked bind source as written, and mounts what it points to: compare real paths.
+  const real = (abs: string) => o.realPaths?.[abs] ?? abs;
   return policyRules(
     { project: o.project, root: o.root, services: Object.entries(map(doc.services)).map(([name, def]) => ({ name, def, baseDir: o.root })), volumes: map(doc.volumes), files },
     { allow: o.allow },
-    { real: (abs) => abs, outside: (p) => p.startsWith("~") || !(under(p, o.root) || under(p, o.compiledDir)) },
+    { real, outside: (p) => p.startsWith("~") || !(under(real(p), real(o.root)) || under(real(p), real(o.compiledDir))) },
   );
+}
+
+/** The host paths a rendered model mounts or reads, with the dirs they are judged against: what to resolve on the host. */
+export function renderedHostPaths(model: unknown, dirs: string[]): string[] {
+  const doc = (model && typeof model === "object" ? model : {}) as Record<string, unknown>;
+  const map = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, Record<string, unknown>> : {});
+  const out = new Set(dirs);
+  for (const def of Object.values(map(doc.services))) {
+    for (const v of Array.isArray(def.volumes) ? def.volumes : []) {
+      const src = bindSource(v);
+      if (src && src.startsWith("/")) out.add(src);
+    }
+  }
+  for (const v of Object.values(map(doc.volumes))) {
+    const device = volumeDevice(v);
+    if (device?.startsWith("/")) out.add(device);
+  }
+  for (const section of ["secrets", "configs"]) for (const v of Object.values(map(doc[section]))) if (typeof v.file === "string" && v.file.startsWith("/")) out.add(v.file);
+  return [...out];
 }
 
 function asList(v: unknown): unknown[] {

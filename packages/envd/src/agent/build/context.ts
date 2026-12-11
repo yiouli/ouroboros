@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { normalize } from "node:path";
 import { posix } from "node:path";
-import type { ContextSource, InlineFile } from "../../protocol/images.js";
+import { FULL_OBJECT_ID, type ContextSource, type InlineFile } from "../../protocol/images.js";
 import type { ExecResult } from "../../protocol/types.js";
 
 /** A context that can't be materialized: the build ends as infrastructure/context_unavailable. */
@@ -55,6 +55,7 @@ export async function materialize(src: ContextSource, dest: string, host: Contex
   let packBytes = 0;
   if ("git" in src) {
     const g = src.git;
+    if (!FULL_OBJECT_ID.test(g.tree)) throw new ContextError(`a git context names its tree by its full object id, not ${JSON.stringify(g.tree)}`);
     const mirror = posix.join(host.root, "git", `${sha256(g.url ?? `local:${g.localRepo ?? ""}`)}.git`);
     await sh(`[ -f "$1/HEAD" ] || { mkdir -p "$(dirname "$1")"; git init -q --bare "$1"; }`, [mirror], "creating the builder's mirror");
     if (g.url && g.commit && !(await has(run, mirror, g.commit))) {

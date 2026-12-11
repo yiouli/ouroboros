@@ -275,3 +275,52 @@ describe("checkRendered: the same rules on `docker compose config --format json`
     expect(checkRendered(m, { ...o, allow: ["outside_mounts"] })).toEqual([]);
   });
 });
+
+describe("check: the policy lint follows extends, as Compose does at up (design §14.3)", () => {
+  const XENV = "x-env:\n  version: 1\n  project: p\n";
+  const load = (files: Record<string, string>, links: Record<string, string> = {}) =>
+    loadSpec({ repoRoot: ROOT }, memFs(Object.fromEntries(Object.entries(files).map(([k, v]) => [`${ROOT}/${k}`, v])), links));
+  const extendsBase = "services:\n  a:\n    image: x\n    extends: { file: base.yaml, service: base_a }\n";
+
+  it("refuses a bind mount an extended file brings in through a symlink to /", async () => {
+    const s = await load({ "compose.env.yaml": XENV + extendsBase, "base.yaml": "services:\n  base_a:\n    volumes: [./cache:/host]\n" }, { [`${ROOT}/cache`]: "/" });
+    expect(rules(check(s, { allow: [] }))).toContain("policy.mount_outside");
+  });
+
+  it("refuses an env_file outside the worktree that an extended file brings in", async () => {
+    const s = await load({ "compose.env.yaml": XENV + extendsBase, "base.yaml": "services:\n  base_a:\n    env_file: [/etc/host.env]\n" });
+    expect(rules(check(s, { allow: [] }))).toContain("policy.env_file_outside");
+  });
+
+  it("resolves a relative path in an extended file against that file's directory", async () => {
+    const text = XENV + "services:\n  a:\n    image: x\n    extends: { file: sub/base.yaml, service: base_a }\n";
+    const s = await load({ "compose.env.yaml": text, "sub/base.yaml": "services:\n  base_a:\n    volumes: [../../escape:/e]\n" });
+    expect(rules(check(s, { allow: [] }))).toContain("policy.mount_outside");
+  });
+
+  it("follows a chain and same-file extends, also from a service no profile starts", async () => {
+    const text = XENV + "services:\n  a:\n    image: x\n    extends: mid\n  mid:\n    image: x\n    profiles: [never]\n    extends: { file: base.yaml, service: root }\n";
+    const s = await load({ "compose.env.yaml": text, "base.yaml": "services:\n  root:\n    privileged: true\n" });
+    expect(rules(check(s, { allow: [] }))).toContain("policy.privileged");
+  });
+
+  it("refuses extends that leaves the repo, loops, interpolates, or names nothing", async () => {
+    const outside = await load({ "compose.env.yaml": XENV + "services:\n  a:\n    image: x\n    extends: { file: ../other/base.yaml, service: b }\n" });
+    expect(rules(check(outside, { allow: [] }))).toContain("spec.extends");
+    const loop = await load({ "compose.env.yaml": XENV + "services:\n  a:\n    image: x\n    extends: b\n  b:\n    image: x\n    extends: a\n" });
+    expect(rules(check(loop, { allow: [] }))).toContain("spec.extends");
+    const interp = await load({ "compose.env.yaml": XENV + "services:\n  a:\n    image: x\n    extends: { file: \"${X:-base.yaml}\", service: b }\n" });
+    expect(rules(check(interp, { allow: [] }))).toContain("policy.interpolated");
+    const missing = await load({ "compose.env.yaml": XENV + extendsBase });
+    expect(rules(check(missing, { allow: [] }))).toContain("spec.extends");
+  });
+
+  it("checkRendered judges a bind source by its real path on the host", () => {
+    const m = { services: { a: { image: "x", volumes: [{ type: "bind", source: `${ROOT}/cache`, target: "/host" }] } } };
+    const o = { project: "p", root: ROOT, compiledDir: "/compiled", allow: [] as const };
+    expect(checkRendered(m, o)).toEqual([]);
+    expect(checkRendered(m, { ...o, realPaths: { [`${ROOT}/cache`]: "/" } }).map((f) => f.rule)).toEqual(["policy.mount_outside"]);
+    // A worktree that is itself behind a symlink, as /tmp is on macOS, still holds its own paths.
+    expect(checkRendered(m, { ...o, realPaths: { [ROOT]: `/private${ROOT}`, [`${ROOT}/cache`]: `/private${ROOT}/cache` } })).toEqual([]);
+  });
+});

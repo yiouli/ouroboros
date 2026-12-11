@@ -8,8 +8,12 @@ export const BUNDLE_SCHEMA_VERSION = 1;
 export class Bundle {
   readonly dir: string;
 
-  constructor(evidenceDir: string, readonly runId: string) {
+  constructor(evidenceDir: string, readonly runId: string, private readonly redact?: (text: string) => string) {
     this.dir = join(evidenceDir, runId);
+  }
+
+  private scrub(content: string | Buffer): string | Buffer {
+    return typeof content === "string" && this.redact ? this.redact(content) : content;
   }
 
   /** A writer for one scenario attempt: <scenario>/attempt-<n>/. */
@@ -19,7 +23,7 @@ export class Bundle {
       attemptFile: async (name, content) => {
         const p = join(base, name);
         await mkdir(dirname(p), { recursive: true, mode: 0o700 });
-        await writeFile(p, content, { mode: 0o600 });
+        await writeFile(p, this.scrub(content), { mode: 0o600 });
         return relative(this.dir, p);
       },
     };
@@ -28,7 +32,7 @@ export class Bundle {
   async file(rel: string, content: string | Buffer): Promise<string> {
     const p = join(this.dir, rel);
     await mkdir(dirname(p), { recursive: true, mode: 0o700 });
-    await writeFile(p, content, { mode: 0o600 });
+    await writeFile(p, this.scrub(content), { mode: 0o600 });
     return rel;
   }
 

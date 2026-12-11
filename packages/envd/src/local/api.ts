@@ -201,7 +201,8 @@ export class Api {
         const r = await this.deps.rpc.exec(env!.id, env!.target, {
           service: p.service, argv: p.argv, timeoutMs: Math.min(p.timeoutSeconds ?? 120, 1800) * 1000,
         });
-        return { code: r.code, stdout: cap(redact(r.stdout)), stderr: cap(redact(r.stderr)), truncated: r.truncated || r.stdout.length > MAX_OUTPUT || r.stderr.length > MAX_OUTPUT };
+        const known = await this.known(env);
+        return { code: r.code, stdout: cap(redact(r.stdout, known)), stderr: cap(redact(r.stderr, known)), truncated: r.truncated || r.stdout.length > MAX_OUTPUT || r.stderr.length > MAX_OUTPUT };
       }
       case "env.forward": {
         const p = params as Params["env.forward"];
@@ -320,10 +321,11 @@ export class Api {
     const why = p.write ? null : readOnlyViolation(p.query);
     if (why) throw new IpcError("invalid", why);
     const r = await this.deps.rpc.exec(env.id, env.target, { service, argv: psqlArgv(db), stdin: sqlScript(p.query, p.write ?? false), timeoutMs: 120_000 });
-    if (r.code !== 0) throw new IpcError("invalid", redact(r.stderr.trim() || `psql exited ${r.code}`));
+    const known = await this.known(env);
+    if (r.code !== 0) throw new IpcError("invalid", redact(r.stderr.trim() || `psql exited ${r.code}`, known));
     const [columns = [], ...rows] = parseCsv(r.stdout);
     const MAX = 1000;
-    return { columns, rows: rows.slice(0, MAX).map((row) => row.map((v) => redact(v))), truncated: rows.length > MAX || r.truncated };
+    return { columns, rows: rows.slice(0, MAX).map((row) => row.map((v) => redact(v, known))), truncated: rows.length > MAX || r.truncated };
   }
 
   private async logs(env: EnvRecord, p: Params["env.logs"]): Promise<LogLine[]> {

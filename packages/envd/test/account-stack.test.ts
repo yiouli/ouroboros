@@ -133,6 +133,10 @@ describe("ACX-8: what the account stack creates", () => {
     expect(s.find((x) => x.Sid === "PassOnlyTheVmAndBuilderRoles")!.Resource).toEqual([{ "Fn::Sub": "${VmRole.Arn}" }, { "Fn::Sub": "${BuilderRole.Arn}" }]);
     expect(JSON.stringify(s.find((x) => x.Sid === "LaunchWithGroup")!.Resource)).toContain("security-group/${VmSecurityGroup.GroupId}");
     expect(JSON.stringify(s.find((x) => x.Sid === "OwnSecrets")!.Resource)).toContain("secret:pixie-env/${ExecutorIdParameter.Value}/*");
+    // ProfileSecrets reads any secret under pixie-env/, so what keeps another executor's secrets out of reach is that
+    // they are encrypted with that stack's own key: this role may use no KMS key but its own (design §14.5).
+    const kms = s.filter((x) => [x.Action].flat().some((a: string) => a.startsWith("kms:")));
+    expect(kms.map((x) => x.Resource)).toEqual([{ "Fn::Sub": "${Key.Arn}" }]);
     expect(JSON.stringify(s.find((x) => x.Sid === "OwnBucket")!.Resource)).toContain("${Bucket.Arn}/*");
     expect(s.find((x) => x.Sid === "SshDocumentOnly")!.Resource).toEqual({ "Fn::Sub": "arn:${AWS::Partition}:ssm:*::document/AWS-StartSSHSession" });
     // ACX-12: its only managed policy is SSM core, which grants neither ec2 mutations nor iam:PassRole; nothing besides
