@@ -32,7 +32,7 @@
     {
       "id": "C8",
       "text": "C4: The change reaches the trunk. Verified by PR #5 merged into dev, and the build skill's rule test passing on dev after the merge. (PRs into dev run no CI, by GH-16's design; CI runs when dev is released into main, which only the owner does.)",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -60,5 +60,5 @@
     "criteria": 8,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T22:07:49.269Z"
+  "updated_at": "2026-12-11T22:08:01.056Z"
 }
