@@ -27,7 +27,7 @@
     {
       "id": "C3",
       "text": "C3: Nothing existing breaks. Verified by the build skill's rule test (tests/ouroboros/skills/build/run.sh) passing, and the existing proof eval's shows-evidence scenario still passing at least 2 of 3 samples.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -58,5 +58,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:54:02.309Z"
+  "updated_at": "2026-12-11T20:58:39.626Z"
 }
