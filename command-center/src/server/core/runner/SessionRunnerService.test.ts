@@ -1089,6 +1089,20 @@ describe("SessionRunner: taking over a session another process holds (GH-717)", 
     await expect(runner.takeOver(S1)).rejects.toMatchObject({ kind: "takeover_failed" });
   });
 
+  it("resumes a session it took over in auto mode, whatever mode its transcript holds (GH-1153)", async () => {
+    let listed: RunningAgent[] = [terminal(S1, false)];
+    const { runner, spawned } = makeRunner({
+      listAgents: () => Promise.resolve(listed),
+      signal: () => {
+        listed = [];
+      },
+      modeOf: () => "default",
+    });
+    await runner.takeOver(S1);
+    expect(await runner.send(S1, "one", "chat")).toBe("sent");
+    expect(spawned[0]?.args).toEqual(expect.arrayContaining(["--permission-mode", "auto"]));
+  });
+
   it("resolves at once when nothing else holds the session", async () => {
     const { runner } = makeRunner();
     await expect(runner.takeOver(S1)).resolves.toBeUndefined();
