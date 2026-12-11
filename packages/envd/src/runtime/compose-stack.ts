@@ -4,7 +4,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { posix } from "node:path";
-import type { CompiledEnv } from "@pixie/env-spec";
+import { checkRendered, type CompiledEnv } from "@pixie/env-spec";
 import { jobError } from "../protocol/jobs.js";
 import type {
   ExecRequest, ExecResult, HostObservation, HostSpec, LogLine, LogsRequest, Peak, RuntimeHandle, ServiceObservation, SourceSnapshot, Upstream,
@@ -147,6 +147,7 @@ export class ComposeOnHostRuntime implements Runtime {
 
   async up(h: RuntimeHandle, compiled: CompiledEnv, req: { services?: string[]; generation: number }, _ctx: StepContext): Promise<BootTicket> {
     const t = await this.transport(h);
+    await checkWhatRuns(t, compiled);
     const auth = await this.opts.registryAuth?.(h);
     if (auth) await t.writeFile(auth.path, auth.content, 0o600);
     const bootId = `g${req.generation}-${randomBytes(4).toString("hex")}`;
@@ -259,6 +260,27 @@ export class ComposeOnHostRuntime implements Runtime {
     const t = await this.transport(h);
     const r = await t.run(["docker", "image", "ls", "--filter", "reference=pixie/*", "--format", "{{.Repository}}:{{.Tag}}"]);
     return new Set(r.code === 0 ? r.stdout.split("\n").map((s) => s.trim()).filter(Boolean) : []);
+  }
+}
+
+/**
+ * The policy lint on what Compose will run (design §14.3): the model rendered on the host, with the environment `up`
+ * gets, so interpolation, includes and merges are already applied. A model Compose can't render isn't started either.
+ */
+async function checkWhatRuns(t: HostTransport, compiled: CompiledEnv): Promise<void> {
+  const r = await t.run(composeArgv(compiled, "config", "--format", "json"), { timeoutMs: 60_000 });
+  let model: unknown;
+  try {
+    if (r.code !== 0) throw new Error(r.stderr.trim() || `docker compose config exited ${r.code}`);
+    model = JSON.parse(r.stdout);
+  } catch (err) {
+    throw jobError("policy", `Docker Compose couldn't render the stack, so it can't be checked: ${(err as Error).message}`, { retryable: false });
+  }
+  const a = compiled.composeArgs;
+  const root = a[a.indexOf("--project-directory") + 1] ?? ".";
+  const refused = checkRendered(model, { project: compiled.project, root, compiledDir: compiledDir(compiled), allow: compiled.policy?.allow ?? [] });
+  if (refused.length) {
+    throw jobError("policy", `the stack Compose would run reaches its host:\n${refused.map((f) => `${f.path}: ${f.message}`).join("\n")}`, { retryable: false });
   }
 }
 

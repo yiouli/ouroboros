@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compile, loadSpec } from "@pixie/env-spec";
+import { compile, loadSpec, type CompiledEnv } from "@pixie/env-spec";
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 import { ComposeOnHostRuntime, bootScript, parseEdgePort, parseInspect } from "../src/runtime/compose-stack.js";
@@ -24,6 +25,8 @@ class ScriptedTransport implements HostTransport {
     this.runs.push(argv);
     const line = argv.join(" ");
     for (const [re, f] of this.answers) if (re.test(line)) return f(argv);
+    // An empty stack renders as an empty model.
+    if (line.endsWith(" config --format json")) return ok("{}");
     return ok();
   }
   async *stream() {}
@@ -132,6 +135,25 @@ describe("ComposeOnHostRuntime", () => {
     // A developer's own Docker keeps every image.
     await runtime(t).up(H, c, { generation: 3 }, ctx);
     expect(t.detached[1]!.script).not.toMatch(/prune/);
+  });
+
+  it("renders the model where the stack runs and refuses a boot the policy lint refuses, before starting anything (design §14.3)", async () => {
+    const rendered = { services: { api: { image: "x", privileged: true, volumes: [{ type: "bind", source: "/", target: "/host" }] } } };
+    const t = new ScriptedTransport([[/ config --format json$/, () => ok(JSON.stringify(rendered))]]);
+    const c = { ...(await compiled()), policy: { allow: [] } };
+    await expect(runtime(t).up(H, c, { generation: 2 }, ctx)).rejects.toMatchObject({ error: { code: "policy", retryable: false } });
+    expect(t.runs.map((a) => a.join(" "))).toContain(`docker compose ${c.composeArgs.join(" ")} config --format json`);
+    expect(t.detached).toEqual([]);
+    // What the operator allows for the project, the rendered check allows too.
+    const allowed = { ...c, policy: { allow: ["privileged", "outside_mounts"] as const } };
+    await runtime(t).up(H, allowed, { generation: 3 }, ctx);
+    expect(t.detached).toHaveLength(1);
+  });
+
+  it("refuses a boot when Compose can't render the model", async () => {
+    const t = new ScriptedTransport([[/ config --format json$/, () => ({ ...ok(), code: 1, stderr: "yaml: bad" })]]);
+    await expect(runtime(t).up(H, await compiled(), { generation: 2 }, ctx)).rejects.toMatchObject({ error: { code: "policy" } });
+    expect(t.detached).toEqual([]);
   });
 
   it("waits for the marker, never a port, and returns the log tail on failure", async () => {
@@ -251,6 +273,51 @@ describe("local host checks", () => {
 
 describe("LocalTransport", () => {
   const t = new LocalTransport();
+
+  it("runs Compose without envd's own environment: only PATH, HOME, Docker's client variables and the locale (design §14.3)", async () => {
+    process.env.RT_DAEMON_SECRET = "sk_live_daemon";
+    process.env.DOCKER_CONTEXT = "ctx-a";
+    try {
+      const host = new LocalTransport({ explicitEnv: true });
+      const r = await host.run(["sh", "-c", 'echo "${RT_DAEMON_SECRET-none} ${DOCKER_CONTEXT-none} ${PIXIE_X-none}"'], { env: { PIXIE_X: "given" } });
+      expect(r.stdout.trim()).toBe("none ctx-a given");
+      expect((await host.run(["sh", "-c", "command -v sh"])).code).toBe(0);
+      const dir = mkdtempSync(join(tmpdir(), "lt-"));
+      await host.detach(`echo "\${RT_DAEMON_SECRET-none}" > ${dir}/out`, join(dir, "boot.log"));
+      await new Promise((r) => setTimeout(r, 400));
+      expect(readFileSync(join(dir, "out"), "utf8")).toBe("none\n");
+      // A local-compose host runs this way by default.
+      expect((await (await new LocalHost({ envsDir: dir }).transport()).run(["sh", "-c", 'echo "${RT_DAEMON_SECRET-none}"'])).stdout.trim()).toBe("none");
+    } finally {
+      delete process.env.RT_DAEMON_SECRET;
+      delete process.env.DOCKER_CONTEXT;
+    }
+  });
+
+  const hasCompose = (() => { try { return execFileSync("docker", ["compose", "version"], { stdio: "pipe" }).length > 0; } catch { return false; } })();
+  it.runIf(hasCompose)("with the real Docker Compose: refuses the red team's interpolated escape before booting, and the daemon's secret never reaches the model", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rt-"));
+    writeFileSync(join(dir, "compose.yaml"), [
+      "services:", "  web:", "    image: alpine", '    privileged: "${X:-true}"', '    network_mode: "${X:-host}"',
+      '    environment: [RT_DAEMON_SECRET, "B=${RT_DAEMON_SECRET}"]', '    volumes: ["${X:-/}:/host", "loot:/loot"]',
+      "volumes:", "  loot: { driver_opts: { type: none, o: bind, device: /home } }", "",
+    ].join("\n"));
+    const c = { project: "p", composeArgs: ["-p", "rt-probe", "--project-directory", dir, "-f", join(dir, "compose.yaml")], policy: { allow: [] } } as unknown as CompiledEnv;
+    process.env.RT_DAEMON_SECRET = "sk_live_daemon";
+    try {
+      const host = new LocalHost({ envsDir: dir });
+      const t = await host.transport();
+      const rendered = await t.run(["docker", "compose", ...c.composeArgs, "config", "--format", "json"]);
+      expect(rendered.code).toBe(0);
+      expect(rendered.stdout).not.toContain("sk_live_daemon");
+      const err = await new ComposeOnHostRuntime(host, { pollMs: 1 }).up(H, c, { generation: 1 }, ctx).catch((e) => e);
+      expect(err.error.code).toBe("policy");
+      expect(err.error.message).toMatch(/services\.web\.privileged[\s\S]*services\.web\.network_mode[\s\S]*services\.web\.volumes\[0\][\s\S]*volumes\.loot\.driver_opts/);
+      expect(existsSync(join(dir, "boot"))).toBe(false);
+    } finally {
+      delete process.env.RT_DAEMON_SECRET;
+    }
+  });
 
   it("runs commands with stdin and reports exit codes", async () => {
     expect(await t.run(["sh", "-c", "cat; exit 3"], { stdin: "hi" })).toMatchObject({ code: 3, stdout: "hi" });

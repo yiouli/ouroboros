@@ -30,7 +30,7 @@ export class LocalHost implements HostProvider {
   private checked = false;
 
   constructor(private readonly opts: LocalHostOptions) {
-    this.t = opts.transport ?? new LocalTransport();
+    this.t = opts.transport ?? new LocalTransport({ explicitEnv: true });
   }
 
   layout(envId: string, worktree: string) {
@@ -106,12 +106,31 @@ export function compareVersion(a: number[], b: number[]): number {
   return 0;
 }
 
+/**
+ * What a child keeps of envd's environment when it runs untrusted configuration, as Compose does (design §14.3):
+ * enough to find programs and reach Docker, nothing that holds a value, such as an `env:` secret or a cloud key.
+ */
+const EXPLICIT_ENV = [
+  "PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "XDG_RUNTIME_DIR",
+  "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY", "DOCKER_API_VERSION",
+];
+
 /** Child processes on this machine. */
 export class LocalTransport implements HostTransport {
+  /** With `explicitEnv`, children get only EXPLICIT_ENV from envd's environment, plus what a call passes. */
+  constructor(private readonly o: { explicitEnv?: boolean } = {}) {}
+
+  private env(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+    if (!this.o.explicitEnv) return { ...process.env, ...extra };
+    const out: NodeJS.ProcessEnv = {};
+    for (const k of EXPLICIT_ENV) if (process.env[k] !== undefined) out[k] = process.env[k];
+    return { ...out, ...extra };
+  }
+
   run(argv: string[], opts: { stdin?: string; timeoutMs?: number; cwd?: string; env?: Record<string, string>; signal?: AbortSignal } = {}): Promise<ExecResult> {
     return new Promise((resolve) => {
       const child = execFile(argv[0]!, argv.slice(1), {
-        timeout: opts.timeoutMs ?? 0, maxBuffer: 64 * 1024 * 1024, cwd: opts.cwd, env: { ...process.env, ...opts.env }, ...(opts.signal ? { signal: opts.signal } : {}),
+        timeout: opts.timeoutMs ?? 0, maxBuffer: 64 * 1024 * 1024, cwd: opts.cwd, env: this.env(opts.env), ...(opts.signal ? { signal: opts.signal } : {}),
       }, (err, stdout, stderr) => {
         if (opts.signal?.aborted) return resolve({ code: 130, stdout: String(stdout), stderr: "aborted", truncated: false });
         const code = err ? (typeof (err as NodeJS.ErrnoException & { code?: unknown }).code === "number" ? (err as unknown as { code: number }).code : 127) : 0;
@@ -123,7 +142,7 @@ export class LocalTransport implements HostTransport {
   }
 
   async *stream(argv: string[], signal: AbortSignal): AsyncIterable<string> {
-    const child = spawn(argv[0]!, argv.slice(1), { signal, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(argv[0]!, argv.slice(1), { signal, stdio: ["ignore", "pipe", "pipe"], env: this.env() });
     child.on("error", () => {});
     let buf = "";
     for await (const chunk of child.stdout) {
@@ -145,7 +164,7 @@ export class LocalTransport implements HostTransport {
   async detach(script: string, logFile: string): Promise<void> {
     await mkdir(dirname(logFile), { recursive: true, mode: 0o700 });
     const fh = await open(logFile, "a", 0o600);
-    const child = spawn("sh", ["-c", script], { detached: true, stdio: ["ignore", fh.fd, fh.fd] });
+    const child = spawn("sh", ["-c", script], { detached: true, stdio: ["ignore", fh.fd, fh.fd], env: this.env() });
     await new Promise<void>((resolve, reject) => {
       child.once("spawn", () => resolve());
       child.once("error", reject);

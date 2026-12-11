@@ -35,6 +35,8 @@ export interface LoadedSpec {
   services: Record<string, MergedService>;
   /** Top-level `secrets:` and `configs:` file sources, absolute. */
   topLevelFiles: { path: string; source: string }[];
+  /** Top-level named volumes, merged across files; a `driver_opts.device` resolves against `root`. */
+  topLevelVolumes: Record<string, Record<string, unknown>>;
   /** Absolute lexical path → realpath, for every host path the policy lint inspects. */
   hostPaths: Record<string, string>;
   xenv: XEnv;
@@ -101,6 +103,7 @@ export async function loadSpec(src: SpecSource, fs: SpecFs): Promise<LoadedSpec>
   const files: Record<string, string> = { [found.path]: found.text };
   const services: Record<string, MergedService> = {};
   const topLevelFiles: LoadedSpec["topLevelFiles"] = [];
+  const topLevelVolumes: LoadedSpec["topLevelVolumes"] = {};
 
   const includeFiles: string[] = [];
   const seen = new Set<string>([found.path]);
@@ -125,12 +128,12 @@ export async function loadSpec(src: SpecSource, fs: SpecFs): Promise<LoadedSpec>
       await visitIncludes(d, abs);
       includeFiles.push(rel);
       mergeServices(services, d, root);
-      collectTopLevel(d, root, topLevelFiles);
+      collectTopLevel(d, root, topLevelFiles, topLevelVolumes);
     }
   };
   await visitIncludes(found.doc, found.path);
   mergeServices(services, found.doc, root);
-  collectTopLevel(found.doc, root, topLevelFiles);
+  collectTopLevel(found.doc, root, topLevelFiles, topLevelVolumes);
 
   const extraFiles: string[] = [];
   for (const f of xenv.compose.files) {
@@ -144,11 +147,11 @@ export async function loadSpec(src: SpecSource, fs: SpecFs): Promise<LoadedSpec>
     extraFiles.push(rel);
     const d = asMap(parseYaml(text, f));
     mergeServices(services, d, root);
-    collectTopLevel(d, root, topLevelFiles);
+    collectTopLevel(d, root, topLevelFiles, topLevelVolumes);
   }
 
   const hostPaths: Record<string, string> = {};
-  for (const p of hostPathCandidates(services, topLevelFiles)) hostPaths[p] = await fs.realpath(p);
+  for (const p of hostPathCandidates(services, topLevelFiles, topLevelVolumes, root)) hostPaths[p] = await fs.realpath(p);
 
   const h = createHash("sha256");
   for (const k of Object.keys(files).sort()) h.update(`${k}\0${files[k]}\0`);
@@ -156,7 +159,7 @@ export async function loadSpec(src: SpecSource, fs: SpecFs): Promise<LoadedSpec>
   return {
     root, specPath: found.path, external: found.external,
     specCompose: withoutInclude(found.text),
-    includeFiles, extraFiles, services, topLevelFiles, hostPaths, xenv, findings,
+    includeFiles, extraFiles, services, topLevelFiles, topLevelVolumes, hostPaths, xenv, findings,
     hasDotEnv: (await fs.readFile(join(root, ".env"))) !== null,
     contentDigest: h.digest("hex"),
   };
@@ -234,7 +237,8 @@ function deepMerge(a: unknown, b: unknown): unknown {
   return b === undefined ? a : b;
 }
 
-function collectTopLevel(doc: Record<string, unknown>, root: string, out: LoadedSpec["topLevelFiles"]): void {
+function collectTopLevel(doc: Record<string, unknown>, root: string, out: LoadedSpec["topLevelFiles"], volumes: LoadedSpec["topLevelVolumes"]): void {
+  for (const [name, v] of Object.entries(asMap(doc.volumes))) volumes[name] = deepMerge(volumes[name] ?? {}, asMap(v)) as Record<string, unknown>;
   for (const section of ["secrets", "configs"]) {
     for (const [name, v] of Object.entries(asMap(doc[section]))) {
       const file = asMap(v).file;
@@ -259,6 +263,12 @@ export function bindSource(v: unknown): string | null {
   return m.type === "bind" && typeof m.source === "string" ? m.source : null;
 }
 
+/** The host path a named volume's `driver_opts` bind, as written, or null when it binds none. */
+export function volumeDevice(v: Record<string, unknown>): string | null {
+  const o = asMap(v.driver_opts);
+  return typeof o.device === "string" ? o.device : null;
+}
+
 export function envFiles(def: ComposeService): string[] {
   const ef = def.env_file;
   if (ef === undefined) return [];
@@ -266,7 +276,7 @@ export function envFiles(def: ComposeService): string[] {
   return list.flatMap((e) => (typeof e === "string" ? [e] : typeof e?.path === "string" ? [e.path] : []));
 }
 
-function hostPathCandidates(services: Record<string, MergedService>, top: LoadedSpec["topLevelFiles"]): string[] {
+function hostPathCandidates(services: Record<string, MergedService>, top: LoadedSpec["topLevelFiles"], volumes: LoadedSpec["topLevelVolumes"], root: string): string[] {
   const out = new Set<string>();
   for (const s of Object.values(services)) {
     for (const v of s.def.volumes ?? []) {
@@ -278,5 +288,9 @@ function hostPathCandidates(services: Record<string, MergedService>, top: Loaded
     if (typeof ctx === "string" && !/^[a-z]+:\/\//.test(ctx) && !ctx.startsWith("~")) out.add(resolveHostPath(s.baseDir, ctx));
   }
   for (const t of top) if (!t.path.startsWith("~")) out.add(t.path);
+  for (const v of Object.values(volumes)) {
+    const device = volumeDevice(v);
+    if (device && !device.startsWith("~")) out.add(resolveHostPath(root, device));
+  }
   return [...out];
 }
