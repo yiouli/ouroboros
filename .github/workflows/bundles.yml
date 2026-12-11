@@ -32,7 +32,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # main accepts only commits whose CI passed, except a push with this deploy key, which its rule lets through.
       - uses: actions/checkout@v4
+        with:
+          ssh-key: ${{ secrets.BUNDLES_DEPLOY_KEY }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
