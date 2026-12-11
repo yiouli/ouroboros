@@ -42,7 +42,7 @@
     {
       "id": "C12",
       "text": "The other evals keep the fake gh. In the ob service, `gh` on the default PATH is still tests/ouroboros/lib/fake-gh.mjs, and run-ob's driver (`bash .claude/skills/run-ob/drive.sh`) still ends `run-ob: driven; ob works in the environment's session`.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -76,5 +76,5 @@
     "criteria": 12,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:46:01.894Z"
+  "updated_at": "2026-12-11T20:46:01.972Z"
 }
