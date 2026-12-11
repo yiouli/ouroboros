@@ -237,7 +237,7 @@ describe("builder.sh firewall (BLD-6)", () => {
 });
 
 describe("the builder's bootstrap (BLD-3)", () => {
-  const ud = builderUserData({ hostKey: "-----BEGIN KEY-----\nk\n-----END KEY-----", hostKeyPub: "ssh-ed25519 AAA host", clientKeyPub: "ssh-ed25519 BBB c", idleMinutes: 7, shutdownMinutes: 95, registry: "123456789012.dkr.ecr.us-east-2.amazonaws.com" });
+  const ud = builderUserData({ hostKey: "-----BEGIN KEY-----\nk\n-----END KEY-----", hostKeyPub: "ssh-ed25519 AAA host", clientKeyPub: "ssh-ed25519 BBB c", idleMinutes: 7, shutdownMinutes: 95 });
 
   it("writes daemon.json with the containerd image store, which lets builds export their cache to the registry (GH-983), BuildKit's cache kept to 300GB and 7 days unused, and icc off", () => {
     const d = JSON.parse(DAEMON_JSON) as Record<string, any>;
@@ -266,7 +266,7 @@ describe("the builder's bootstrap (BLD-3)", () => {
     expect(ud).not.toContain("nvme-Amazon_Elastic_Block_Store");
     expect(ud).not.toContain("RequiresMountsFor");
     expect(ud).toContain("install -d -m 0755 -o ubuntu -g ubuntu /var/lib/pixie-builder");
-    expect(ud).toContain('"123456789012.dkr.ecr.us-east-2.amazonaws.com":"ecr-login"');
+    expect(ud).not.toContain("ecr-login");
     expect(spawnSync("bash", ["-n"], { input: ud }).status).toBe(0);
   });
 

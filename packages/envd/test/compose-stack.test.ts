@@ -6,6 +6,7 @@ import { compile, loadSpec, type CompiledEnv } from "@pixie/env-spec";
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 import { ComposeOnHostRuntime, bootScript, parseEdgePort, parseInspect } from "../src/runtime/compose-stack.js";
+import { REGISTRY_CREDS, startRegistry, type RegistryGrant } from "../src/runtime/ec2/registry-access.js";
 import { LocalHost, LocalTransport, checkDocker, compareVersion } from "../src/runtime/local/local-host.js";
 import type { ExecResult } from "../src/protocol/types.js";
 import type { HostTransport, StepContext } from "../src/runtime/types.js";
@@ -97,21 +98,27 @@ describe("ComposeOnHostRuntime", () => {
     for (const f of Object.keys(c.files)) expect(readFileSync(join(dir, f), "utf8")).not.toContain("sk_test_123");
   });
 
-  it("writes the host's registry login before a boot, for a host whose own role reaches no registry, and nothing for one that needs none", async () => {
+  const GRANT: RegistryGrant = { bucket: "b", region: "us-east-2", folder: "org_a", creds: { accessKeyId: "AKIA-1", secretAccessKey: "s", sessionToken: "t", expiresAt: 1_800_000_000_000 } };
+
+  it("runs the host's registry for the length of a boot that may pull, from settings written before it, and none for a host that needs none (GH-1160)", async () => {
     const t = new ScriptedTransport();
     const c = await compiled();
     const asked: unknown[] = [];
     const rt = new ComposeOnHostRuntime(new LocalHost({ envsDir: "/state/envs", transport: t }), {
-      pollMs: 1, registryAuth: async (h) => { asked.push(h); return (h as { tenant?: string }).tenant ? { path: "/home/ubuntu/.docker/config.json", content: "{\"auths\":{}}" } : null; },
+      pollMs: 1, registry: async (h) => { asked.push(h); return (h as { tenant?: string }).tenant ? GRANT : null; },
     });
-    await rt.up({ ...H, tenant: "org_a" }, c, { generation: 2 }, ctx);
-    expect(t.files.get("/home/ubuntu/.docker/config.json")).toEqual({ content: "{\"auths\":{}}", mode: 0o600 });
-    // The login is on the host before the boot script starts.
-    expect(t.detached).toHaveLength(1);
+    const ticket = await rt.up({ ...H, tenant: "org_a" }, c, { generation: 2 }, ctx);
+    expect(JSON.parse(t.files.get(REGISTRY_CREDS)!.content)).toMatchObject({ AccessKeyId: "AKIA-1" });
+    expect(t.files.get(REGISTRY_CREDS)!.mode).toBe(0o600);
+    // The registry starts before the up, stops after it whatever the up did, and the up's code reaches the marker.
+    expect(t.detached[0]!.script).toBe(bootScript(c, ticket.marker!, undefined, false, GRANT));
+    expect(t.detached[0]!.script.startsWith(`{ ${startRegistry(GRANT)}; } && docker compose -p feat-1234 `)).toBe(true);
+    expect(t.detached[0]!.script).toMatch(/--remove-orphans; code=\$\?; docker rm -f pixie-registry >\/dev\/null 2>&1; rm -f \S+creds\.json; \(exit \$code\); echo \$\? > /);
     t.files.clear();
-    await rt.up(H, c, { generation: 3 }, ctx);
+    const plain = await rt.up(H, c, { generation: 3 }, ctx);
     expect(asked).toHaveLength(2);
-    expect(t.files.has("/home/ubuntu/.docker/config.json")).toBe(false);
+    expect(t.files.has(REGISTRY_CREDS)).toBe(false);
+    expect(t.detached[1]!.script).toBe(bootScript(c, plain.marker!));
   });
 
   it("boots detached, writing the exit code to this boot's marker", async () => {

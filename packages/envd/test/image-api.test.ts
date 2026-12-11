@@ -308,6 +308,14 @@ describe("a region's builder VM (design §5.7)", () => {
     expect(h.imageBuilder.builds.map((b) => b.region)).toEqual(["local"]);
   });
 
+  it("builds on the one builder region's VM when the registry is the one each hosted VM runs, which names no region (GH-1160)", async () => {
+    const h = setup({ images: { registry: "127.0.0.1:5000", builders: { "us-west-2": { maxParallelBuilds: 4, instanceType: "m7i.4xlarge" } } } });
+    await h.call(rbb, "image.build", req());
+    await h.executor.drain();
+    expect(h.vmBuilder.builds.map((b) => b.region)).toEqual(["us-west-2"]);
+    expect(h.imageBuilder.builds).toEqual([]);
+  });
+
   it("keeps building locally when the profile configures no builder for the registry's region", async () => {
     const h = setup({ images: { registry: ECR } });
     await h.call(rbb, "image.build", req());
