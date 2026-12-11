@@ -5,7 +5,7 @@
     "2e9d3d32-9cf7-4433-bd00-93453276363a"
   ],
   "ticket": "GH-2",
-  "stage": "understanding",
+  "stage": "setting_criteria",
   "requirements": "Problem: the hello-build eval (/ob:hello, then /ob:build, on LibreDB Studio in the private copy yiouli/ob-eval-libredb-studio) runs on the machine that starts it. The repo also has two near-identical remote runners for evals on Pixie's hosted envd: hello-bench's tests/ouroboros/hello-bench/run.mjs and build-bench's tests/ouroboros/build-bench/run-hosted.mjs.\n\nUser: the project owner, who starts evals from their machine and reads the results.\n\nGoals:\n1. One remote runner for the evals, tests/ouroboros/hosted/run.mjs. It brings this worktree's environment up, starts one driver per case in the `ob` service, polls the cases, and copies each case's results out. hello-bench, build-bench and hello-build all run through it. tests/ouroboros/hello-bench/run.mjs and build-bench/run-hosted.mjs are deleted.\n2. hello-build runs entirely in the hosted environment: its driver, both Claude Code sessions, the app, and the reset of the private copy. The machine that starts it only starts the run and receives the results. No local way to run it remains (it leaves e2e/run.sh).\n3. The secret question from the ticket: the project already holds GH_SCRATCH_TOKEN and CLAUDE_CODE_OAUTH_TOKEN. GH_SCRATCH_TOKEN reaches the `ob` service and must be able to push to and open pull requests on the private copy.\n4. The case answers /ob:hello's \"where should I do that work\" with \"On this machine\", since the hosted environment is the machine.\n5. The `ob` service gets a real gh, but only for hello-build's driver and sessions. The other evals keep the fake gh they rely on.\n\nOut of scope: the missing screenshot in /ob:build's Proof section (ticket #4, draft PR #5). hello-build's picture check may still fail, and that failure belongs to #4. hello-oss stays as it is.",
   "designs": [],
   "criteria": [],
@@ -16,5 +16,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-11T20:17:51.963Z"
+  "updated_at": "2026-12-11T20:19:41.429Z"
 }
