@@ -244,8 +244,9 @@ yes of its own.
 The command center's supervisor shows the owner a build in their Slack direct messages from its work
 record: one status message edited in place, and a reply with buttons for each question only the owner can
 answer. A setup writes the same record, with kind `setup`, so the owner follows it and answers round two
-there too. Start it only when the command center runs after hello's step 7.1, whether this sitting set
-it up or an earlier one did: with no command center, nothing reads the record. In one message:
+there too. Start it when `$CC doctor --json` says `healthy: true` at hello's step 7.2, whatever the state check
+called it: an outdated command center that runs still reads the record. Otherwise nothing reads it, so start
+none. In one message:
 
 1. `work_start` with `kind: "setup"`.
 2. `work_requirements` with one short paragraph: what round one picked, and which project-wide tools work.
@@ -254,5 +255,8 @@ it up or an earlier one did: with no command center, nothing reads the record. I
 4. `work_stage planning_tasks`, then `work_tasks` with one task per unit you set up, named by the unit.
 5. `work_stage building`.
 
-Keep the ids each call returns, so each later call names the right task, criterion or blocker. Without a
+Then, as the sitting goes on: each unit's task goes `building` when its work starts and `done` when it
+returns, with its criteria `passed` or `failed`; each round-two question becomes a `work_block` right before
+its prompt and is cleared with `work_unblock` once answered; and the close calls `work_stage delivered`
+(hello's steps 7 to 10 say when). Keep the ids each call returns, so each later call names the right task, criterion or blocker. Without a
 record, skip every `work_` call this skill names.

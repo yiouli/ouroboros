@@ -414,8 +414,10 @@ Start the lanes, then let the engineer go.
 
 1. When the command center step still waits for its install, wait for its notification, then ask its
    Slack sign-in and status update questions, as `command-center.md` §4 and §6 give them.
-   Then, when the command center runs, start the setup's work record, as `command-center.md` §7 says.
-2. Unless the early environment build already made them, make the run folder, `<run>` =
+2. **Start the setup's work record, whether Slack was picked or not**: run `$CC doctor --json`, and when it
+   says `healthy: true`, do as `command-center.md` §7 says. *Why:* a command center that runs shows the
+   setup in the owner's Slack.
+3. Unless the early environment build already made them, make the run folder, `<run>` =
    `$(ob work dir)/hello/<nonce>` with a fresh nonce, and one worktree for the sitting, shared by every
    lane, so units that share an environment spec share one copy of it:
 
@@ -425,7 +427,7 @@ Start the lanes, then let the engineer go.
 
    It starts from this checkout's commit, so the lanes see the skills and specs it already has.
 
-3. Start every lane in one message: one `Agent` call each, with `subagent_type: "ob:onboard-lane"` and
+4. Start every lane in one message: one `Agent` call each, with `subagent_type: "ob:onboard-lane"` and
    `run_in_background: true`, each prompt its `LaneBrief` as JSON, as `lanes.md` gives it:
 
    ```json
@@ -442,8 +444,8 @@ Start the lanes, then let the engineer go.
    **With one or two units to set up, start no lanes**: after the `homework` line, do each unit's work
    yourself, unit by unit, following `lanes.md` as its lane would, phases included, and record it as step
    8 says. *Why:* a lane's start-up and hand-back cost more than they save on a small repo.
-4. With a work record, record each unit you set up as started: `work_task <its task> building`.
-5. Post `questions.md`'s `homework` line, which ends round one. With no unit to set up, leave the line out
+5. With a work record, record each unit you set up as started: `work_task <its task> building`.
+6. Post `questions.md`'s `homework` line, which ends round one. With no unit to set up, leave the line out
    and go straight to step 8.
 
 ## Homework
@@ -532,7 +534,8 @@ its check found: put it in the close as the finding's fix.
    as it ran.
 4. Post one line on where the unit stands, such as "api: checks and run work; deploy needs your pick".
 5. With a work record, mark the unit's task done with `work_task`, and each of its criteria with
-   `work_verified`: `passed` for a working activity, `failed` for one blocked or parked.
+   `work_verified`: `passed` for a working activity, `failed` for a blocked one. A parked one stays
+   pending until its answer settles it.
 
 ## Round two
 
@@ -549,17 +552,18 @@ What is left is a choice only a person can make, or a step only a person can do.
 
 1. **The status table**, as `questions.md` gives it: the project-wide tools and each unit's activities,
    each as Working, Blocked, Needs you, Not picked or Not needed.
-2. **One parked item at a time**, most consequential first. Write its question as `questions.md`'s
-   round-two rules say and ask it alone, one question in its own prompt. With a work record, first record
-   it with `work_block`: `actions` is what the owner does, `why` the parked item's `why`, and `question` the
-   same question with the same option labels as the prompt. Once it is answered, wherever the answer came
-   from, clear it with `work_unblock`. Act on the answer (the table
+2. **With a work record, record each item as a blocker right before you ask it**, so the owner can answer
+   it in Slack too: `work_block` with `actions` the step the owner takes, `why` the parked item's `why`, and
+   `question` the same question with the same option labels as the prompt. Once it is answered, wherever
+   the answer came from, clear it with `work_unblock`.
+3. **One parked item at a time**, most consequential first. Write its question as `questions.md`'s
+   round-two rules say and ask it alone, one question in its own prompt. Act on the answer (the table
    below), post one line on what the answer changed, such as "The control plane now starts on Pixie, and I
    signed in to it as a test user.", then ask the next item. When acting takes longer than about two
    minutes, such as a resumed lane's whole driver run, post that it is running, ask the next item, and
    give its result in the close. *Why:* the engineer sees each answer take effect while they are still at
    the desk, and a later question can rest on an earlier answer.
-3. A `build-fix` answered Fix it now gets its where-to-check question right after it.
+4. A `build-fix` answered Fix it now gets its where-to-check question right after it.
 
 With nothing parked, round two is the status table alone.
 
@@ -567,7 +571,10 @@ With nothing parked, round two is the status table alone.
 the terminal. The command center then takes the session over from the terminal, which closes the prompt,
 and the session gets "The owner answered your blocker's question: <label>". That label is the answer: act
 on it as the table below says, as if picked in the prompt. From then on the session runs in the command
-center, so ask each later item by its `work_block` alone and end the turn; its answer arrives the same way.
+center, so ask each later item by its `work_block` alone and end the turn; its answer arrives the same way. The
+new process can't reach the lanes the terminal started, so never `SendMessage` them after a Slack answer: a
+Skip needs no lane, since the lane's return already holds its state; any other answer starts a new
+`ob:onboard-lane` with that lane's brief plus `answers`, in the background, and its return counts as the lane's.
 
 **Act on each answer:**
 
