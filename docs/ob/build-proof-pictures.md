@@ -8,12 +8,17 @@ never opened the page that says how to upload a picture with `host-proof.sh`.
 
 ## The change to the skill
 
-Step 5.6 of the build skill gains two sentences (from draft PR #5):
+Step 5.6 of the build skill gains two sentences:
 
 - A picture or a clip reaches the owner only once it is uploaded and its Markdown line sits in the section; a
-  file on this machine, or a sentence saying one was taken, shows them nothing.
-- Read `references/proof.md` before writing the section: it says how to record pictures and clips and upload
-  them.
+  file on this machine, a sentence saying one was taken, or the text a screenshot tool printed shows them
+  nothing.
+- For a criterion about what a user sees, post its screenshots or clip with `scripts/host-proof.sh <file>...`,
+  which uploads each file and prints the Markdown line to put in the section.
+
+Draft PR #5 first only told the build to read `references/proof.md` before writing the section. The eval below
+found that too weak: 2 of 6 builds uploaded. The other builds took the screenshot, skipped `proof.md`, and
+showed the screenshot tool's printed text instead. So the step now names the upload command itself.
 
 ## How it is proven
 
