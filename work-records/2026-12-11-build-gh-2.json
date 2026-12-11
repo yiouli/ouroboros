@@ -1,0 +1,20 @@
+{
+  "id": "2026-12-11-build-gh-2",
+  "machine": "magicbox",
+  "sessions": [
+    "2e9d3d32-9cf7-4433-bd00-93453276363a"
+  ],
+  "ticket": "GH-2",
+  "stage": "understanding",
+  "requirements": "",
+  "designs": [],
+  "criteria": [],
+  "tasks": [],
+  "prs": [],
+  "blockers": [],
+  "issued": {
+    "criteria": 0,
+    "tasks": 0
+  },
+  "updated_at": "2026-12-11T20:11:18.854Z"
+}
