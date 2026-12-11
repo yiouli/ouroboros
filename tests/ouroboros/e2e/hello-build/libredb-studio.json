@@ -25,7 +25,7 @@
     },
     {
       "match": "where should I do that work",
-      "pick": "On this machine"
+      "pick": "In the cloud, on Pixie"
     }
   ]
 }
