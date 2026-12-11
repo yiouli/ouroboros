@@ -17,7 +17,7 @@
     {
       "id": "C1",
       "text": "C1: A build of a page change uploads its screenshot into the Proof section. Verified by running the new eval proof-pictures, scenario uploads-screenshot, in the ob service (run-ob's evals.sh): /ob:build changes the sign-up button of a fixture web page to 'Create account' and opens a PR; the grader passes a sample only when the PR's Proof section holds an image URL that `gh image` returned for a screenshot of that page reading 'Create account'. Passes at least 2 of 3 samples.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -58,5 +58,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:49:14.842Z"
+  "updated_at": "2026-12-11T20:54:02.229Z"
 }
