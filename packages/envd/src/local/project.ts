@@ -3,7 +3,7 @@
  * project from the operator profile, checks the spec, computes the env key and the tree id, and registers the
  * worktree with the executor's SourceStore, so what reaches the control plane is metadata only.
  */
-import { check, envKey, envSlug, hasErrors, loadSpec, parseDuration, SpecError, type ContextFile, type LoadedSpec, type SpecFs } from "@pixie/env-spec";
+import { check, envKey, envSlug, hasErrors, loadSpec, parseDuration, selectServices, SpecError, type ContextFile, type LoadedSpec, type SpecFs } from "@pixie/env-spec";
 import { normalizeScenario, scenarioHash } from "../gates.js";
 import type { LocalOps, UpRequest } from "../protocol/control.js";
 import { IpcError } from "../protocol/ipc.js";
@@ -46,11 +46,12 @@ export interface LocalDeps {
 export class LocalProjects implements LocalOps {
   constructor(private readonly deps: LocalDeps) {}
 
-  async prepareUp(req: { worktree?: string; name?: string; project?: string; runtime?: string; hold?: string; public?: boolean }): Promise<UpRequest> {
+  async prepareUp(req: { worktree?: string; name?: string; project?: string; runtime?: string; hold?: string; public?: boolean; services?: string[] }): Promise<UpRequest> {
     const holdMs = req.hold === undefined ? undefined : parseDuration(req.hold);
     if (holdMs === null) throw new IpcError("invalid", `hold must be a duration such as 2h or 3d, not ${JSON.stringify(req.hold)}`);
     const { worktree, project } = await this.resolveTarget(req);
     const spec = await this.loadChecked(worktree, project);
+    if (req.services) checkServices(spec, req.services);
     const runtime = this.pickRuntime(req.runtime, project, spec);
     await this.beforeSync(project.name, worktree);
     const name = req.name ?? undefined;
@@ -65,6 +66,7 @@ export class LocalProjects implements LocalOps {
       source: { treeId: fp.treeId, headSha: fp.headSha, dirty: fp.dirty }, specDigest: spec.contentDigest,
       ...(holdMs !== undefined ? { holdMs } : {}),
       ...(req.public !== undefined ? { public: { on: req.public } } : {}),
+      ...(req.services ? { services: req.services } : {}),
     };
   }
 
@@ -165,5 +167,14 @@ export class LocalProjects implements LocalOps {
     }
     if (!this.deps.runtimes.includes(runtime)) throw new IpcError("invalid", `runtime ${runtime} is not available in this envd`);
     return runtime;
+  }
+}
+
+/** Refuses env_up's service names the spec has no active service for, before anything is pushed or queued (GH-1149). */
+export function checkServices(spec: LoadedSpec, names: string[]): void {
+  try {
+    selectServices(spec, names);
+  } catch (err) {
+    throw new IpcError("invalid", err instanceof SpecError ? err.message : String(err));
   }
 }

@@ -81,7 +81,7 @@ export class Router {
 export class RoutedOps implements LocalOps {
   constructor(private readonly r: Router) {}
 
-  async prepareUp(req: { worktree?: string; name?: string; project?: string; runtime?: string; hold?: string; public?: boolean }): Promise<UpRequest> {
+  async prepareUp(req: { worktree?: string; name?: string; project?: string; runtime?: string; hold?: string; public?: boolean; services?: string[] }): Promise<UpRequest> {
     const side = req.project ? this.r.ofProject(req.project) : req.worktree ? await this.r.ofWorktree(req.worktree) : this.r.defaultSide();
     return this.r.side(side).ops.prepareUp(req);
   }

@@ -10,7 +10,7 @@ set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 env=${1:-$(pixie-env status 2>/dev/null | awk 'NR==1{print $1}')}
-[ -n "$env" ] && [ "$env" != "not_found:" ] || { echo "run-envd: no environment for this worktree; run pixie-env up --wait 1800" >&2; exit 1; }
+[ -n "$env" ] && [ "$env" != "not_found:" ] || { echo "run-envd: no environment for this worktree; run pixie-env up --services envd --wait 1800" >&2; exit 1; }
 here=$(dirname "${BASH_SOURCE[0]}")
 out="${TMPDIR:-/tmp}/run-envd"
 mkdir -p "$out"

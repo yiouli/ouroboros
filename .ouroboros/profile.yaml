@@ -145,10 +145,10 @@ units:
         - node >=22.13
         - pnpm 11 through corepack (corepack enable)
         - Docker, for the local-compose runtime and the Docker e2e suite
-      setup: pixie-env up --wait 1800
-      build: pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk
+      setup: pixie-env up --services envd --wait 1800
+      build: pixie-env up --services envd --wait 1800 && pixie-env exec "$(pixie-env status | awk
         'NR==1{print $1}')" envd -- pnpm --filter "@pixie/envd..." build
-      launch: pixie-env up --wait 1800
+      launch: pixie-env up --services envd --wait 1800
       ready:
         check: pixie-env status | grep -q '· envd running (healthy)'
       config:

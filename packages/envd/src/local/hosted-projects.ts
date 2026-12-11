@@ -11,6 +11,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { claimsOf, envKey, envSlug, loadSpec, parseDuration } from "@pixie/env-spec";
 import type { ControlApi, EnvRecord, LocalOps, UpRequest } from "../protocol/control.js";
 import { IpcError } from "../protocol/ipc.js";
+import { checkServices } from "./project.js";
 import type { EvidenceFile, HostedRpc, RpcTarget, SourcePushHeader } from "../protocol/live.js";
 import { NeedsHuman, type PluginHost } from "../plugins/api.js";
 import type { Workspace } from "./project.js";
@@ -72,7 +73,7 @@ export class HostedProjects implements LocalOps {
     return (await this.d.control.resolve({ repoRemote: remote })).project;
   }
 
-  async prepareUp(req: { worktree?: string; name?: string; project?: string; runtime?: string; hold?: string; public?: boolean }): Promise<UpRequest> {
+  async prepareUp(req: { worktree?: string; name?: string; project?: string; runtime?: string; hold?: string; public?: boolean; services?: string[] }): Promise<UpRequest> {
     const holdMs = req.hold === undefined ? undefined : parseDuration(req.hold);
     if (holdMs === null) throw new IpcError("invalid", `hold must be a duration such as 2h or 3d, not ${JSON.stringify(req.hold)}`);
     if (!req.worktree) throw new IpcError("invalid", "env.up needs a worktree in the hosted mode");
@@ -91,6 +92,8 @@ export class HostedProjects implements LocalOps {
     const spec = plan.specDigest ? null : await loadSpec({ repoRoot: worktree }, this.d.workspace.specFs).catch(() => null);
     const specDigest = plan.specDigest ?? spec?.contentDigest ?? fp.treeId;
     const claims = spec ? claimsOf(spec.xenv) : undefined;
+    // An external spec isn't here to check against: the executor's compile refuses an unknown name there.
+    if (spec && req.services) checkServices(spec, req.services);
     const existing = await this.d.control.findByKey(key).catch(() => null);
     const pushed = await pushSource(this.d.relay, {
       project, worktree, treeId: fp.treeId, gitTree: fp.gitTree ?? fp.treeId, shipIgnored: plan.shipIgnored,
@@ -102,6 +105,7 @@ export class HostedProjects implements LocalOps {
       project, envKey: key, slug: envSlug(name ?? fp.branch, key), ...(name ? { name } : {}), branch: fp.branch, runtime,
       source: { treeId: fp.treeId, headSha: fp.headSha, dirty: fp.dirty }, specDigest, ...(holdMs !== undefined ? { holdMs } : {}), ...(claims && (claims.runner || claims.builds) ? { claims } : {}),
       ...(req.public !== undefined ? { public: { on: req.public } } : {}),
+      ...(req.services ? { services: req.services } : {}),
     };
   }
 

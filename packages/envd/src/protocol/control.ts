@@ -29,6 +29,8 @@ export interface UpRequest {
   public?: { on: boolean };
   /** The VMs the worktree's spec claims for the env and its builds; a hosted service sizes a new env and its builds by them. */
   claims?: Claims;
+  /** The services `pixie-env up --services` asked for; absent starts them all (GH-1149). */
+  services?: string[];
 }
 
 /** Phase changes, routes and job progress, from a cursor: the store's event id as a decimal string. */
@@ -49,7 +51,7 @@ export interface Resolution { project: string; executor: { id: string; relayKey:
  */
 export interface LocalOps {
   /** Resolves the project, checks the spec, fingerprints the worktree and registers it with the executor. `hold` is env_up's, such as 2h. */
-  prepareUp(req: { worktree?: string; name?: string; project?: string; runtime?: string; hold?: string }): Promise<UpRequest>;
+  prepareUp(req: { worktree?: string; name?: string; project?: string; runtime?: string; hold?: string; services?: string[] }): Promise<UpRequest>;
   /** The env key of a worktree's env, if this machine has one. */
   envKeyFor(cwd: string, name?: string): Promise<string | undefined>;
   /** The worktree an env key belongs to, for env_status. */
