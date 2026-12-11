@@ -5,6 +5,13 @@
 import { createHash } from "node:crypto";
 import type { Peak } from "./types.js";
 
+/**
+ * Where a hosted VM's Docker finds built images: the registry each builder and environment VM runs on its own
+ * loopback, storing in its organization's folder of the stack's registry bucket (docs/hosted-envd-service/s3-registry.md).
+ * Docker trusts a loopback registry without TLS.
+ */
+export const REGISTRY_HOST = "127.0.0.1:5000";
+
 export interface InlineFile {
   path: string;
   mode: "100644" | "100755" | "120000";

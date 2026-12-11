@@ -23,6 +23,12 @@ export interface ImageCheck { output: BuildRequest["output"]; manifestDigest: st
 /** Secrets as the runner will find them: where buildx reads each one, and the deploy keys' agents. */
 export interface StagedSecrets { secretsDir: string | null; secretArgs: string[]; ssh: RunPlan["ssh"]; vm?: { stageDir: string } }
 
+/** Why a build may not push to a tag that already holds an image envd didn't record as built (BLD-16). */
+export function conflictDetail(repo: string, tag: string, digest: string | null): string {
+  return `conflict: tag ${repo}:${tag} already holds ${digest ?? "an image"}, which envd didn't record as built; `
+    + `an admin who trusts it can adopt it with admin.imageAdopt, and the next build finds it present`;
+}
+
 /** What differs between the local builder and the builder VM. Paths are on the builder. */
 export interface BuilderHost {
   /** git/, files/, builds/<id>/ (context, log, result.json). */
@@ -305,8 +311,7 @@ export class ImageBuilder {
   private async conflict(c: Classified, push: { repo: string; tag: string }, tail: string[]): Promise<Classified> {
     if (!tail.some((l) => TAG_EXISTS.test(l))) return c;
     const digest = await this.host.pushedDigest(this.deps.registry!, push.repo, push.tag).catch(() => null);
-    return { ...c, detail: `conflict: tag ${push.repo}:${push.tag} already holds ${digest ?? "an image"}, which envd didn't record as built; `
-      + `an admin who trusts it can adopt it with admin.imageAdopt, and the next build finds it present` };
+    return { ...c, detail: conflictDetail(push.repo, push.tag, digest) };
   }
 
   /** Each build-time service on the builder, with how many running builds use it. */

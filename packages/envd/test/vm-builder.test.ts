@@ -13,15 +13,16 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runnerScript, type RunPlan } from "../src/agent/build/runner.js";
 import { START_IN_SLOT, VmBuilderHost, VmImageBuilder } from "../src/agent/build/vm-builder.js";
+import { REFRESH_MS, REGISTRY_CREDS, type RegistryGrant } from "../src/runtime/ec2/registry-access.js";
 import type { BuilderHandle, BuildRequest, RunnerResult } from "../src/protocol/images.js";
 import type { JobPayloads } from "../src/protocol/jobs.js";
 import type { ExecResult } from "../src/protocol/types.js";
 import type { BuilderVm } from "../src/runtime/ec2/builder.js";
-import { MutableRepositoryError, type EcrApi } from "../src/runtime/ec2/ecr.js";
+import type { S3Images } from "../src/runtime/ec2/s3-images.js";
 import type { StepContext } from "../src/runtime/types.js";
 import { installFakeDocker } from "./fake-docker.js";
 
-const REGISTRY = "123456789012.dkr.ecr.us-east-2.amazonaws.com";
+const REGISTRY = "127.0.0.1:5000";
 let restore: () => void;
 beforeAll(() => {
   restore = installFakeDocker();
@@ -199,6 +200,7 @@ class FakeBuilder {
   }
 }
 
+const GRANT: RegistryGrant = { bucket: "b", region: "us-east-2", folder: "org_a", creds: { accessKeyId: "AKIA-1", secretAccessKey: "s", sessionToken: "t", expiresAt: 1_800_000_000_000 } };
 const handle = (n: number): BuilderHandle => ({ region: "us-east-2", instanceId: `i-${n}`, volumeId: "", az: "us-east-2a", instanceType: "m7i.4xlarge", sshDir: `/tmp/x/i-${n}` });
 const ctx: StepContext = { log() {}, signal: new AbortController().signal, heartbeat: async () => {}, plugins: {} as never, now: () => Date.now() };
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -209,11 +211,10 @@ const request = (o: Partial<BuildRequest> = {}): BuildRequest => ({
 });
 const payload = (req: BuildRequest): JobPayloads["image_build"] => ({ buildId: "bld_1", requestHash: "h1", region: "us-east-2", request: req, secrets: { tok: "env:NPM" }, sshKeys: {} });
 
-function setup(o: { mutable?: boolean; digest?: string | null; store?: "containerd" | "classic"; found?: boolean; diskPct?: number } = {}) {
+function setup(o: { held?: string; digest?: string | null; store?: "containerd" | "classic"; found?: boolean; diskPct?: number } = {}) {
   const t = new FakeBuilder();
   if (o.store) t.store = o.store;
   if (o.diskPct !== undefined) t.diskPct = o.diskPct;
-  const repos: string[] = [];
   const caches: [string, number][] = [];
   /** The builds VMs were launched for, and the VMs terminated, in order. */
   const launched: { id: string; deadlineSeconds: number }[] = [];
@@ -225,20 +226,18 @@ function setup(o: { mutable?: boolean; digest?: string | null; store?: "containe
     terminate: async (h: BuilderHandle) => { terminated.push(h.instanceId); },
     list: async () => [], terminateAll: async () => 0, idleArmed: async () => t.armed, transport: async () => t,
   } as unknown as BuilderVm;
-  const ecr: EcrApi = {
-    ensureRepository: async (r) => {
-      repos.push(r);
-      if (o.mutable) throw new MutableRepositoryError(r);
-    },
-    ensureCacheRepository: async (r, days) => {
-      caches.push([r, days]);
-    },
-    tagDigest: async () => (o.digest === undefined ? "sha256:theirs" : o.digest),
-  };
+  /** The registry bucket: the tag holds `held` before a build starts, and `digest`, by default the build's, after. */
+  const images = {
+    keepCache: async (r: string, days: number) => { caches.push([r, days]); },
+    tagDigest: async () => (t.started ? o.digest ?? "sha256:pushed" : o.held ?? null),
+  } as unknown as S3Images;
   const params = { region: "us-east-2", instance_type: "m7i.4xlarge", root_gb: 60, abandon_days: 14, subnets: ["s"], security_group: "sg", instance_profile: "p", ami: "ami", max_parallel_builds: 2, pool_size: 0 };
   const recordsDir = mkdtempSync(join(tmpdir(), "records-"));
-  const b = new VmImageBuilder({ vm, params, recordsDir, secrets: async () => "s3cret", registry: REGISTRY, ecr, pollMs: 1 });
-  return { t, b, repos, caches, launched, terminated, recordsDir };
+  const b = new VmImageBuilder({
+    vm, params, recordsDir, secrets: async () => "s3cret", registry: REGISTRY, images, pollMs: 1,
+    registryGrant: async () => GRANT,
+  });
+  return { t, b, caches, launched, terminated, recordsDir };
 }
 
 describe("a VM per build (GH-983)", () => {
@@ -254,7 +253,7 @@ describe("a VM per build (GH-983)", () => {
   });
 
   it("terminates the VM of a build refused before it starts", async () => {
-    const { t, b, terminated } = setup({ mutable: true });
+    const { t, b, terminated } = setup({ held: "sha256:theirs" });
     expect(await b.build(payload(request()), ctx)).toMatchObject({ reason: "push_failed" });
     expect(terminated).toEqual(["i-1"]);
     expect(t.calls.some((c) => c.includes(START_IN_SLOT))).toBe(false);
@@ -265,6 +264,13 @@ describe("a VM per build (GH-983)", () => {
     expect(await b.build(payload(request()), ctx)).toMatchObject({ outcome: "built" });
     expect(launched).toEqual([]);
     expect(terminated).toEqual(["i-99"]);
+  });
+
+  it("leaves the registry of a build it goes back to running, and gives it fresh credentials, even when the tag is pushed (GH-1160)", async () => {
+    const { t, b } = setup({ found: true, held: "sha256:pushed" });
+    expect(await b.build(payload(request()), ctx)).toMatchObject({ outcome: "built" });
+    expect(t.calls.some((c) => c[0] === "sh" && c[2]?.includes("--name pixie-registry"))).toBe(false);
+    expect(t.calls.some((c) => c[0] === "sh" && c[2]?.includes(`mv ${REGISTRY_CREDS}.new ${REGISTRY_CREDS}`))).toBe(true);
   });
 
   it("refuses a build as disk_full when the VM's disk is too full, before anything runs", async () => {
@@ -286,7 +292,7 @@ describe("a VM per build (GH-983)", () => {
 describe("the organization's build cache in the registry (GH-983)", () => {
   const CACHE = `type=registry,ref=${REGISTRY}/rbb/x-cache:buildcache`;
 
-  it("imports from and exports to the image's own cache repository, which exists before the runner starts", async () => {
+  it("imports from and exports to the image's own cache repository beside it, through the builder's registry", async () => {
     const { t, b, caches } = setup();
     const p = payload(request());
     p.builderParams = { keep_hours: 168 };
@@ -294,8 +300,8 @@ describe("the organization's build cache in the registry (GH-983)", () => {
     const script = t.files.get("/var/lib/pixie-builder/builds/bld_1/run.sh")!;
     expect(script).toContain(`'--cache-from' '${CACHE}'`);
     expect(script).toContain(`'--cache-to' '${CACHE},mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true'`);
-    // The cache repository sits beside the image's, under the organization's prefix, kept the plan's keep_hours in days.
-    expect(caches).toEqual([["rbb/x-cache", 7]]);
+    // The cache repository sits beside the image's, in the organization's folder, kept the plan's keep_hours in days.
+    expect(caches).toEqual([["rbb/x", 7]]);
   });
 
   it("keeps the cache a day when the plan keeps it under a day, and 7 days when the job names no plan", async () => {
@@ -303,10 +309,10 @@ describe("the organization's build cache in the registry (GH-983)", () => {
     const p = payload(request());
     p.builderParams = { keep_hours: 1 };
     await a.b.build(p, ctx);
-    expect(a.caches).toEqual([["rbb/x-cache", 1]]);
+    expect(a.caches).toEqual([["rbb/x", 1]]);
     const c = setup();
     await c.b.build(payload(request()), ctx);
-    expect(c.caches).toEqual([["rbb/x-cache", 7]]);
+    expect(c.caches).toEqual([["rbb/x", 7]]);
   });
 
   it("still exports but never imports the cache for a no-cache build", async () => {
@@ -336,7 +342,7 @@ describe("builds on the builder VM", () => {
   });
 
   it("run as pixie-build-<id> in a build slot limited to the build's MemoryMax, with a private runtime directory for secrets (BLD-4)", async () => {
-    const { t, b, repos } = setup();
+    const { t, b } = setup();
     const ended = await b.build(payload(request()), ctx);
     expect(ended).toMatchObject({ outcome: "built", reason: "built", manifestDigest: "sha256:pushed", ref: `${REGISTRY}/rbb/x@sha256:pushed` });
     const run = t.calls.find((c) => c.includes(START_IN_SLOT))!;
@@ -352,14 +358,26 @@ describe("builds on the builder VM", () => {
     expect(script).toContain(`'--output' 'type=docker,name=${REGISTRY}/rbb/x:t1,compression=zstd,force-compression=true,oci-mediatypes=true'`);
     expect(script).not.toContain("'--load'");
     expect(script).not.toContain("s3cret");
-    // The repository exists, IMMUTABLE, before the runner starts.
-    expect(repos).toEqual(["rbb/x"]);
+    // The builder's registry runs, from settings written for this build, before the runner starts.
+    const creds = t.calls.findIndex((c) => c[0] === "sh" && c[2]?.includes(`mv ${REGISTRY_CREDS}.new ${REGISTRY_CREDS}`));
+    const registry = t.calls.findIndex((c) => c[0] === "sh" && c[2]?.includes("--name pixie-registry"));
+    expect(creds).toBeGreaterThanOrEqual(0);
+    expect(creds).toBeLessThan(registry);
+    expect(registry).toBeLessThan(t.calls.findIndex((c) => c.includes(START_IN_SLOT)));
     expect(t.calls.findIndex((c) => c[0] === "touch")).toBeLessThan(t.calls.findIndex((c) => c.includes(START_IN_SLOT)));
     // Staged secrets of a runner that is gone are removed.
     expect(t.calls).toContainEqual(expect.arrayContaining(["sh", "pixie-build-bld_1.service", "/run/pixie-stage/bld_1"]));
   });
 
-  it("fail with a conflict naming the tag and the digest that holds it when the push finds the tag taken (BLD-16)", async () => {
+  it("fail with a conflict naming the tag and the digest that holds it, before anything runs, when the tag already holds an image (BLD-16)", async () => {
+    const { t, b } = setup({ held: "sha256:theirs" });
+    const ended = await b.build(payload(request()), ctx);
+    expect(ended).toMatchObject({ outcome: "infrastructure", reason: "push_failed" });
+    expect(ended.detail).toMatch(/^conflict: tag rbb\/x:t1 already holds sha256:theirs, which envd didn't record as built; .*admin\.imageAdopt/);
+    expect(t.calls.some((c) => c.includes(START_IN_SLOT))).toBe(false);
+  });
+
+  it("fail with the same conflict when another push took the tag while the build ran (BLD-16)", async () => {
     const { t, b } = setup({ digest: "sha256:theirs" });
     t.onStart = () => ({ status: "push", exitCode: 1, builderVersion: "v", startedAt: 1, endedAt: 2 });
     t.log = "pixie: docker push x\ntag invalid: The image tag 't1' already exists in the 'rbb/x' repository and cannot be overwritten because the repository is immutable.\n";
@@ -389,14 +407,9 @@ describe("builds on the builder VM", () => {
     expect(await b.build(payload(request()), ctx)).toMatchObject({ outcome: "infrastructure", reason: "host_lost", detail: expect.stringMatching(/stopped without a cancel from envd/) });
   });
 
-  it("refuse a repository that lets tags be overwritten, before anything runs (BLD-15)", async () => {
-    const { t, b } = setup({ mutable: true });
-    expect(await b.build(payload(request()), ctx)).toMatchObject({ reason: "push_failed", detail: expect.stringMatching(/lets tags be overwritten.*put-image-tag-mutability/) });
-    expect(t.calls.some((c) => c.includes(START_IN_SLOT))).toBe(false);
-  });
 
-  it("are found present from ECR alone: resolving launches no builder", async () => {
-    const { t, b, launched } = setup({ digest: "sha256:pushed" });
+  it("are found present from the registry bucket alone: resolving launches no builder", async () => {
+    const { t, b, launched } = setup({ held: "sha256:pushed" });
     expect(await b.check([{ output: { push: { repo: "rbb/x", tag: "t1" } }, manifestDigest: "sha256:pushed", requestHash: "h" }])).toEqual([{ present: true }]);
     expect(await b.check([{ output: { push: { repo: "rbb/x", tag: "t1" } }, manifestDigest: "sha256:other", requestHash: "h" }])).toEqual([{ present: false }]);
     expect(launched).toEqual([]);
@@ -407,10 +420,36 @@ describe("builds on the builder VM", () => {
 describe("waiting on a build (BLD-12)", () => {
   it("touches last-contact at most once a minute", async () => {
     const t = new FakeBuilder();
-    const h = new VmBuilderHost(t as never, { ensureRepository: async () => {}, ensureCacheRepository: async () => {}, tagDigest: async () => null });
+    const h = new VmBuilderHost(t as never, { tagDigest: async () => null } as unknown as S3Images);
     await h.waiting();
     await h.waiting();
     expect(t.calls).toEqual([["touch", "/var/lib/pixie-builder/last-contact"]]);
+  });
+
+  it("gives the builder's registry fresh credentials every 20 minutes for as long as a build runs, since a build may outlast them (GH-1160)", async () => {
+    const { t, b } = setup();
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      t.onStart = () => null;
+      const writes = () => t.calls.filter((c) => c[0] === "sh" && c[2]?.includes(`mv ${REGISTRY_CREDS}.new ${REGISTRY_CREDS}`)).length;
+      const polls = () => t.calls.filter((c) => c[1] === "is-active" && !c.includes("--quiet")).length;
+      const ended = b.build(payload(request()), ctx);
+      await until(() => t.started && polls() > 0);
+      // Written once before the registry started; polling within REFRESH_MS writes nothing more.
+      expect(writes()).toBe(1);
+      const seen = polls();
+      await until(() => polls() > seen + 3);
+      expect(writes()).toBe(1);
+      now += REFRESH_MS;
+      await until(() => writes() === 2);
+      now += REFRESH_MS;
+      await until(() => writes() === 3);
+      t.result = { status: "ok", exitCode: 0, manifestDigest: "sha256:pushed", configDigest: "sha256:cfg", builderVersion: "v", startedAt: 1, endedAt: 2 };
+      expect(await ended).toMatchObject({ outcome: "built" });
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("keeps touching last-contact each minute for as long as a build runs", async () => {
