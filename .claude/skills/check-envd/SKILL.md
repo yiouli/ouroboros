@@ -4,15 +4,15 @@ description: Run envd's checks (packages/envd, packages/env-spec, packages/verif
 ---
 | Check | Command | Targeted |
 | --- | --- | --- |
-| typecheck | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- pnpm --filter "@pixie/envd..." typecheck` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- pnpm --filter <pkg> typecheck` |
-| test | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- pnpm --filter "@pixie/envd..." test` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- pnpm --filter <pkg> exec vitest run <files>` |
-| open-boundary | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- sh -c 'node --test scripts/check-open-boundary.test.mjs && node scripts/check-open-boundary.mjs'` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- node scripts/check-open-boundary.mjs` |
+| typecheck | `pixie-env up --services envd --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- pnpm --filter "@pixie/envd..." typecheck` | `pixie-env up --services envd --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- pnpm --filter <pkg> typecheck` |
+| test | `pixie-env up --services envd --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- pnpm --filter "@pixie/envd..." test` | `pixie-env up --services envd --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- pnpm --filter <pkg> exec vitest run <files>` |
+| open-boundary | `pixie-env up --services envd --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- sh -c 'node --test scripts/check-open-boundary.test.mjs && node scripts/check-open-boundary.mjs'` | `pixie-env up --services envd --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- node scripts/check-open-boundary.mjs` |
 
 ## Run (agent path)
 
 envd's checks run in the worktree's environment on Pixie's hosted service, in its `envd` service, whose image
 (`packages/envd/env/Dockerfile`) installs the whole workspace and builds envd, env-spec and verify the way CI does.
-Each command in the header above first runs the launch, `pixie-env up --wait 1800`, which takes seconds when the
+Each command in the header above first runs the launch, `pixie-env up --services envd --wait 1800`, which takes seconds when the
 environment is already up and rebuilds the `envd` image when envd's files changed, then runs the check with
 `pixie-env exec <env> envd -- ...` from `/repo` in that container. The environment's lifecycle is the `run-envd`
 skill's: these checks leave it up.
@@ -29,7 +29,7 @@ skill's: these checks leave it up.
 4. **One test file**: the targeted test form above, such as
 
    ```bash
-   pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" envd -- \
+   pixie-env up --services envd --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" envd -- \
      pnpm --filter @pixie/envd exec vitest run test/account-stack.test.ts
    # Test Files  1 passed (1)   Tests  30 passed (30)   about 17 s
    ```

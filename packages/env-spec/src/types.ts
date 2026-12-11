@@ -268,6 +268,8 @@ export interface CompiledEnv {
   lifecycle: LifecycleSpec;
   /** The stack's active services, sorted. */
   services: string[];
+  /** The services `pixie-env up --services` asked for, with what they depend on: the only ones the start step names. */
+  selected?: string[];
   /** Digest of every spec input; goes into the evidence fingerprint. */
   specDigest: string;
 }

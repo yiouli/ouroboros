@@ -175,7 +175,7 @@ export class Controller extends EventEmitter implements JobSource, EnvDirectory 
       if (req.holdMs !== undefined && req.holdMs !== existing.hold_ms) await this.store.updateEnv(existing.id, { hold_ms: req.holdMs }, this.now());
       const pub = publicPatch(existing, req.public);
       if (pub) await this.store.updateEnv(existing.id, pub, this.now());
-      const same = !pub && existing.desired.source?.treeId === fp.treeId && existing.desired.specDigest === req.specDigest;
+      const same = !pub && existing.desired.source?.treeId === fp.treeId && existing.desired.specDigest === req.specDigest && sameServices(existing.desired.services, req.services);
       if (existing.phase === "ready" && same && existing.generation === existing.served_generation && !existing.desired.sleep && !existing.desired.destroy) {
         return await this.status(existing.id);
       }
@@ -186,12 +186,16 @@ export class Controller extends EventEmitter implements JobSource, EnvDirectory 
         const desired: Desired = { ...cur.desired, sleep: false, destroy: false };
         const patch: Partial<EnvRow> = { desired };
         // A changed public switch changes ENV_PUBLIC_URL_<route>, so the next generation compiles the stack again.
-        const changed = cur.desired.source?.treeId !== fp.treeId || cur.desired.specDigest !== req.specDigest || pub !== null;
+        // So does a different choice of services, which the compile narrows the spec to (GH-1149).
+        const changed = cur.desired.source?.treeId !== fp.treeId || cur.desired.specDigest !== req.specDigest || pub !== null
+          || !sameServices(cur.desired.services, req.services);
         if (changed) {
           patch.generation = cur.generation + 1;
           desired.source = fp;
           desired.specDigest = req.specDigest;
           desired.forceBuild = [];
+          if (req.services) desired.services = req.services;
+          else delete desired.services;
         }
         if (cur.phase === "failed") Object.assign(patch, this.retryPatch(cur, changed));
         await s.updateEnv(cur.id, patch, this.now());
@@ -209,7 +213,7 @@ export class Controller extends EventEmitter implements JobSource, EnvDirectory 
     const dl = deadlines(now, now, defaultLifecycle(project));
     const desired: Desired = {
       source: fp, specDigest: req.specDigest,
-      forceBuild: [], destroy: false, sleep: false,
+      forceBuild: [], destroy: false, sleep: false, ...(req.services ? { services: req.services } : {}),
       host: hostOf(project.runtimes.params[runtime] ?? {}, this.deps.sizeHost?.(req.claims)),
     };
     await this.store.tx(async (s) => {
@@ -888,6 +892,7 @@ export class Controller extends EventEmitter implements JobSource, EnvDirectory 
       gateway: this.deps.config.gateway,
       ...(data.length ? { dataOutputs: Object.fromEntries(data.map(([name, st]) => [name, { ...st.outputs }])) } : {}),
       ...(this.publicNamesOf(env) ? { public: this.publicNamesOf(env)! } : {}),
+      ...(env.desired.services ? { select: env.desired.services } : {}),
     };
   }
 
@@ -1291,4 +1296,9 @@ export function publicPatch(env: Pick<EnvRow, "public_token" | "public_provider"
 export function publicToken(): string {
   const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
   return Array.from({ length: 10 }, () => alphabet[randomInt(alphabet.length)]).join("");
+}
+
+/** Whether two env_up service choices start the same services; absent is every service. */
+function sameServices(a: string[] | undefined, b: string[] | undefined): boolean {
+  return [...a ?? []].sort().join() === [...b ?? []].sort().join() && !a === !b;
 }

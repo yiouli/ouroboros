@@ -6,10 +6,10 @@ description: Launch envd built from this checkout in the worktree's environment 
 | Fact | Value |
 | --- | --- |
 | Prerequisites | `node >=22.13, pnpm 11 through corepack (corepack enable), Docker, for the local-compose runtime and the Docker e2e suite` |
-| Setup | `pixie-env up --wait 1800` |
-| Build | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- pnpm --filter "@pixie/envd..." build` |
+| Setup | `pixie-env up --services envd --wait 1800` |
+| Build | `pixie-env up --services envd --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" envd -- pnpm --filter "@pixie/envd..." build` |
 | Config | `PIXIE_ENV_HOME=envd's state directory (cli.token, mcp.token, envd.sock, env.db, envd.log, config.yaml); /var/lib/envd in the environment's image, ~/.pixie-env by default, PIXIE_ENV_LOG_LEVEL=log level, info by default, config.yaml=optional, in the state directory: gateway.port (7480), mcp.port (7481), projects, and the hosted block; the environment's envd runs without one, PIXIE_ENV_TOKEN=overrides the token pixie-env reads from cli.token` |
-| Launch | `pixie-env up --wait 1800` |
+| Launch | `pixie-env up --services envd --wait 1800` |
 | Ready check | `pixie-env status \| grep -q '· envd running (healthy)'` |
 | Surface | `cli` |
 | Driver | `bash .claude/skills/run-envd/drive.sh` |
@@ -25,7 +25,7 @@ worktree's environment on Pixie's hosted service, beside the other units' servic
 daemon. From the worktree root:
 
 ```bash
-pixie-env up --wait 1800                     # the Launch above; seconds when already up, minutes when an image rebuilds
+pixie-env up --services envd --wait 1800                     # the Launch above; seconds when already up, minutes when an image rebuilds
 bash .claude/skills/run-envd/drive.sh        # about 2 s; ends "run-envd: driven (version, ls, gateway, lint, mcp, token)", exit 0
 ```
 
@@ -59,5 +59,7 @@ Stop: the environment is shared by every unit in the spec, so take it down only 
 - **`pixie-env up` sends the whole worktree, untracked files included**: when another session deletes or moves a
   file while the up reads the tree, the up fails with `git add failed: fatal: unable to stat '<file>'` (seen in
   `~/.pixie-env/envd.log` while several agents edited this worktree). Run the up again.
-- **The environment holds every unit's services**, so an up after another unit's change rebuilds that unit's
-  image too, and its readiness waits on all of them.
+- **`--services envd` starts only envd.** An environment brought up without it, or by another unit's skill with
+  another list, moves to a new generation on the next launch here; services an earlier, wider up started keep
+  running, and readiness waits only on envd. A pixie-env or hosted service from before the flag ignores it and
+  starts every service.

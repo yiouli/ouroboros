@@ -1,6 +1,6 @@
 import type { StepPayloads } from "../inputs.js";
 import { posix } from "node:path";
-import { COMPILED_FILES, pinImages } from "@pixie/env-spec";
+import { COMPILED_FILES, EDGE_SERVICE, pinImages } from "@pixie/env-spec";
 import { jobError, type JobPayloads } from "../../protocol/jobs.js";
 import type { StepEnv } from "../executor.js";
 import { handleOf, hostPaths, requireExpiry } from "./common.js";
@@ -19,7 +19,9 @@ export async function start(s: StepEnv): Promise<unknown> {
     const t = await s.runtime.transport(h);
     await t.writeFile(posix.join(hostPaths(p.compiled).compiledDir, COMPILED_FILES.overlay), pinned.files[COMPILED_FILES.overlay]!);
   }
-  const ticket = await s.runtime.up(h, p.compiled, { generation: s.job.generation, ...(p.services ? { services: p.services } : {}) }, s.ctx);
+  // A selection names its services and the edge proxy, which nothing depends on but every route goes through (GH-1149).
+  const services = p.services ?? (p.compiled.selected ? [...p.compiled.selected, EDGE_SERVICE] : undefined);
+  const ticket = await s.runtime.up(h, p.compiled, { generation: s.job.generation, ...(services ? { services } : {}) }, s.ctx);
   s.ctx.log({ level: "info", msg: `boot ${ticket.bootId} started${p.warm ? " (warm)" : ""}` });
   const out = await s.runtime.awaitBoot(h, ticket, p.compiled.ready.timeoutMs, s.ctx);
   const finishedAt = s.ctx.now();
