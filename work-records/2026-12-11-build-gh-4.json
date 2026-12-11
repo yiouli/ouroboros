@@ -49,7 +49,7 @@
     {
       "id": "T3",
       "title": "T3: Land it: push onto PR #5's branch, retarget PR #5 to dev, write its Proof section, mark it ready, get CI green, merge, and rerun the rule test on dev.",
-      "state": "building"
+      "state": "done"
     }
   ],
   "prs": [
@@ -60,5 +60,5 @@
     "criteria": 8,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T22:08:01.056Z"
+  "updated_at": "2026-12-11T22:08:01.134Z"
 }
