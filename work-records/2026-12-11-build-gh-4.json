@@ -44,7 +44,7 @@
     {
       "id": "T2",
       "title": "T2: Run the eval in the ob service: uploads-screenshot on the skill change (at least 2 of 3), its teeth (fails), and the existing proof eval's shows-evidence (at least 2 of 3). Done when all three results are in and match.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T3",
@@ -58,5 +58,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:27:41.297Z"
+  "updated_at": "2026-12-11T20:38:26.604Z"
 }
