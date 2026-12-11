@@ -923,17 +923,17 @@ describe("no movement", () => {
       workId: "w1",
       reason: "no_movement",
       text: "",
-      dueAt: T0 - 90 * MINUTE,
+      dueAt: T0 - 12 * MINUTE,
     });
-    db.markSent(id, T0 - 90 * MINUTE);
-    db.answer(id, "Still running the suite", T0 - 80 * MINUTE);
+    db.markSent(id, T0 - 12 * MINUTE);
+    db.answer(id, "Still running the suite", T0 - 10 * MINUTE);
     const next = snap(T0, [session()], [stale()]);
     expect(kinds(diff(next, next, T0, settings(), db))).not.toContain("no_movement");
-    // Two hours after the answer, with the work moved since the check, the session is checked again.
-    const later = T0 - 80 * MINUTE + 2 * HOUR;
-    const moved = snap(later, [session()], [work({ updatedAt: T0 - 85 * MINUTE })]);
+    // Fifteen minutes after the answer, with the work moved since the check, the session is checked again.
+    const later = T0 - 10 * MINUTE + 15 * MINUTE;
+    const moved = snap(later, [session()], [work({ updatedAt: T0 - 11 * MINUTE })]);
     expect(only(diff(next, moved, later, settings(), db), "no_movement")).toEqual([
-      { kind: "no_movement", key: "work:w1", sessionId: "s1", since: T0 - 80 * MINUTE },
+      { kind: "no_movement", key: "work:w1", sessionId: "s1", since: T0 - 10 * MINUTE },
     ]);
   });
 
