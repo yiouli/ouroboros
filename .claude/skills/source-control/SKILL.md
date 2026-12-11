@@ -17,9 +17,10 @@ from, by hand on GitHub. To release, an agent opens a pull request from `dev` in
 merge it. A Claude Code hook on the owner's machine (`~/.claude/hooks/ouroboros-main-guard.mjs`) refuses an agent's
 merge or push into `main`.
 
-CI (`.github/workflows/ci.yml`) runs once before a merge into `main`: when a pull request into `main` is opened
-ready or marked ready for review. A pull request into `dev`, a push, a draft or a stacked pull request runs
-nothing; re-run it by hand with `gh workflow run ci --ref <branch>` after pushing a fix.
+CI (`.github/workflows/ci.yml`) runs on a pull request into `main` when it is opened ready, marked ready, or
+pushed to. GitHub refuses a merge into `main` until that pull request's `unit` and `docker-e2e` checks pass; a run
+started by hand with `gh workflow run` doesn't count. A pull request into `dev`, a draft or a stacked pull request
+runs nothing. The bundles workflow pushes its rebuilt bundles to `main` with a deploy key the rule lets through.
 
 **Check access** with the call above. It prints `{"viewerPermission":"ADMIN"}` for the owner.
 
