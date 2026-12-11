@@ -6,12 +6,13 @@
 import type { ControlApi, EnvRecord, LocalOps, ProgressFn } from "../protocol/control.js";
 import { auditableRequest } from "../protocol/images.js";
 import { evidenceSummary, runResult } from "@pixie/verify";
-import { IpcError, UP_WAIT_MAX_S, WAIT_MAX_S, type Method, type Params } from "../protocol/ipc.js";
+import { IpcError, UP_WAIT_MAX_S, WAIT_MAX_S, SECRET_CALL_MS, within, type Method, type Params, type StepFn } from "../protocol/ipc.js";
 import type { AgentRpc } from "../protocol/live.js";
 import { redact, redactValue } from "../protocol/redact.js";
 import { parseCsv, psqlArgv, readOnlyViolation, sqlScript } from "../protocol/sql.js";
 import { allowsEnv, allowsMethod, hashToken, mintToken, type TokenScope, type TokenStore } from "../protocol/tokens.js";
 import type { Clock, EnvStatus, LogLine } from "../protocol/types.js";
+import type { Logger } from "../log.js";
 
 /** A minted token's lifetime when the caller names none, as `pixie-env mcp-config` uses. */
 export const DEFAULT_TOKEN_TTL_HOURS = 72;
@@ -33,10 +34,12 @@ export interface ApiDeps {
   publicLogin?: () => Promise<{ connector: string; domain: string }>;
   /** A hosted service's project secrets, set on the project's executor through the relay. Absent self-hosted. */
   secrets?: {
-    set(project: string, name: string, value: Uint8Array): Promise<{ name: string }>;
-    list(project: string): Promise<{ names: string[] }>;
-    remove(project: string, name: string): Promise<{ removed: boolean }>;
+    set(project: string, name: string, value: Uint8Array, step: StepFn): Promise<{ name: string }>;
+    list(project: string, step: StepFn): Promise<{ names: string[] }>;
+    remove(project: string, name: string, step: StepFn): Promise<{ removed: boolean }>;
   };
+  /** envd's log, which records a secret call that ran out of time. */
+  log?: Logger;
   /**
    * This machine's gateway, which every env URL a person opens goes through. The control plane builds an env's URLs
    * once, for every machine (a hosted one names port 7480), so each status this API answers names this port instead.
@@ -87,6 +90,19 @@ export class Api {
   }
 
   async handle<M extends Method>(scope: TokenScope, method: M, params: Params[M], progress: ProgressFn = () => {}): Promise<unknown> {
+    if (!method.startsWith("secret.")) return this.handled(scope, method, params, progress, () => {});
+    // A secret call, its audit included, answers or fails within SECRET_CALL_MS, naming the step it was on (GH-3).
+    const p = params as Params["secret.set"];
+    const project = p.project ?? scope.project ?? "the project";
+    let waiting = `asking the control plane where ${project} runs`;
+    return within(this.handled(scope, method, params, progress, (s) => { waiting = s; }), SECRET_CALL_MS, () => {
+      this.deps.log?.warn("a secret call timed out", { method, project, waiting });
+      const late = method === "secret.set" ? ` ${p.name} may still be set: run pixie-env secret list before setting it again.` : " Try again in a minute.";
+      return new IpcError("busy", `the hosted service didn't answer within ${SECRET_CALL_MS / 1000} s: envd was ${waiting}.${late}`);
+    });
+  }
+
+  private async handled(scope: TokenScope, method: Method, params: unknown, progress: ProgressFn, step: StepFn): Promise<unknown> {
     const now = this.deps.clock.now();
     const envRef = (params as { env?: string }).env;
     const env = envRef ? await this.deps.control.find(envRef) ?? undefined : undefined;
@@ -97,13 +113,15 @@ export class Api {
         if (!allowsEnv(scope, env)) throw new IpcError("forbidden", `env ${env.slug} belongs to another principal`);
         if (method.startsWith("env.")) await this.deps.control.activity([env.id], now);
       }
-      const result = await this.dispatch(scope, method, params, env, progress);
+      const result = await this.dispatch(scope, method, params, env, progress, step);
+      step("recording the call in the hosted service's audit log");
       // A run waiting for a lock, or holding it, asks every few seconds: its release is audited, its asks are not.
       if (method === "lock.ask") return result;
       const logged = await this.auditable(method, params);
       await this.audit(now, scope.principal, method, env?.id ?? (result as { id?: string } | null)?.id ?? null, logged.detail, env, logged.paths);
       return result;
     } catch (err) {
+      step("recording the call in the hosted service's audit log");
       const logged = await this.auditable(method, params);
       await this.audit(now, scope.principal, method, env?.id ?? null, { params: logged.detail, error: err instanceof Error ? err.message : String(err) }, env, logged.paths);
       // An unexpected error goes to envd's log as well as to the caller: it may quote a command or its output,
@@ -152,7 +170,7 @@ export class Api {
     return { detail: { ...rest, ...(key ? { envKey: key } : {}) }, paths: [worktree, ...(top && top !== worktree ? [top] : [])] };
   }
 
-  private async dispatch(scope: TokenScope, method: Method, params: unknown, env: EnvRecord | undefined, progress: ProgressFn): Promise<unknown> {
+  private async dispatch(scope: TokenScope, method: Method, params: unknown, env: EnvRecord | undefined, progress: ProgressFn, step: StepFn): Promise<unknown> {
     const c = this.deps.control;
     switch (method) {
       case "env.up": {
@@ -247,9 +265,9 @@ export class Api {
         const secrets = this.deps.secrets;
         if (!secrets) throw new IpcError("invalid", "secrets are set through envd only on a hosted service; here they are refs in ~/.pixie-env/config.yaml, under projects.<name>.secrets");
         const project = await this.projectOf(scope, p);
-        if (method === "secret.list") return { project, names: (await secrets.list(project)).names };
-        if (method === "secret.remove") return { project, name: p.name, removed: (await secrets.remove(project, p.name)).removed };
-        await secrets.set(project, p.name, Buffer.from(p.value, "base64"));
+        if (method === "secret.list") return { project, names: (await secrets.list(project, step)).names };
+        if (method === "secret.remove") return { project, name: p.name, removed: (await secrets.remove(project, p.name, step)).removed };
+        await secrets.set(project, p.name, Buffer.from(p.value, "base64"), step);
         return { project, name: p.name };
       }
       case "lock.ask":
