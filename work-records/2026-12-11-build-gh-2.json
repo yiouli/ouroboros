@@ -37,7 +37,7 @@
     {
       "id": "C11",
       "text": "The old runners are gone. `git ls-files tests/ouroboros/hello-bench/run.mjs tests/ouroboros/build-bench/run-hosted.mjs` prints nothing. `git grep -n 'hello-bench/run.mjs\\|run-hosted'` finds nothing. The hello-bench, build-bench and hello-build READMEs each give the shared runner's command.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C12",
@@ -76,5 +76,5 @@
     "criteria": 12,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:39:51.408Z"
+  "updated_at": "2026-12-11T20:46:01.894Z"
 }
