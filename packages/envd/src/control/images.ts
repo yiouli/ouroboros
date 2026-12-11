@@ -14,7 +14,7 @@ import {
 } from "../protocol/images.js";
 import { IpcError, type Params } from "../protocol/ipc.js";
 import type { ImageRpc, JobPayloads, JobReport } from "../protocol/jobs.js";
-import { allowsRepo, type TokenScope } from "../protocol/tokens.js";
+import { allowsBuildSecret, allowsRepo, type TokenScope } from "../protocol/tokens.js";
 import type { Clock, Peak } from "../protocol/types.js";
 import type { ImageJobs, ProjectSettings } from "./controller.js";
 import { BUILDER_RESERVE_GB, decideBuild, LOCAL_BUILDER_RESERVE_GB, typeMemoryGb } from "./reconcile.js";
@@ -411,8 +411,12 @@ export class ImageService extends EventEmitter implements ImageJobs {
     if (region !== "local" && "load" in req.output) throw bad("load is for the local builder; a builder VM pushes to the registry");
     if (req.memoryGb !== undefined && !(req.memoryGb > 0)) throw bad("memoryGb must be positive");
     for (const f of req.readFiles ?? []) if (!isAbsolute(f.path)) throw bad(`readFiles path ${f.path} must be absolute`);
-    for (const s of req.secrets ?? []) if (!p.secrets[s.ref]) throw bad(`secret ${s.ref} isn't one projects.${p.name}.secrets holds`);
+    for (const s of req.secrets ?? []) {
+      if (!allowsBuildSecret(scope, s.ref)) throw new IpcError("forbidden", `this token may not mount secret ${s.ref}: a build that mounts a secret can print it, so the token's images.secrets must list it`);
+      if (!p.secrets[s.ref]) throw bad(`secret ${s.ref} isn't one projects.${p.name}.secrets holds`);
+    }
     for (const s of req.ssh ?? []) {
+      if (!allowsBuildSecret(scope, s.keyRef)) throw new IpcError("forbidden", `this token may not mount deploy key ${s.keyRef}: the token's images.secrets must list it`);
       if (s.keyRef === "build_ssh_key" ? !p.buildSshKey : !p.secrets[s.keyRef]) throw bad(`deploy key ${s.keyRef} isn't held by the operator profile (projects.${p.name}.build_ssh_key)`);
     }
     for (const [h, ip] of Object.entries(req.extraHosts ?? {})) if (!/^[\d.:a-fA-F]+$/.test(ip)) throw bad(`extraHosts ${h} must map to an address, not ${ip}`);

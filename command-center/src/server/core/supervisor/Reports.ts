@@ -177,6 +177,22 @@ export type ProjectOverview = {
 /** How often the owner hears that work records can't be read, while they can't (supervisor design, Failures). */
 const OB_NOTICE_EVERY_MS = 24 * 60 * 60_000;
 
+/** A setup's milestones where their names differ from a build's (GH-1153). */
+const SETUP_MILESTONE_NAMES: Record<number, string> = {
+  1: "Setup started",
+  2: "Picks recorded",
+  3: "What to set up recorded",
+  5: "Units started",
+  8: "Setup progress",
+  9: "Set up",
+};
+
+/** A milestone's name, in a setup's words for a setup. */
+const milestoneName = (n: number, kind: WorkFacts["kind"]): string =>
+  (kind === "setup" ? SETUP_MILESTONE_NAMES[n] : undefined) ??
+  MILESTONE_NAMES[n] ??
+  `Milestone ${n}`;
+
 /** The nine milestones' names (supervisor design, Updates). */
 export const MILESTONE_NAMES: Record<number, string> = {
   1: "Build started",
@@ -255,13 +271,20 @@ const pieceAt = (all: Map<WorkKey, Piece>, key: string): Piece | undefined =>
 
 type SummaryInput = Extract<WriterInput, { kind: "summary" }>;
 
+/** A setup's name: "Setting up" and its project's folder name. */
+const setupName = (projectDir: string): string =>
+  `Setting up ${projectDir.split("/").findLast((p) => p !== "") ?? projectDir}`;
+
 /** A piece of work as the writer sees it; `session` is the one it speaks of, else the latest active. */
 export const workOf = (piece: Piece, session?: SessionFacts): WriterWork => {
   const s = session ?? [...piece.sessions].sort((a, b) => lastActive(b) - lastActive(a))[0];
   const w = piece.work;
   return {
+    ...(w?.kind === undefined ? {} : { kind: w.kind }),
     ticket: w?.ticket ?? null,
-    title: w?.ticketView?.title ?? s?.title ?? "Untitled session",
+    title:
+      w?.ticketView?.title ??
+      (w?.kind === "setup" ? setupName(w.projectDir) : (s?.title ?? "Untitled session")),
     stage: w?.stage ?? null,
     tasks: w?.tasks ?? [],
     criteria: w?.criteria ?? [],
@@ -797,7 +820,7 @@ export class Reports {
       workKey: key,
       state: workStateOf(key, piece, db),
       ...namesOf(piece),
-      stage: STAGE_WORDS[w.stage],
+      stage: w.kind === "setup" && w.stage === "building" ? "Setting up" : STAGE_WORDS[w.stage],
       progress: progressOf(w),
       actions: await this.actionsOf(key, piece),
       pullRequests: w.pullRequests.map((p) => ({
@@ -808,7 +831,7 @@ export class Reports {
       latest:
         milestone === null || n === null
           ? null
-          : { text: MILESTONE_NAMES[n] ?? `Milestone ${n}`, at: milestone.at },
+          : { text: milestoneName(n, w.kind), at: milestone.at },
       dive: this.diveOf(piece),
     };
   }
@@ -1261,7 +1284,7 @@ export class Reports {
       const link = m[2] ?? pieceAt(all, r.work_key)?.work?.ticketView?.url ?? null;
       reached.set(r.work_key, [
         ...(reached.get(r.work_key) ?? []),
-        { name: MILESTONE_NAMES[n] ?? `Milestone ${n}`, link },
+        { name: milestoneName(n, pieceAt(all, r.work_key)?.work?.kind), link },
       ]);
     }
     const entry = (key: string, piece: Piece, work: WriterWork = workOf(piece)): SummaryWork => ({

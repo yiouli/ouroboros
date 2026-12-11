@@ -48,6 +48,11 @@ export interface MergedService {
   def: ComposeService;
   /** Absolute directory relative paths in this service resolve against (compose semantics). */
   baseDir: string;
+  /**
+   * What `extends` brings in, its chain resolved and its relative paths made absolute: the policy lint reads it with
+   * `def`, since Compose merges it in at `up` (design §14.3). Compiling uses `def` alone and lets Compose merge.
+   */
+  extended?: ComposeService;
 }
 
 export interface ExposeRule {
@@ -234,6 +239,11 @@ export interface CompileContext {
 
 export interface CompiledEnv {
   project: string;
+  /**
+   * What the operator allows the project (`projects.<p>.allow`), which the executor sets after compiling: the runtime
+   * checks Compose's rendered model against it before every boot (design §14.3). Unset allows nothing.
+   */
+  policy?: { allow: readonly ("privileged" | "host_namespaces" | "docker_sock" | "devices" | "cap_add" | "outside_mounts")[] };
   /** `-p <slug> --project-directory … -f … --env-file … --profile …`; append the compose command. */
   composeArgs: string[];
   /** Files to write under `paths.compiledDir`, keyed by relative path. */

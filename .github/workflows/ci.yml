@@ -1,11 +1,13 @@
-# Type checks, unit suites and the Docker suites that fit a hosted runner, on every PR whatever its base
-# (stacked PRs included), on main, and on sprint branches as they're pushed.
+# Type checks, unit suites and the Docker suites that fit a hosted runner, before a merge into main: on a pull
+# request into main that is opened ready, marked ready, or pushed to while ready, and by hand. main takes only
+# commits whose unit and docker-e2e checks passed (GH-18), and only a pull request's own run counts for it.
+# Drafts and pull requests into dev or a stack branch run nothing (GH-16).
 name: ci
 
 on:
   pull_request:
-  push:
-    branches: [main, "sprint/**"]
+    branches: [main]
+    types: [opened, reopened, ready_for_review, synchronize]
   workflow_dispatch:
 
 concurrency:
@@ -17,6 +19,7 @@ permissions:
 
 jobs:
   unit:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -39,6 +42,7 @@ jobs:
         run: pnpm --filter "@pixie/envd..." test
 
   docker-e2e:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

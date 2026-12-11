@@ -11,9 +11,16 @@ description: Reach this project's repository on GitHub with the access ob needs.
 
 ## Work with the repository
 
-The repository is `yiouli/ouroboros` on GitHub. Its trunk is `main`, and every pull request targets it
-unless it stacks on another open one. CI (`.github/workflows/ci.yml`) runs on every pull request, on `main`
-and on `sprint/**` branches.
+The repository is `yiouli/ouroboros` on GitHub. Its trunk is `dev`: agents branch from `dev`, and every pull
+request targets it unless it stacks on another open one. Only the owner merges into `main`, which the plugin ships
+from, by hand on GitHub. To release, an agent opens a pull request from `dev` into `main` and asks the owner to
+merge it. A Claude Code hook on the owner's machine (`~/.claude/hooks/ouroboros-main-guard.mjs`) refuses an agent's
+merge or push into `main`.
+
+CI (`.github/workflows/ci.yml`) runs on a pull request into `main` when it is opened ready, marked ready, or
+pushed to. GitHub refuses a merge into `main` until that pull request's `unit` and `docker-e2e` checks pass; a run
+started by hand with `gh workflow run` doesn't count. A pull request into `dev`, a draft or a stacked pull request
+runs nothing. The bundles workflow pushes its rebuilt bundles to `main` with a deploy key the rule lets through.
 
 **Check access** with the call above. It prints `{"viewerPermission":"ADMIN"}` for the owner.
 
@@ -45,8 +52,8 @@ under `plugins/ouroboros/` belong to no package; they ship as the `ob` unit.
 
 ## Gotchas
 
-- **Other sessions share this machine and this repo.** Work in a worktree of your own, never on `main` in
+- **Other sessions share this machine and this repo.** Work in a worktree of your own, never on `dev` or `main` in
   the main checkout.
-- **Stacked pull requests** have a base other than `main`, and CI runs on them too.
+- **Stacked pull requests** have a base other than `dev`, and CI doesn't run on them.
 
 ## Troubleshooting

@@ -269,8 +269,11 @@ export class FakeRuntime implements Runtime {
   async stage(_h: RuntimeHandle, _c: CompiledEnv, secrets: Record<string, string>) {
     this.hit("stage", Object.keys(secrets));
   }
-  async up(_h: RuntimeHandle, _c: CompiledEnv, req: { generation: number }, ctx: StepContext): Promise<BootTicket> {
+  /** The allow list each boot's compile carried, for the rendered policy check. */
+  upPolicies: (CompiledEnv["policy"] | undefined)[] = [];
+  async up(_h: RuntimeHandle, c: CompiledEnv, req: { generation: number }, ctx: StepContext): Promise<BootTicket> {
     this.hit("up", req.generation);
+    this.upPolicies.push(c.policy);
     if (this.hold.up) await abortable(this.hold.up, ctx.signal);
     const bootId = `boot-${this.calls.length}`;
     this.boots.set(bootId, this.clock.now());

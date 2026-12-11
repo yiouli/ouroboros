@@ -50,6 +50,9 @@ export class TenantSecrets {
       const body = await this.d.store.get(this.index(tenant, project));
       const read = body ? (JSON.parse(body.toString("utf8")) as { names?: unknown }).names : [];
       names = Array.isArray(read) ? read.filter((n): n is string => typeof n === "string" && NAME.test(n)).sort() : [];
+      // A change made while this read was out wins: it wrote the list after the read began.
+      const meanwhile = this.names.get(key);
+      if (meanwhile) return [...meanwhile];
       this.names.set(key, names);
     }
     return [...names];
@@ -78,9 +81,16 @@ export class TenantSecrets {
     return this.turn(this.check(tenant, project), async () => {
       const names = await this.list(tenant, project);
       if (!names.includes(name) && names.length >= MAX_SECRETS_PER_PROJECT) throw invalid(`${project} already has ${MAX_SECRETS_PER_PROJECT} secrets, the most a project may have`);
-      // The value first: a name in the list always has a value behind it.
-      await this.d.secrets.put(this.id(tenant, project, name), value.toString("utf8"), { "pixie:managed": "true", "pixie:machine": this.d.executorId, "pixie:tenant": tenant });
-      if (!names.includes(name)) await this.save(tenant, project, [...names, name].sort());
+      // The name first: the list always names every value there is, so deleting the organization finds each one. A
+      // name whose value didn't arrive reads as an unset secret, and is taken off the list again when it can be.
+      const added = !names.includes(name);
+      if (added) await this.save(tenant, project, [...names, name].sort());
+      try {
+        await this.d.secrets.put(this.id(tenant, project, name), value.toString("utf8"), { "pixie:managed": "true", "pixie:machine": this.d.executorId, "pixie:tenant": tenant });
+      } catch (err) {
+        if (added) await this.save(tenant, project, names).catch(() => {});
+        throw err;
+      }
       return { name };
     });
   }
@@ -89,10 +99,10 @@ export class TenantSecrets {
     if (!NAME.test(name)) throw invalid(`${JSON.stringify(name)} isn't a secret's name`);
     return this.turn(this.check(tenant, project), async () => {
       const names = await this.list(tenant, project);
-      // The name first: once it is off the list no environment asks for the value, and a value left by a failure
-      // here is deleted by the next removal or with the organization.
-      if (names.includes(name)) await this.save(tenant, project, names.filter((n) => n !== name));
+      // The value first: the name stays on the list until its value is gone, so a failure here leaves it for the
+      // next removal or the organization's purge to delete.
       await this.d.secrets.remove(this.id(tenant, project, name));
+      if (names.includes(name)) await this.save(tenant, project, names.filter((n) => n !== name));
       return { removed: names.includes(name) };
     });
   }

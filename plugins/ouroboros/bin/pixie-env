@@ -7702,7 +7702,7 @@ var require_dist = __commonJS({
 
 // ../env-spec/src/load.ts
 import { createHash } from "node:crypto";
-import { isAbsolute, join, posix, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 function parseYaml(text, file) {
   try {
     return (0, import_yaml.parse)(text, { customTags: COMPOSE_TAGS, logLevel: "error" });
@@ -7733,6 +7733,7 @@ async function loadSpec(src, fs) {
   const files = { [found.path]: found.text };
   const services = {};
   const topLevelFiles = [];
+  const topLevelVolumes = {};
   const includeFiles = [];
   const seen = /* @__PURE__ */ new Set([found.path]);
   const visitIncludes = async (doc, file) => {
@@ -7755,12 +7756,12 @@ async function loadSpec(src, fs) {
       await visitIncludes(d9, abs);
       includeFiles.push(rel);
       mergeServices(services, d9, root9);
-      collectTopLevel(d9, root9, topLevelFiles);
+      collectTopLevel(d9, root9, topLevelFiles, topLevelVolumes);
     }
   };
   await visitIncludes(found.doc, found.path);
   mergeServices(services, found.doc, root9);
-  collectTopLevel(found.doc, root9, topLevelFiles);
+  collectTopLevel(found.doc, root9, topLevelFiles, topLevelVolumes);
   const extraFiles = [];
   for (const f9 of xenv.compose.files) {
     const rel = toRepoRelative(root9, f9);
@@ -7773,10 +7774,11 @@ async function loadSpec(src, fs) {
     extraFiles.push(rel);
     const d9 = asMap(parseYaml(text, f9));
     mergeServices(services, d9, root9);
-    collectTopLevel(d9, root9, topLevelFiles);
+    collectTopLevel(d9, root9, topLevelFiles, topLevelVolumes);
   }
+  await resolveExtends(services, root9, fs, files, findings);
   const hostPaths = {};
-  for (const p5 of hostPathCandidates(services, topLevelFiles)) hostPaths[p5] = await fs.realpath(p5);
+  for (const p5 of hostPathCandidates(services, topLevelFiles, topLevelVolumes, root9)) hostPaths[p5] = await fs.realpath(p5);
   const h9 = createHash("sha256");
   for (const k9 of Object.keys(files).sort()) h9.update(`${k9}\0${files[k9]}\0`);
   return {
@@ -7788,6 +7790,7 @@ async function loadSpec(src, fs) {
     extraFiles,
     services,
     topLevelFiles,
+    topLevelVolumes,
     hostPaths,
     xenv,
     findings,
@@ -7818,6 +7821,75 @@ function includePaths(inc) {
     return typeof p5 === "string" ? [p5] : Array.isArray(p5) ? p5.filter((x) => typeof x === "string") : [];
   });
 }
+async function resolveExtends(services, root9, fs, files, findings) {
+  const docs = /* @__PURE__ */ new Map();
+  const readDoc = async (abs) => {
+    if (!docs.has(abs)) {
+      const text = await fs.readFile(abs);
+      if (text !== null) files[abs] = text;
+      docs.set(abs, text === null ? null : asMap(parseYaml(text, abs)));
+    }
+    return docs.get(abs);
+  };
+  for (const s3 of Object.values(services)) {
+    if (s3.def.extends === void 0) continue;
+    const fail = (message) => {
+      findings.push({ level: "error", rule: "spec.extends", path: `services.${s3.name}.extends`, message });
+    };
+    let def = s3.def;
+    let dir = root9;
+    let fileDoc = null;
+    let extended;
+    for (let hop = 0; def.extends !== void 0; hop++) {
+      if (hop >= MAX_EXTENDS) {
+        fail(`the extends chain is longer than ${MAX_EXTENDS} services, or loops`);
+        break;
+      }
+      const e9 = typeof def.extends === "string" ? { service: def.extends } : asMap(def.extends);
+      if (typeof e9.service !== "string") {
+        fail("extends names no service");
+        break;
+      }
+      if (typeof e9.file === "string") {
+        const abs = resolveHostPath(dir, e9.file);
+        if (toRepoRelative(root9, abs) === null || abs.startsWith("~")) {
+          fail(`extends file ${e9.file} is outside the repo; extended files must live in the repo`);
+          break;
+        }
+        fileDoc = await readDoc(abs);
+        if (!fileDoc) {
+          fail(`extends file ${e9.file} not found`);
+          break;
+        }
+        dir = dirname(abs);
+      }
+      const base = fileDoc ? asMap(asMap(fileDoc.services)[e9.service]) : asMap(services[e9.service]?.def);
+      if (!Object.keys(base).length) {
+        fail(`extends names service ${e9.service}, which isn't there`);
+        break;
+      }
+      const { extends: _e9, ...rest } = normalizeService(base);
+      extended = extended === void 0 ? absolutePaths(rest, dir) : deepMerge(absolutePaths(rest, dir), extended);
+      def = base;
+    }
+    if (extended !== void 0) s3.extended = extended;
+  }
+}
+function absolutePaths(def, dir) {
+  const out = { ...def };
+  const abs = (p5) => resolveHostPath(dir, p5);
+  if (Array.isArray(out.volumes)) {
+    out.volumes = out.volumes.map((v) => {
+      const src = bindSource(v);
+      if (src === null) return v;
+      return typeof v === "string" ? `${abs(src)}${v.slice(src.length)}` : { ...asMap(v), source: abs(src) };
+    });
+  }
+  if (out.env_file !== void 0) out.env_file = envFiles(out).map(abs);
+  const b9 = out.build;
+  if (b9 && typeof b9.context === "string" && !/^[a-z]+:\/\//.test(b9.context)) out.build = { ...b9, context: abs(b9.context) };
+  return out;
+}
 function mergeServices(into, doc, root9) {
   for (const [name, def] of Object.entries(asMap(doc.services))) {
     const d9 = normalizeService(asMap(def));
@@ -7843,6 +7915,9 @@ function listToMap(list3) {
   }
   return out;
 }
+function withExtended(s3) {
+  return s3.extended ? deepMerge(s3.extended, s3.def) : s3.def;
+}
 function deepMerge(a9, b9) {
   if (Array.isArray(a9) && Array.isArray(b9)) {
     const out = [...a9];
@@ -7856,7 +7931,8 @@ function deepMerge(a9, b9) {
   }
   return b9 === void 0 ? a9 : b9;
 }
-function collectTopLevel(doc, root9, out) {
+function collectTopLevel(doc, root9, out, volumes) {
+  for (const [name, v] of Object.entries(asMap(doc.volumes))) volumes[name] = deepMerge(volumes[name] ?? {}, asMap(v));
   for (const section of ["secrets", "configs"]) {
     for (const [name, v] of Object.entries(asMap(doc[section]))) {
       const file = asMap(v).file;
@@ -7876,15 +7952,19 @@ function bindSource(v) {
   const m5 = asMap(v);
   return m5.type === "bind" && typeof m5.source === "string" ? m5.source : null;
 }
+function volumeDevice(v) {
+  const o5 = asMap(v.driver_opts);
+  return typeof o5.device === "string" ? o5.device : null;
+}
 function envFiles(def) {
   const ef = def.env_file;
   if (ef === void 0) return [];
   const list3 = Array.isArray(ef) ? ef : [ef];
   return list3.flatMap((e9) => typeof e9 === "string" ? [e9] : typeof e9?.path === "string" ? [e9.path] : []);
 }
-function hostPathCandidates(services, top) {
+function hostPathCandidates(services, top, volumes, root9) {
   const out = /* @__PURE__ */ new Set();
-  for (const s3 of Object.values(services)) {
+  for (const s3 of Object.values(services).map((m5) => ({ ...m5, def: withExtended(m5) }))) {
     for (const v of s3.def.volumes ?? []) {
       const src = bindSource(v);
       if (src && !src.startsWith("~")) out.add(resolveHostPath(s3.baseDir, src));
@@ -7894,9 +7974,13 @@ function hostPathCandidates(services, top) {
     if (typeof ctx === "string" && !/^[a-z]+:\/\//.test(ctx) && !ctx.startsWith("~")) out.add(resolveHostPath(s3.baseDir, ctx));
   }
   for (const t of top) if (!t.path.startsWith("~")) out.add(t.path);
+  for (const v of Object.values(volumes)) {
+    const device = volumeDevice(v);
+    if (device && !device.startsWith("~")) out.add(resolveHostPath(root9, device));
+  }
   return [...out];
 }
-var import_yaml, SpecError, REPO_COMPOSE_FILES, COMPOSE_TAGS;
+var import_yaml, SpecError, REPO_COMPOSE_FILES, COMPOSE_TAGS, MAX_EXTENDS;
 var init_load = __esm({
   "../env-spec/src/load.ts"() {
     "use strict";
@@ -7918,6 +8002,7 @@ var init_load = __esm({
       { tag, collection: "map", resolve: (v) => v },
       { tag, resolve: (v) => v }
     ]);
+    MAX_EXTENDS = 10;
   }
 });
 
@@ -8156,55 +8241,131 @@ function references(spec) {
   }
   return out;
 }
-function policyLint(spec, policy) {
+function policyRules(m5, policy, paths) {
   const out = [];
   const add2 = (path, rule, message) => {
     const feature = FEATURE_OF[rule];
     if (policy.allow.includes(feature)) return;
-    out.push({ level: "error", rule, path, message: `${message}; the operator can allow it with projects.${spec.xenv.project}.allow: [${feature}]` });
+    out.push({ level: "error", rule, path, message: `${message}; the operator can allow it with projects.${m5.project}.allow: [${feature}]` });
   };
-  const root9 = spec.root;
-  const outside = (p5) => {
-    if (p5.startsWith("~")) return true;
-    const real = spec.hostPaths[p5] ?? p5;
-    return !(real === root9 || real.startsWith(root9.endsWith("/") ? root9 : `${root9}/`));
-  };
-  const active = new Set(activeServices(spec));
-  for (const s3 of Object.values(spec.services)) {
-    if (!active.has(s3.name)) continue;
+  for (const s3 of m5.services) {
     const d9 = s3.def;
     const p5 = `services.${s3.name}`;
-    if (d9.privileged === true) add2(`${p5}.privileged`, "policy.privileged", "privileged containers are not allowed");
-    for (const k9 of ["network_mode", "pid", "ipc"]) {
-      if (d9[k9] === "host") add2(`${p5}.${k9}`, "policy.host_namespace", `${k9}: host shares the operator's ${k9 === "network_mode" ? "network" : k9} namespace`);
+    if (d9.privileged === true || d9.privileged === "true") add2(`${p5}.privileged`, "policy.privileged", "privileged containers are not allowed");
+    for (const opt of asList(d9.security_opt)) {
+      if (UNCONFINED.test(String(opt).trim())) add2(`${p5}.security_opt`, "policy.privileged", `security_opt ${String(opt)} turns off the container's confinement`);
     }
-    if (Array.isArray(d9.devices) && d9.devices.length > 0) add2(`${p5}.devices`, "policy.devices", "device access is not allowed");
-    for (const cap of d9.cap_add ?? []) {
+    for (const k9 of NAMESPACES) {
+      const v = d9[k9];
+      if (v === "host") add2(`${p5}.${k9}`, "policy.host_namespace", `${k9}: host shares the operator's ${k9 === "network_mode" ? "network" : k9} namespace`);
+      else if (JOINS.has(k9) && typeof v === "string" && v.startsWith("container:")) add2(`${p5}.${k9}`, "policy.host_namespace", `${k9}: ${v} joins a container outside the stack`);
+    }
+    if (asList(d9.devices).length > 0) add2(`${p5}.devices`, "policy.devices", "device access is not allowed");
+    for (const cap of asList(d9.cap_add)) {
       const c9 = String(cap).toUpperCase().replace(/^CAP_/, "");
       if (!CAP_ADD_ALLOWLIST.includes(c9)) add2(`${p5}.cap_add`, "policy.cap_add", `capability ${c9} is not on the allowlist`);
     }
-    (d9.volumes ?? []).forEach((v, i9) => {
+    for (const v of asList(d9.volumes_from)) {
+      if (String(v).startsWith("container:")) add2(`${p5}.volumes_from`, "policy.mount_outside", `volumes_from ${String(v)} mounts a container outside the stack`);
+    }
+    asList(d9.volumes).forEach((v, i9) => {
       const src = bindSource(v);
       if (src === null) return;
       const abs = resolveHostPath(s3.baseDir, src);
-      const real = spec.hostPaths[abs] ?? abs;
+      const real = paths.real(abs);
       if (/(^|\/)docker\.sock$/.test(real) || /(^|\/)docker\.sock$/.test(src)) add2(`${p5}.volumes[${i9}]`, "policy.docker_sock", "mounting the Docker socket gives the container control of the host");
-      else if (outside(abs)) add2(`${p5}.volumes[${i9}]`, "policy.mount_outside", `bind mount ${src} resolves outside the worktree`);
+      else if (paths.outside(abs)) add2(`${p5}.volumes[${i9}]`, "policy.mount_outside", `bind mount ${src} resolves outside the worktree`);
     });
     for (const f9 of envFiles(d9)) {
-      if (outside(resolveHostPath(s3.baseDir, f9))) add2(`${p5}.env_file`, "policy.env_file_outside", `env_file ${f9} resolves outside the worktree`);
+      if (paths.outside(resolveHostPath(s3.baseDir, f9))) add2(`${p5}.env_file`, "policy.env_file_outside", `env_file ${f9} resolves outside the worktree`);
     }
     const ctx = d9.build?.context;
-    if (typeof ctx === "string" && !/^[a-z]+:\/\//.test(ctx) && outside(resolveHostPath(s3.baseDir, ctx))) {
+    if (typeof ctx === "string" && !/^[a-z]+:\/\//.test(ctx) && paths.outside(resolveHostPath(s3.baseDir, ctx))) {
       add2(`${p5}.build.context`, "policy.context_outside", `build context ${ctx} resolves outside the worktree`);
     }
   }
-  for (const t of spec.topLevelFiles) {
-    if (outside(t.path)) add2(t.source, "policy.file_outside", `${t.source} resolves outside the worktree`);
+  for (const [name, v] of Object.entries(m5.volumes)) {
+    if (v.external === true || typeof v.external === "object" && v.external !== null) add2(`volumes.${name}.external`, "policy.mount_outside", `volume ${name} is external: it names a volume outside the stack`);
+    if (typeof v.driver === "string" && v.driver !== "local") add2(`volumes.${name}.driver`, "policy.mount_outside", `volume ${name} uses the ${v.driver} driver; only local volumes stay inside the stack`);
+    const device = volumeDevice(v);
+    if (device !== null && paths.outside(resolveHostPath(m5.root, device))) add2(`volumes.${name}.driver_opts`, "policy.mount_outside", `volume ${name} binds ${device}, outside the worktree`);
+  }
+  for (const t of m5.files) {
+    if (paths.outside(t.path)) add2(t.source, "policy.file_outside", `${t.source} resolves outside the worktree`);
   }
   return out;
 }
-var CAP_ADD_ALLOWLIST, POLICY_FEATURES, FEATURE_OF;
+function interpolates(v) {
+  if (typeof v === "string") return /\$(\{|[A-Za-z_])/.test(v.replace(/\$\$/g, ""));
+  if (Array.isArray(v)) return v.some(interpolates);
+  if (v && typeof v === "object") return Object.values(v).some(interpolates);
+  return false;
+}
+function policyLint(spec, policy) {
+  const out = [];
+  const literal = (path, v) => {
+    if (interpolates(v)) out.push({ level: "error", rule: "policy.interpolated", path, message: `${path} uses \${\u2026}; fields that decide what a container can reach on its host must be literal, since Compose fills them in after the policy lint reads them` });
+  };
+  const root9 = spec.root;
+  const active = new Set(activeServices(spec));
+  const services = Object.values(spec.services).filter((s3) => active.has(s3.name)).map((s3) => ({ ...s3, def: withExtended(s3) }));
+  for (const s3 of services) {
+    for (const k9 of BOUNDARY_FIELDS) if (s3.def[k9] !== void 0) literal(`services.${s3.name}.${k9}`, s3.def[k9]);
+    const ctx = s3.def.build?.context;
+    if (ctx !== void 0) literal(`services.${s3.name}.build.context`, ctx);
+  }
+  for (const [name, v] of Object.entries(spec.topLevelVolumes)) for (const k9 of ["driver", "driver_opts", "external"]) if (v[k9] !== void 0) literal(`volumes.${name}.${k9}`, v[k9]);
+  for (const t of spec.topLevelFiles) literal(t.source, t.path);
+  if (out.length) return out;
+  return policyRules(
+    { project: spec.xenv.project, root: root9, services: services.map((s3) => ({ name: s3.name, def: s3.def, baseDir: s3.baseDir })), volumes: spec.topLevelVolumes, files: spec.topLevelFiles },
+    policy,
+    {
+      real: (abs) => spec.hostPaths[abs] ?? abs,
+      outside: (p5) => {
+        if (p5.startsWith("~")) return true;
+        const real = spec.hostPaths[p5] ?? p5;
+        return !(real === root9 || real.startsWith(root9.endsWith("/") ? root9 : `${root9}/`));
+      }
+    }
+  );
+}
+function checkRendered(model, o5) {
+  const doc = model && typeof model === "object" ? model : {};
+  const map5 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  const files = [];
+  for (const section of ["secrets", "configs"]) {
+    for (const [name, v] of Object.entries(map5(doc[section]))) if (typeof v.file === "string") files.push({ path: v.file, source: `${section}.${name}.file` });
+  }
+  const under = (p5, dir) => p5 === dir || p5.startsWith(dir.endsWith("/") ? dir : `${dir}/`);
+  const real = (abs) => o5.realPaths?.[abs] ?? abs;
+  return policyRules(
+    { project: o5.project, root: o5.root, services: Object.entries(map5(doc.services)).map(([name, def]) => ({ name, def, baseDir: o5.root })), volumes: map5(doc.volumes), files },
+    { allow: o5.allow },
+    { real, outside: (p5) => p5.startsWith("~") || !(under(real(p5), real(o5.root)) || under(real(p5), real(o5.compiledDir))) }
+  );
+}
+function renderedHostPaths(model, dirs) {
+  const doc = model && typeof model === "object" ? model : {};
+  const map5 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  const out = new Set(dirs);
+  for (const def of Object.values(map5(doc.services))) {
+    for (const v of Array.isArray(def.volumes) ? def.volumes : []) {
+      const src = bindSource(v);
+      if (src && src.startsWith("/")) out.add(src);
+    }
+  }
+  for (const v of Object.values(map5(doc.volumes))) {
+    const device = volumeDevice(v);
+    if (device?.startsWith("/")) out.add(device);
+  }
+  for (const section of ["secrets", "configs"]) for (const v of Object.values(map5(doc[section]))) if (typeof v.file === "string" && v.file.startsWith("/")) out.add(v.file);
+  return [...out];
+}
+function asList(v) {
+  return Array.isArray(v) ? v : v === void 0 || v === null ? [] : [v];
+}
+var CAP_ADD_ALLOWLIST, POLICY_FEATURES, FEATURE_OF, NAMESPACES, JOINS, UNCONFINED, BOUNDARY_FIELDS;
 var init_check = __esm({
   "../env-spec/src/check.ts"() {
     "use strict";
@@ -8224,6 +8385,10 @@ var init_check = __esm({
       "policy.context_outside": "outside_mounts",
       "policy.file_outside": "outside_mounts"
     };
+    NAMESPACES = ["network_mode", "pid", "ipc", "uts", "userns_mode", "cgroup"];
+    JOINS = /* @__PURE__ */ new Set(["network_mode", "pid", "ipc"]);
+    UNCONFINED = /^(seccomp[=:]unconfined|apparmor[=:]unconfined|label[=:]disable|systempaths[=:]unconfined)$/i;
+    BOUNDARY_FIELDS = ["extends", "privileged", "security_opt", ...NAMESPACES, "devices", "cap_add", "volumes", "volumes_from", "env_file"];
   }
 });
 
@@ -8707,6 +8872,7 @@ __export(src_exports, {
   buildDigest: () => buildDigest,
   buildInputs: () => buildInputs,
   check: () => check,
+  checkRendered: () => checkRendered,
   claimsOf: () => claimsOf,
   compile: () => compile,
   compileVars: () => compileVars,
@@ -8728,6 +8894,7 @@ __export(src_exports, {
   parseDuration: () => parseDuration,
   pinImages: () => pinImages,
   planBuilds: () => planBuilds,
+  renderedHostPaths: () => renderedHostPaths,
   routeHost: () => routeHost,
   routeUrl: () => routeUrl,
   summarize: () => summarize,
@@ -34818,7 +34985,7 @@ var require_dist_cjs11 = __commonJS({
     var { createHash: createHash15, createPrivateKey, createPublicKey, sign: sign3 } = __require("node:crypto");
     var { promises } = __require("node:fs");
     var { homedir: homedir4 } = __require("node:os");
-    var { dirname: dirname3, join: join17 } = __require("node:path");
+    var { dirname: dirname4, join: join17 } = __require("node:path");
     var LoginCredentialsFetcher = class _LoginCredentialsFetcher {
       profileData;
       init;
@@ -34974,7 +35141,7 @@ var require_dist_cjs11 = __commonJS({
       }
       async saveToken(token) {
         const tokenFilePath = this.getTokenFilePath();
-        const directory = dirname3(tokenFilePath);
+        const directory = dirname4(tokenFilePath);
         try {
           await promises.mkdir(directory, { recursive: true });
         } catch (error3) {
@@ -60478,7 +60645,7 @@ var require_dist_cjs21 = __commonJS({
     var { createHash: createHash15, createPrivateKey, createPublicKey, sign: sign3 } = __require("node:crypto");
     var { promises } = __require("node:fs");
     var { homedir: homedir4 } = __require("node:os");
-    var { dirname: dirname3, join: join17 } = __require("node:path");
+    var { dirname: dirname4, join: join17 } = __require("node:path");
     var LoginCredentialsFetcher = class _LoginCredentialsFetcher {
       profileData;
       init;
@@ -60634,7 +60801,7 @@ var require_dist_cjs21 = __commonJS({
       }
       async saveToken(token) {
         const tokenFilePath = this.getTokenFilePath();
-        const directory = dirname3(tokenFilePath);
+        const directory = dirname4(tokenFilePath);
         try {
           await promises.mkdir(directory, { recursive: true });
         } catch (error3) {
@@ -79413,7 +79580,7 @@ __export(source_exports, {
 import { execFile } from "node:child_process";
 import { copyFile, mkdtemp, readFile as readFile5, realpath as fsRealpath, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join as join12 } from "node:path";
+import { basename, dirname as dirname2, join as join12 } from "node:path";
 function pathspecRegex(spec) {
   const esc = (s3) => s3.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   if (!spec.startsWith(":(glob)")) return new RegExp(`^${esc(spec).replace(/\*/g, "\\*").replace(/\?/g, "\\?")}(/.*)?$`);
@@ -79460,7 +79627,7 @@ var init_source = __esm({
       }
       async mainRepo(worktree) {
         const common = (await this.git(["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: worktree })).trim();
-        return this.realpath(basename(common) === ".git" ? dirname(common) : common);
+        return this.realpath(basename(common) === ".git" ? dirname2(common) : common);
       }
       async files(worktree, treeId) {
         const out = await this.git(["ls-tree", "-r", "-l", "--full-tree", treeId], { cwd: worktree });
@@ -79570,7 +79737,7 @@ import { execFile as execFile2, spawn } from "node:child_process";
 import { mkdir, open, rm as rm2, writeFile, chmod } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import { freemem } from "node:os";
-import { dirname as dirname2, join as join13 } from "node:path";
+import { dirname as dirname3, join as join13 } from "node:path";
 async function checkDocker(t) {
   const info = await t.run(["docker", "info", "--format", "{{.ServerVersion}}"], { timeoutMs: 15e3 });
   if (info.code !== 0) {
@@ -79592,7 +79759,7 @@ function compareVersion(a9, b9) {
   }
   return 0;
 }
-var MIN_COMPOSE, LocalHost, LocalTransport;
+var MIN_COMPOSE, LocalHost, EXPLICIT_ENV, LocalTransport;
 var init_local_host = __esm({
   "src/runtime/local/local-host.ts"() {
     "use strict";
@@ -79601,7 +79768,7 @@ var init_local_host = __esm({
     LocalHost = class {
       constructor(opts) {
         this.opts = opts;
-        this.t = opts.transport ?? new LocalTransport();
+        this.t = opts.transport ?? new LocalTransport({ explicitEnv: true });
       }
       opts;
       kind = "local-compose";
@@ -79651,14 +79818,43 @@ var init_local_host = __esm({
         return { host: "127.0.0.1", port: edgeHostPort };
       }
     };
+    EXPLICIT_ENV = [
+      "PATH",
+      "HOME",
+      "USER",
+      "LOGNAME",
+      "LANG",
+      "LC_ALL",
+      "LC_CTYPE",
+      "TZ",
+      "TMPDIR",
+      "XDG_RUNTIME_DIR",
+      "DOCKER_HOST",
+      "DOCKER_CONTEXT",
+      "DOCKER_CONFIG",
+      "DOCKER_CERT_PATH",
+      "DOCKER_TLS_VERIFY",
+      "DOCKER_API_VERSION"
+    ];
     LocalTransport = class {
+      /** With `explicitEnv`, children get only EXPLICIT_ENV from envd's environment, plus what a call passes. */
+      constructor(o5 = {}) {
+        this.o = o5;
+      }
+      o;
+      env(extra = {}) {
+        if (!this.o.explicitEnv) return { ...process.env, ...extra };
+        const out = {};
+        for (const k9 of EXPLICIT_ENV) if (process.env[k9] !== void 0) out[k9] = process.env[k9];
+        return { ...out, ...extra };
+      }
       run(argv, opts = {}) {
         return new Promise((resolve3) => {
           const child = execFile2(argv[0], argv.slice(1), {
             timeout: opts.timeoutMs ?? 0,
             maxBuffer: 64 * 1024 * 1024,
             cwd: opts.cwd,
-            env: { ...process.env, ...opts.env },
+            env: this.env(opts.env),
             ...opts.signal ? { signal: opts.signal } : {}
           }, (err, stdout, stderr) => {
             if (opts.signal?.aborted) return resolve3({ code: 130, stdout: String(stdout), stderr: "aborted", truncated: false });
@@ -79670,7 +79866,7 @@ var init_local_host = __esm({
         });
       }
       async *stream(argv, signal) {
-        const child = spawn(argv[0], argv.slice(1), { signal, stdio: ["ignore", "pipe", "pipe"] });
+        const child = spawn(argv[0], argv.slice(1), { signal, stdio: ["ignore", "pipe", "pipe"], env: this.env() });
         child.on("error", () => {
         });
         let buf2 = "";
@@ -79689,9 +79885,9 @@ var init_local_host = __esm({
       }
       /** Starts `script` in its own session, so it survives envd restarting. */
       async detach(script, logFile) {
-        await mkdir(dirname2(logFile), { recursive: true, mode: 448 });
+        await mkdir(dirname3(logFile), { recursive: true, mode: 448 });
         const fh = await open(logFile, "a", 384);
-        const child = spawn("sh", ["-c", script], { detached: true, stdio: ["ignore", fh.fd, fh.fd] });
+        const child = spawn("sh", ["-c", script], { detached: true, stdio: ["ignore", fh.fd, fh.fd], env: this.env() });
         await new Promise((resolve3, reject) => {
           child.once("spawn", () => resolve3());
           child.once("error", reject);
@@ -79700,7 +79896,7 @@ var init_local_host = __esm({
         await fh.close();
       }
       async writeFile(path, content, mode = 384) {
-        await mkdir(dirname2(path), { recursive: true, mode: 448 });
+        await mkdir(dirname3(path), { recursive: true, mode: 448 });
         await writeFile(path, content, { mode });
         await chmod(path, mode);
       }
@@ -89556,7 +89752,7 @@ ${USAGE}`);
   const { spawn: spawn2, execFile: execFile4 } = await import("node:child_process");
   const { mkdtemp: mkdtemp2, mkdir: mkdir2, writeFile: writeFile2 } = await import("node:fs/promises");
   const { tmpdir: tmpdir2 } = await import("node:os");
-  const { join: join17, dirname: dirname3 } = await import("node:path");
+  const { join: join17, dirname: dirname4 } = await import("node:path");
   const { runSuite: runSuite2 } = await Promise.resolve().then(() => (init_run(), run_exports));
   const paths = statePaths(defaultStateDir());
   const token = process.env.PIXIE_ENV_TOKEN ?? readToken(paths.cliToken);
@@ -89600,7 +89796,7 @@ ${e9.message}`;
       writeEvidence: async (runId, files) => {
         const dir = join17(paths.evidence, runId);
         for (const [rel, content] of Object.entries(files)) {
-          await mkdir2(dirname3(join17(dir, rel)), { recursive: true, mode: 448 });
+          await mkdir2(dirname4(join17(dir, rel)), { recursive: true, mode: 448 });
           await writeFile2(join17(dir, rel), content, { mode: 384 });
         }
         return dir;

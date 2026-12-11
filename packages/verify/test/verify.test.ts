@@ -94,6 +94,21 @@ describe("verify()", () => {
     expect([ok, edited, never, plain].map((m) => m.scenarios[0]!.gate)).toEqual([true, "unapproved", "unapproved", false]);
   });
 
+  it("passes every text file of the bundle through the caller's redactor: attempt output, logs and the DB diff", async () => {
+    let n = 0;
+    const t = target({
+      logs: async () => ({ api: "key=plain-value-7d3f\n" }),
+      sql: async () => [[JSON.stringify({ pk: ["id"], count: 1, rows: n++ === 0 ? {} : { "1": { id: 1, token: "plain-value-7d3f" } } })]],
+    });
+    const leaky: ScenarioRunner = { kind: "command", async run(_s, _t, out) { return { verdict: "pass", artifacts: [await out.attemptFile("stdout.txt", "echo plain-value-7d3f")] }; } };
+    const r = req([sc()], { dbDiff: { service: "pg", database: "app", tables: ["orders"], ignoreColumns: [], maxRows: 1000 } });
+    await verify(r, t, [leaky], { clock: new FakeClock(), redact: (text) => text.split("plain-value-7d3f").join("[REDACTED]") });
+    const dir = join(r.evidenceDir, "run-1");
+    const all = ["checkout/attempt-1/stdout.txt", "logs/api.log", "checkout/db-diff.json"].map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
+    expect(all).not.toContain("plain-value-7d3f");
+    expect(all).toContain("[REDACTED]");
+  });
+
   it("writes a bundle with attempts, logs, a DB diff and a schema-1 manifest that reads back", async () => {
     let n = 0;
     const t = target({

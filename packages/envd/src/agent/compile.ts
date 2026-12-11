@@ -53,7 +53,9 @@ export class EnvCompiler {
         let worktree = this.deps.sources.path(p.envKey);
         if (!worktree && p.source) worktree = (await this.deps.sources.checkout(p.project, p.envKey, p.source.treeId)).dir;
         this.deps.sources.register(p.envKey, worktree ?? "", cached.sync.shipIgnored);
-        return { compiled: cached, worktree: worktree ?? "" };
+        // The operator's allow list as it is now, also for a compile made before it changed or before it was kept.
+        const allow = this.deps.projects().find((x) => x.name === p.project)?.allow ?? [];
+        return { compiled: { ...cached, policy: { allow: [...allow] } }, worktree: worktree ?? "" };
       }
     }
     if (!p.source) throw new StepError({ code: "internal", message: `env ${envId} has no tree to compile`, retryable: false });
@@ -92,7 +94,7 @@ export class EnvCompiler {
     });
     this.deps.sources.register(p.envKey, worktree, compiled.sync.shipIgnored);
     // Every reader of the lifecycle reads it from here, so the operator's cap holds for deadlines, activity and on_max alike.
-    return { ...compiled, lifecycle: capLifecycle(compiled.lifecycle, project.lifecycle) };
+    return { ...compiled, lifecycle: capLifecycle(compiled.lifecycle, project.lifecycle), policy: { allow: [...project.allow] } };
   }
 }
 

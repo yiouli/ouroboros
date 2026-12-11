@@ -9,6 +9,7 @@ import { connect } from "node:net";
 import type { ImageRpc } from "../protocol/jobs.js";
 import type { AgentRpc, HostedRpc, RpcTarget, SecretsCall } from "../protocol/live.js";
 import type { BuildRequest } from "../protocol/images.js";
+import { redact } from "../protocol/redact.js";
 import { readAll, type RelayStream } from "./mux.js";
 import type { StreamContext } from "./session.js";
 
@@ -23,6 +24,24 @@ export interface LiveServices extends AgentRpc, HostedRpc {
    * Absent on an executor whose operator profile names its projects' secrets.
    */
   secrets?(project: string, call: SecretsCall, value: Buffer | null): Promise<unknown>;
+}
+
+/**
+ * Exec output and log lines leave through the relay redacted of the project's secret values, which `known` looks up
+ * under the key they are stored by: the developer's machine holds none of them to redact with (design §14.5).
+ */
+export function redactedLive(live: Pick<LiveServices, "exec" | "logs">, known: (project: string) => Promise<string[]>): Pick<LiveServices, "exec" | "logs"> {
+  return {
+    exec: async (id, t, r) => {
+      const values = await known(t.project);
+      const out = await live.exec(id, t, r);
+      return { ...out, stdout: redact(out.stdout, values), stderr: redact(out.stderr, values) };
+    },
+    logs: async function* (id, t, r) {
+      const values = await known(t.project);
+      for await (const l of live.logs(id, t, r)) yield { ...l, line: redact(l.line, values) };
+    },
+  };
 }
 
 const MAX_PUSH = 1 << 30;

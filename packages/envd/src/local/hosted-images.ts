@@ -5,7 +5,7 @@
  * couldn't deliver is never queued.
  */
 import type { ControlApi } from "../protocol/control.js";
-import { contentFree, requestHash, type BuildRequest } from "../protocol/images.js";
+import { contentFree, requestHash, withoutLocalRepos, type BuildRequest } from "../protocol/images.js";
 
 export type PushBuildRequest = (project: string, requestHash: string, request: BuildRequest) => Promise<unknown>;
 
@@ -15,7 +15,8 @@ export function relayingBuildRequests<C extends Pick<ControlApi, "image">>(contr
     if (method === "image.build") {
       const { waitSeconds, requestHash: _ignored, ...request } = params as BuildRequest & { waitSeconds?: number; requestHash?: string };
       const hash = requestHash(request);
-      await push(request.project, hash, request);
+      // This machine's paths mean nothing on the executor, which refuses a relayed request that names one.
+      await push(request.project, hash, withoutLocalRepos(request));
       // I12 carries the request without its content, and the hash the executor checks the relayed request against.
       return control.image(scope, method, { ...contentFree(request), ...(waitSeconds !== undefined ? { waitSeconds } : {}), requestHash: hash }, progress);
     }

@@ -7361,6 +7361,10 @@ var COMPOSE_TAGS = ["!reset", "!override"].flatMap((tag) => [
   { tag, resolve: (v) => v }
 ]);
 
+// ../env-spec/src/check.ts
+var NAMESPACES = ["network_mode", "pid", "ipc", "uts", "userns_mode", "cgroup"];
+var BOUNDARY_FIELDS = ["extends", "privileged", "security_opt", ...NAMESPACES, "devices", "cap_add", "volumes", "volumes_from", "env_file"];
+
 // ../env-spec/src/pin.ts
 var import_yaml3 = __toESM(require_dist(), 1);
 

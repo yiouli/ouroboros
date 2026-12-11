@@ -38,10 +38,10 @@ export class ExecutorAudit {
   private timer: NodeJS.Timeout | null = null;
   private flushing: Promise<void> = Promise.resolve();
 
-  constructor(private readonly o: { sink: LogSink; now: () => number; flushMs?: number; known?: (project: string) => Promise<string[]>; onError?: (err: unknown) => void }) {}
+  constructor(private readonly o: { sink: LogSink; now: () => number; flushMs?: number; known?: (ctx: StreamContext) => Promise<string[]>; onError?: (err: unknown) => void }) {}
 
   async record(ctx: StreamContext): Promise<void> {
-    const known = (await this.o.known?.(ctx.project).catch(() => [])) ?? [];
+    const known = (await this.o.known?.(ctx).catch(() => [])) ?? [];
     const r = auditRecord(ctx, this.o.now(), known);
     this.queue.push({ timestamp: r.at, message: JSON.stringify(r) });
     this.timer ??= setTimeout(() => void this.flush(), this.o.flushMs ?? 5_000);

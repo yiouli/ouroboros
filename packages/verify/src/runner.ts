@@ -17,12 +17,14 @@ export interface VerifyOptions {
   pollMs?: number;
   /** Logs are collected for [start - margin, end + margin]. */
   logMarginMs?: number;
+  /** Applied to every text file the bundle writes, such as the project's secret values replaced (design §14.5). */
+  redact?: (text: string) => string;
 }
 
 export async function verify(req: VerifyRequest, t: VerifyTarget, runners: ScenarioRunner[], opts: VerifyOptions = {}): Promise<EvidenceManifest> {
   const clock = opts.clock ?? systemClock;
   const signal = opts.signal ?? new AbortController().signal;
-  const bundle = new Bundle(req.evidenceDir, req.runId);
+  const bundle = new Bundle(req.evidenceDir, req.runId, opts.redact);
   const startedAt = clock.now();
   const fingerprint = await t.fingerprint();
   const records: ScenarioRecord[] = [];

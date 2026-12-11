@@ -127,6 +127,20 @@ describe("Api", () => {
     expect(lines.map((l) => l.line)).toEqual(["listening on 3003", "DATABASE_URL=postgres://app:[REDACTED]@db/app"]);
   });
 
+  it("redacts the project's own secret values from exec output and SQL results, whatever their shape (design §14.5)", async () => {
+    const h = harness({ secrets: { STRIPE_KEY: "plain-value-7d3f" } });
+    const st = (await h.api.handle(h.admin, "env.up", { worktree: WT })) as { id: string };
+    await h.executor.drain();
+    h.runtime.execResult = (r) => r.argv.includes("psql")
+      ? { code: 0, stdout: "name,value\nSTRIPE_KEY,plain-value-7d3f\n", stderr: "", truncated: false }
+      : { code: 0, stdout: "STRIPE_KEY=plain-value-7d3f", stderr: "warn plain-value-7d3f", truncated: false };
+    const out = (await h.api.handle(h.admin, "env.exec", { env: st.id, service: "api", argv: ["cat", "/run/secrets/STRIPE_KEY"] })) as { stdout: string; stderr: string };
+    expect(out.stdout).toBe("STRIPE_KEY=[REDACTED]");
+    expect(out.stderr).toBe("warn [REDACTED]");
+    const sql = (await h.api.handle(h.admin, "env.sql", { env: st.id, service: "postgres", db: "app", query: "select 1" })) as { rows: string[][] };
+    expect(sql.rows).toEqual([["STRIPE_KEY", "[REDACTED]"]]);
+  });
+
   it("does not offer methods later milestones implement", async () => {
     const h = harness();
     await expect(h.api.handle(h.admin, "admin.verifyApprove", { project: "shop", scenario: "x" })).rejects.toMatchObject({ code: "invalid" });

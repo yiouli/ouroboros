@@ -226,3 +226,54 @@ describe("pixie-env secret", () => {
     expect(() => call(["show", "API_KEY"])).toThrow(/secret takes set, list or rm/);
   });
 });
+
+describe("every stored value can be found for deletion (design §14.5)", () => {
+  /** A bucket whose next put fails, and whose reads can be held until released. */
+  class FlakyBucket extends FakeBucket {
+    failPut = false;
+    hold: Promise<void> | null = null;
+    override async put(key: string, body: Buffer | string) { if (this.failPut) { this.failPut = false; throw new Error("S3 500"); } return super.put(key, body); }
+    override async get(key: string) { const h = this.hold; const v = await super.get(key); if (h) await h; return v; }
+  }
+  class FlakySecrets extends FakeSecrets {
+    failRemove = false;
+    override async remove(id: string) { if (this.failRemove) { this.failRemove = false; throw new Error("SM 500"); } return super.remove(id); }
+  }
+  const setup = () => {
+    const sm = new FlakySecrets(), bucket = new FlakyBucket();
+    return { sm, bucket, secrets: new TenantSecrets({ executorId: EX, secrets: sm, store: bucket }) };
+  };
+
+  it("a set whose name can't be recorded leaves no value behind", async () => {
+    const { sm, bucket, secrets } = setup();
+    bucket.failPut = true;
+    await expect(secrets.set(A, "shop", "API_KEY", Buffer.from("v1"))).rejects.toThrow(/S3 500/);
+    expect(sm.values.size).toBe(0);
+  });
+
+  it("a removal whose value delete fails keeps the name, so the organization's purge still deletes the value", async () => {
+    const { sm, secrets } = setup();
+    await secrets.set(A, "shop", "API_KEY", Buffer.from("v1"));
+    sm.failRemove = true;
+    await expect(secrets.remove(A, "shop", "API_KEY")).rejects.toThrow(/SM 500/);
+    expect(await secrets.list(A, "shop")).toEqual(["API_KEY"]);
+    expect(await secrets.purge(A)).toBe(1);
+    expect(sm.values.size).toBe(0);
+  });
+
+  it("a slow read of the names can't overwrite a name a concurrent set added", async () => {
+    const { sm, bucket } = setup();
+    await new TenantSecrets({ executorId: EX, secrets: sm, store: bucket }).set(A, "shop", "A_KEY", Buffer.from("a"));
+    const secrets = new TenantSecrets({ executorId: EX, secrets: sm, store: bucket });
+    let release!: () => void;
+    bucket.hold = new Promise((r) => { release = r; });
+    const slow = secrets.list(A, "shop");
+    bucket.hold = null;
+    await secrets.set(A, "shop", "B_KEY", Buffer.from("b"));
+    release();
+    await slow;
+    expect(await secrets.list(A, "shop")).toEqual(["A_KEY", "B_KEY"]);
+    expect(await secrets.purge(A)).toBe(2);
+    expect(sm.values.size).toBe(0);
+  });
+});

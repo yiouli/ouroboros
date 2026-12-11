@@ -13,7 +13,8 @@ description: How a merged change to ob (the Ouroboros Claude Code plugin in plug
 
 ob has no deploy job and no release workflow. The plugin's marketplace is this repo itself
 (`.claude-plugin/marketplace.json`, source `./plugins/ouroboros`), which Claude Code reads from GitHub at
-`yiouli/ouroboros@main`. So merging to `main` publishes the change, and each machine runs it once it updates:
+`yiouli/ouroboros@main`. So merging to `main` publishes the change; a merge into `dev`, the trunk, publishes nothing until the owner
+merges `dev` into `main`. Each machine runs the change once it updates:
 
 - The bundles ship as committed files. After a change to `packages/ob-cli/src` or `packages/ouroboros-engine/src`
   merges, the bundles workflow (`.github/workflows/bundles.yml`) rebuilds `plugins/ouroboros/bin/ob` and `bin/ob-engine` and commits them
