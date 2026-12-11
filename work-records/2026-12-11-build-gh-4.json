@@ -35,12 +35,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1: Add the proof-pictures eval (fixture web page with a screenshot driver, fake gh image uploads, grader, teeth). Done when the grader passes a hand-made sample whose Proof shows the uploaded screenshot and fails one that only says screenshots were taken, and the build skill's rule test passes.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2: Run the eval in the ob service: uploads-screenshot on the skill change (at least 2 of 3), its teeth (fails), and the existing proof eval's shows-evidence (at least 2 of 3). Done when all three results are in and match.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3: Land it: push onto PR #5's branch, retarget PR #5 to dev, write its Proof section, mark it ready, get CI green, merge, and rerun the rule test on dev.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 4,
-    "tasks": 0
+    "tasks": 3
   },
-  "updated_at": "2026-12-11T20:27:34.976Z"
+  "updated_at": "2026-12-11T20:27:38.027Z"
 }
