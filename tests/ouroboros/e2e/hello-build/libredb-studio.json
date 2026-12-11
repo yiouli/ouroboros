@@ -1,0 +1,31 @@
+{
+  "repo": "libredb/libredb-studio",
+  "sha": "5fe58b6e6c7a446ca138a73c6b6032bc52ebd9e5",
+  "copy": "yiouli/ob-eval-libredb-studio",
+  "request": "Add a button to the login page's password field that shows or hides the password, so a user can check what they typed before signing in.",
+  "answers": [
+    {
+      "match": "tools your team shares",
+      "pick": [
+        "Work tracking"
+      ]
+    },
+    {
+      "match": "which parts should I set up",
+      "pick": [
+        "studio"
+      ]
+    },
+    {
+      "match": "what should I set up for",
+      "pick": [
+        "Checks",
+        "Run"
+      ]
+    },
+    {
+      "match": "where should I do that work",
+      "pick": "In the cloud, on Pixie"
+    }
+  ]
+}
