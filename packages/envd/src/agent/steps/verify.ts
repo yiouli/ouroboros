@@ -3,6 +3,7 @@ import { defaultRunners, verify as runVerify, type Scenario } from "@pixie/verif
 import { jobError, type JobPayloads } from "../../protocol/jobs.js";
 import type { StepEnv } from "../executor.js";
 import { verifyTarget } from "../verify-target.js";
+import { redact } from "../../protocol/redact.js";
 import { envContext, handleOf } from "./common.js";
 
 /** Runs a verify_run (design §11.1) and writes the evidence bundle under ~/.pixie-env/evidence. */
@@ -22,7 +23,11 @@ export async function verify(s: StepEnv): Promise<unknown> {
     runId: p.runId, env: { id: s.job.envId, slug: p.slug, project: p.project, runtime: s.runtime.kind }, scenarios,
     ...(c.verify.dbDiff ? { dbDiff: c.verify.dbDiff } : {}),
     specSha256: p.specSha256, approvedSha256: p.approvedSha256, evidenceDir,
-  }, target, s.deps.runners ?? defaultRunners(), { signal: s.ctx.signal, ...(s.deps.verifyClock ? { clock: s.deps.verifyClock } : {}) });
+  }, target, s.deps.runners ?? defaultRunners(), {
+    signal: s.ctx.signal, ...(s.deps.verifyClock ? { clock: s.deps.verifyClock } : {}),
+    // The evidence reaches the agent and, hosted, the stack's bucket: the project's secret values never do (design §14.5).
+    redact: (text) => redact(text, s.secretValues),
+  });
   const plugin = s.ctx.plugins.get(c.project);
   await plugin?.onVerifyResult?.(manifest as never, envContext(s, h, c, p.slug)).catch((err) => {
     s.ctx.log({ level: "warn", msg: `onVerifyResult failed: ${(err as Error).message}` });

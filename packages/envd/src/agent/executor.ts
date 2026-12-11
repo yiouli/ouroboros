@@ -9,7 +9,8 @@ import {
 import type { ScenarioListing } from "../protocol/ipc.js";
 import type { EnvDirectory } from "../protocol/live.js";
 import type { Clock, ExecRequest, ExecResult, LogLine, LogsRequest, ObservedPatch, RuntimeHandle, Upstream } from "../protocol/types.js";
-import { redact } from "../protocol/redact.js";
+import { redact, redactValue } from "../protocol/redact.js";
+import { secretsKey } from "./tenants.js";
 import { canonicalJson, contentFree, requestHash } from "../protocol/images.js";
 import { summarize, type CompiledEnv } from "@pixie/env-spec";
 import type { DataProviders } from "../data/types.js";
@@ -318,13 +319,16 @@ export class Executor implements AgentRpc, ImageRpc {
           }
           p = { ...p, request };
         }
+        // A build can print what it mounts, so its events and result are redacted of its project's values; a tenant's
+        // project is known here by its organization and name, as its secrets are stored (design §14.5).
+        for (const v of await this.secretValuesOf(secretsKey(job.tenant, p.request.project))) secretValues.add(v);
         if ("push" in p.request.output) this.deps.pushGuard?.(job.tenant, p.request.output.push.repo);
         const builder = this.builderFor(p.region, job.tenant, p.builderParams);
         const result = await imageBuild(builder, p, ctx);
         clearInterval(timer);
         ctx.log({ level: "info", msg: "image_build done" });
         await this.deps.source.report({
-          jobId: job.id, agentId: this.deps.agentId, status: "succeeded", events: events.splice(0).map((e) => ({ ...e, msg: redact(e.msg, secretValues) })), result, observed,
+          jobId: job.id, agentId: this.deps.agentId, status: "succeeded", events: events.splice(0).map((e) => ({ ...e, msg: redact(e.msg, secretValues) })), result: redactValue(result, secretValues) as typeof result, observed,
         });
         return;
       }

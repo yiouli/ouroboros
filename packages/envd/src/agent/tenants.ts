@@ -14,6 +14,10 @@ import type { BuilderParams } from "../runtime/ec2/builder-params.js";
 /** A project's name inside the executor: its organization, a dot, its name. Organization ids hold no dot. */
 export const tenantKey = (tenant: string, project: string): string => `${tenant}.${project}`;
 
+/** The key a project's secrets are kept under: its tenant key on a shared executor, its own name otherwise. */
+export const secretsKey = (tenant: string | undefined, project: string): string =>
+  !tenant || project.startsWith(`${tenant}.`) ? project : tenantKey(tenant, project);
+
 /** The organization a project's key names. */
 export const tenantOfKey = (key: string): string => key.slice(0, key.indexOf("."));
 
