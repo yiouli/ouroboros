@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compile, loadSpec, type CompiledEnv } from "@pixie/env-spec";
@@ -317,6 +317,19 @@ describe("LocalTransport", () => {
     } finally {
       delete process.env.RT_DAEMON_SECRET;
     }
+  });
+
+  it.runIf(hasCompose)("with the real Docker Compose: refuses a bind source that is a symlink in the worktree to /, which Compose leaves unresolved", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rt-"));
+    symlinkSync("/", join(dir, "cache"));
+    writeFileSync(join(dir, "base.yaml"), ["services:", "  base_web:", "    volumes: [./cache:/host]", ""].join("\n"));
+    writeFileSync(join(dir, "compose.yaml"), ["services:", "  web:", "    image: alpine", "    extends: { file: base.yaml, service: base_web }", ""].join("\n"));
+    const c = { project: "p", composeArgs: ["-p", "rt-link", "--project-directory", dir, "-f", join(dir, "compose.yaml")], policy: { allow: [] } } as unknown as CompiledEnv;
+    const host = new LocalHost({ envsDir: dir });
+    const err = await new ComposeOnHostRuntime(host, { pollMs: 1 }).up(H, c, { generation: 1 }, ctx).catch((e) => e);
+    expect(err.error?.code).toBe("policy");
+    expect(err.error.message).toMatch(/services\.web\.volumes\[0\]: bind mount .*cache resolves outside the worktree/);
+    expect(existsSync(join(dir, "boot"))).toBe(false);
   });
 
   it("runs commands with stdin and reports exit codes", async () => {

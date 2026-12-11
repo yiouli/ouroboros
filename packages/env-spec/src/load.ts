@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isAbsolute, join, posix, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 import { parse, parseDocument } from "yaml";
 import { normalize } from "./normalize.js";
 import type { ComposeBuild, ComposeService, Finding, MergedService, XEnv } from "./types.js";
@@ -150,6 +150,8 @@ export async function loadSpec(src: SpecSource, fs: SpecFs): Promise<LoadedSpec>
     collectTopLevel(d, root, topLevelFiles, topLevelVolumes);
   }
 
+  await resolveExtends(services, root, fs, files, findings);
+
   const hostPaths: Record<string, string> = {};
   for (const p of hostPathCandidates(services, topLevelFiles, topLevelVolumes, root)) hostPaths[p] = await fs.realpath(p);
 
@@ -194,6 +196,68 @@ function includePaths(inc: unknown): string[] {
   });
 }
 
+/** At most this many services in one `extends` chain; Compose refuses a cycle, and so does this. */
+const MAX_EXTENDS = 10;
+
+/**
+ * Sets each service's `extended` (design §14.3): what its `extends` chain adds, read from the same file's services
+ * or another file in the repo. A chain that leaves the repo, names a missing file or service, or loops is an error.
+ */
+async function resolveExtends(services: Record<string, MergedService>, root: string, fs: SpecFs, files: Record<string, string>, findings: Finding[]): Promise<void> {
+  const docs = new Map<string, Record<string, unknown> | null>();
+  const readDoc = async (abs: string) => {
+    if (!docs.has(abs)) {
+      const text = await fs.readFile(abs);
+      if (text !== null) files[abs] = text;
+      docs.set(abs, text === null ? null : asMap(parseYaml(text, abs)));
+    }
+    return docs.get(abs)!;
+  };
+  for (const s of Object.values(services)) {
+    if (s.def.extends === undefined) continue;
+    const fail = (message: string) => { findings.push({ level: "error", rule: "spec.extends", path: `services.${s.name}.extends`, message }); };
+    let def: Record<string, unknown> = s.def as Record<string, unknown>;
+    let dir = root;
+    let fileDoc: Record<string, unknown> | null = null;
+    let extended: unknown;
+    for (let hop = 0; def.extends !== undefined; hop++) {
+      if (hop >= MAX_EXTENDS) { fail(`the extends chain is longer than ${MAX_EXTENDS} services, or loops`); break; }
+      const e = typeof def.extends === "string" ? { service: def.extends } : asMap(def.extends);
+      if (typeof e.service !== "string") { fail("extends names no service"); break; }
+      if (typeof e.file === "string") {
+        const abs = resolveHostPath(dir, e.file);
+        if (toRepoRelative(root, abs) === null || abs.startsWith("~")) { fail(`extends file ${e.file} is outside the repo; extended files must live in the repo`); break; }
+        fileDoc = await readDoc(abs);
+        if (!fileDoc) { fail(`extends file ${e.file} not found`); break; }
+        dir = dirname(abs);
+      }
+      const base = fileDoc ? asMap(asMap(fileDoc.services)[e.service]) : asMap(services[e.service]?.def);
+      if (!Object.keys(base).length) { fail(`extends names service ${e.service}, which isn't there`); break; }
+      const { extends: _e, ...rest } = normalizeService(base) as Record<string, unknown>;
+      extended = extended === undefined ? absolutePaths(rest, dir) : deepMerge(absolutePaths(rest, dir), extended);
+      def = base;
+    }
+    if (extended !== undefined) s.extended = extended as ComposeService;
+  }
+}
+
+/** A service definition with its host paths (bind sources, env files, build context) made absolute against `dir`. */
+function absolutePaths(def: Record<string, unknown>, dir: string): Record<string, unknown> {
+  const out = { ...def };
+  const abs = (p: string) => resolveHostPath(dir, p);
+  if (Array.isArray(out.volumes)) {
+    out.volumes = out.volumes.map((v) => {
+      const src = bindSource(v);
+      if (src === null) return v;
+      return typeof v === "string" ? `${abs(src)}${v.slice(src.length)}` : { ...asMap(v), source: abs(src) };
+    });
+  }
+  if (out.env_file !== undefined) out.env_file = envFiles(out as ComposeService).map(abs);
+  const b = out.build as ComposeBuild | undefined;
+  if (b && typeof b.context === "string" && !/^[a-z]+:\/\//.test(b.context)) out.build = { ...b, context: abs(b.context) };
+  return out;
+}
+
 function mergeServices(into: Record<string, MergedService>, doc: Record<string, unknown>, root: string): void {
   for (const [name, def] of Object.entries(asMap(doc.services))) {
     const d = normalizeService(asMap(def));
@@ -223,6 +287,11 @@ function listToMap(list: string[]): Record<string, string> {
 }
 
 /** Maps merge key by key; lists concatenate (deduplicated); scalars are replaced. */
+/** A service as Compose will run it, for the policy lint: what `extends` brings in, with the service's own fields over it. */
+export function withExtended(s: MergedService): ComposeService {
+  return s.extended ? (deepMerge(s.extended, s.def) as ComposeService) : s.def;
+}
+
 function deepMerge(a: unknown, b: unknown): unknown {
   if (Array.isArray(a) && Array.isArray(b)) {
     const out = [...a];
@@ -278,7 +347,7 @@ export function envFiles(def: ComposeService): string[] {
 
 function hostPathCandidates(services: Record<string, MergedService>, top: LoadedSpec["topLevelFiles"], volumes: LoadedSpec["topLevelVolumes"], root: string): string[] {
   const out = new Set<string>();
-  for (const s of Object.values(services)) {
+  for (const s of Object.values(services).map((m) => ({ ...m, def: withExtended(m) }))) {
     for (const v of s.def.volumes ?? []) {
       const src = bindSource(v);
       if (src && !src.startsWith("~")) out.add(resolveHostPath(s.baseDir, src));
