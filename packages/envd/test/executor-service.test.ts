@@ -17,7 +17,7 @@ const ENV = {
   PIXIE_KMS_KEY_ARN: "arn:aws:kms:us-east-2:957965645285:key/k", PIXIE_LOG_GROUP: "/pixie-env/ex-1a2b3c4d/audit",
   PIXIE_VM_SUBNET_IDS: "subnet-a,subnet-b", PIXIE_VM_SECURITY_GROUP_ID: "sg-vm", PIXIE_VM_INSTANCE_PROFILE: "pixie-env-vm-ex-1a2b3c4d",
   PIXIE_BUILDER_INSTANCE_PROFILE: "pixie-envd-builder-ex-1a2b3c4d", PIXIE_BUILDER_INSTANCE_TYPE: "m7i.xlarge", PIXIE_BUILDER_DATA_GB: "500",
-  PIXIE_ECR_REGISTRY: "957965645285.dkr.ecr.us-east-2.amazonaws.com", PIXIE_ECR_PREFIX: "pixie/ex-1a2b3c4d/",
+  PIXIE_ECR_REGISTRY: "957965645285.dkr.ecr.us-east-2.amazonaws.com", PIXIE_ECR_PREFIX: "pixie/ex-1a2b3c4d/", PIXIE_REGISTRY_BUCKET: "pixie-env-registry-ex-1a2b3c4d-957965645285",
   PIXIE_SWEEPER_PARAMETER: "/pixie/sweeper/ex-1a2b3c4d/last-run", PIXIE_RELEASE_URL: "https://pixie-releases-us-east-2.s3.us-east-2.amazonaws.com",
   PIXIE_RELEASE_VERSION: "latest", PIXIE_RELEASE_IDENTITY: "sigstore:https://token.actions.githubusercontent.com#https://github.com/x/y",
 };
@@ -36,7 +36,7 @@ describe("ACX-1: pixie-executor.service and /etc/pixie-executor.env", () => {
     const a = executorArgs(["--role", "executor"], ENV)!;
     expect(a).toMatchObject({ executorId: "ex-1a2b3c4d", control: "https://control.pixie.test", enrollToken: "pxe_secret-token-value", region: "us-east-2", accountId: "957965645285" });
     expect(a.stack).toMatchObject({ bucket: "pixie-env-ex-1a2b3c4d-bucket", executorId: "ex-1a2b3c4d", region: "us-east-2", accountId: "957965645285",
-      logGroup: "/pixie-env/ex-1a2b3c4d/audit", vmSubnetIds: ["subnet-a", "subnet-b"], ecrPrefix: "pixie/ex-1a2b3c4d/",
+      logGroup: "/pixie-env/ex-1a2b3c4d/audit", vmSubnetIds: ["subnet-a", "subnet-b"], ecrPrefix: "pixie/ex-1a2b3c4d/", registryBucket: ENV.PIXIE_REGISTRY_BUCKET,
       release: { url: ENV.PIXIE_RELEASE_URL, version: "latest", identity: ENV.PIXIE_RELEASE_IDENTITY } });
     // The command line wins over the environment, as the unit passes the id and URL on it.
     expect(executorArgs(["--role", "executor", "--executor-id", "ex-00000000", "--control", "https://other"], ENV)).toMatchObject({ executorId: "ex-00000000", control: "https://other" });
@@ -67,8 +67,8 @@ registries:
     });
   });
 
-  it("the registry and its one prefix are the stack's; image_days is the profile's", () => {
-    expect(cfg.registries.ecr).toEqual({ registry: "957965645285.dkr.ecr.us-east-2.amazonaws.com", prefixes: ["pixie/ex-1a2b3c4d/"], envPrefix: "pixie/ex-1a2b3c4d/", imageDays: 5 });
+  it("the registry is the one each VM runs, storing in the stack's registry bucket; its one prefix is the stack's; image_days is the profile's (GH-1160)", () => {
+    expect(cfg.registries.ecr).toEqual({ registry: "127.0.0.1:5000", prefixes: ["pixie/ex-1a2b3c4d/"], envPrefix: "pixie/ex-1a2b3c4d/", imageDays: 5 });
     // The profile itself is left as it was.
     expect(profile.builders["us-east-2"]!.instance_type).toBe("c7i.48xlarge");
   });

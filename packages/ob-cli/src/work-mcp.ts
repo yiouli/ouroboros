@@ -7,7 +7,7 @@
 import { createInterface } from "node:readline";
 import { ProfileError } from "./profile.js";
 import {
-  addDesign, addPr, AGENT_STAGES, block, CRITERION_RESULTS, setCriteria, setRequirements, setStage, setTaskState, setTasks,
+  addDesign, addPr, AGENT_STAGES, KINDS, block, CRITERION_RESULTS, setCriteria, setRequirements, setStage, setTaskState, setTasks,
   startWork, takeSyncFailures, TASK_STATES, unblock, verifyCriterion,
 } from "./work.js";
 
@@ -26,11 +26,14 @@ export const TOOLS: Tool[] = [
   {
     name: "work_start",
     description: "Start this build's work record, which the supervisor reads to tell the owner how the build goes. When this session already has a build in flight, returns that one instead, with the ids of its criteria, tasks and open blockers.",
-    inputSchema: input({ ticket: STR("The build's ticket, such as GH-912, when it has one") }, []),
+    inputSchema: input({
+      ticket: STR("The build's ticket, such as GH-912, when it has one"),
+      kind: ENUM(KINDS, "setup for a /ob:hello setup; build, the default, for anything else"),
+    }, []),
     run: (a) => {
-      const rec = startWork(typeof a.ticket === "string" && a.ticket ? a.ticket : undefined);
+      const rec = startWork(typeof a.ticket === "string" && a.ticket ? a.ticket : undefined, undefined, undefined, undefined, a.kind ?? "build");
       return {
-        id: rec.id, stage: rec.stage, ticket: rec.ticket ?? null,
+        id: rec.id, stage: rec.stage, ticket: rec.ticket ?? null, ...(rec.kind ? { kind: rec.kind } : {}),
         criteria: rec.criteria.map(({ id, text, status }) => ({ id, text, status })),
         tasks: rec.tasks.map(({ id, title, state }) => ({ id, text: title, state })),
         blockers: rec.blockers.filter((b) => b.cleared_at === null).map(({ id, needs }) => ({ id, text: needs })),

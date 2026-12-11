@@ -235,7 +235,8 @@ text: Starting now on <units>. You can step away: I'll ask nothing more until I'
 Round two opens with the status table below, then asks one question at a time, the most consequential
 first. Each question is alone in its prompt. After each answer comes one line on what it changed, such as
 "The control plane now starts on Pixie, and I signed in to it as a test user.", and then the next
-question.
+question. With a setup work record, each question is recorded as a blocker right before its prompt, with
+the same text and option labels (`command-center.md` §7), so the engineer can answer it in Slack too.
 
 **A round-two question is a problem ob could not settle by itself**: a choice only a person can make, such
 as which of two documented deploy routes the team uses, or a step only a person can do, such as storing a

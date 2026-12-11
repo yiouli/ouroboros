@@ -23,7 +23,7 @@ function setup() {
 }
 
 /** The Proof section of a PR body: from its heading to the next heading of the same level, or the end. */
-function proofSection(body) {
+export function proofSection(body) {
   const m = String(body ?? "").match(/^(#{1,3}) Proof\b.*$/m);
   if (!m) return "";
   const rest = body.slice(m.index + m[0].length);

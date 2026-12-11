@@ -61,14 +61,6 @@ Parameters:
     Default: 500
     MinValue: 50
     Description: The builder's data volume (its image cache), in GB.
-  VmRegistryLogin:
-    Type: String
-    Default: role
-    AllowedValues: [role, token]
-    Description: >-
-      How environment VMs and the builder reach the image registry. With role, their own roles pull and push this
-      executor's images. With token, their roles hold no registry right: the executor hands each VM a short-lived
-      token, narrowed to the images that VM may use. Use token when the executor serves several organizations.
   VmStopScope:
     Type: String
     Default: executor
@@ -142,7 +134,6 @@ Conditions:
   KmsRelease: !Equals [!Select [0, !Split [":", !Ref ReleaseIdentity]], "kms"]
   OtherRegions: !Not [!Equals [!Join ["", !Ref SweeperRegions], ""]]
   SelfDelete: !Not [!Equals [!Ref TestSelfDeleteMinutes, "0"]]
-  RegistryTokens: !Equals [!Ref VmRegistryLogin, token]
   StopOnlySelf: !Equals [!Ref VmStopScope, self]
   CleanupByExecutor: !Equals [!Ref TenantCleanup, "on"]
   LimitVmEgress: !Not [!Equals [!Ref VmEgressPorts, ""]]
@@ -368,26 +359,12 @@ Resources:
   VmRole:
     Type: AWS::IAM::Role
     Properties:
-      Description: Pixie environment VMs, SSM agent, pulls of this executor's images, and a stop of the executor's environment VMs
+      Description: Pixie environment VMs, SSM agent and a stop of the executor's environment VMs; images come through credentials the executor hands out
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
       ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
       Policies:
-        # With VmRegistryLogin token, a VM's role reaches no image: the executor hands it a token (RegistryRole).
-        - !If
-          - RegistryTokens
-          - !Ref "AWS::NoValue"
-          - PolicyName: ecr-pull
-            PolicyDocument:
-              Version: "2012-10-17"
-              Statement:
-                - { Effect: Allow, Action: "ecr:GetAuthorizationToken", Resource: "*" }
-                - Effect: Allow
-                  Action: ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"]
-                  Resource: !Sub
-                    - "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/pixie/${Ex}/*"
-                    - Ex: !GetAtt ExecutorIdParameter.Value
         # An environment VM's idle expiry stops it with StopInstances, which AWS records, before its OS poweroff: this
         # executor's environment VMs only (tagged pixie:env), never a terminate. IAM can't tie the call to the caller's
         # own instance, so a VM could stop another of the executor's environment VMs, which a wake undoes. With
@@ -415,25 +392,12 @@ Resources:
   BuilderRole:
     Type: AWS::IAM::Role
     Properties:
-      Description: The Pixie image builder VM, SSM agent, pull and push of this executor's images with no create or delete, and a stop of the executor's builders
+      Description: The Pixie image builder VM, SSM agent and a stop of the executor's builders; images go through credentials the executor hands out
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
       ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
       Policies:
-        - !If
-          - RegistryTokens
-          - !Ref "AWS::NoValue"
-          - PolicyName: ecr-push
-            PolicyDocument:
-              Version: "2012-10-17"
-              Statement:
-                - { Effect: Allow, Action: "ecr:GetAuthorizationToken", Resource: "*" }
-                - Effect: Allow
-                  Action: ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage"]
-                  Resource: !Sub
-                    - "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/pixie/${Ex}/*"
-                    - Ex: !GetAtt ExecutorIdParameter.Value
         # An idle builder stops itself with StopInstances, which AWS records, before its OS shutdown: this executor's
         # builders only, never a terminate. IAM can't tie the call to the caller's own instance, so one of the
         # executor's builders could stop another (in another region, there is none: they run in the stack's VPC).
@@ -462,17 +426,46 @@ Resources:
         - Ex: !GetAtt ExecutorIdParameter.Value
       Roles: [!Ref BuilderRole]
 
-  # With VmRegistryLogin token, the one role that reaches the registry. The executor assumes it with a session policy
-  # narrowed to the images one VM may use, and hands that VM the registry token the session gets. It can pull and
-  # push under this executor's prefix, and never create or delete.
+  # The images and build caches of the organizations this executor serves, each under its own `<organization>/`
+  # folder, in the layout of the registry that runs on each builder and environment VM. VMs reach it through the S3
+  # gateway endpoint, so moving images costs nothing per GB (docs/hosted-envd-service/s3-registry.md).
+  RegistryBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketName: !Sub
+        - "pixie-env-registry-${Ex}-${AWS::AccountId}"
+        - Ex: !GetAtt ExecutorIdParameter.Value
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }]
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      LifecycleConfiguration:
+        Rules: [{ Id: abort-uploads, Status: Enabled, AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 } }]
+  RegistryBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref RegistryBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt RegistryBucket.Arn, !Sub "${RegistryBucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  # The one role that reaches the registry bucket from a VM. The executor assumes it with a session policy narrowed to
+  # one organization's folder, read-only for an environment VM, and hands the VM's registry that session's credentials.
   RegistryRole:
     Type: AWS::IAM::Role
-    Condition: RegistryTokens
     Properties:
       RoleName: !Sub
         - "pixie-env-registry-${Ex}"
         - Ex: !GetAtt ExecutorIdParameter.Value
-      Description: Pulls and pushes of this Pixie executor's images, assumed by the executor alone to make each VM's registry token
+      Description: Reads and writes of this Pixie executor's images, assumed by the executor alone to make each VM's registry credentials
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement: [{ Effect: Allow, Principal: { AWS: !GetAtt ExecutorRole.Arn }, Action: "sts:AssumeRole" }]
@@ -481,12 +474,12 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              - { Effect: Allow, Action: "ecr:GetAuthorizationToken", Resource: "*" }
               - Effect: Allow
-                Action: ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage"]
-                Resource: !Sub
-                  - "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/pixie/${Ex}/*"
-                  - Ex: !GetAtt ExecutorIdParameter.Value
+                Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]
+                Resource: !Sub "${RegistryBucket.Arn}/*"
+              - Effect: Allow
+                Action: ["s3:ListBucket", "s3:ListBucketMultipartUploads"]
+                Resource: !GetAtt RegistryBucket.Arn
 
   # ---- the executor: its role, scoped to resources tagged pixie:machine=<executor id> (design §14.4) ----
   ExecutorRole:
@@ -731,18 +724,24 @@ Resources:
                   - "ecr:GetLifecyclePolicy"
                   - "ecr:PutLifecyclePolicy"
                 Resource: !Sub "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/pixie/${ExecutorIdParameter.Value}/*"
-        # The role's name, not a reference: RegistryRole trusts this role, so a reference back would be a cycle.
-        - !If
-          - RegistryTokens
-          - PolicyName: registry-tokens
-            PolicyDocument:
-              Version: "2012-10-17"
-              Statement:
-                - Sid: "AssumeRegistryRole"
-                  Effect: Allow
-                  Action: "sts:AssumeRole"
-                  Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/pixie-env-registry-${ExecutorIdParameter.Value}"
-          - !Ref "AWS::NoValue"
+        # The role's name, not a reference: RegistryRole trusts this role, so a reference back would be a cycle. The
+        # executor itself reads tags and deletes what expired or what an organization that left stored.
+        - PolicyName: registry
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: "AssumeRegistryRole"
+                Effect: Allow
+                Action: "sts:AssumeRole"
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/pixie-env-registry-${ExecutorIdParameter.Value}"
+              - Sid: "RegistryObjects"
+                Effect: Allow
+                Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+                Resource: !Sub "${RegistryBucket.Arn}/*"
+              - Sid: "RegistryList"
+                Effect: Allow
+                Action: "s3:ListBucket"
+                Resource: !GetAtt RegistryBucket.Arn
         - !If
           - CleanupByExecutor
           - PolicyName: tenant-cleanup
@@ -829,7 +828,7 @@ Resources:
               PIXIE_BUILDER_DATA_GB=${BuilderDataGb}
               PIXIE_ECR_REGISTRY=${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com
               PIXIE_ECR_PREFIX=pixie/${Ex}/
-              PIXIE_VM_REGISTRY_LOGIN=${VmRegistryLogin}
+              PIXIE_REGISTRY_BUCKET=${RegistryBucket}
               PIXIE_SWEEPER_PARAMETER=/pixie/sweeper/${Ex}/last-run
               PIXIE_SWEEPER_REGIONS=${Others}
               PIXIE_RELEASE_URL=${ReleaseUrl}
@@ -1147,6 +1146,8 @@ Resources:
                 Resource:
                   - !Sub "${Bucket.Arn}"
                   - !Sub "${Bucket.Arn}/*"
+                  - !GetAtt RegistryBucket.Arn
+                  - !Sub "${RegistryBucket.Arn}/*"
               - Sid: "Parameters"
                 Effect: "Allow"
                 Action:
@@ -1255,9 +1256,10 @@ Resources:
                       if s["Name"].startswith("pixie-env/%s/" % ex):
                           sm.delete_secret(SecretId=s["ARN"], ForceDeleteWithoutRecovery=True)
               s3 = boto3.client("s3")
-              for page in s3.get_paginator("list_object_versions").paginate(Bucket=p["Bucket"]):
-                  objs = [{"Key": o["Key"], "VersionId": o["VersionId"]} for o in page.get("Versions", []) + page.get("DeleteMarkers", [])]
-                  if objs: s3.delete_objects(Bucket=p["Bucket"], Delete={"Objects": objs, "Quiet": True})
+              for bucket in [p["Bucket"], p["RegistryBucket"]]:
+                  for page in s3.get_paginator("list_object_versions").paginate(Bucket=bucket):
+                      objs = [{"Key": o["Key"], "VersionId": o["VersionId"]} for o in page.get("Versions", []) + page.get("DeleteMarkers", [])]
+                      if objs: s3.delete_objects(Bucket=bucket, Delete={"Objects": objs, "Quiet": True})
               if left: raise Exception("left behind: " + "; ".join(left))
 
           def handler(event, context):
@@ -1281,7 +1283,7 @@ Resources:
   # Depends on everything the executor and the sweepers use, so CloudFormation deletes it, and runs the cleanup, first.
   Executor:
     Type: Custom::PixieExecutor
-    DependsOn: [Sweeper, SweeperSchedule, SweeperParameter, SweepersReady, BucketPolicy, Key, AuditLog, VmProfile, BuilderProfile, ExecutorProfile, SweeperRole, CleanupRole]
+    DependsOn: [Sweeper, SweeperSchedule, SweeperParameter, SweepersReady, BucketPolicy, RegistryBucketPolicy, Key, AuditLog, VmProfile, BuilderProfile, ExecutorProfile, SweeperRole, CleanupRole]
     Properties:
       ServiceToken: !GetAtt CleanupFunction.Arn
       ExecutorId: !GetAtt ExecutorIdParameter.Value
@@ -1289,6 +1291,7 @@ Resources:
       Region: !Ref "AWS::Region"
       SweeperRegions: !Join [",", !Ref SweeperRegions]
       Bucket: !Ref Bucket
+      RegistryBucket: !Ref RegistryBucket
 
   # ---- test runs only: the stack deletes itself TestSelfDeleteMinutes after its creation (nothing of it at 0) ----
   SelfDeleteRole:

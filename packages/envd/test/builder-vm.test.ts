@@ -180,7 +180,7 @@ function setup(api = new FakeBuilderApi(), sweeper?: SweeperGuard, o: { builders
   const vm = new BuilderVm({
     ...(sweeper ? { sweeper } : {}),
     ...(o.keyFiles ? { keyFiles: o.keyFiles } : {}),
-    buildersDir: o.buildersDir ?? mkdtempSync(join(tmpdir(), "builders-")), machineId: "m1", api: () => api, local, registry: "123456789012.dkr.ecr.us-east-2.amazonaws.com",
+    buildersDir: o.buildersDir ?? mkdtempSync(join(tmpdir(), "builders-")), machineId: "m1", api: () => api, local,
     pollMs: 1, sleep: () => new Promise((r) => setTimeout(r, 1)), bootstrapTimeoutMs: 2_000, controlDir: mkdtempSync(join(tmpdir(), "cm-")),
   });
   return { api, local, vm };
@@ -256,9 +256,9 @@ describe("a builder VM per build (GH-983)", () => {
 describe("a builder per organization (docs/hosted-envd-service, the shared cluster)", () => {
   // The executor's key secret, which a new executor process restores each organization's builder keys from.
   const keyFiles = new FakeSecretFiles();
-  const forTenant = (api: FakeBuilderApi, tenant: string, registryLogin?: "token") => new BuilderVm({
-    keyFiles, buildersDir: mkdtempSync(join(tmpdir(), "builders-")), machineId: "m1", api: () => api, local: new FakeLocal(), registry: "123456789012.dkr.ecr.us-east-2.amazonaws.com",
-    pollMs: 1, sleep: () => new Promise((r) => setTimeout(r, 1)), bootstrapTimeoutMs: 2_000, controlDir: mkdtempSync(join(tmpdir(), "cm-")), tenant, ...(registryLogin ? { registryLogin } : {}),
+  const forTenant = (api: FakeBuilderApi, tenant: string) => new BuilderVm({
+    keyFiles, buildersDir: mkdtempSync(join(tmpdir(), "builders-")), machineId: "m1", api: () => api, local: new FakeLocal(),
+    pollMs: 1, sleep: () => new Promise((r) => setTimeout(r, 1)), bootstrapTimeoutMs: 2_000, controlDir: mkdtempSync(join(tmpdir(), "cm-")), tenant,
   });
   /** A data volume a kept builder of the model before GH-983 left behind. */
   const oldDisk = (api: FakeBuilderApi, id: string, tenant: string) =>
@@ -291,19 +291,17 @@ describe("a builder per organization (docs/hosted-envd-service, the shared clust
     expect(await forTenant(api, "org_a").remove(params, ctx)).toEqual({ vms: 0, disks: 0 });
   });
 
-  it("sets up no credential helper for its own role when the executor hands it registry tokens", async () => {
-    const withRole = new FakeBuilderApi(), withTokens = new FakeBuilderApi();
-    await forTenant(withRole, "org_a").launch(params, build("bld_1"), ctx);
-    await forTenant(withTokens, "org_a", "token").launch(params, build("bld_1"), ctx);
-    expect(withRole.launches[0]!.userData).toContain("ecr-login");
-    expect(withTokens.launches[0]!.userData).not.toContain("ecr-login");
+  it("sets up no credential helper: the builder's role reaches no registry (GH-1160)", async () => {
+    const api = new FakeBuilderApi();
+    await forTenant(api, "org_a").launch(params, build("bld_1"), ctx);
+    expect(api.launches[0]!.userData).not.toContain("ecr-login");
   });
 });
 
 describe("the pool of stopped builder VMs (GH-983)", () => {
   const keyFiles = new FakeSecretFiles();
   const opts = (api: FakeBuilderApi, local: FakeLocal) => ({
-    keyFiles, machineId: "m1", api: () => api, local, registry: "123456789012.dkr.ecr.us-east-2.amazonaws.com",
+    keyFiles, machineId: "m1", api: () => api, local,
     pollMs: 1, sleep: () => new Promise<void>((r) => setTimeout(r, 1)), bootstrapTimeoutMs: 2_000, controlDir: mkdtempSync(join(tmpdir(), "cm-")),
   });
   /** One executor: its pool, and a builder per organization drawing on it. */

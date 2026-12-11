@@ -9,7 +9,7 @@ import { EventEmitter } from "node:events";
 import { totalmem } from "node:os";
 import { isAbsolute } from "node:path";
 import {
-  defaultKey, ecrRegistry, hasContent, repositoryOf, requestHash, underPrefixes, type BuildEnded, type BuildRecord, type BuildRequest, type ContextSource, type ReadFile,
+  defaultKey, ecrRegistry, hasContent, REGISTRY_HOST, repositoryOf, requestHash, underPrefixes, type BuildEnded, type BuildRecord, type BuildRequest, type ContextSource, type ReadFile,
   type ResolvedImage,
 } from "../protocol/images.js";
 import { IpcError, type Params } from "../protocol/ipc.js";
@@ -374,7 +374,9 @@ export class ImageService extends EventEmitter implements ImageJobs {
   }
 
   private defaultRegion(): string {
-    const r = ecrRegistry(this.deps.config.registry)?.region;
+    // Hosted, the registry runs on each VM and names no region: an organization's builds run in its one builder region.
+    const regions = Object.keys(this.deps.config.builders ?? {});
+    const r = ecrRegistry(this.deps.config.registry)?.region ?? (this.deps.config.registry === REGISTRY_HOST && regions.length === 1 ? regions[0] : undefined);
     return r && this.deps.config.builders?.[r] ? r : "local";
   }
 
