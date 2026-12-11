@@ -65,7 +65,7 @@ import { BuildRequestStore, hostedRecords } from "./agent/build-requests.js";
 import { enrolled, I4Client } from "./agent/i4-client.js";
 import { ObjectCache } from "./agent/object-cache.js";
 import { readEvidence } from "./agent/evidence-files.js";
-import { serveStream, type LiveServices } from "./relay/serve.js";
+import { redactedLive, serveStream, type LiveServices } from "./relay/serve.js";
 import { acceptSession } from "./relay/session.js";
 import type { Job, JobPayloads, JobReport, JobSource } from "./protocol/jobs.js";
 import type { RpcTarget } from "./protocol/live.js";
@@ -77,7 +77,7 @@ import { S3Profile, SdkS3, type ObjectStore } from "./profile/s3.js";
 import { executorProfile, stackEc2, type StackSettings } from "./profile/stack.js";
 import { ExecutorPins } from "./local/pins.js";
 import { TenantSecrets } from "./agent/tenant-secrets.js";
-import { executorHostSettings, TenantProjects, tenantImagePrefix, tenantKey, tenantOfKey, type ExecutorOwned } from "./agent/tenants.js";
+import { executorHostSettings, secretsKey, TenantProjects, tenantImagePrefix, tenantKey, tenantOfKey, type ExecutorOwned } from "./agent/tenants.js";
 import { RegistryTokens, dockerAuthFile, sdkRegistryApis, type RegistryTokenApis } from "./runtime/ec2/registry-tokens.js";
 import type { StreamContext } from "./relay/session.js";
 import { ExecutorAudit, type LogSink } from "./relay/audit.js";
@@ -873,7 +873,7 @@ export async function startExecutorRole(o: ExecutorRoleOptions) {
   };
   const services: LiveServices = {
     target: (envId) => targetOf(envId),
-    exec: (id, t, r) => executor.exec(id, t, r), logs: (id, t, r) => executor.logs(id, t, r), upstream: (id, t) => executor.upstream(id, t),
+    ...redactedLive(executor, (p) => executor.secretValues(p)), upstream: (id, t) => executor.upstream(id, t),
     scenarios: (id, t) => executor.scenarios(id, t), forward: (id, t, r) => executor.forward(id, t, r), sqlDefaults: (id, t) => executor.sqlDefaults(id, t),
     syncPlan: async (project) => {
       const p = settingsOf(project);
@@ -903,6 +903,7 @@ export async function startExecutorRole(o: ExecutorRoleOptions) {
     return {
       ...services,
       target: (envId) => targetOf(envId, org),
+      ...redactedLive(executor, (p) => executor.secretValues(secretsKey(org, p))),
       syncPlan: (p) => services.syncPlan(key(p)),
       sourceKnown: (p, c) => services.sourceKnown(key(p), c),
       pushSource: (p, h, pack) => services.pushSource(key(p), h, pack),
@@ -918,7 +919,7 @@ export async function startExecutorRole(o: ExecutorRoleOptions) {
   };
   // ACX-6: every I5 call this executor serves, to the stack's log group, its arguments redacted.
   const sink = o.aws?.audit ?? (stack?.logGroup ? new CloudWatchLogSink({ region, group: stack.logGroup, stream: `${o.executorId}/${hostname()}` }) : null);
-  const audit = sink ? new ExecutorAudit({ sink, now: () => clock.now(), known: (p) => executor.secretValues(p), onError: (err) => log.warn("writing the audit failed", { err: String(err) }) }) : null;
+  const audit = sink ? new ExecutorAudit({ sink, now: () => clock.now(), known: (ctx) => executor.secretValues(secretsKey(ctx.grant.org, ctx.project)), onError: (err) => log.warn("writing the audit failed", { err: String(err) }) }) : null;
   const retain = async () => { await bucketEvidence?.retain(profile.executor.evidenceDays).catch((err) => log.warn("setting the results' expiry failed", { err: String(err) })); };
   await retain();
   // A changed profile in the bucket: a profile that doesn't load leaves the last one in force (ACX-3).

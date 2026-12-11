@@ -9,8 +9,11 @@ export interface TokenScope {
   project?: string;
   envs: "own" | "all" | string[];
   verbs: Method[] | "agent" | "admin";
-  /** Repository prefixes the image API may read and push, e.g. ["rbb/"]. */
-  images?: { prefixes: string[] };
+  /**
+   * Repository prefixes the image API may read and push, e.g. ["rbb/"], and the project secrets (by name, or
+   * `build_ssh_key`) its builds may mount: a build that mounts a secret can print it, so none unless listed.
+   */
+  images?: { prefixes: string[]; secrets?: string[] };
 }
 
 export const AGENT_METHODS: readonly Method[] = [
@@ -40,6 +43,11 @@ export function allowsMethod(scope: TokenScope, method: Method): boolean {
 export function allowsRepo(scope: TokenScope, repo: string): boolean {
   if (scope.verbs === "admin") return true;
   return (scope.images?.prefixes ?? []).some((p) => repo.startsWith(p));
+}
+
+/** Whether a scope's builds may mount a secret (design §14.5): an admin any, anyone else only what `images.secrets` lists. */
+export function allowsBuildSecret(scope: TokenScope, name: string): boolean {
+  return scope.verbs === "admin" || (scope.images?.secrets ?? []).includes(name);
 }
 
 /** Whether a scope may act on an env owned by `owner` in `project`. */

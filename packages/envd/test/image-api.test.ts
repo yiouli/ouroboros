@@ -255,10 +255,20 @@ describe("networks and hosts (IMG-23)", () => {
 });
 
 describe("requests that name the operator's secrets and repositories", () => {
+  it("mounts only the secrets a token's images.secrets lists, since a build that mounts a secret can print it (design §14.5)", async () => {
+    const h = setup();
+    const err = await h.call(rbb, "image.build", req({ secrets: [{ id: "stripe", ref: "STRIPE_KEY" }] })).catch((e: Error) => e);
+    expect(err).toMatchObject({ code: "forbidden", message: expect.stringMatching(/this token may not mount secret STRIPE_KEY/) });
+    await expect(h.call(rbb, "image.build", req({ ssh: [{ id: "default", keyRef: "build_ssh_key" }] }))).rejects.toMatchObject({ code: "forbidden" });
+    // Another secret listed doesn't stand for this one.
+    await expect(h.call({ ...rbb, images: { prefixes: ["rbb/"], secrets: ["NPM_TOKEN"] } }, "image.build", req({ secrets: [{ id: "stripe", ref: "STRIPE_KEY" }] }))).rejects.toMatchObject({ code: "forbidden" });
+  });
+
   it("accepts only secrets the operator profile holds for the project, and passes refs, never values", async () => {
     const h = setup();
-    await expect(h.call(rbb, "image.build", req({ secrets: [{ id: "npm", ref: "NPM_TOKEN" }] }))).rejects.toMatchObject({ code: "invalid", message: expect.stringMatching(/secret NPM_TOKEN isn't one projects\.shop\.secrets holds/) });
-    const b: BuildRecord = await h.call(rbb, "image.build", req({ secrets: [{ id: "stripe", ref: "STRIPE_KEY" }] }));
+    const rbbS: TokenScope = { ...rbb, images: { prefixes: ["rbb/"], secrets: ["NPM_TOKEN", "STRIPE_KEY"] } };
+    await expect(h.call(rbbS, "image.build", req({ secrets: [{ id: "npm", ref: "NPM_TOKEN" }] }))).rejects.toMatchObject({ code: "invalid", message: expect.stringMatching(/secret NPM_TOKEN isn't one projects\.shop\.secrets holds/) });
+    const b: BuildRecord = await h.call(rbbS, "image.build", req({ secrets: [{ id: "stripe", ref: "STRIPE_KEY" }] }));
     const job = h.store.buildJob(b.buildId)!;
     expect((job.payload as { secrets: Record<string, string> }).secrets).toEqual({ stripe: "env:STRIPE_KEY" });
   });
