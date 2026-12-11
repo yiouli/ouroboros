@@ -5,7 +5,7 @@
     "ef384bce-c06b-4736-81c9-c5148729b421"
   ],
   "ticket": "GH-4",
-  "stage": "building",
+  "stage": "delivering",
   "requirements": "Problem: /ob:build takes screenshots while verifying a page change, but its PR's Proof section shows none, so the owner must take the build's word that a page looks right (seen in yiouli/ob-eval-libredb-studio#16). Cause: the build skill named references/proof.md as examples of PRs, not as the page that says how to upload a picture, so the build never read it. User: the project owner reading a build's PR. Goal: a build that verifies a change to a page opens a PR whose Proof section shows that page's screenshot, uploaded. Draft PR #5 already rewords the skill; this build proves it with an eval, fixes what the proof finds, and lands it on dev (the trunk since GH-18). Out of scope: changing host-proof.sh's upload method, adding a browser to the eval image, and the hello-build e2e on libredb-studio (open PR #1).",
   "designs": [
     {
@@ -60,5 +60,5 @@
     "criteria": 8,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T22:07:16.740Z"
+  "updated_at": "2026-12-11T22:07:49.269Z"
 }
