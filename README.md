@@ -1,8 +1,11 @@
 # Ouroboros
 
-**A software engineer for your codebase, as a Claude Code plugin.** Tell it what to build. It
-pins down what you meant, builds it in small pull requests, and runs your app for real to prove each
-one works before it asks you to merge.
+### The AI teammate that proves its work.
+
+Ouroboros (`ob`) is a Claude Code plugin that works like a dependable engineer on your team. Tell
+it what to build. It pins down what you meant, builds it in small pull requests, and runs your app
+for real to prove each one works before it asks you to merge. It keeps going while you're away, and
+stops only for what only you can answer.
 
 ```text
 /plugin marketplace add yiouli/ouroboros
@@ -15,7 +18,7 @@ Run these inside Claude Code, not in your terminal, from your repository's folde
 ## How it works
 
 Coding agents write code fast, but you still have to check that they understood you and that the
-result works. Ouroboros (`ob`) does both of those checks itself, and shows you the evidence.
+result works. ob does both of those checks itself, and shows you the evidence.
 
 1. **It learns your project once.** `/ob:hello` onboards ob the way a new teammate would. It asks
    two short rounds of menu questions, then works out how to build, check, launch and deploy each
