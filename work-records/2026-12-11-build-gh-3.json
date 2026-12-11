@@ -27,7 +27,7 @@
     {
       "id": "C3",
       "text": "When the broker answers 503 the whole time (the executor never links), the secret call fails after 45 s naming the broker wait, not after the relay's own 60 s wait. Verified by a vitest test with fake timers through the real RelayClient and Api.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -68,5 +68,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:39:13.874Z"
+  "updated_at": "2026-12-11T20:39:14.340Z"
 }
