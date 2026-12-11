@@ -1,0 +1,20 @@
+{
+  "id": "2026-12-11-build-gh-5",
+  "machine": "magicbox",
+  "sessions": [
+    "cli"
+  ],
+  "ticket": "GH-5",
+  "stage": "understanding",
+  "requirements": "",
+  "designs": [],
+  "criteria": [],
+  "tasks": [],
+  "prs": [],
+  "blockers": [],
+  "issued": {
+    "criteria": 0,
+    "tasks": 0
+  },
+  "updated_at": "2026-12-11T19:37:21.917Z"
+}
