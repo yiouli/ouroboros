@@ -39,7 +39,7 @@
     {
       "id": "T1",
       "title": "T1: Add the proof-pictures eval (fixture web page with a screenshot driver, fake gh image uploads, grader, teeth). Done when the grader passes a hand-made sample whose Proof shows the uploaded screenshot and fails one that only says screenshots were taken, and the build skill's rule test passes.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -58,5 +58,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:27:38.114Z"
+  "updated_at": "2026-12-11T20:27:41.297Z"
 }
