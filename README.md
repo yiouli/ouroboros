@@ -7,7 +7,7 @@ before it starts. It proves each change works by running your app for real. It r
 decision and who made it, and keeps you posted in plain words in Slack. It stops only for what only
 you can answer.
 
-<!-- Demo video goes here: drag the recording into GitHub's editor, which puts its link on this line. -->
+[Demo](https://github.com/user-attachments/assets/a52142c0-aec7-4f08-9639-115e48d71c5b)
 
 ```text
 /plugin marketplace add yiouli/ouroboros
