@@ -8,13 +8,44 @@
   "stage": "setting_criteria",
   "requirements": "Problem: the hello-build eval (/ob:hello, then /ob:build, on LibreDB Studio in the private copy yiouli/ob-eval-libredb-studio) runs on the machine that starts it. The repo also has two near-identical remote runners for evals on Pixie's hosted envd: hello-bench's tests/ouroboros/hello-bench/run.mjs and build-bench's tests/ouroboros/build-bench/run-hosted.mjs.\n\nUser: the project owner, who starts evals from their machine and reads the results.\n\nGoals:\n1. One remote runner for the evals, tests/ouroboros/hosted/run.mjs. It brings this worktree's environment up, starts one driver per case in the `ob` service, polls the cases, and copies each case's results out. hello-bench, build-bench and hello-build all run through it. tests/ouroboros/hello-bench/run.mjs and build-bench/run-hosted.mjs are deleted.\n2. hello-build runs entirely in the hosted environment: its driver, both Claude Code sessions, the app, and the reset of the private copy. The machine that starts it only starts the run and receives the results. No local way to run it remains (it leaves e2e/run.sh).\n3. The secret question from the ticket: the project already holds GH_SCRATCH_TOKEN and CLAUDE_CODE_OAUTH_TOKEN. GH_SCRATCH_TOKEN reaches the `ob` service and must be able to push to and open pull requests on the private copy.\n4. The case answers /ob:hello's \"where should I do that work\" with \"On this machine\", since the hosted environment is the machine.\n5. The `ob` service gets a real gh, but only for hello-build's driver and sessions. The other evals keep the fake gh they rely on.\n\nOut of scope: the missing screenshot in /ob:build's Proof section (ticket #4, draft PR #5). hello-build's picture check may still fail, and that failure belongs to #4. hello-oss stays as it is.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "hello-build runs end to end in the hosted environment. From this machine, `node tests/ouroboros/hosted/run.mjs hello-build` ends with the libredb-studio case finished, and its copied-out result.json shows these checks passing: /ob:hello's session ends, it writes .ouroboros/profile.yaml, it writes a run skill and a check skill, /ob:build's session ends, and /ob:build opens a pull request on yiouli/ob-eval-libredb-studio. The picture check is reported but may fail; that failure belongs to ticket #4.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Nothing hello-build runs is on this machine. While the run goes, `pgrep -af 'claude.*(ob:hello|ob:build)'` on this machine finds nothing. result.json records the hostname the driver ran on, which is the ob service's and not this machine's. The pull request's branch was pushed from the environment with GH_SCRATCH_TOKEN.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "hello-bench runs through the shared runner. `node tests/ouroboros/hosted/run.mjs hello-bench --case <one case>` ends with that case `done`, and its results folder holds result.json with `profile: true`, last-message.md and transcripts/.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "build-bench runs through the shared runner. `node tests/ouroboros/hosted/run.mjs build-bench --envs bb --case <one case>` runs build-bench's setup once and starts the case's driver with its band's limits and its own proxy port. The case reaches its session phase in the polled status line. The case is then stopped: a full build-bench case takes hours and is not part of this check.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "The old runners are gone. `git ls-files tests/ouroboros/hello-bench/run.mjs tests/ouroboros/build-bench/run-hosted.mjs` prints nothing. `git grep -n 'hello-bench/run.mjs\\|run-hosted'` finds nothing. The hello-bench, build-bench and hello-build READMEs each give the shared runner's command.",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "The other evals keep the fake gh. In the ob service, `gh` on the default PATH is still tests/ouroboros/lib/fake-gh.mjs, and run-ob's driver (`bash .claude/skills/run-ob/drive.sh`) still ends `run-ob: driven; ob works in the environment's session`.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 6,
     "tasks": 0
   },
-  "updated_at": "2026-12-11T20:19:41.429Z"
+  "updated_at": "2026-12-11T20:28:31.985Z"
 }
