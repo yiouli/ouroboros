@@ -15,32 +15,32 @@
   ],
   "criteria": [
     {
-      "id": "C1",
+      "id": "C7",
       "text": "hello-build runs end to end in the hosted environment. From this machine, `node tests/ouroboros/hosted/run.mjs hello-build` ends with the libredb-studio case finished, and its copied-out result.json shows these checks passing: /ob:hello's session ends, it writes .ouroboros/profile.yaml, it writes a run skill and a check skill, /ob:build's session ends, and /ob:build opens a pull request on yiouli/ob-eval-libredb-studio. The picture check is reported but may fail; that failure belongs to ticket #4.",
       "status": "pending"
     },
     {
-      "id": "C2",
+      "id": "C8",
       "text": "Nothing hello-build runs is on this machine. While the run goes, `pgrep -af 'claude.*(ob:hello|ob:build)'` on this machine finds nothing. result.json records the hostname the driver ran on, which is the ob service's and not this machine's. The pull request's branch was pushed from the environment with GH_SCRATCH_TOKEN.",
       "status": "pending"
     },
     {
-      "id": "C3",
-      "text": "hello-bench runs through the shared runner. `node tests/ouroboros/hosted/run.mjs hello-bench --case <one case>` ends with that case `done`, and its results folder holds result.json with `profile: true`, last-message.md and transcripts/.",
+      "id": "C9",
+      "text": "hello-bench runs through the shared runner. `node tests/ouroboros/hosted/run.mjs hello-bench --case sqlnoir` ends with that case `done`, and its results folder holds result.json with `profile: true`, last-message.md and transcripts/.",
       "status": "pending"
     },
     {
-      "id": "C4",
-      "text": "build-bench runs through the shared runner. `node tests/ouroboros/hosted/run.mjs build-bench --envs bb --case <one case>` runs build-bench's setup once and starts the case's driver with its band's limits and its own proxy port. The case reaches its session phase in the polled status line. The case is then stopped: a full build-bench case takes hours and is not part of this check.",
+      "id": "C10",
+      "text": "build-bench goes through the shared runner as far as this project's environments allow. `node tests/ouroboros/hosted/run.mjs build-bench --case fastmcp-4626` runs build-bench's hosted/setup.sh in the ob service. On today's 4-vCPU environment, the setup stops with `build-bench needs 8 or more: raise x-env.runtime.resources.cpus in compose.env.yaml`, and the runner exits with `setup failed` before starting any case. The old runner stopped at the same check, with a command this pixie-env doesn't have.",
       "status": "pending"
     },
     {
-      "id": "C5",
+      "id": "C11",
       "text": "The old runners are gone. `git ls-files tests/ouroboros/hello-bench/run.mjs tests/ouroboros/build-bench/run-hosted.mjs` prints nothing. `git grep -n 'hello-bench/run.mjs\\|run-hosted'` finds nothing. The hello-bench, build-bench and hello-build READMEs each give the shared runner's command.",
       "status": "pending"
     },
     {
-      "id": "C6",
+      "id": "C12",
       "text": "The other evals keep the fake gh. In the ob service, `gh` on the default PATH is still tests/ouroboros/lib/fake-gh.mjs, and run-ob's driver (`bash .claude/skills/run-ob/drive.sh`) still ends `run-ob: driven; ob works in the environment's session`.",
       "status": "pending"
     }
@@ -73,8 +73,8 @@
     }
   ],
   "issued": {
-    "criteria": 6,
+    "criteria": 12,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:39:10.924Z"
+  "updated_at": "2026-12-11T20:39:51.408Z"
 }
