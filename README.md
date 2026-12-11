@@ -1,11 +1,11 @@
 # Ouroboros
 
-### The AI teammate that proves its work.
+### The AI software engineer teammate you don't have to babysit.
 
-Ouroboros (`ob`) is a Claude Code plugin that works like a dependable engineer on your team. Tell
-it what to build. It pins down what you meant, builds it in small pull requests, and runs your app
-for real to prove each one works before it asks you to merge. It keeps going while you're away, and
-stops only for what only you can answer.
+Ouroboros (`ob`) is a Claude Code plugin. Tell it what to build, and it confirms what you meant
+before it starts. It proves each change works by running your app for real. It remembers every
+decision and who made it, and keeps you posted in plain words in Slack. It stops only for what only
+you can answer.
 
 ```text
 /plugin marketplace add yiouli/ouroboros
