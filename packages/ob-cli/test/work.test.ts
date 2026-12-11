@@ -30,6 +30,16 @@ describe("a build's work record", () => {
     expect(startWork(undefined, s, T0, "c").id).toBe("2026-12-01-build-2");
   });
 
+  it("starts a setup's record with kind setup and its own id, and keeps a build's record without a kind (GH-1153)", () => {
+    const s = state();
+    const setup = startWork(undefined, s, T0, "a", "setup");
+    expect(setup).toMatchObject({ id: "2026-12-01-setup", kind: "setup", stage: "understanding" });
+    expect(JSON.parse(readFileSync(join(s, "work", `${setup.id}.json`), "utf8")).kind).toBe("setup");
+    expect(listWork(s, true).find((r) => r.id === setup.id)?.kind).toBe("setup");
+    expect("kind" in startWork(undefined, s, T0, "b")).toBe(false);
+    expect(refused(() => startWork(undefined, s, T0, "c", "party"))).toContain("kind");
+  });
+
   it("returns the build a session already has in flight instead of starting another, and starts anew once it ended", () => {
     const s = state();
     const first = startWork("GH-1", s, T0, "a");
@@ -227,6 +237,7 @@ describe("the work MCP server", () => {
 
   it("runs a build's moments for the session it runs in, returning each new item as an id and text pair", () => {
     expect(body(callTool("work_start", { ticket: "GH-7" }))).toMatchObject({ stage: "understanding", ticket: "GH-7" });
+    expect(TOOLS.find((t) => t.name === "work_start")!.inputSchema).toMatchObject({ required: [], properties: { kind: { enum: ["build", "setup"] } } });
     expect(body(callTool("work_criteria", { criteria: ["12.5 prints as 12.50"] }))).toEqual({ criteria: [{ id: "C1", text: "12.5 prints as 12.50" }] });
     expect(body(callTool("work_tasks", { tasks: ["Format totals", "Fit the page"] }))).toEqual({ tasks: [{ id: "T1", text: "Format totals" }, { id: "T2", text: "Fit the page" }] });
     expect(TOOLS.find((t) => t.name === "work_block")!.inputSchema).toMatchObject({ required: ["actions", "why"], properties: { question: { type: "object" } } });
@@ -255,6 +266,11 @@ describe("the work MCP server", () => {
     expect(callTool("work_task", { task: "T7", state: "done" })).toMatchObject({ isError: true, content: [{ text: "no task T7 in this build; its tasks are: T1 (a)" }] });
     expect(callTool("work_task", { task: "T1", state: "pending" })).toMatchObject({ isError: true, content: [{ text: "state must be one of building, verifying, done" }] });
     expect(callTool("work_stop", {})).toMatchObject({ isError: true, content: [{ text: "no tool work_stop" }] });
+  });
+
+  it("starts a setup's record when work_start gets kind setup (GH-1153)", () => {
+    expect(body(callTool("work_start", { kind: "setup" }))).toMatchObject({ stage: "understanding", kind: "setup" });
+    expect(getWork(String((workForSession("mcp") ?? { id: "" }).id)).kind).toBe("setup");
   });
 
   it("answers a line that isn't JSON, or isn't an object, with a JSON-RPC error instead of failing", () => {

@@ -26,6 +26,8 @@ export type Stage = (typeof STAGES)[number];
 export const AGENT_STAGES = STAGES.filter((s): s is Exclude<Stage, "abandoned"> => s !== "abandoned");
 export const CRITERION_RESULTS = ["passed", "failed", "skipped_by_owner"] as const;
 export const TASK_STATES = ["building", "verifying", "done"] as const;
+/** What a record tracks: a build, or a /ob:hello setup, which the supervisor reports in the same thread form (GH-1153). */
+export const KINDS = ["build", "setup"] as const;
 export type CriterionResult = (typeof CRITERION_RESULTS)[number];
 export type TaskState = (typeof TASK_STATES)[number];
 
@@ -49,6 +51,8 @@ export interface WorkRecord {
   /** Claude Code session ids that wrote this record, oldest first, no repeats. */
   sessions: string[];
   ticket?: string;
+  /** "setup" for a /ob:hello setup; a build's record has no kind. */
+  kind?: "setup";
   stage: Stage;
   /** The agent's reading of the request, as it stated it. */
   requirements: string;
@@ -142,7 +146,7 @@ const PR_URL = /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+$/;
 /** Whether a parsed file holds a whole record in this shape, as `ob work` writes it. */
 function isRecord(v: unknown): v is WorkRecord {
   return isObj(v) && isText(v.id) && (v.machine === undefined || isText(v.machine)) && isText(v.updated_at) && typeof v.requirements === "string" && isTexts(v.sessions) && isTexts(v.prs)
-    && (!("ticket" in v) || isText(v.ticket)) && oneOf(STAGES, v.stage)
+    && (!("ticket" in v) || isText(v.ticket)) && (v.kind === undefined || v.kind === "setup") && oneOf(STAGES, v.stage)
     && isObj(v.issued) && typeof v.issued.criteria === "number" && typeof v.issued.tasks === "number"
     && listOf(v.designs, (d) => isText(d.title) && isText(d.url))
     && listOf(v.criteria, (c) => isText(c.id) && isText(c.text) && typeof c.status === "string")
@@ -185,16 +189,17 @@ export function workForSession(session: string | undefined, state = workState())
  * Starts a build's record at the understanding stage, or returns the build this session already has in flight,
  * so a resumed session picks up where it left off.
  */
-export function startWork(ticket: string | undefined, state = workState(), now = new Date(), session = process.env.CLAUDE_CODE_SESSION_ID): WorkRecord {
+export function startWork(ticket: string | undefined, state = workState(), now = new Date(), session = process.env.CLAUDE_CODE_SESSION_ID, kindGiven: unknown = "build"): WorkRecord {
+  const kind = needOneOf(KINDS, kindGiven, "kind");
   const held = workForSession(session, state);
   if (held) return held;
   // Another machine may have just started a build with the same id.
   sync(state, true);
-  const base = `${now.toISOString().slice(0, 10)}-build${ticket ? `-${ticket.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}`;
+  const base = `${now.toISOString().slice(0, 10)}-${kind}${ticket ? `-${ticket.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}`;
   let id = base;
   for (let n = 2; existsSync(pathOf(state, id)); n++) id = `${base}-${n}`;
   const rec: WorkRecord = {
-    id, machine: thisMachine(), sessions: withSession([], session), ...(ticket ? { ticket } : {}), stage: "understanding", requirements: "",
+    id, machine: thisMachine(), sessions: withSession([], session), ...(ticket ? { ticket } : {}), ...(kind === "setup" ? { kind } : {}), stage: "understanding", requirements: "",
     designs: [], criteria: [], tasks: [], prs: [], blockers: [], issued: { criteria: 0, tasks: 0 }, updated_at: now.toISOString(),
   };
   save(state, undefined, rec);

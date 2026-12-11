@@ -94,6 +94,8 @@ const prSchema = z.object({
 
 /** A piece of work as the writer sees it: the ticket's words, the build's stage and progress, and where its session is. */
 export const writerWorkSchema = z.object({
+  /** "setup" for a /ob:hello setup of the project rather than a build (GH-1153); absent for a build. */
+  kind: z.enum(["setup"]).optional(),
   ticket: z.string().nullable(),
   /** The ticket's title, else the session's. */
   title: z.string(),
