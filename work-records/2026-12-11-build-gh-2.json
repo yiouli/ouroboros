@@ -27,7 +27,7 @@
     {
       "id": "C9",
       "text": "hello-bench runs through the shared runner. `node tests/ouroboros/hosted/run.mjs hello-bench --case sqlnoir` ends with that case `done`, and its results folder holds result.json with `profile: true`, last-message.md and transcripts/.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C10",
@@ -78,5 +78,5 @@
     "criteria": 12,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:48:57.883Z"
+  "updated_at": "2026-12-11T21:01:48.857Z"
 }
