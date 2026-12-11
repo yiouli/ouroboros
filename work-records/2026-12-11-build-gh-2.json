@@ -49,7 +49,7 @@
     {
       "id": "T1",
       "title": "T1 Shared runner and its case helper, with hello-bench and build-bench moved onto it and their old runners deleted. Done when hello-bench's one case finishes done through it (C3) and build-bench's case reaches its session phase (C4).",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -68,5 +68,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:29:05.193Z"
+  "updated_at": "2026-12-11T20:29:08.365Z"
 }
