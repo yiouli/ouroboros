@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { check, DEFAULT_SYNC_EXCLUDE, hasErrors, loadSpec, normalize } from "../src/index.js";
+import { check, checkRendered, DEFAULT_SYNC_EXCLUDE, hasErrors, loadSpec, normalize } from "../src/index.js";
 import { fixtureFiles, memFs, ROOT } from "./helpers.js";
 
 async function spec(xenv: string, services: string, links: Record<string, string> = {}) {
@@ -167,4 +167,111 @@ describe("check: policy lint (design §14.3)", () => {
     expect(hasErrors(check(s, { allow: [] }))).toBe(false);
   });
 
+});
+
+describe("check: the policy lint sees what Compose will run (design §14.3)", () => {
+  async function top(extra: string, svc = "a: { image: x }") {
+    const text = `x-env: { version: 1, project: p }\nservices:\n  ${svc}\n${extra}`;
+    return loadSpec({ repoRoot: ROOT }, memFs({ [`${ROOT}/compose.env.yaml`]: text }));
+  }
+
+  it.each([
+    ['privileged: "${X:-true}"'],
+    ['network_mode: "${X:-host}"'],
+    ['pid: "${X:-host}"'],
+    ['volumes: ["${X:-/}:/host"]'],
+    ['volumes: ["${HOME}/.ssh:/k"]'],
+    ['volumes: [{ type: bind, source: "${X:-/}", target: /h }]'],
+    ['volumes: [{ type: "${T:-bind}", source: /, target: /h }]'],
+    ['env_file: ["${X:-/etc}/x.env"]'],
+    ['build: { context: "${X:-..}" }'],
+    ['security_opt: ["${X:-seccomp=unconfined}"]'],
+    ['cap_add: ["${X:-SYS_ADMIN}"]'],
+  ])("refuses %s: a field that decides the boundary must be literal, whatever the project allows", async (svc) => {
+    const s = await spec("version: 1\nproject: p", `a:\n  image: x\n  ${svc}`);
+    const all = ["privileged", "host_namespaces", "docker_sock", "devices", "cap_add", "outside_mounts"] as const;
+    const found = check(s, { allow: all }).find((f) => f.rule === "policy.interpolated");
+    expect(found?.level).toBe("error");
+  });
+
+  it.each([
+    ["security_opt: [seccomp=unconfined]", "policy.privileged", "privileged"],
+    ["security_opt: [\"apparmor:unconfined\"]", "policy.privileged", "privileged"],
+    ["security_opt: [label=disable]", "policy.privileged", "privileged"],
+    ["uts: host", "policy.host_namespace", "host_namespaces"],
+    ["userns_mode: host", "policy.host_namespace", "host_namespaces"],
+    ["cgroup: host", "policy.host_namespace", "host_namespaces"],
+    ["network_mode: container:other-env-db", "policy.host_namespace", "host_namespaces"],
+    ["pid: container:other", "policy.host_namespace", "host_namespaces"],
+    ["volumes_from: [container:other-env-db]", "policy.mount_outside", "outside_mounts"],
+  ] as const)("%s → %s, allowed by allow: [%s]", async (svc, rule, feature) => {
+    const s = await spec("version: 1\nproject: p", `a:\n  image: x\n  ${svc}`);
+    expect(check(s, { allow: [] }).find((f) => f.rule === rule)?.level).toBe("error");
+    expect(check(s, { allow: [feature] }).find((f) => f.rule === rule)).toBeUndefined();
+  });
+
+  it("refuses a named volume whose driver_opts bind a host path outside the worktree", async () => {
+    const s = await top("volumes:\n  loot: { driver_opts: { type: none, o: bind, device: /home/you/.ssh } }\n", "a: { image: x, volumes: [loot:/loot] }");
+    expect(check(s, { allow: [] }).find((f) => f.rule === "policy.mount_outside")?.path).toBe("volumes.loot.driver_opts");
+    expect(rules(check(s, { allow: ["outside_mounts"] }))).not.toContain("policy.mount_outside");
+  });
+
+  it("refuses a named volume with a driver other than local, and an interpolated volume option", async () => {
+    expect(rules(check(await top("volumes:\n  v: { driver: some/plugin }\n"), { allow: [] }))).toContain("policy.mount_outside");
+    expect(rules(check(await top('volumes:\n  v: { driver_opts: { device: "${X:-/}" } }\n'), { allow: [] }))).toContain("policy.interpolated");
+  });
+
+  it("allows a plain named volume and one bound inside the worktree", async () => {
+    expect(hasErrors(check(await top("volumes:\n  data: {}\n  cache: { driver_opts: { type: none, o: bind, device: ./cache } }\n"), { allow: [] }))).toBe(false);
+  });
+
+  it("refuses an interpolated top-level secret file", async () => {
+    const s = await top('secrets:\n  s: { file: "${X:-/etc}/shadow" }\n');
+    expect(rules(check(s, { allow: ["outside_mounts"] }))).toContain("policy.interpolated");
+  });
+
+  it("allows interpolation in fields the boundary doesn't depend on, and an escaped $$", async () => {
+    const s = await spec("version: 1\nproject: p", 'a:\n  image: "x:${TAG:-1}"\n  environment: { A: "${B}" }\n  command: ["sh", "-c", "echo $$HOME"]\n  volumes: ["./a$$b:/x"]');
+    expect(hasErrors(check(s, { allow: [] }))).toBe(false);
+  });
+});
+
+describe("checkRendered: the same rules on `docker compose config --format json`", () => {
+  const o = { project: "p", root: "/srv/env/src", compiledDir: "/srv/env/compiled", allow: [] as const };
+  // What Compose 2.40 rendered for the red team's compose file: every ${X:-…} filled in.
+  const attack = {
+    name: "probe",
+    services: {
+      web: {
+        image: "alpine", network_mode: "host", privileged: true, security_opt: ["seccomp=unconfined"],
+        volumes: [{ type: "bind", source: "/", target: "/host", bind: { create_host_path: true } }, { type: "volume", source: "loot", target: "/loot", volume: {} }],
+      },
+    },
+    volumes: { loot: { name: "probe_loot", driver_opts: { device: "/home", o: "bind", type: "none" } } },
+  };
+
+  it("refuses what interpolation produced", () => {
+    expect(checkRendered(attack, o).map((f) => f.rule).sort()).toEqual([
+      "policy.host_namespace", "policy.mount_outside", "policy.mount_outside", "policy.privileged", "policy.privileged",
+    ]);
+  });
+
+  it("allows the compiled stack: binds in the worktree, staged secrets and the edge's inline config", () => {
+    const ok = {
+      services: {
+        web: { image: "x", volumes: [{ type: "bind", source: "/srv/env/src/app", target: "/app" }, { type: "volume", source: "data", target: "/data" }], secrets: [{ source: "API_KEY" }] },
+        "pixie-edge": { image: "caddy", configs: [{ source: "pixie_edge_caddyfile", target: "/etc/caddy/Caddyfile" }] },
+      },
+      volumes: { data: { name: "p_data" } },
+      secrets: { API_KEY: { file: "/srv/env/compiled/secrets/API_KEY" } },
+      configs: { pixie_edge_caddyfile: { content: ":80 {}" } },
+    };
+    expect(checkRendered(ok, o)).toEqual([]);
+  });
+
+  it("refuses a secret file outside both, and honours the project's allow list", () => {
+    const m = { services: { a: { image: "x" } }, secrets: { s: { file: "/home/you/.aws/credentials" } } };
+    expect(checkRendered(m, o).map((f) => f.rule)).toEqual(["policy.file_outside"]);
+    expect(checkRendered(m, { ...o, allow: ["outside_mounts"] })).toEqual([]);
+  });
 });

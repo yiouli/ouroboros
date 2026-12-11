@@ -1,4 +1,4 @@
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { summarize } from "@pixie/env-spec";
 import { describe, expect, it } from "vitest";
@@ -25,6 +25,21 @@ describe("the executor compiles; the control plane keeps a summary (design §5.3
     expect(h.store.getJob(jobId)!.state).toBe("succeeded");
     expect(existsSync(file)).toBe(true);
     expect(h.compiled(st.id)).toEqual(before);
+  });
+
+  it("hands every boot the operator's allow list as it is now, also for a compile kept from before it was recorded (design §14.3)", async () => {
+    const h = harness({ project: { allow: ["privileged"] } });
+    const st = await h.local.up(alice, { worktree: WT });
+    await h.executor.drain();
+    expect(h.runtime.upPolicies).toEqual([{ allow: ["privileged"] }]);
+    const file = join(h.stateDir, "envs", st.id, "generations", `${h.store.getEnv(st.id)!.generation}.json`);
+    const { policy: _p, ...older } = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify(older));
+    await h.controller.sleep(st.id);
+    await h.executor.drain();
+    await h.controller.wake(st.id);
+    await h.executor.drain();
+    expect(h.runtime.upPolicies.at(-1)).toEqual({ allow: ["privileged"] });
   });
 
   it("sends the control plane only the CompiledSummary, through the sync report (SEAM-3)", async () => {
