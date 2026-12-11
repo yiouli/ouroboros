@@ -49,7 +49,7 @@
     {
       "id": "T1",
       "title": "T1 envd: a 45 s deadline on the local API's secret calls, with the relay client reporting its step, the failure naming that step and a warn line in envd.log. Done when vitest tests show a hung control plane and a broker answering 503 both fail at 45 s naming the step, and a healthy call still answers.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -68,5 +68,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:19:41.075Z"
+  "updated_at": "2026-12-11T20:19:48.785Z"
 }
