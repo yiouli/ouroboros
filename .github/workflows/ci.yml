@@ -18,8 +18,33 @@ permissions:
   contents: read
 
 jobs:
-  unit:
+  # A pull request that changes none of the files the suites below test skips them; a skipped job still passes
+  # main's required checks (GH-29).
+  changes:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      tested: ${{ steps.files.outputs.tested }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$PR" ]; then echo tested=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
+          if grep -qE '^(packages/(envd|env-spec|verify)/|scripts/check-open-boundary|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.base\.json$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+            echo tested=true >> "$GITHUB_OUTPUT"
+          else
+            echo tested=false >> "$GITHUB_OUTPUT"
+          fi
+
+  unit:
+    needs: changes
+    # A failed or skipped changes job leaves tested empty, so the suite runs rather than passing on a skip.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.changes.outputs.tested != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -42,7 +67,9 @@ jobs:
         run: pnpm --filter "@pixie/envd..." test
 
   docker-e2e:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    # A failed or skipped changes job leaves tested empty, so the suite runs rather than passing on a skip.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.changes.outputs.tested != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
