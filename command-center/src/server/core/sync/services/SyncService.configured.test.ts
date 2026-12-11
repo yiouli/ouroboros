@@ -348,4 +348,64 @@ describe("SyncService configured projects", () => {
         expect(drizzle.db.select().from(sessions).all()).toEqual([]);
       }).pipe(Effect.provide(NodeContext.layer)),
   );
+
+  it.scoped(
+    "files a session that just started, before its transcript has a working folder, under its folder's project (GH-1124)",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+        const app = path.join(root, "app");
+        yield* makeRepo(app);
+        const notes = path.join(root, "notes");
+        yield* fs.makeDirectory(notes);
+
+        const claudeDir = path.join(root, "claude");
+        const folder = path.join(claudeDir, "projects", encodeFolder(app));
+        yield* fs.makeDirectory(folder, { recursive: true });
+        const earlier = "11111111-1111-4111-8111-111111111111";
+        yield* fs.writeFileString(
+          path.join(folder, `${earlier}.jsonl`),
+          transcript(earlier, app, "an earlier session"),
+        );
+        // Claude Code's opening lines, which carry no working folder: the first with one comes with the prompt.
+        const started = "22222222-2222-4222-8222-222222222222";
+        const file = path.join(folder, `${started}.jsonl`);
+        yield* fs.writeFileString(
+          file,
+          [
+            { type: "session-owner", via: "login", sessionId: started },
+            { type: "api-request-route", provider: "anthropic", sessionId: started },
+            { type: "queue-operation", operation: "enqueue", sessionId: started, content: "hi" },
+            { type: "queue-operation", operation: "dequeue", sessionId: started },
+          ]
+            .map((line) => `${JSON.stringify(line)}\n`)
+            .join(""),
+        );
+
+        const { drizzle, run } = yield* buildSync(root, claudeDir);
+        const projectOf = (id: string) =>
+          drizzle.db
+            .select()
+            .from(sessions)
+            .all()
+            .find((s) => s.id === id)?.configuredProjectId;
+        yield* run((sync) =>
+          sync.applySettings([
+            { dir: app, name: "app" },
+            { dir: notes, name: "notes" },
+          ]),
+        );
+        yield* run((sync) => sync.track([earlier]));
+
+        yield* run((sync) => sync.track([started]));
+        expect(projectOf(started)).toBe(configuredProjectId(app));
+
+        // Once the transcript names its working folder, that folder decides.
+        yield* fs.writeFileString(file, `${transcript(started, notes, "hi")}\n`, { flag: "a" });
+        yield* run((sync) => sync.syncSessionFile(file));
+        expect(projectOf(started)).toBe(configuredProjectId(notes));
+      }).pipe(Effect.provide(NodeContext.layer)),
+  );
 });
