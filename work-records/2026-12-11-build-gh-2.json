@@ -63,10 +63,18 @@
     }
   ],
   "prs": [],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "1. Open https://github.com/settings/personal-access-tokens and edit the fine-grained token stored as the ouroboros project's GH_SCRATCH_TOKEN secret (it currently covers yiouli/pixie-swe-scratch only).\n2. Under Repository access, add yiouli/ob-eval-libredb-studio beside yiouli/pixie-swe-scratch.\n3. Under Repository permissions, give it Contents, Pull requests and Issues: Read and write (Metadata read is added on its own). Save. The token's value does not change, so the stored secret needs nothing more.\n4. Say \"done\" in this session.",
+      "why": "hello-build's driver, running in the hosted environment, resets the private copy and /ob:build pushes its branch and opens its pull request there, all with GH_SCRATCH_TOKEN. From the ob service, the token reads yiouli/pixie-swe-scratch with push rights but gets \"Not Found\" for yiouli/ob-eval-libredb-studio, so the full hello-build run (criteria C1 and C2) can't start. The hello-bench and build-bench checks don't need it and go on meanwhile.",
+      "opened_at": "2026-12-11T20:39:10.924Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:29:08.365Z"
+  "updated_at": "2026-12-11T20:39:10.924Z"
 }
