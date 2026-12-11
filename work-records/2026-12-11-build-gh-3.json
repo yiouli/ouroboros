@@ -42,7 +42,7 @@
     {
       "id": "C6",
       "text": "envd's checks pass: typecheck, unit tests and the open-boundary check from check-envd, run in the hosted environment.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -68,5 +68,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:39:14.764Z"
+  "updated_at": "2026-12-11T20:39:15.147Z"
 }
