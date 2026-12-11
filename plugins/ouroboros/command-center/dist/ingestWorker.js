@@ -20799,7 +20799,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/entity.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/entity.js
 var entityKind = /* @__PURE__ */ Symbol.for("drizzle:entityKind");
 function is(value, type) {
   if (!value || typeof value !== "object") return false;
@@ -20813,10 +20813,10 @@ function is(value, type) {
   return false;
 }
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/table.utils.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/table.utils.js
 var TableName = /* @__PURE__ */ Symbol.for("drizzle:Name");
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/sqlite-core/foreign-keys.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sqlite-core/foreign-keys.js
 var ForeignKeyBuilder = class {
   static [entityKind] = "SQLiteForeignKeyBuilder";
   /** @internal */
@@ -20881,7 +20881,7 @@ var ForeignKey = class {
   }
 };
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/sqlite-core/indexes.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sqlite-core/indexes.js
 var IndexBuilderOn = class {
   static [entityKind] = "SQLiteIndexBuilderOn";
   constructor(name, unique) {
@@ -20932,10 +20932,10 @@ function index(name) {
   return new IndexBuilderOn(name, false);
 }
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/column-common.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/column-common.js
 var OriginalColumn = /* @__PURE__ */ Symbol.for("drizzle:OriginalColumn");
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/column.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/column.js
 var Column = class {
   static [entityKind] = "Column";
   name;
@@ -21002,7 +21002,7 @@ var Column = class {
   }
 };
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/column-builder.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/column-builder.js
 var ColumnBuilder = class {
   static [entityKind] = "ColumnBuilder";
   /** @internal */
@@ -21106,7 +21106,7 @@ var ColumnBuilder = class {
   }
 };
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/sqlite-core/columns/common.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sqlite-core/columns/common.js
 var SQLiteColumnBuilder = class extends ColumnBuilder {
   static [entityKind] = "SQLiteColumnBuilder";
   foreignKeyConfigs = [];
@@ -21158,7 +21158,7 @@ var SQLiteColumn = class extends Column {
   }
 };
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/subquery.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/subquery.js
 var Subquery = class {
   static [entityKind] = "Subquery";
   constructor(sql2, fields, alias, isWith = false, usedTables = []) {
@@ -21176,7 +21176,7 @@ var WithSubquery = class extends Subquery {
   static [entityKind] = "WithSubquery";
 };
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/table.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/table.js
 var TableSchema = /* @__PURE__ */ Symbol.for("drizzle:Schema");
 var TableColumns = /* @__PURE__ */ Symbol.for("drizzle:Columns");
 var ExtraConfigColumns = /* @__PURE__ */ Symbol.for("drizzle:ExtraConfigColumns");
@@ -21232,15 +21232,15 @@ var Table = class {
   }
 };
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/tracing.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/tracing.js
 var tracer = { startActiveSpan(name, fn) {
   return fn();
 } };
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/view-common.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/view-common.js
 var ViewBaseConfig = /* @__PURE__ */ Symbol.for("drizzle:ViewBaseConfig");
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/sql/sql.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sql/sql.js
 var FakePrimitiveParam = class {
   static [entityKind] = "FakePrimitiveParam";
 };
@@ -21670,7 +21670,7 @@ Subquery.prototype.getSQL = function() {
   return new SQL([this]);
 };
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/utils.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/utils.js
 function getColumnNameAndConfig(a, b) {
   return {
     name: typeof a === "string" && a.length > 0 ? a : "",
@@ -21679,7 +21679,7 @@ function getColumnNameAndConfig(a, b) {
 }
 var textDecoder = typeof TextDecoder === "undefined" ? null : new TextDecoder();
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/sqlite-core/columns/blob.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sqlite-core/columns/blob.js
 function hexToText(hexString) {
   let result = "";
   for (let i = 0; i < hexString.length; i += 2) {
@@ -21771,7 +21771,7 @@ function blob(a, b) {
   return new SQLiteBlobBufferBuilder(name);
 }
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/sqlite-core/columns/custom.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sqlite-core/columns/custom.js
 var SQLiteCustomColumnBuilder = class extends SQLiteColumnBuilder {
   static [entityKind] = "SQLiteCustomColumnBuilder";
   constructor(name, fieldConfig, customTypeParams) {
@@ -21834,7 +21834,7 @@ function customType(customTypeParams) {
   };
 }
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/sqlite-core/columns/integer.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sqlite-core/columns/integer.js
 var SQLiteBaseIntegerBuilder = class extends SQLiteColumnBuilder {
   static [entityKind] = "SQLiteBaseIntegerBuilder";
   constructor(name, dataType, columnType) {
@@ -21926,7 +21926,7 @@ function integer2(a, b) {
   return new SQLiteIntegerBuilder(name);
 }
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/sqlite-core/columns/numeric.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sqlite-core/columns/numeric.js
 var SQLiteNumericBuilder = class extends SQLiteColumnBuilder {
   static [entityKind] = "SQLiteNumericBuilder";
   constructor(name) {
@@ -21992,7 +21992,7 @@ function numeric(a, b) {
   return mode === "number" ? new SQLiteNumericNumberBuilder(name) : mode === "bigint" ? new SQLiteNumericBigIntBuilder(name) : new SQLiteNumericBuilder(name);
 }
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/sqlite-core/columns/real.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sqlite-core/columns/real.js
 var SQLiteRealBuilder = class extends SQLiteColumnBuilder {
   static [entityKind] = "SQLiteRealBuilder";
   constructor(name) {
@@ -22013,7 +22013,7 @@ function real(name) {
   return new SQLiteRealBuilder(name ?? "");
 }
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/sqlite-core/columns/text.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sqlite-core/columns/text.js
 var SQLiteTextBuilder = class extends SQLiteColumnBuilder {
   static [entityKind] = "SQLiteTextBuilder";
   constructor(name, config2) {
@@ -22064,7 +22064,7 @@ function text(a, b = {}) {
   return new SQLiteTextBuilder(name, config2);
 }
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/sqlite-core/columns/all.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sqlite-core/columns/all.js
 function getSQLiteColumnBuilders() {
   return {
     blob,
@@ -22076,7 +22076,7 @@ function getSQLiteColumnBuilders() {
   };
 }
 
-// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_eb340006793410f039933794e5884f91/node_modules/drizzle-orm/sqlite-core/table.js
+// node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sqlite-core/table.js
 var InlineForeignKeys = /* @__PURE__ */ Symbol.for("drizzle:SQLiteInlineForeignKeys");
 var SQLiteTable = class extends Table {
   static [entityKind] = "SQLiteTable";
