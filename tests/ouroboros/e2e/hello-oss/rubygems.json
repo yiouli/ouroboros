@@ -1,0 +1,55 @@
+{
+  "repo": "rubygems/rubygems.org",
+  "sha": "a8edb9f8cade2682d72ccd141d714b2f966994ae",
+  "expect": {
+    "source_control.trunk": "master",
+    "product.interfaces": [
+      "web",
+      "api"
+    ]
+  },
+  "mustNotSet": [
+    "environments.runbook",
+    "environments.auth.mint",
+    "environments.data.read",
+    "deploy.shared_env.runbook"
+  ],
+  "parts": [
+    {
+      "name": "rubygems-org",
+      "title": "RubyGems.org, the gem host",
+      "paths": [
+        "**"
+      ],
+      "named": "/rubygems/i",
+      "why": "One Rails app: .github/workflows/docker.yml builds the root Dockerfile, and shipit.yml deploys that image; .devcontainer/ is a development container that ships nothing.",
+      "activities": [
+        "Checks",
+        "Run",
+        "Deploy",
+        "Observe"
+      ],
+      "folder": "/(\\*\\*|whole repo|root|^\\.\\/?$)/i"
+    }
+  ],
+  "answers": [
+    {
+      "match": "tools your team shares",
+      "pick": {
+        "type": "Nothing this time"
+      }
+    },
+    {
+      "match": "which parts should I set up",
+      "pick": [
+        "rubygems-org"
+      ]
+    },
+    {
+      "match": "what should I set up for",
+      "pick": {
+        "type": "Nothing this time"
+      }
+    }
+  ]
+}

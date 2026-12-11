@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cp-11
+title: At most one mutating job per environment is queued or running (a partial unique index), with verify, extend and reap_scan exempt
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/store.test.ts

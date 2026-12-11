@@ -1,0 +1,134 @@
+{
+  "schema": "prototype-ux/requirements@1",
+  "project": "dummy",
+  "surface": "dummy-surface",
+  "prototype": {
+    "sourceRef": "profiles/_dummy/prototype/index.html",
+    "version": "v1",
+    "url": null,
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    }
+  },
+  "explorations": [
+    {
+      "version": "v1",
+      "date": "2026-08-28",
+      "explorer": "fixture",
+      "runDir": null,
+      "instructions": "Explore the root screen only. The panel needs a moment to settle after it opens.",
+      "directive": {
+        "scope": {
+          "include": [
+            "root"
+          ],
+          "exclude": []
+        },
+        "avoid": [],
+        "quirks": [
+          {
+            "where": {
+              "screen": "root-screen"
+            },
+            "note": "panel needs a moment to settle after opening",
+            "steps": [
+              {
+                "action": "wait",
+                "ms": 400
+              }
+            ]
+          }
+        ]
+      },
+      "deviations": [],
+      "inventories": [
+        {
+          "screen": "root-screen",
+          "affordances": [
+            {
+              "role": "button",
+              "name": "Open panel",
+              "disposition": "actuated",
+              "rowIds": [
+                "root-panel-slide-in"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "coverage": {
+    "notExplored": []
+  },
+  "rows": [
+    {
+      "id": "root-screen",
+      "title": "Root screen",
+      "kind": "screen",
+      "area": "root",
+      "screen": null,
+      "reach": [],
+      "trigger": null,
+      "expected": {
+        "summary": "The root screen loads with a heading and an Open panel button.",
+        "notes": "Heading reads Dummy prototype; one button labeled Open panel is visible; the info panel is off-screen.",
+        "endState": "Static root screen, panel closed."
+      },
+      "capture": {
+        "mode": "screenshot"
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-08-28"
+      }
+    },
+    {
+      "id": "root-panel-slide-in",
+      "title": "Info panel slides in from the right",
+      "kind": "transition",
+      "area": "root",
+      "screen": "root-screen",
+      "reach": [],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Open panel"
+        }
+      },
+      "expected": {
+        "summary": "Clicking Open panel slides the info panel in from the right edge.",
+        "notes": "The panel translates from fully off-screen (translateX 100%) to flush against the right edge, sliding over the page content.",
+        "motion": {
+          "subject": "info panel",
+          "type": "slide",
+          "direction": "right-to-left",
+          "durationMs": {
+            "approx": 300,
+            "basis": "computed-style"
+          },
+          "easing": "ease-out",
+          "ambient": false
+        },
+        "endState": "Panel fully visible, flush with the right edge, showing Panel content."
+      },
+      "endStateMarker": "Panel content",
+      "capture": {
+        "mode": "video",
+        "settleMs": 400
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-08-28"
+      }
+    }
+  ]
+}

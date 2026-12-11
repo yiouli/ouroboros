@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: pol-4
+title: env_extend pushes the idle deadline to hours from now (4 by default), at most the effective idle TTL from now and never past the hard deadline unless the operator set keep
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/policy.test.ts

@@ -1,0 +1,12 @@
+{
+  "_note": "Neutrality-fixture actor registry. Some states exist only because a SECOND person acted, and no click on the page reaches them. The engine decides when that person acts; this file is the profile half, naming the command that acts. Node builtins only, so the engine can be exercised with no repo, no console and no credentials.",
+  "flip-fixture": {
+    "command": "node \"$ACTOR_PROFILE_DIR/actors/flip-fixture.mjs\""
+  },
+  "noop": {
+    "command": "node \"$ACTOR_PROFILE_DIR/actors/noop-actor.mjs\""
+  },
+  "crash": {
+    "command": "node \"$ACTOR_PROFILE_DIR/actors/crash-actor.mjs\""
+  }
+}

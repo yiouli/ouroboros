@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-5
+title: With envd and the SSM session killed mid-build, the build finishes with its digest
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-12.test.ts

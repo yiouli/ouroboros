@@ -1,0 +1,15 @@
+schema: ouroboros/case@1
+id: swp-6
+title: pnpm --filter @pixie/envd build:sweeper compiles src/sweeper/ alone into dist/sweeper/, importing nothing but the AWS SDK the nodejs22.x runtime ships
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/boundaries.test.ts
+    - test/account-stack.test.ts

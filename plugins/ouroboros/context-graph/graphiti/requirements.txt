@@ -1,0 +1,4 @@
+graphiti-core==0.32.1
+fastembed==0.9.1
+fastapi==0.165.2
+uvicorn==0.55.0

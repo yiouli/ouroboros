@@ -1,0 +1,8 @@
+{
+  "body": "The ob command center Slack bot is named \"Pixie <machine name> (local)\". It should be named \"Ouroboros (<machine name>)\".\n\nReported by the owner. The owner said no end-to-end verification is needed for this fix.",
+  "comments": [],
+  "number": 425,
+  "state": "OPEN",
+  "title": "Slack bot name for ob should be \"Ouroboros (<machine name>)\", not \"Pixie <machine name> (local)\"",
+  "url": "https://github.com/yiouli/pixie-swe/issues/425"
+}

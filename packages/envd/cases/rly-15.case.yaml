@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: rly-15
+title: Hosted build requests reach the executor through I5 pushBuildRequest before I12 imageBuild; a job whose request hasn't arrived fails retryable and is requeued
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/build-request.test.ts

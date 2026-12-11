@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: hold-6
+title: A renewal that fails leaves the old pixie:expires in place, env_status.hold.renewing turns false with a needsHuman naming when the hold runs out, and pixie-env doctor reports the same
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/holds.test.ts

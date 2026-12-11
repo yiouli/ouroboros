@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: rly-12
+title: In the hosted acceptance session on accounts (check 8), the median of 200 sequential requests to web.<slug>.localhost:7480 from the developer's machine through the relay is at most 30 ms above the median of 200 over a direct SSM SSH forward to the environment's VM
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-8.test.ts

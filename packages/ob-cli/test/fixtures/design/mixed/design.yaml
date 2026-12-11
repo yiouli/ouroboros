@@ -1,0 +1,39 @@
+details: |
+  ## What it is for
+
+  A reading lamp dims itself when the room's light rises, so the owner never reaches for it.[^lux]
+
+  ```mermaid
+  flowchart LR
+    sensor["Light sensor"] --> ctl["Controller"] --> led["LED driver"]
+  ```
+
+  ## The controller
+
+  The controller reads the sensor ten times a second and moves the LED one step toward its target.
+
+  ### Why one step
+
+  A jump in brightness is noticed; a step is not.
+
+  [^lux]: The sensor reports lux from 0 to 2,000.
+implementation: |
+  ## Interfaces
+
+  ```ts
+  interface Reading { lux: number; at: number }
+  ```
+
+  A missed reading keeps the last target.[^miss]
+
+  ## Build plan
+
+  | Increment | Scope | Depends on | Done when |
+  | --- | --- | --- | --- |
+  | 1. Sensor | The sensor reader | none | `pnpm test sensor` passes |
+  | 2. Controller | The step controller | 1 | `pnpm test controller` passes |
+
+  [^miss]: The sensor drops about one reading in a thousand.
+name: Lamp
+overview: |
+  A lamp.

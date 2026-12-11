@@ -1,0 +1,9 @@
+{
+  "_note": "The design-adherence manifest for the fixture surface. Note that every screen carries a real action list except the URL-reachable one, because a screen entered with no actions captures whatever the route renders.",
+  "screens": [
+    { "id": "tiny-list", "label": "Item list", "figmaNodeId": "1:20", "route": "/items", "buildState": "built", "actions": [] },
+    { "id": "tiny-detail", "label": "Item detail", "figmaNodeId": "1:30", "route": "/items", "buildState": "built", "actions": [{ "type": "click", "selector": "[data-testid=item-row]" }] },
+    { "id": "tiny-edit", "label": "Item edit", "figmaNodeId": "1:60", "route": "/items", "buildState": "built", "actions": [{ "type": "click", "selector": "[data-testid=item-row]" }, { "type": "click", "selector": "[data-testid=edit]" }] },
+    { "id": "tiny-saved-toast", "label": "Saved toast", "figmaNodeId": "1:40", "route": "/items", "buildState": "built", "actions": [{ "type": "intercept", "hold": "PATCH /api/items/*" }, { "type": "click", "selector": "[data-testid=save]" }] }
+  ]
+}

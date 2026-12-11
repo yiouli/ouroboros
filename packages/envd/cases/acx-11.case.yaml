@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acx-11
+title: cfn-lint passes on the template, and cfn-guard validates it against onboarding/account-stack.guard requiring zero ingress, IMDSv2 hop limit 1 and encrypted EBS on every launch template, and the pixie:machine condition on every EC2 mutating action
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/account-stack.test.ts

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: mcp-4
+title: The MCP server's instructions describe tools and result terms only; the pixie-env skill carries the working rules (verbs, readiness and behind rules, never start stacks outside envd)
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/mcp.test.ts

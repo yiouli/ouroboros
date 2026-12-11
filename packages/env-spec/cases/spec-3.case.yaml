@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: spec-3
+title: The compiler writes ENV_ID, ENV_DOMAIN, ENV_URL_<route>, ENV_HOST_<route>, ENV_GATEWAY_PORT and ENV_DATA_<name>_<key> into env.vars, with '-' in route names becoming '_'
+component: env-spec
+tier: interface
+runner: command
+run:
+  cwd: packages/env-spec
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/compile.test.ts

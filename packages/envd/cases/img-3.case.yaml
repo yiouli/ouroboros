@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-3
+title: An image_builds table and the image_build job kind exist, with jobs carrying subject and a nullable envId, migrated so every existing job keeps its environment
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/store.test.ts

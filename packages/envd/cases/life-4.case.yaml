@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: life-4
+title: admin release(principal) puts every environment of that principal to sleep
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle-rules.test.ts

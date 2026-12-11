@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: seam-6
+title: After a full lifecycle on a spec carrying the marker in a label, grep -c <marker> over a dump of every store table returns 0
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/metadata-only.test.ts

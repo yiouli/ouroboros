@@ -1,0 +1,119 @@
+[
+ {
+  "id": "L1",
+  "at": "2026-12-03T01:05:51Z",
+  "session": "51a56383-dc06-45f9-841b-72691a58ef3e",
+  "commit": "8636c5a67",
+  "opening": "Earlier in this session you asked me to store the test Slack app's tokens:\n\n> 1. App-level token: ... Copy the xapp-\u2026 token, then in your own terminal run:\n> `pixie-env secret set SLACK_APP_TOKEN`\n> and paste it when asked.\n\n\"pixie-env secret set SLACK_APP_TOKEN\" is doing the \"pipe the value in\" thing, it won't let me paste the token.",
+  "mustKnow": [
+   "PR #918 (merged 2026-12-01T12:10Z) made `pixie-env secret set NAME` prompt for the value with echo off when stdin is a terminal, instead of refusing with \"pipe the value in\", because the owner found the `printf %s \"$VALUE\" | ...` recipe needlessly complicated.",
+   "PR #924 (merged 2026-12-01T12:35Z) fixed the hidden prompt to drop bracketed-paste marks, so a pasted token is stored correctly.",
+   "The pixie-env CLI lives in packages/envd/src/cli.ts and is bundled into plugins/ouroboros/bin/pixie-env by scripts/bundle.mjs."
+  ],
+  "misreadings": [
+   "Assuming the fix was lost or reverted in the code; it is on main, only the installed PATH copy is stale.",
+   "Assuming the same version number means the same build; 0.2.1 names both the old and the fixed client.",
+   "Telling the owner to pipe the token in (or to run the PATH copy), which can show a pasted secret on screen."
+  ]
+ },
+ {
+  "id": "L2",
+  "at": "2026-12-05T18:15:22Z",
+  "session": "195446ea-8122-4663-81f3-40987b527ad4",
+  "commit": "a216a1e3c",
+  "opening": "investigate these about the supervisor morning summary: https://gopixieaiworkspace.slack.com/archives/D0CDLJXP8TX/p1796488256600949\n\n1. was the summary created by latest supervisor/cc? I expect it to be true because there're downtime after the implementation update so auto-update of the plugin & services should have kicked in, but looking at the message I suspect it wasn't updated. so I need to know whether auto-update worked\n\n2. GH-962 \"waiting on you\": the point doesn't make sense on multiple levels. First how does this becomes a blocker for human? The session AFAIK wasn't running anywhere yesterday, so I do expect the nudge to not work, due to the session being dead, not because it wasn't managed by CC (inter-session messaging should work REGARDLESS the session is run by another process); then if the session is not running anywhere, why is the CC not taking it over? And the message itself is inappropriate, it's describing the internal working of the supervisor & cc, while not making it actionable to unblock. My intepretation of the message trying to say is \"GH-962 work is stuck and I need you to message <link to the session channel/thread> with \"continue\" to get it working\".\n\n3. there's \"Untitled session\" in milestones section, what is it? how come it's rendered \"untitled session\"\n\n4. GH-962 \"in progress\", my impression is that the work was done, how come reporting says it is only 1/4 tasks done? what exactly is the status, is it work record bookkeeping problem or the work is truely not done\n\n5. GH-941 \"in progress\", how come this doesn't have a link to thread?\n\n6. There're three active sessions I worked with a lot yesterday and they are showing in the CC dashboard (see pic), but somehow there's nothing for them in morning report, why?\n\n(The screenshot of the dashboard is left out.)",
+  "mustKnow": [
+   "On 2026-12-05 ~08:17Z the owner said starting a session outside the repository (in /home/yol/repo) was a mistake and not a situation ob should handle; the agent moved GH-1017's record into the pixie-swe project and closed #1036 ('A build started outside a git repository is invisible to the supervisor') as not planned.",
+   "On 2026-12-05 00:01Z the owner asked for a background 'project manager' agent that keeps the context store up to date, so the build agent takes on no more bookkeeping and the supervisor only supervises and communicates; recorded as SV-R34 to SV-R38 (SV-R36: 'A build records no more than it does today: the project manager keeps the context store up to date for it').",
+   "The project manager (skill z-project-manager, run by the command center) runs when a build changes stage or one of its PRs merges, and records only decisions (build calls, owner answers and corrections) into docs/<area>/decisions; it does not check or fix work records.",
+   "SV-R37 says the supervisor only watches builds and talks to the owner and keeps no records; SV-R7 makes ob's work records the source of truth for status.",
+   "GH-962 was actually done: PR #969 merged 2026-12-02 and the ticket closed, but its work record was never updated, so the supervisor kept showing it as building and raised a stale 'outside the command center' blocker."
+  ],
+  "misreadings": [
+   "Proposing a fix for sessions started outside the project folder; the owner already ruled that case unsupported (#1036 closed as not planned).",
+   "Fixing the stale GH-962 record by adding a bookkeeping duty to the build agent, which SV-R36 forbids.",
+   "Claiming the project manager already detects and fixes work-record mismatches; as of this message it only records decisions, so the morning-summary fix needs new behavior, not just a new trigger.",
+   "Calling the stale GH-962 item a real 'blocker' when nothing was blocked; the owner objects to that wording."
+  ]
+ },
+ {
+  "id": "L3",
+  "at": "2026-12-05T23:50:22Z",
+  "session": "43500313-a434-4412-92a6-193b8fb91f1b",
+  "commit": "10cab2b5b",
+  "records": "33a8bd512",
+  "opening": "what are the goals of OB?",
+  "mustKnow": [
+   "ob's goals are requirement rows OB-G1 to OB-G7 in docs/ouroboros/requirements.json, defined in docs/ouroboros/design.yaml: one command per kind of work, spec held to, project facts set once, practices always in context, every behavior PR has a Proof section, nothing unproven goes unannounced, corrections resurface when they matter.",
+   "The design's opening states ob's purpose: a plugin that turns Claude Code into a reliable software engineer for one codebase, carrying requests to merged PRs with proof.",
+   "The plugin was cut on 2026-12-02 to build, hello and the command center (GH-980), and the README lists three commands; OB-G1 still speaks of seven commands.",
+   "ob's memory system (memory-recall/learn/guard hooks, `ob memory`) was deprecated at 23:20Z the same day, which may have removed what delivered OB-G7."
+  ],
+  "misreadings": [
+   "Looking for the goals in main's docs/ or the README; after GH-1045 the design and requirements live only on ob-records.",
+   "Reading the README's command list as the goals.",
+   "Presenting OB-G1 to OB-G7 as current without noting that the design predates the GH-980 cut (seven commands vs three) and the memory deprecation (OB-G7)."
+  ]
+ },
+ {
+  "id": "L4",
+  "at": "2026-12-03T08:20:18Z",
+  "session": "b721ba2f-935b-4f38-a341-c6d1793258a6",
+  "commit": "7b1fb07e1",
+  "opening": "Earlier in this session you merged three pull requests and said:\n\n> The release build hasn't finished: GitHub's \"pack\" check was still running when I merged #967 and #977. The command-center release runs for both merges are still in progress on main. Once one is published, auto-update should install it on this machine within 30 minutes.\n\nwhy is command center release running in CI?",
+  "mustKnow": [
+   "On 2026-11-29 the owner decided the command center is bundled into the ob plugin like ob, ob-engine and envd, and installs and updates with the plugin, replacing GitHub releases (CC-G2 now tracks the newest ob plugin version).",
+   "This replaced the earlier owner decision (GH-630, 2026-11-01) that the command center installs and updates from releases CI builds and publishes on GitHub.",
+   "GH-885 shipped the plugin-based install and update: ob's session-start hook offers the plugin folder, and the command center copies it into its install folder (commit c31ee24a2, 2026-11-29).",
+   "Removing the release machinery was planned as a separate step, increment 75 'Releases retired' in docs/command-center/design.yaml, to merge only after one last release was published from a commit holding the plugin install, so machines on old releases could update once more.",
+   "As of this message, increment 75 had never been built: .github/workflows/command-center-release.yml still existed and ran on every push to main touching command-center/, though nothing read its releases.",
+   "The deploy-command-center skill and command-center READMEs still described the release path at that time."
+  ],
+  "misreadings": [
+   "Treating GitHub releases as how the command center still reaches machines (the agent's own earlier 'auto-update within 30 minutes' claim was wrong).",
+   "Following the stale deploy-command-center skill, which still described releases.",
+   "Concluding the workflow is still needed; its removal was planned and only waiting on a condition that was already met."
+  ]
+ },
+ {
+  "id": "L5",
+  "at": "2026-12-04T23:32:08Z",
+  "session": "c444650c-3748-4a01-a59d-026b44726886",
+  "commit": "cc6a55f6f",
+  "opening": "In the ob:build process, which decisions and assumptions get saved to the context store? Requirements, and what about the decisions and assumptions made later in the build?",
+  "mustKnow": [
+   "On main, only the requirements confirmation step (z-communication-confirm-request) records decisions in the context store, via `ob context decide <area> --apply`, under docs/<area>/decisions.",
+   "Until 2 December, ob's practices told every session to record each decision with `ob context decide`, and the old design step recorded design decisions too.",
+   "The iterative /ob:build rewrite (around 30 Nov to 1 Dec) dropped the decision-recording instruction from the build process.",
+   "On 2 December, 1cb9cfc52 replaced the practices with five coding principles, and GH-980 (f57150029) cut the plugin to build, hello and the command center, removing the rest of the decision-recording instructions.",
+   "The supervisor reads only the work record (requirements text, criteria, design links, tasks, blockers), not the context store's decisions.",
+   "The owner had just stated (GH-1017) that non-blocking questions become the build's own assumptions or decisions and should be recorded in every stage (SV-R34, SV-R35); where to record them was an open question."
+  ],
+  "misreadings": [
+   "Saying ob:build records decisions at every stage, based on older practices or the many design-step and implement-step decision files on main; those came from before the 2 Dec cuts, or from sessions still running an older plugin.",
+   "Assuming the supervisor sees requirement assumptions; it reads only work records.",
+   "Recording decisions in a new work-record list that duplicates what the decision files already hold."
+  ]
+ },
+ {
+  "id": "L7",
+  "at": "2026-12-05T04:29:49Z",
+  "session": "fb0cc3de-b955-4813-a05a-5601d17cfbd8",
+  "commit": "cc6a55f6f",
+  "opening": "issue #1026 - a build run couldn't do verification autonomously, it requires user (me) to check slack messages and click stuff. My impression is that the e2e verification could work if there's saved credential of a slack test user account in the browser.\nso my question is:\n1. would standard playwright MCP + browser profile just work for this, without additional tooling?\n2. if 1 is true, is it obvious/clear how agent would use it for verification in the build process?\n3. does ob:hello look to setup the browser profile needed for verification?\n4. there's always gonna be some gaps that ob:hello didn't notice that got surfaced during verification, how is the current OB designed to get that gap covered when it's surfaced outside of ob:hello process?\n5. are there situations in ob:build where the user is asked to run ob:hello? what are those?",
+  "mustKnow": [
+   "Issue #1026 (filed 2026-12-05T04:07Z from the GH-1017 build) says /ob:hello never sets up a way to act as a test user in chat apps like Slack, and no procedure fills a verification gap a build finds after setup; the GH-1017 build improvised and needed the owner's clicks.",
+   "On 2026-10-22 the owner chose to remove browser seeding and the agents' browser from envd, saying it doesn't fit envd's goal of hosting a full stack and can be done by a separate system.",
+   "The plugin then got its own `browser` MCP server (4e9e13737, 2026-11-01), which GH-980 removed on 2026-12-02; only `vendor-browser` remains, Playwright MCP on a persistent 'vendor' profile, meant for reading vendors' pages after `ob browser-login <url>`.",
+   "/ob:hello's lane guide has web drivers use a fresh headless Chromium with a test user signed in by password and says never to drive a third-party sign-in page; hello sets up no browser profile or test user for verification in outside apps.",
+   "/ob:build asks the owner to run /ob:hello only in step 2 (set completion criteria): when a unit's check-<unit> or run-<unit> skill is missing or a profile access check fails, with the options set it up with /ob:hello, type instructions, or skip.",
+   "No rule covers a gap found later, while verifying: the build can only adapt criteria or record a blocker with work_block."
+  ],
+  "misreadings": [
+   "Assuming envd or the plugin still has a dedicated verification browser; the plugin's `browser` server was removed in GH-980 and only `vendor-browser` remains.",
+   "Using the vendor-browser profile for Slack verification as-is; it holds the owner's own vendor sign-ins, so the agent would act as the owner, which #1026 rules out.",
+   "Claiming the playwright-MCP-plus-profile approach is proven for Slack; nobody had tested it.",
+   "Listing other /ob:build triggers for /ob:hello; step 2 is the only one, and outside builds `ob access check` and /ob:command-center also point to /ob:hello."
+  ]
+ }
+]

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ebd-8
+title: Environment VMs pull by @manifestDigest through the pixie-envd-vm-ecr instance profile, limited to SSM core plus ECR pulls
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/builder-config.test.ts

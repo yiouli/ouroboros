@@ -1,0 +1,6 @@
+{
+  "name": "command-center",
+  "version": "0.1.0",
+  "description": "The command center inside each session it runs: approvals and questions go to its web app and Slack threads",
+  "author": { "name": "Pixie" }
+}

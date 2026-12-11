@@ -1,0 +1,64 @@
+# A large multi-service stack: app tier, workers, broker, search, analytics and emulated AWS.
+networks:
+  front: {}
+  back: {}
+services:
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile, args: { NEXT_PUBLIC_API_URL: "http://localhost:4103", NEXT_PUBLIC_APP_URL: "http://localhost:4100" } }
+    ports: ["4100:3000"]
+    networks: [front]
+  admin:
+    build: { context: ., dockerfile: apps/admin/Dockerfile }
+    ports: ["4101:3001"]
+    networks: [front]
+  api:
+    build: { context: ., dockerfile: services/api/Dockerfile }
+    ports: ["4103:3003"]
+    networks: [front, back]
+    healthcheck: { test: ["CMD", "curl", "-f", "http://localhost:3003/healthz"] }
+  realtime:
+    build: { context: ., dockerfile: services/realtime/Dockerfile }
+    ports: ["4108:8000"]
+    networks: [front, back]
+  worker:
+    build: { context: ., dockerfile: services/api/Dockerfile, target: worker }
+    networks: [back]
+  scheduler:
+    build: { context: ., dockerfile: services/api/Dockerfile, target: worker }
+    command: ["node", "dist/scheduler.js"]
+    networks: [back]
+  ingest:
+    build: { context: services/ingest }
+    networks: [back]
+  migrate:
+    build: { context: ., dockerfile: services/api/Dockerfile, target: migrate }
+    networks: [back]
+  postgres:
+    image: postgres:16
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [back]
+  redis:
+    image: redis:7
+    networks: [back]
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports: ["15672:15672"]
+    networks: [back]
+  opensearch:
+    image: opensearchproject/opensearch:2
+    environment: [discovery.type=single-node, DISABLE_SECURITY_PLUGIN=true]
+    networks: [back]
+  clickhouse:
+    image: clickhouse/clickhouse-server:24
+    networks: [back]
+  localstack:
+    image: localstack/localstack:3
+    ports: ["4566:4566"]
+    networks: [front, back]
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["8025:8025"]
+    networks: [back]
+volumes:
+  pgdata: {}

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cp-10
+title: decide(env, now, limits, load) is a pure function returning enqueue, transition or wait, tested with tables of phase x observed state x generation x clock, and re-runs the current step unless it succeeded for this generation
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/reconcile.test.ts

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: spec-6
+title: summarize() returns a CompiledSummary holding only the spec digest, routes and their URLs, lifecycle, service names, the names of the services with a build, check names and ship_ignored paths
+component: env-spec
+tier: interface
+runner: command
+run:
+  cwd: packages/env-spec
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/compile.test.ts

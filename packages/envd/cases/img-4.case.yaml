@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-4
+title: Partial unique indexes give each build at most one live image_build job and each key at most one live build
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/store.test.ts

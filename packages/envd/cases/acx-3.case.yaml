@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acx-3
+title: profile/s3.ts reads the optional operator profile from the stack's bucket and reloads it on change, and profile/stack.ts lays the stack's settings over it, a setting the stack gives winning
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/s3-profile.test.ts

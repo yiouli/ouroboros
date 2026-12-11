@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: plg-2
+title: beforeSync, ensureCredentials, afterReady and onVerifyResult are called where design §5.10 says, and a project with no plugin still runs
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle-rules.test.ts

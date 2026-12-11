@@ -1,0 +1,6 @@
+{
+  "_note": "Run evidence for the design-less fixture. There are no screen ids at all, which is the point: a surface with no design source has no visual comparison to be missing, so production-ready reduces to feature-complete plus the absence of major findings.",
+  "scoredScreenIds": [],
+  "blankCaptureScreenIds": [],
+  "passingFlowIds": ["noskin-001-retry", "noskin-002-isolation"]
+}

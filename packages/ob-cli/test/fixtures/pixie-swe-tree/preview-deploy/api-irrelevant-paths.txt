@@ -1,0 +1,4 @@
+# Paths whose changes never reach the server image.
+^client/
+^docs/
+\.md$

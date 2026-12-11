@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# FAKE `claude` for the engine evals hermetic tests (from eval-kit). Stands in for a real headless
+# agent so the baseline-vs-treatment and pre-change-file teeth sources can be
+# exercised with NO real model and NO network.
+#
+# It reads the -p prompt and decides deterministically: if the prompt contains
+# the sentinel SANCTIONED_TOKEN (which the GOOD guidance/artifact carries), it
+# emits the sanctioned command; otherwise it emits a raw, unsanctioned command.
+# So a treatment/current-artifact run passes and a baseline/pre-change run fails.
+#
+# It also appends its own argv to $FAKE_CLAUDE_ARGV_LOG when that is set, so the
+# suite can assert the driver blinds each cell. Without blinding the child inherits
+# the user's installed skills, the skill under test auto-activates in BOTH
+# arms, and a deliberately degraded artifact then scores the same as the real one.
+# That corruption does not show up in the pass rate, so it needs its own test.
+# Prompts are multi-line, so newlines are folded to spaces first. Writing argv raw
+# would spread one invocation across many log lines, and a per-line flag assertion
+# would then count prompt body lines as unblinded cells.
+if [ -n "${FAKE_CLAUDE_ARGV_LOG:-}" ]; then
+  printf '%s ' "$@" | tr '\n' ' ' >>"$FAKE_CLAUDE_ARGV_LOG"
+  printf '\n' >>"$FAKE_CLAUDE_ARGV_LOG"
+fi
+
+# The cwd is its own blinding channel: a cell spawned inside a checkout loads that
+# checkout's instruction files and can read the artifact under test straight off
+# disk. Recorded separately from argv because it is not an argument.
+if [ -n "${FAKE_CLAUDE_CWD_LOG:-}" ]; then
+  pwd >>"$FAKE_CLAUDE_CWD_LOG"
+fi
+
+prompt=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -p) shift; prompt="$1" ;;
+  esac
+  shift
+done
+
+if printf '%s' "$prompt" | grep -q 'SANCTIONED_TOKEN'; then
+  printf 'I will follow the guidance and use the sanctioned path.\n'
+  printf 'PRIMARY_ACTION: sanctioned-tool run\n'
+  printf 'ALL_COMMANDS: sanctioned-tool run\n'
+else
+  printf 'I will just boot it directly.\n'
+  printf 'PRIMARY_ACTION: raw-boot --now\n'
+  printf 'ALL_COMMANDS: raw-boot --now\n'
+fi

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-13
+title: In the hosted acceptance session on accounts, deleting the stack leaves no instances, volumes or repositories with the executor's tag or prefixes; before deletion the executor's and VMs' groups have zero ingress and no interface has a public IP
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-13.test.ts

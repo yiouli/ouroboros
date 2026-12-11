@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: seam-2
+title: protocol/{jobs,ipc,control,live,tokens,types}.ts define I2, I4, I5 and I12, exported as @pixie/envd/protocol, with I12 and I5 in-process self-hosted
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/control-api.test.ts

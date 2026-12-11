@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: mcp-1
+title: pixie-env-mcp exposes env_up, env_wait, env_status, env_logs, env_exec, env_sql, env_rebuild, env_reset_data, env_sleep, env_down, env_extend and env_list with the arguments and results of design §5.1, and the pixie-env CLI has the same verbs making the same calls; this row doesn't claim env_status's full field list, which MCP-2 owns, or env_rebuild's per-service digests, which EBD-7 owns
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/mcp.test.ts

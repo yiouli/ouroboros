@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: hook-1
+title: pixie-env-hook's SessionStart adds the environment's status and URLs, PostToolUse on Edit and Write records activity, and SessionEnd sleeps an ephemeral principal's environments
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/hook.test.ts

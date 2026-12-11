@@ -1,0 +1,8 @@
+{
+  "name": "large-stack",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "1.61.0"
+  }
+}

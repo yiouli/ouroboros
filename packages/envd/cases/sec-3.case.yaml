@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: sec-3
+title: Job events carry fixed wording and error codes, never log lines or command output; a boot's logTail stays with the executor
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/sec-events.test.ts

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: hold-3
+title: A hold above projects.<p>.lifecycle.max_hold (7 days by default) is refused with a policy error naming lifecycle.max_hold
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/holds.test.ts

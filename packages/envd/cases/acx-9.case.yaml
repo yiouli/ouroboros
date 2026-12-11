@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acx-9
+title: The executor writes its relay key fingerprint to /pixie-env/<executor-id>/relay-key, the stack's custom resource returns it as ExecutorKeyFingerprint, and pixie-env account status --stack NAME --region R reads it with the account owner's own AWS credentials, in the form envd pins
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/account-stack.test.ts

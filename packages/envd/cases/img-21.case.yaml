@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-21
+title: A build's content fields are kept in builds/<id>/record.json and merged over the record by I5 buildContent; builds/<id>/ and its log are removed after 14 days
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/local-builder.test.ts

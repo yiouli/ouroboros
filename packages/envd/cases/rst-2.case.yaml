@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: rst-2
+title: Waking an environment from its snapshot (wake.restoreFrom, HostSpec.restoreFrom) registers a private AMI from it tagged with the environment, launches the VM from that AMI with a fresh SSH key pair and host key through user-data, deregisters the AMI and deletes the snapshot once the VM runs, and continues as a warm wake
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ec2.test.ts

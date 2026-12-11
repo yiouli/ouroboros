@@ -1,0 +1,102 @@
+{
+  "description": "ob's plugin-wide hooks. Everywhere: the services hook (at every session start, on a machine with envd or the command center set up and a plugin Claude Code installed, `ob services start`, which has the service manager run the updater's own unit to keep both on the plugin's build, GH-972) and the compaction hint (instructions added to the summary Claude Code writes when it compacts a conversation). Only in a project with .ouroboros/profile.yaml: practices (the practices text and ob's writing standard, printed when a session starts, resumes, is cleared or compacted, and on a helper agent's first turn), prose-guard (before a message goes to a person through gh, a GitHub or Slack tool or a question, ob's rule check on its text and, for a lasting message of 80 words or more, the outside reader's record of it; a failing text is refused once per session, then goes through with the same words as context) queue (before each Bash call, on a machine whose command center holds the heavy-run queue: refuses a command matching the profile's queue.commands run without ob queue run, and a queued call in the foreground while another request holds the queue, saying what to run instead) and requirements (on each message the owner types, a small model's judgment of whether it states or changes requirements, which on a yes tells the session to confirm them first).",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|AskUserQuestion|mcp__.*github.*|mcp__.*[Ss]lack.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/ob\" hook prose-guard"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/ob\" hook queue",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/hooks/compact-instructions.md\""
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/ob\" hook ingest"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/keep-working.mjs\"",
+            "timeout": 40
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/ob\" hook practices"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/ob\" hook services",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/ob\" hook practices"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/ob\" hook requirements",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/ob\" hook ingest"
+          }
+        ]
+      }
+    ]
+  }
+}

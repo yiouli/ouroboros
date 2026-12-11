@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: reap-1
+title: reap_scan runs every 30 minutes per executor and project, stops orphans and terminates them after a grace period unless protected or tagged keep, skips instances still provisioning, and leaves another configured project's instances to that project
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/reaper.test.ts

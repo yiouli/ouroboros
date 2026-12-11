@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ec2-1
+title: "FakeEc2Api cases pass: a capacity error on the first subnet moves to the next, ClientToken reuse, and an unarmed timer refuses the build"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ec2.test.ts

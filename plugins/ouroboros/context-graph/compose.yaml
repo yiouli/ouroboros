@@ -1,0 +1,47 @@
+# The context graph on this machine (docs/project-context/design.yaml, "Architecture"), which /ob:hello starts with
+#   docker compose -f "${CLAUDE_PLUGIN_ROOT}/context-graph/compose.yaml" up -d --build
+# One graph serves every project on the machine, each in its own group. It listens only on 127.0.0.1 and needs no
+# password; the ob-records branch of each project holds its backup. 5.26 is the Neo4j line Graphiti supports.
+name: ob-context-graph
+services:
+  neo4j:
+    image: neo4j:5.26-community
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: none
+      # Memory that follows the graph (docs/project-context/resource-footprint.md): a heap that starts small and grows
+      # only as queries need, a page cache sized from the store at each start (below), and the JVM settings for a small
+      # single-user heap. Neo4j's own classes and symbols take about 250 MB whatever the graph's size.
+      NEO4J_server_memory_heap_initial__size: 64m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_jvm_additional: "-XX:-UseG1GC -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:-AlwaysPreTouch -XX:+ExitOnOutOfMemoryError"
+      # Only the newest transaction log, which recovery after a crash needs; ob's backup is the export on ob-records.
+      NEO4J_db_tx__log_preallocate: "false"
+      NEO4J_db_tx__log_rotation_size: 16M
+      NEO4J_db_tx__log_rotation_retention__policy: "false"
+      # Neo4j's own policy, with the command center on this machine allowed to show Neo4j Browser in its Context tab.
+      NEO4J_dbms_security_http__static__content__security__policy__header: "default-src 'self'; script-src 'self' cdn.segment.com canny.io; img-src 'self' guides.neo4j.com data:; style-src 'self' fonts.googleapis.com 'unsafe-inline'; font-src 'self' fonts.gstatic.com; base-uri 'none'; object-src 'none'; frame-ancestors 'self' http://localhost:* http://127.0.0.1:*; connect-src 'self' api.canny.io api.segment.io ws: wss: http: https:"
+    # At each start, the page cache is set from the store's size, so it holds the graph and grows with it.
+    entrypoint: ["/bin/sh", "-c", "mb=$$(du -sm /data/databases 2>/dev/null | cut -f1); export NEO4J_server_memory_pagecache_size=$$(( $${mb:-0} * 5 / 4 + 32 ))m; exec /startup/docker-entrypoint.sh neo4j"]
+    ports:
+      - "127.0.0.1:7687:7687"
+      - "127.0.0.1:7474:7474"
+    volumes:
+      - data:/data
+      - logs:/logs
+    logging: &logging
+      driver: json-file
+      options: { max-size: 1m, max-file: "1" }
+  # Writes what `ob context record` sends, with embeddings from a local model, and answers the lookups' search.
+  graphiti:
+    build: { context: graphiti }
+    restart: unless-stopped
+    environment:
+      OB_GRAPH_BOLT: bolt://neo4j:7687
+    depends_on: [neo4j]
+    logging: *logging
+    ports:
+      - "127.0.0.1:8765:8765"
+volumes:
+  data: {}
+  logs: {}

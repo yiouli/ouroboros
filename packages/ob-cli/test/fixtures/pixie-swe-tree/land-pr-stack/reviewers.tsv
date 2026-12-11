@@ -1,0 +1,4 @@
+# path prefix<TAB>Slack ids. Fake ids, matching profiles/_dummy/ownership.md.
+services/billing/	U00ALPHA00
+services/billing/ledger/	U00BRAVO00
+clients/portal/	U00CHARL00 U00ALPHA00

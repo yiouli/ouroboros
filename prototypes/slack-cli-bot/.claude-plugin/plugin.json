@@ -1,0 +1,7 @@
+{
+  "name": "slack-cli-bot",
+  "version": "0.0.1",
+  "description": "Prototype: Claude Code creates, installs and runs a Slack bot through the Slack CLI, with each Slack thread backed by its own Claude Code session (cc-slack bridge).",
+  "author": { "name": "yiouli" },
+  "license": "AGPL-3.0-only"
+}

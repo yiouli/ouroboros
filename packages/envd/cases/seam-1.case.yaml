@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: seam-1
+title: src/local/ holds project resolution, fingerprints, beforeSync, gateway registration and evidence reads
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle-rules.test.ts

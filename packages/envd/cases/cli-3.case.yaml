@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cli-3
+title: "pixie-env forward <env> <route> carries a kind: tcp route on an ephemeral local port"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/forward.test.ts

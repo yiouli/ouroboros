@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-1
+title: The socket serves image.resolve, image.build, image.wait, image.status, image.logs, image.cancel, image.list, builder.status, admin.builderStop, admin.builderServiceStop and admin.imageAdopt with the ImageParams and ImageResults shapes
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/image-api.test.ts

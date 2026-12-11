@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ec2-7
+title: A VM the executor launched is terminated when bootstrap fails non-retryably, and a missing instance counts as gone only after two minutes
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ec2.test.ts

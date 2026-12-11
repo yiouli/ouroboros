@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: hold-5
+title: The builder's and its data volume's hold is builders.<region>.abandon_days, 14 days by default, from its owner's last renewal
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/builder-vm.test.ts

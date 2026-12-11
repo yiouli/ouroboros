@@ -1,0 +1,660 @@
+{
+  "schema": "prototype-ux/requirements@1",
+  "project": "dummy",
+  "surface": "dummy-states-surface",
+  "prototype": {
+    "sourceRef": "profiles/_dummy/prototype/states.html",
+    "version": "v1",
+    "url": null,
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    }
+  },
+  "explorations": [
+    {
+      "version": "v1",
+      "date": "2026-08-31",
+      "explorer": "fixture",
+      "runDir": null,
+      "instructions": "Explore the root screen, the settings state it opens, and the note dialog behind that.",
+      "directive": {
+        "scope": {
+          "include": [
+            "root"
+          ],
+          "exclude": []
+        },
+        "avoid": [],
+        "quirks": []
+      },
+      "deviations": [],
+      "inventories": []
+    }
+  ],
+  "coverage": {
+    "notExplored": []
+  },
+  "rows": [
+    {
+      "id": "states-screen",
+      "title": "States root screen",
+      "kind": "screen",
+      "area": "root",
+      "screen": null,
+      "reach": [],
+      "trigger": null,
+      "expected": {
+        "summary": "The root screen loads with a heading and a Show settings button.",
+        "notes": "Heading reads Dummy states prototype; the settings block and the note dialog are both hidden.",
+        "endState": "Static root screen, settings hidden."
+      },
+      "capture": {
+        "mode": "screenshot"
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-08-31"
+      }
+    },
+    {
+      "id": "states-settings-open",
+      "title": "Settings block mounts its own controls",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "waitFor",
+          "locator": {
+            "role": "button",
+            "name": "Show settings"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Show settings"
+        }
+      },
+      "expected": {
+        "summary": "Showing settings mounts controls that do not exist on the root screen.",
+        "notes": "Rename thing and Open dialog appear below the Show settings button.",
+        "endState": "Settings block visible with two buttons."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 800
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-08-31"
+      }
+    },
+    {
+      "id": "states-dialog-open",
+      "title": "Note dialog opens from the settings block",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "waitFor",
+          "locator": {
+            "role": "button",
+            "name": "Show settings"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "click",
+          "locator": {
+            "role": "button",
+            "name": "Show settings"
+          }
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Open dialog"
+        }
+      },
+      "expected": {
+        "summary": "Opening the dialog mounts note controls that exist in no other state.",
+        "notes": "The note dialog appears with Save note and Close note.",
+        "endState": "Note dialog visible."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 800
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-08-31"
+      }
+    },
+    {
+      "id": "states-info-open",
+      "title": "Info block mounts a Rename thing of its own",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "waitFor",
+          "locator": {
+            "role": "button",
+            "name": "Toggle info"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Toggle info"
+        }
+      },
+      "endStateMarker": "Info panel",
+      "expected": {
+        "summary": "Toggling info mounts a panel with its own Rename thing button.",
+        "notes": "The info panel Rename thing shares its (role, name) with the settings button but renames the page heading.",
+        "endState": "Info panel visible with one button."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 800
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-08-31"
+      }
+    },
+    {
+      "id": "states-help",
+      "title": "Help block opens from either Show help button",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "waitFor",
+          "locator": {
+            "role": "button",
+            "name": "Show help"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Show help"
+        }
+      },
+      "endStateMarker": "Help panel",
+      "expected": {
+        "summary": "Showing help mounts the help panel; the settings copy of the button does the same thing.",
+        "notes": "Both Show help buttons share one handler, the same transition from either state.",
+        "endState": "Help panel visible with a Dismiss help button."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 800
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-08-31"
+      }
+    },
+    {
+      "id": "states-tray",
+      "title": "Tray opens with one note",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "waitFor",
+          "locator": {
+            "role": "button",
+            "name": "Open tray"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Open tray"
+        }
+      },
+      "endStateMarker": "Tray panel",
+      "expected": {
+        "summary": "Opening the tray mounts a panel with Close tray, Dismiss tray and one Tray note.",
+        "notes": "Close tray and Dismiss tray both empty the tray; from this state neither mounts anything else.",
+        "endState": "Tray panel visible."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 800
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-09-05"
+      }
+    },
+    {
+      "id": "states-tray-wide",
+      "title": "Tray opens wide, with extras beside it",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "waitFor",
+          "locator": {
+            "role": "button",
+            "name": "Open tray wide"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Open tray wide"
+        }
+      },
+      "endStateMarker": "Wide extras",
+      "expected": {
+        "summary": "Opening the tray wide mounts the same tray plus an extras block with a second Tray note and a Wide only button.",
+        "notes": "Close tray empties both blocks, the same behavior as from the narrow tray, but the removal set differs because the extras block was showing. Dismiss tray empties both AND mounts an undo toast, which the narrow state never does.",
+        "endState": "Wide extras visible."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 800
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-09-05"
+      }
+    },
+    {
+      "id": "states-panel",
+      "title": "Panel opens, and stays put",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "waitFor",
+          "locator": {
+            "role": "button",
+            "name": "Open panel"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Open panel"
+        }
+      },
+      "endStateMarker": "Panel body",
+      "expected": {
+        "summary": "Opening the panel mounts a body with Dismiss panel and Rename panel.",
+        "notes": "Nothing in this state is on a clock: what the panel shows when it settles is what it still shows a second later.",
+        "endState": "Panel body visible."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 800
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-09-05"
+      }
+    },
+    {
+      "id": "states-panel-timed",
+      "title": "Panel opens with a note on a clock",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "waitFor",
+          "locator": {
+            "role": "button",
+            "name": "Open panel timed"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Open panel timed"
+        }
+      },
+      "endStateMarker": "Fading note",
+      "expected": {
+        "summary": "Opening the panel this way mounts the same body, plus a Fading note that is showing when the state settles.",
+        "notes": "Partway through the dwell the Fading note goes away on its own and an Arriving note appears, neither of them because a control was touched. The panel and its Fading note are on screen the instant the click lands, so the state itself has arrived at once, and the declared settle says that rather than saying when the clock underneath stops.",
+        "endState": "Fading note visible."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 200
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-09-05"
+      }
+    },
+    {
+      "id": "states-notes",
+      "title": "Notes open with one pinned note",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "waitFor",
+          "locator": {
+            "role": "button",
+            "name": "Open notes"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Open notes"
+        }
+      },
+      "endStateMarker": "Notes body",
+      "expected": {
+        "summary": "Opening the notes block mounts a body with one Pinned note, Clear notes and Clear extra note.",
+        "notes": "Nothing here is on a clock: the one Pinned note the state settles with is the one it still shows a second later.",
+        "endState": "Notes body visible."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 800
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-09-05"
+      }
+    },
+    {
+      "id": "states-notes-doubled",
+      "title": "Notes open with the pinned note rendered twice",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "waitFor",
+          "locator": {
+            "role": "button",
+            "name": "Open notes doubled"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Open notes doubled"
+        }
+      },
+      "endStateMarker": "Notes body",
+      "expected": {
+        "summary": "Opening the notes block this way mounts the same body plus a second copy of the Pinned note.",
+        "notes": "Partway through the dwell the state retires the second copy on its own, so Clear notes takes away two Pinned notes here where it takes away one from the plain notes state. The body and both copies are on screen the instant the click lands, so the state has arrived at once, and the declared settle says that rather than saying when the clock retires the second copy.",
+        "endState": "Notes body visible."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 200
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-09-05"
+      }
+    },
+    {
+      "id": "states-notes-late",
+      "title": "Notes open a second and a half after the click",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "waitFor",
+          "locator": {
+            "role": "button",
+            "name": "Open notes late"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Open notes late"
+        }
+      },
+      "endStateMarker": "Notes body",
+      "expected": {
+        "summary": "Opening the notes block this way mounts the same body, a second and a half after the click.",
+        "notes": "The mount lands well past the settle a probe waits out, so anything that measures this state on the settle alone measures it empty.",
+        "endState": "Notes body visible."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 3000
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-09-05"
+      }
+    },
+    {
+      "id": "states-panel-notes-late",
+      "title": "Notes arrive late in a state whose marker was already on screen",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "click",
+          "locator": {
+            "role": "button",
+            "name": "Open panel"
+          }
+        },
+        {
+          "action": "waitFor",
+          "locator": {
+            "text": "Panel body"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Open notes late"
+        }
+      },
+      "endStateMarker": "Panel body",
+      "expected": {
+        "summary": "From the open panel, the late opener mounts the notes body a second and a half after the click.",
+        "notes": "The marker this row names is already on screen when the trigger runs, so nothing but the declared settle says when the state has arrived.",
+        "endState": "Panel body and Notes body both visible."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 3000
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-09-05"
+      }
+    },
+    {
+      "id": "states-notes-late-short-settle",
+      "title": "Notes arrive long after a settle too short to cover them",
+      "kind": "state",
+      "area": "root",
+      "screen": "states-screen",
+      "reach": [
+        {
+          "action": "waitFor",
+          "locator": {
+            "role": "button",
+            "name": "Open notes late"
+          },
+          "state": "visible"
+        },
+        {
+          "action": "wait",
+          "ms": 300
+        }
+      ],
+      "trigger": {
+        "action": "click",
+        "locator": {
+          "role": "button",
+          "name": "Open notes late"
+        }
+      },
+      "endStateMarker": "Notes body",
+      "expected": {
+        "summary": "The late opener mounts the notes body a second and a half after the click, past a settle of a fifth of a second.",
+        "notes": "The marker is the only thing that can say this state arrived, because the declared settle expires long before the mount.",
+        "endState": "Notes body visible."
+      },
+      "capture": {
+        "mode": "video",
+        "settleMs": 200
+      },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-09-05"
+      }
+    }
+  ]
+}

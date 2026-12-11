@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-15
+title: With envd killed and the SSM session dropped during an image build, the build finishes; image.wait returns its digest with attempt 2, and only one pixie-build-* unit existed for it
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-12.test.ts

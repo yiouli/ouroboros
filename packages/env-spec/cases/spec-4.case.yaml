@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: spec-4
+title: Build digests hash each service's tree entries matched by its :(glob) pathspecs through TreeReader, its Dockerfile, its resolved build args and its target, and are stable for the same inputs
+component: env-spec
+tier: interface
+runner: command
+run:
+  cwd: packages/env-spec
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/digest.test.ts

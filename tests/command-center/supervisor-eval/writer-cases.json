@@ -1,0 +1,2658 @@
+{
+  "about": "Writer inputs as the supervisor's Reports.ts builds them (ai.test.ts checks each against writerInputSchema). Each case lists what its message must say and what it must never carry. names: for each piece of work, its ticket (when it has one) and words of its ticket title that must appear. forbid: text from the facts that is the session's own detail (file paths, commands, tool output) and must not appear. approval: the message must link the session's channel and say to approve there. rubric: what the judge checks beyond the fixed checks. quiet: the writer must write no message and reply {\"quiet\": true}. unanswerable: the writer must reply {\"unanswerable\": true}, as for a question its facts don't answer. Every action, batch and summary message is also graded to name no test, proof, draft, commit, CI run or rework. summary: for a morning summary, the section names it must hold in order, the tickets whose bullets sit under each, how many sub-bullets a work's bullet has at least, the pull request numbers that must share one line, and whether a section shows unit headers. allow: words of the work itself that the check for how the work is done would otherwise catch. summary: for a morning summary, the section names it must hold in order, the tickets whose bullets sit under each, how many sub-bullets a work's bullet has at least, the pull request numbers that must share one line, and whether a section shows unit headers. allow: words of the work itself that the check for how the work is done would otherwise catch.",
+  "cases": [
+    {
+      "id": "milestone-batch",
+      "input": {
+        "kind": "batch",
+        "items": [
+          {
+            "work": {
+              "ticket": "GH-717",
+              "title": "Supervisor for the command center's sessions",
+              "stage": "building",
+              "tasks": [],
+              "criteria": [],
+              "session": "Supervisor build",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CKM01D5L3",
+              "pullRequests": [
+                {
+                  "number": 731,
+                  "url": "https://github.com/acme/app/pull/731",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                }
+              ]
+            },
+            "milestones": [
+              {
+                "milestone": 6,
+                "name": "Pull request approved",
+                "of": null,
+                "link": "https://github.com/acme/app/pull/731",
+                "detail": null
+              },
+              {
+                "milestone": 7,
+                "name": "Pull request merged",
+                "of": null,
+                "link": "https://github.com/acme/app/pull/731",
+                "detail": null
+              }
+            ]
+          },
+          {
+            "work": {
+              "ticket": "GH-755",
+              "title": "Follow-up pull requests in ob's flow",
+              "stage": "designing",
+              "tasks": [],
+              "criteria": [],
+              "session": "Follow-ups",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CF9Z8Y7X6",
+              "pullRequests": []
+            },
+            "milestones": [
+              {
+                "milestone": 4,
+                "name": "Design ready",
+                "of": null,
+                "link": "https://github.com/acme/app/blob/gh-755/docs/follow-ups/design.md",
+                "detail": "Follow-up pull requests after delivery"
+              },
+              {
+                "milestone": 5,
+                "name": "Tasks planned",
+                "of": 4,
+                "link": "https://github.com/acme/app/issues/755",
+                "detail": "Reopen rule\nFollow-up queue\nSlack notice\nDocs"
+              }
+            ]
+          },
+          {
+            "work": {
+              "ticket": "GH-702",
+              "title": "Slack link previews for pull requests",
+              "stage": "delivered",
+              "tasks": [],
+              "criteria": [],
+              "session": "Link previews",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CF1A2B3C4",
+              "pullRequests": []
+            },
+            "milestones": [
+              {
+                "milestone": 9,
+                "name": "Delivered",
+                "of": null,
+                "link": "https://github.com/acme/app/issues/702",
+                "detail": "A merged follow-up never reopens the delivery (passed)"
+              }
+            ]
+          }
+        ]
+      },
+      "names": [
+        {
+          "ticket": "GH-717",
+          "words": [
+            "Supervisor"
+          ]
+        },
+        {
+          "ticket": "GH-755",
+          "words": [
+            "Follow-up"
+          ]
+        },
+        {
+          "ticket": "GH-702",
+          "words": [
+            "link previews"
+          ]
+        }
+      ],
+      "forbid": [
+        "3-increment-4",
+        "2-design",
+        "6-done"
+      ],
+      "approval": false,
+      "rubric": [
+        "gives one line per milestone, five in all, each naming its work",
+        "says pull request #731 was approved and merged for the supervisor",
+        "says the follow-ups work has a design ready, linked, and is planned in 4 tasks, and the link previews build is delivered",
+        "asks the owner for nothing"
+      ]
+    },
+    {
+      "id": "morning-summary",
+      "input": {
+        "kind": "summary",
+        "date": "2026-11-23",
+        "blockers": [
+          {
+            "work": {
+              "ticket": "GH-717",
+              "title": "Supervisor for the command center's sessions",
+              "stage": "building",
+              "tasks": [
+                {
+                  "id": "T1",
+                  "title": "Collect the facts of each session",
+                  "state": "done"
+                },
+                {
+                  "id": "T2",
+                  "title": "Send the owner what needs them",
+                  "state": "building"
+                },
+                {
+                  "id": "T3",
+                  "title": "The morning summary",
+                  "state": "pending"
+                }
+              ],
+              "criteria": [],
+              "session": "Supervisor build",
+              "sessionStatus": "needs_approval",
+              "channelLink": "https://example.slack.com/archives/C0CKM01D5L3",
+              "pullRequests": []
+            },
+            "ticketLink": "https://github.com/acme/app/issues/717",
+            "about": "Problem: the owner runs many sessions at once and can't read them all. Goal: a supervisor inside the api watches every session, tells the owner what needs them, and sends a summary each morning.",
+            "units": [
+              "web",
+              "api",
+              "billing"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": [],
+            "needs": [
+              {
+                "action": "Blocker to clear",
+                "ask": "The session waits on a permission prompt or a question only you can answer in its channel",
+                "link": null,
+                "inChannel": true
+              }
+            ]
+          }
+        ],
+        "asks": [
+          {
+            "work": {
+              "ticket": "GH-755",
+              "title": "Follow-up pull requests in ob's flow",
+              "stage": "designing",
+              "tasks": [],
+              "criteria": [],
+              "session": "Follow-ups",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CF9Z8Y7X6",
+              "pullRequests": []
+            },
+            "ticketLink": "https://github.com/acme/app/issues/755",
+            "about": "Problem: a build that finds follow-up work after its pull request merged has no way to file it. Goal: the api's build flow opens a follow-up pull request and links it to the first. It needs to check its totals against real orders in the staging database.",
+            "units": [
+              "web",
+              "api",
+              "billing"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": [],
+            "needs": [
+              {
+                "action": "Blocker to clear",
+                "ask": "Grant the build's role read access to the staging database.",
+                "why": "Without it the build can't check its totals against real orders. The design goes on meanwhile.",
+                "link": "https://github.com/acme/app/issues/755#issuecomment-3",
+                "inChannel": false
+              }
+            ]
+          }
+        ],
+        "done": [
+          {
+            "work": {
+              "ticket": "GH-702",
+              "title": "Slack link previews for pull requests",
+              "stage": "delivered",
+              "tasks": [],
+              "criteria": [],
+              "session": "Link previews",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CF1A2B3C4",
+              "pullRequests": [
+                {
+                  "number": 731,
+                  "url": "https://github.com/acme/app/pull/731",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/acme/app/issues/702",
+            "about": "Problem: a pull request link pasted in Slack shows a bare URL. Goal: the web app's link previews show the pull request's title, state and author.",
+            "units": [
+              "web",
+              "api",
+              "billing"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": [
+              {
+                "name": "Delivered",
+                "link": "https://github.com/acme/app/issues/702"
+              }
+            ]
+          },
+          {
+            "work": {
+              "ticket": "GH-744",
+              "title": "Receipts show the tax line",
+              "stage": "delivered",
+              "tasks": [],
+              "criteria": [],
+              "session": "Receipt tax",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CR1S2T3U4",
+              "pullRequests": [
+                {
+                  "number": 748,
+                  "url": "https://github.com/acme/app/pull/748",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/acme/app/issues/744",
+            "about": "Problem: receipts in the web app leave out the tax line. Goal: every receipt page and its print view show the tax as a line of its own.",
+            "units": [
+              "web",
+              "api",
+              "billing"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": [
+              {
+                "name": "Delivered",
+                "link": "https://github.com/acme/app/issues/744"
+              }
+            ]
+          },
+          {
+            "work": {
+              "ticket": "GH-739",
+              "title": "Order export times out on large accounts",
+              "stage": "delivered",
+              "tasks": [],
+              "criteria": [],
+              "session": "Export timeout",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CE5X6P7Q8",
+              "pullRequests": [
+                {
+                  "number": 741,
+                  "url": "https://github.com/acme/app/pull/741",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/acme/app/issues/739",
+            "about": "Problem: exporting orders from the api times out for accounts with more than 50,000 orders. Goal: the export streams its rows, so the largest account's export finishes.",
+            "units": [
+              "web",
+              "api",
+              "billing"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": [
+              {
+                "name": "Delivered",
+                "link": "https://github.com/acme/app/issues/739"
+              }
+            ]
+          }
+        ],
+        "inProgress": [
+          {
+            "work": {
+              "ticket": "GH-717",
+              "title": "Supervisor for the command center's sessions",
+              "stage": "building",
+              "tasks": [
+                {
+                  "id": "T1",
+                  "title": "Collect the facts of each session",
+                  "state": "done"
+                },
+                {
+                  "id": "T2",
+                  "title": "Send the owner what needs them",
+                  "state": "building"
+                },
+                {
+                  "id": "T3",
+                  "title": "The morning summary",
+                  "state": "pending"
+                }
+              ],
+              "criteria": [],
+              "session": "Supervisor build",
+              "sessionStatus": "needs_approval",
+              "channelLink": "https://example.slack.com/archives/C0CKM01D5L3",
+              "pullRequests": []
+            },
+            "ticketLink": "https://github.com/acme/app/issues/717",
+            "about": "Problem: the owner runs many sessions at once and can't read them all. Goal: a supervisor inside the api watches every session, tells the owner what needs them, and sends a summary each morning.",
+            "units": [
+              "web",
+              "api",
+              "billing"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": []
+          },
+          {
+            "work": {
+              "ticket": "GH-755",
+              "title": "Follow-up pull requests in ob's flow",
+              "stage": "designing",
+              "tasks": [],
+              "criteria": [],
+              "session": "Follow-ups",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CF9Z8Y7X6",
+              "pullRequests": []
+            },
+            "ticketLink": "https://github.com/acme/app/issues/755",
+            "about": "Problem: a build that finds follow-up work after its pull request merged has no way to file it. Goal: the api's build flow opens a follow-up pull request and links it to the first. It needs to check its totals against real orders in the staging database.",
+            "units": [
+              "web",
+              "api",
+              "billing"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": [
+              {
+                "name": "Requirements understood",
+                "link": null
+              }
+            ]
+          },
+          {
+            "work": {
+              "ticket": "GH-690",
+              "title": "envd sleeps idle environments",
+              "stage": "building",
+              "tasks": [],
+              "criteria": [],
+              "session": "envd sleep",
+              "sessionStatus": "usage_limit",
+              "channelLink": "https://example.slack.com/archives/C0CH1J2K3L4",
+              "pullRequests": [],
+              "pausedUntil": "2026-11-23 17:00"
+            },
+            "ticketLink": "https://github.com/acme/app/issues/690",
+            "about": "Problem: idle environments cost money. Goal: the api's environment daemon puts an environment to sleep after 30 minutes idle and wakes it on the next request.",
+            "units": [
+              "web",
+              "api",
+              "billing"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": []
+          }
+        ]
+      },
+      "names": [
+        {
+          "ticket": "GH-717",
+          "words": []
+        },
+        {
+          "ticket": "GH-755",
+          "words": []
+        },
+        {
+          "ticket": "GH-702",
+          "words": []
+        },
+        {
+          "ticket": "GH-744",
+          "words": []
+        },
+        {
+          "ticket": "GH-739",
+          "words": []
+        },
+        {
+          "ticket": "GH-690",
+          "words": []
+        }
+      ],
+      "forbid": [
+        "needs_approval",
+        "usage_limit",
+        "setting_criteria"
+      ],
+      "approval": true,
+      "summary": {
+        "sections": [
+          "Blockers",
+          "Ask of you",
+          "Done since yesterday",
+          "In progress"
+        ],
+        "under": {
+          "Blockers": [
+            "GH-717"
+          ],
+          "Ask of you": [
+            "GH-755"
+          ],
+          "Done since yesterday": [
+            "GH-702",
+            "GH-744",
+            "GH-739"
+          ],
+          "In progress": [
+            "GH-717",
+            "GH-755",
+            "GH-690"
+          ]
+        },
+        "headers": {
+          "Blockers": false,
+          "Ask of you": false,
+          "Done since yesterday": true
+        }
+      },
+      "rubric": [
+        "names each piece of work in plain words that say what the work does, and never by its ticket title alone",
+        "every sentence of every bullet and sub-bullet has a subject: none opens with a bare verb such as Update, Review or Choose",
+        "each bullet keeps one subject through its sentences and does not jump between unrelated subjects: its work (the build, the fix, or it) under Blockers, Ask of you and In progress, and the product or its users under Done since yesterday",
+        "each bullet under Blockers says what work is stopped and on what before it says what the owner must do",
+        "each bullet under In progress says where its work stands, such as its stage, how much is done, or that it has not moved",
+        "no bullet or sub-bullet is longer than two sentences",
+        "says under Blockers that the supervisor's build waits on a permission prompt or a question only the owner can answer, and that it needs the owner to approve it in its session's channel",
+        "says under Ask of you that the follow-up pull requests' build asks for read access to the staging database, and that the work goes on",
+        "lists the envd sleep work under In progress as paused at its usage limit until 17:00, picking up again then, and not under Blockers"
+      ]
+    },
+    {
+      "id": "morning-summary-6-december",
+      "input": {
+        "kind": "summary",
+        "date": "2026-12-06",
+        "blockers": [
+          {
+            "work": {
+              "ticket": "GH-1026",
+              "title": "Verification can't act as a user in Slack, and a build has no way to fill such a gap",
+              "stage": "building",
+              "tasks": [
+                {
+                  "id": "T1",
+                  "title": "A test browser signed in as the test user",
+                  "state": "done"
+                },
+                {
+                  "id": "T2",
+                  "title": "The command center's test copy",
+                  "state": "pending"
+                },
+                {
+                  "id": "T3",
+                  "title": "/ob:hello sets up checks in outside apps",
+                  "state": "done"
+                },
+                {
+                  "id": "T4",
+                  "title": "/ob:build drives the browser",
+                  "state": "done"
+                },
+                {
+                  "id": "T5",
+                  "title": "Turns across machines",
+                  "state": "verifying"
+                }
+              ],
+              "criteria": [
+                {
+                  "id": "C1",
+                  "text": "/ob:hello sets up the signed-in browser",
+                  "status": "passed"
+                },
+                {
+                  "id": "C2",
+                  "text": "/ob:build drives the browser as the test user",
+                  "status": "passed"
+                },
+                {
+                  "id": "C3",
+                  "text": "The setup-adjustment process fills a planted gap",
+                  "status": "passed"
+                },
+                {
+                  "id": "C4",
+                  "text": "This repo's command-center setup runs from a fresh shell",
+                  "status": "pending"
+                },
+                {
+                  "id": "C5",
+                  "text": "No check messages the owner",
+                  "status": "passed"
+                },
+                {
+                  "id": "C6",
+                  "text": "Two machines take turns through the live service",
+                  "status": "pending"
+                }
+              ],
+              "session": "Outside apps",
+              "sessionStatus": "idle",
+              "channelLink": "https://example.slack.com/archives/C0CPPK8C1JS",
+              "pullRequests": [
+                {
+                  "number": 1028,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1028",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1032,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1032",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1033,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1033",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1034,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1034",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1035,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1035",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1039,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1039",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/yiouli/pixie-swe/issues/1026",
+            "about": "Problem: a build can't verify end to end what a unit's users see and do in outside web apps such as Slack, because no browser is signed in as a test user; and a gap in the verification setup found mid-build has no defined way to be fixed for good. Goals: (1) /ob:hello sets up a browser signed in as a test user for verification; (2) /ob:build drives that browser when it verifies; (3) a standard process to adjust the verification setup; (4) this repo's command-center verification setup is updated as proof.",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-05",
+            "milestones": [],
+            "needs": [
+              {
+                "action": "Blocker to clear",
+                "ask": "In the AWS console for account 123456789012 (us-east-2), open CloudFormation, then stack pixie-service, then Update. Keep \"Use current template\". On the parameters page, set ReleaseKey to gh1026/env-cloud-1909873e.tar.gz and leave every other parameter as it is. Acknowledge IAM and submit. The stack replaces the control plane's host, which builds the release at first boot: about 10 minutes in which pixie-env calls on every machine get no answer. Tell me in chat when the stack shows UPDATE_COMPLETE.",
+                "why": "You approved the deploy, and I uploaded the release bundle to the stack's release bucket. My update-stack call was refused: the pixie-service profile now holds an aws login session, and CloudFormation can't use it. Without the deploy, the command center's run script stops at its start, and the last two completion criteria can't be checked.",
+                "link": "https://github.com/yiouli/pixie-swe/issues/1026",
+                "inChannel": false
+              }
+            ]
+          }
+        ],
+        "asks": [
+          {
+            "work": {
+              "ticket": "GH-1058",
+              "title": "Redesign ob's context store on a Neo4j and Graphiti context graph",
+              "stage": "building",
+              "tasks": [
+                {
+                  "id": "T1",
+                  "title": "Graph host, lookups, sync, load, backup and the Context tab",
+                  "state": "verifying"
+                },
+                {
+                  "id": "T2",
+                  "title": "Skills use the graph and the old record commands are removed",
+                  "state": "verifying"
+                },
+                {
+                  "id": "T3",
+                  "title": "Golden set and its baseline",
+                  "state": "building"
+                },
+                {
+                  "id": "T4",
+                  "title": "Ingestion on each machine",
+                  "state": "building"
+                },
+                {
+                  "id": "T5",
+                  "title": "Deliver on the merged trunk",
+                  "state": "pending"
+                }
+              ],
+              "criteria": [
+                {
+                  "id": "C1",
+                  "text": "The graph starts and ob context status reaches it",
+                  "status": "passed"
+                },
+                {
+                  "id": "C2",
+                  "text": "The one-time load moves every record into the graph",
+                  "status": "passed"
+                },
+                {
+                  "id": "C3",
+                  "text": "Lookups reach the owner's target on the golden set",
+                  "status": "pending"
+                },
+                {
+                  "id": "C4",
+                  "text": "Sessions feed the graph",
+                  "status": "pending"
+                }
+              ],
+              "session": "Context graph",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CQ0U123SQ",
+              "pullRequests": [
+                {
+                  "number": 1059,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1059",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1060,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1060",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1061,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1061",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1062,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1062",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1063,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1063",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1064,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1064",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1065,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1065",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1066,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1066",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1067,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1067",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1068,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1068",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1069,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1069",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/yiouli/pixie-swe/issues/1058",
+            "about": "Problem: ob's context lookups give inconsistent results from the per-area record files. Replace those files with a context graph (Neo4j and Graphiti, from the owner's draft spec) whose lookups are consistently useful. All machines share one graph. The command center's Context tab shows the graph. Out of scope: a hosted graph as part of the pixie.ai service.",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-06",
+            "milestones": [],
+            "needs": [
+              {
+                "action": "Blocker to clear",
+                "ask": "Pick where this project's shared graph runs. For the first option, also approve these three things: 1. I create a small always-on VM in your AWS account. A t3.medium with a 30 GB disk is about $35 a month. 2. I put the VM behind TLS on a DNS name you choose. 3. You give the VM a GitHub fine-grained token that may write only the ob-records branch.",
+                "why": "All machines must share one graph, and Pixie environments can't hold it: they sleep when idle and are destroyed after at most 72 hours. Until you pick, I build and verify everything against a graph running in a Pixie environment. Only the final load of this repository's real records and delivery wait on your pick.",
+                "question": {
+                  "text": "Where should this project's shared context graph run?",
+                  "options": [
+                    "A small always-on VM in your AWS account, about $35 a month",
+                    "Neo4j Aura (managed) for the database, with the Graphiti service on one of your machines",
+                    "One of your always-on machines, reached by the others over a private network"
+                  ]
+                },
+                "link": "https://github.com/yiouli/pixie-swe/issues/1058",
+                "inChannel": false
+              },
+              {
+                "action": "Blocker to clear",
+                "ask": "Read the baseline in PR #1068 and pick the target the lookups must reach on the golden set.",
+                "why": "The criterion for useful lookups is done only when the owner sets its target. The baseline is captured: on 35 real questions, the lookup answer holds 0.44 of the expected decisions on average. Every other piece of the build can go on without it.",
+                "question": {
+                  "text": "What should context lookups reach on the golden set? Today the answer holds 0.44 of the expected decisions on average.",
+                  "options": [
+                    "Answer recall of 0.6, with no more tokens per answer than today (recommended)",
+                    "Answer recall of 0.5, with no more tokens per answer than today",
+                    "Keep today's 0.44 as the floor, so no change makes lookups worse"
+                  ]
+                },
+                "link": "https://github.com/yiouli/pixie-swe/pull/1068",
+                "inChannel": false
+              },
+              {
+                "action": "Pull request ready for your review",
+                "ask": "Review pull requests #1059, #1060, #1061, #1062, #1063, #1064, #1065, #1066, #1067, #1068 and #1069",
+                "link": "https://github.com/yiouli/pixie-swe/pull/1059",
+                "inChannel": false
+              }
+            ]
+          }
+        ],
+        "done": [
+          {
+            "work": {
+              "ticket": "GH-1045",
+              "title": "Keep ob's records and design docs on one ob-records branch shared by every machine",
+              "stage": "delivered",
+              "tasks": [],
+              "criteria": [],
+              "session": "Records branch",
+              "sessionStatus": "idle",
+              "channelLink": "https://example.slack.com/archives/C0CS7T8U9V0",
+              "pullRequests": [
+                {
+                  "number": 1049,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1049",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                },
+                {
+                  "number": 1050,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1050",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                },
+                {
+                  "number": 1053,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1053",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                },
+                {
+                  "number": 1055,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1055",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/yiouli/pixie-swe/issues/1045",
+            "about": "Problem: ob's records live in the source repo and on one machine, so each build needs its own records pull request and one machine can't follow up on another machine's work. Goals: ob keeps every record (context store, design docs, work records) on one orphan branch, ob-records, in the source repo. ob writes and pushes it directly, with no records pull requests. Every machine sees a record as soon as it is written.",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-05",
+            "milestones": [
+              {
+                "name": "Delivered",
+                "link": "https://github.com/yiouli/pixie-swe/issues/1045"
+              }
+            ]
+          },
+          {
+            "work": {
+              "ticket": null,
+              "title": "Command-center sessions work like a Claude Code CLI session on the devbox",
+              "stage": "delivered",
+              "tasks": [],
+              "criteria": [],
+              "session": "Sessions like the CLI",
+              "sessionStatus": "idle",
+              "channelLink": "https://example.slack.com/archives/C0CW1X2Y3Z4",
+              "pullRequests": [
+                {
+                  "number": 1051,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1051",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                }
+              ]
+            },
+            "ticketLink": null,
+            "about": "Owner's goal: a session the command center runs, used from Slack, works the same as a session the owner starts with the Claude Code CLI on the devbox. Gaps measured: (1) Claude in Chrome is off, because sessions start without --chrome; (2) the session's environment misses the desktop session's variables (DISPLAY, WAYLAND_DISPLAY, XAUTHORITY), because the service starts at boot before the desktop gives them to systemd's user manager. This build fixes both.",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-05",
+            "milestones": [
+              {
+                "name": "Delivered",
+                "link": null
+              }
+            ]
+          }
+        ],
+        "inProgress": [
+          {
+            "work": {
+              "ticket": "GH-1058",
+              "title": "Redesign ob's context store on a Neo4j and Graphiti context graph",
+              "stage": "building",
+              "tasks": [
+                {
+                  "id": "T1",
+                  "title": "Graph host, lookups, sync, load, backup and the Context tab",
+                  "state": "verifying"
+                },
+                {
+                  "id": "T2",
+                  "title": "Skills use the graph and the old record commands are removed",
+                  "state": "verifying"
+                },
+                {
+                  "id": "T3",
+                  "title": "Golden set and its baseline",
+                  "state": "building"
+                },
+                {
+                  "id": "T4",
+                  "title": "Ingestion on each machine",
+                  "state": "building"
+                },
+                {
+                  "id": "T5",
+                  "title": "Deliver on the merged trunk",
+                  "state": "pending"
+                }
+              ],
+              "criteria": [
+                {
+                  "id": "C1",
+                  "text": "The graph starts and ob context status reaches it",
+                  "status": "passed"
+                },
+                {
+                  "id": "C2",
+                  "text": "The one-time load moves every record into the graph",
+                  "status": "passed"
+                },
+                {
+                  "id": "C3",
+                  "text": "Lookups reach the owner's target on the golden set",
+                  "status": "pending"
+                },
+                {
+                  "id": "C4",
+                  "text": "Sessions feed the graph",
+                  "status": "pending"
+                }
+              ],
+              "session": "Context graph",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CQ0U123SQ",
+              "pullRequests": [
+                {
+                  "number": 1059,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1059",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1060,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1060",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1061,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1061",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1062,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1062",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1063,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1063",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1064,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1064",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1065,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1065",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1066,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1066",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1067,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1067",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1068,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1068",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1069,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1069",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/yiouli/pixie-swe/issues/1058",
+            "about": "Problem: ob's context lookups give inconsistent results from the per-area record files. Replace those files with a context graph (Neo4j and Graphiti, from the owner's draft spec) whose lookups are consistently useful. All machines share one graph. The command center's Context tab shows the graph. Out of scope: a hosted graph as part of the pixie.ai service.",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-06",
+            "milestones": [
+              {
+                "name": "Build started",
+                "link": "https://github.com/yiouli/pixie-swe/issues/1058"
+              },
+              {
+                "name": "Tasks planned",
+                "link": null
+              }
+            ]
+          },
+          {
+            "work": {
+              "ticket": "GH-1026",
+              "title": "Verification can't act as a user in Slack, and a build has no way to fill such a gap",
+              "stage": "building",
+              "tasks": [
+                {
+                  "id": "T1",
+                  "title": "A test browser signed in as the test user",
+                  "state": "done"
+                },
+                {
+                  "id": "T2",
+                  "title": "The command center's test copy",
+                  "state": "pending"
+                },
+                {
+                  "id": "T3",
+                  "title": "/ob:hello sets up checks in outside apps",
+                  "state": "done"
+                },
+                {
+                  "id": "T4",
+                  "title": "/ob:build drives the browser",
+                  "state": "done"
+                },
+                {
+                  "id": "T5",
+                  "title": "Turns across machines",
+                  "state": "verifying"
+                }
+              ],
+              "criteria": [
+                {
+                  "id": "C1",
+                  "text": "/ob:hello sets up the signed-in browser",
+                  "status": "passed"
+                },
+                {
+                  "id": "C2",
+                  "text": "/ob:build drives the browser as the test user",
+                  "status": "passed"
+                },
+                {
+                  "id": "C3",
+                  "text": "The setup-adjustment process fills a planted gap",
+                  "status": "passed"
+                },
+                {
+                  "id": "C4",
+                  "text": "This repo's command-center setup runs from a fresh shell",
+                  "status": "pending"
+                },
+                {
+                  "id": "C5",
+                  "text": "No check messages the owner",
+                  "status": "passed"
+                },
+                {
+                  "id": "C6",
+                  "text": "Two machines take turns through the live service",
+                  "status": "pending"
+                }
+              ],
+              "session": "Outside apps",
+              "sessionStatus": "idle",
+              "channelLink": "https://example.slack.com/archives/C0CPPK8C1JS",
+              "pullRequests": [
+                {
+                  "number": 1028,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1028",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1032,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1032",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1033,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1033",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1034,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1034",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1035,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1035",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1039,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1039",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/yiouli/pixie-swe/issues/1026",
+            "about": "Problem: a build can't verify end to end what a unit's users see and do in outside web apps such as Slack, because no browser is signed in as a test user; and a gap in the verification setup found mid-build has no defined way to be fixed for good. Goals: (1) /ob:hello sets up a browser signed in as a test user for verification; (2) /ob:build drives that browser when it verifies; (3) a standard process to adjust the verification setup; (4) this repo's command-center verification setup is updated as proof.",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-05",
+            "milestones": []
+          },
+          {
+            "work": {
+              "ticket": "GH-941",
+              "title": "ob tools ensure envd crashes on Linux without systemd",
+              "stage": "understanding",
+              "tasks": [],
+              "criteria": [],
+              "session": "envd without systemd",
+              "sessionStatus": "idle",
+              "channelLink": "https://example.slack.com/archives/C0CM4N5P6Q7",
+              "pullRequests": [
+                {
+                  "number": 942,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/942",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "failing",
+                  "reviewDecision": null
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/yiouli/pixie-swe/issues/941",
+            "about": "",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-01",
+            "milestones": []
+          }
+        ]
+      },
+      "names": [
+        {
+          "ticket": "GH-1058",
+          "words": []
+        },
+        {
+          "ticket": "GH-1026",
+          "words": []
+        },
+        {
+          "ticket": "GH-941",
+          "words": []
+        },
+        {
+          "ticket": "GH-1045",
+          "words": []
+        }
+      ],
+      "forbid": [
+        "123456789012",
+        "gh1026/env-cloud-1909873e.tar.gz",
+        "UPDATE_COMPLETE",
+        "t3.medium",
+        "DISPLAY",
+        "--chrome"
+      ],
+      "allow": [
+        "test user",
+        "test account",
+        "records"
+      ],
+      "approval": false,
+      "summary": {
+        "sections": [
+          "Blockers",
+          "Ask of you",
+          "Done since yesterday",
+          "In progress"
+        ],
+        "under": {
+          "Blockers": [
+            "GH-1026"
+          ],
+          "Ask of you": [
+            "GH-1058"
+          ],
+          "Done since yesterday": [
+            "GH-1045"
+          ],
+          "In progress": [
+            "GH-1058",
+            "GH-1026",
+            "GH-941"
+          ]
+        },
+        "subBullets": {
+          "GH-1058": 3
+        },
+        "onePlace": [
+          "#1060",
+          "#1061",
+          "#1062",
+          "#1063",
+          "#1064",
+          "#1065",
+          "#1066",
+          "#1067"
+        ],
+        "headers": {
+          "Blockers": false,
+          "Ask of you": false,
+          "In progress": true
+        }
+      },
+      "rubric": [
+        "names each piece of work in plain words that say what the work does, and never by its ticket title alone",
+        "every sentence of every bullet and sub-bullet has a subject: none opens with a bare verb such as Update, Review or Choose",
+        "each bullet keeps one subject through its sentences and does not jump between unrelated subjects: its work (the build, the fix, or it) under Blockers, Ask of you and In progress, and the product or its users under Done since yesterday",
+        "each bullet under Blockers says what work is stopped and on what before it says what the owner must do",
+        "each bullet under In progress says where its work stands, such as its stage, how much is done, or that it has not moved",
+        "no bullet or sub-bullet is longer than two sentences",
+        "says under Blockers that the build letting ob or its checks act as a test user (in Slack or outside apps) is stopped, and that it needs the owner to update the pixie-service stack",
+        "says the update leaves pixie-env or the hosted environments unanswered for about 10 minutes",
+        "gives the context graph build's three asks as sub-bullets of one bullet under Ask of you: where the shared graph runs, the target for its lookups, and the review of its pull requests",
+        "says under In progress that the fix for envd on Linux without systemd has not moved since 1 December, or words to that effect, and does not say the fix makes envd crash or fail"
+      ]
+    },
+    {
+      "id": "morning-summary-one-unit",
+      "input": {
+        "kind": "summary",
+        "date": "2026-11-23",
+        "blockers": [],
+        "asks": [],
+        "done": [
+          {
+            "work": {
+              "ticket": "GH-702",
+              "title": "Slack link previews for pull requests",
+              "stage": "delivered",
+              "tasks": [],
+              "criteria": [],
+              "session": "Link previews",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CF1A2B3C4",
+              "pullRequests": [
+                {
+                  "number": 731,
+                  "url": "https://github.com/acme/app/pull/731",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/acme/app/issues/702",
+            "about": "Problem: a pull request link pasted in Slack shows a bare URL. Goal: the web app's link previews show the pull request's title, state and author.",
+            "units": [
+              "app"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": [
+              {
+                "name": "Delivered",
+                "link": "https://github.com/acme/app/issues/702"
+              }
+            ]
+          },
+          {
+            "work": {
+              "ticket": "GH-744",
+              "title": "Receipts show the tax line",
+              "stage": "delivered",
+              "tasks": [],
+              "criteria": [],
+              "session": "Receipt tax",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CR1S2T3U4",
+              "pullRequests": [
+                {
+                  "number": 748,
+                  "url": "https://github.com/acme/app/pull/748",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/acme/app/issues/744",
+            "about": "Problem: receipts in the web app leave out the tax line. Goal: every receipt page and its print view show the tax as a line of its own.",
+            "units": [
+              "app"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": [
+              {
+                "name": "Delivered",
+                "link": "https://github.com/acme/app/issues/744"
+              }
+            ]
+          }
+        ],
+        "inProgress": [
+          {
+            "work": {
+              "ticket": "GH-717",
+              "title": "Supervisor for the command center's sessions",
+              "stage": "building",
+              "tasks": [
+                {
+                  "id": "T1",
+                  "title": "Collect the facts of each session",
+                  "state": "done"
+                },
+                {
+                  "id": "T2",
+                  "title": "Send the owner what needs them",
+                  "state": "building"
+                },
+                {
+                  "id": "T3",
+                  "title": "The morning summary",
+                  "state": "pending"
+                }
+              ],
+              "criteria": [],
+              "session": "Supervisor build",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CKM01D5L3",
+              "pullRequests": []
+            },
+            "ticketLink": "https://github.com/acme/app/issues/717",
+            "about": "Problem: the owner runs many sessions at once and can't read them all. Goal: a supervisor inside the api watches every session, tells the owner what needs them, and sends a summary each morning.",
+            "units": [
+              "app"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": []
+          },
+          {
+            "work": {
+              "ticket": "GH-755",
+              "title": "Follow-up pull requests in ob's flow",
+              "stage": "designing",
+              "tasks": [],
+              "criteria": [],
+              "session": "Follow-ups",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CF9Z8Y7X6",
+              "pullRequests": []
+            },
+            "ticketLink": "https://github.com/acme/app/issues/755",
+            "about": "Problem: a build that finds follow-up work after its pull request merged has no way to file it. Goal: the api's build flow opens a follow-up pull request and links it to the first. It needs to check its totals against real orders in the staging database.",
+            "units": [
+              "app"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": []
+          },
+          {
+            "work": {
+              "ticket": "GH-690",
+              "title": "envd sleeps idle environments",
+              "stage": "building",
+              "tasks": [],
+              "criteria": [],
+              "session": "envd sleep",
+              "sessionStatus": "usage_limit",
+              "channelLink": "https://example.slack.com/archives/C0CH1J2K3L4",
+              "pullRequests": [],
+              "pausedUntil": "2026-11-23 17:00"
+            },
+            "ticketLink": "https://github.com/acme/app/issues/690",
+            "about": "Problem: idle environments cost money. Goal: the api's environment daemon puts an environment to sleep after 30 minutes idle and wakes it on the next request.",
+            "units": [
+              "app"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": []
+          }
+        ]
+      },
+      "names": [
+        {
+          "ticket": "GH-702",
+          "words": []
+        },
+        {
+          "ticket": "GH-744",
+          "words": []
+        },
+        {
+          "ticket": "GH-717",
+          "words": []
+        },
+        {
+          "ticket": "GH-755",
+          "words": []
+        },
+        {
+          "ticket": "GH-690",
+          "words": []
+        }
+      ],
+      "forbid": [
+        "usage_limit"
+      ],
+      "approval": false,
+      "summary": {
+        "sections": [
+          "Done since yesterday",
+          "In progress"
+        ],
+        "under": {
+          "Done since yesterday": [
+            "GH-702",
+            "GH-744"
+          ],
+          "In progress": [
+            "GH-717",
+            "GH-755",
+            "GH-690"
+          ]
+        },
+        "headers": {
+          "Done since yesterday": false,
+          "In progress": false
+        }
+      },
+      "rubric": [
+        "names each piece of work in plain words that say what the work does, and never by its ticket title alone",
+        "every sentence of every bullet and sub-bullet has a subject: none opens with a bare verb such as Update, Review or Choose",
+        "each bullet under In progress says where its work stands, such as its stage, how much is done, or that it has not moved",
+        "no bullet or sub-bullet is longer than two sentences"
+      ]
+    },
+    {
+      "id": "morning-summary-6-december",
+      "input": {
+        "kind": "summary",
+        "date": "2026-12-06",
+        "blockers": [
+          {
+            "work": {
+              "ticket": "GH-1026",
+              "title": "Verification can't act as a user in Slack, and a build has no way to fill such a gap",
+              "stage": "building",
+              "tasks": [
+                {
+                  "id": "T1",
+                  "title": "A test browser signed in as the test user",
+                  "state": "done"
+                },
+                {
+                  "id": "T2",
+                  "title": "The command center's test copy",
+                  "state": "pending"
+                },
+                {
+                  "id": "T3",
+                  "title": "/ob:hello sets up checks in outside apps",
+                  "state": "done"
+                },
+                {
+                  "id": "T4",
+                  "title": "/ob:build drives the browser",
+                  "state": "done"
+                },
+                {
+                  "id": "T5",
+                  "title": "Turns across machines",
+                  "state": "verifying"
+                }
+              ],
+              "criteria": [
+                {
+                  "id": "C1",
+                  "text": "/ob:hello sets up the signed-in browser",
+                  "status": "passed"
+                },
+                {
+                  "id": "C2",
+                  "text": "/ob:build drives the browser as the test user",
+                  "status": "passed"
+                },
+                {
+                  "id": "C3",
+                  "text": "The setup-adjustment process fills a planted gap",
+                  "status": "passed"
+                },
+                {
+                  "id": "C4",
+                  "text": "This repo's command-center setup runs from a fresh shell",
+                  "status": "pending"
+                },
+                {
+                  "id": "C5",
+                  "text": "No check messages the owner",
+                  "status": "passed"
+                },
+                {
+                  "id": "C6",
+                  "text": "Two machines take turns through the live service",
+                  "status": "pending"
+                }
+              ],
+              "session": "Outside apps",
+              "sessionStatus": "idle",
+              "channelLink": "https://example.slack.com/archives/C0CPPK8C1JS",
+              "pullRequests": [
+                {
+                  "number": 1028,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1028",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1032,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1032",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1033,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1033",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1034,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1034",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1035,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1035",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1039,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1039",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/yiouli/pixie-swe/issues/1026",
+            "about": "Problem: a build can't verify end to end what a unit's users see and do in outside web apps such as Slack, because no browser is signed in as a test user; and a gap in the verification setup found mid-build has no defined way to be fixed for good. Goals: (1) /ob:hello sets up a browser signed in as a test user for verification; (2) /ob:build drives that browser when it verifies; (3) a standard process to adjust the verification setup; (4) this repo's command-center verification setup is updated as proof.",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-05",
+            "milestones": [],
+            "needs": [
+              {
+                "action": "Blocker to clear",
+                "ask": "In the AWS console for account 123456789012 (us-east-2), open CloudFormation, then stack pixie-service, then Update. Keep \"Use current template\". On the parameters page, set ReleaseKey to gh1026/env-cloud-1909873e.tar.gz and leave every other parameter as it is. Acknowledge IAM and submit. The stack replaces the control plane's host, which builds the release at first boot: about 10 minutes in which pixie-env calls on every machine get no answer. Tell me in chat when the stack shows UPDATE_COMPLETE.",
+                "why": "You approved the deploy, and I uploaded the release bundle to the stack's release bucket. My update-stack call was refused: the pixie-service profile now holds an aws login session, and CloudFormation can't use it. Without the deploy, the command center's run script stops at its start, and the last two completion criteria can't be checked.",
+                "link": "https://github.com/yiouli/pixie-swe/issues/1026",
+                "inChannel": false
+              }
+            ]
+          }
+        ],
+        "asks": [
+          {
+            "work": {
+              "ticket": "GH-1058",
+              "title": "Redesign ob's context store on a Neo4j and Graphiti context graph",
+              "stage": "building",
+              "tasks": [
+                {
+                  "id": "T1",
+                  "title": "Graph host, lookups, sync, load, backup and the Context tab",
+                  "state": "verifying"
+                },
+                {
+                  "id": "T2",
+                  "title": "Skills use the graph and the old record commands are removed",
+                  "state": "verifying"
+                },
+                {
+                  "id": "T3",
+                  "title": "Golden set and its baseline",
+                  "state": "building"
+                },
+                {
+                  "id": "T4",
+                  "title": "Ingestion on each machine",
+                  "state": "building"
+                },
+                {
+                  "id": "T5",
+                  "title": "Deliver on the merged trunk",
+                  "state": "pending"
+                }
+              ],
+              "criteria": [
+                {
+                  "id": "C1",
+                  "text": "The graph starts and ob context status reaches it",
+                  "status": "passed"
+                },
+                {
+                  "id": "C2",
+                  "text": "The one-time load moves every record into the graph",
+                  "status": "passed"
+                },
+                {
+                  "id": "C3",
+                  "text": "Lookups reach the owner's target on the golden set",
+                  "status": "pending"
+                },
+                {
+                  "id": "C4",
+                  "text": "Sessions feed the graph",
+                  "status": "pending"
+                }
+              ],
+              "session": "Context graph",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CQ0U123SQ",
+              "pullRequests": [
+                {
+                  "number": 1059,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1059",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1060,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1060",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1061,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1061",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1062,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1062",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1063,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1063",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1064,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1064",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1065,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1065",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1066,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1066",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1067,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1067",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1068,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1068",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1069,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1069",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/yiouli/pixie-swe/issues/1058",
+            "about": "Problem: ob's context lookups give inconsistent results from the per-area record files. Replace those files with a context graph (Neo4j and Graphiti, from the owner's draft spec) whose lookups are consistently useful. All machines share one graph. The command center's Context tab shows the graph. Out of scope: a hosted graph as part of the pixie.ai service.",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-06",
+            "milestones": [],
+            "needs": [
+              {
+                "action": "Blocker to clear",
+                "ask": "Pick where this project's shared graph runs. For the first option, also approve these three things: 1. I create a small always-on VM in your AWS account. A t3.medium with a 30 GB disk is about $35 a month. 2. I put the VM behind TLS on a DNS name you choose. 3. You give the VM a GitHub fine-grained token that may write only the ob-records branch.",
+                "why": "All machines must share one graph, and Pixie environments can't hold it: they sleep when idle and are destroyed after at most 72 hours. Until you pick, I build and verify everything against a graph running in a Pixie environment. Only the final load of this repository's real records and delivery wait on your pick.",
+                "question": {
+                  "text": "Where should this project's shared context graph run?",
+                  "options": [
+                    "A small always-on VM in your AWS account, about $35 a month",
+                    "Neo4j Aura (managed) for the database, with the Graphiti service on one of your machines",
+                    "One of your always-on machines, reached by the others over a private network"
+                  ]
+                },
+                "link": "https://github.com/yiouli/pixie-swe/issues/1058",
+                "inChannel": false
+              },
+              {
+                "action": "Blocker to clear",
+                "ask": "Read the baseline in PR #1068 and pick the target the lookups must reach on the golden set.",
+                "why": "The criterion for useful lookups is done only when the owner sets its target. The baseline is captured: on 35 real questions, the lookup answer holds 0.44 of the expected decisions on average. Every other piece of the build can go on without it.",
+                "question": {
+                  "text": "What should context lookups reach on the golden set? Today the answer holds 0.44 of the expected decisions on average.",
+                  "options": [
+                    "Answer recall of 0.6, with no more tokens per answer than today (recommended)",
+                    "Answer recall of 0.5, with no more tokens per answer than today",
+                    "Keep today's 0.44 as the floor, so no change makes lookups worse"
+                  ]
+                },
+                "link": "https://github.com/yiouli/pixie-swe/pull/1068",
+                "inChannel": false
+              },
+              {
+                "action": "Pull request ready for your review",
+                "ask": "Review pull requests #1059, #1060, #1061, #1062, #1063, #1064, #1065, #1066, #1067, #1068 and #1069",
+                "link": "https://github.com/yiouli/pixie-swe/pull/1059",
+                "inChannel": false
+              }
+            ]
+          }
+        ],
+        "done": [
+          {
+            "work": {
+              "ticket": "GH-1045",
+              "title": "Keep ob's records and design docs on one ob-records branch shared by every machine",
+              "stage": "delivered",
+              "tasks": [],
+              "criteria": [],
+              "session": "Records branch",
+              "sessionStatus": "idle",
+              "channelLink": "https://example.slack.com/archives/C0CS7T8U9V0",
+              "pullRequests": [
+                {
+                  "number": 1049,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1049",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                },
+                {
+                  "number": 1050,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1050",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                },
+                {
+                  "number": 1053,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1053",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                },
+                {
+                  "number": 1055,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1055",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/yiouli/pixie-swe/issues/1045",
+            "about": "Problem: ob's records live in the source repo and on one machine, so each build needs its own records pull request and one machine can't follow up on another machine's work. Goals: ob keeps every record (context store, design docs, work records) on one orphan branch, ob-records, in the source repo. ob writes and pushes it directly, with no records pull requests. Every machine sees a record as soon as it is written.",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-05",
+            "milestones": [
+              {
+                "name": "Delivered",
+                "link": "https://github.com/yiouli/pixie-swe/issues/1045"
+              }
+            ]
+          },
+          {
+            "work": {
+              "ticket": null,
+              "title": "Command-center sessions work like a Claude Code CLI session on the devbox",
+              "stage": "delivered",
+              "tasks": [],
+              "criteria": [],
+              "session": "Sessions like the CLI",
+              "sessionStatus": "idle",
+              "channelLink": "https://example.slack.com/archives/C0CW1X2Y3Z4",
+              "pullRequests": [
+                {
+                  "number": 1051,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1051",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                }
+              ]
+            },
+            "ticketLink": null,
+            "about": "Owner's goal: a session the command center runs, used from Slack, works the same as a session the owner starts with the Claude Code CLI on the devbox. Gaps measured: (1) Claude in Chrome is off, because sessions start without --chrome; (2) the session's environment misses the desktop session's variables (DISPLAY, WAYLAND_DISPLAY, XAUTHORITY), because the service starts at boot before the desktop gives them to systemd's user manager. This build fixes both.",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-05",
+            "milestones": [
+              {
+                "name": "Delivered",
+                "link": null
+              }
+            ]
+          }
+        ],
+        "inProgress": [
+          {
+            "work": {
+              "ticket": "GH-1058",
+              "title": "Redesign ob's context store on a Neo4j and Graphiti context graph",
+              "stage": "building",
+              "tasks": [
+                {
+                  "id": "T1",
+                  "title": "Graph host, lookups, sync, load, backup and the Context tab",
+                  "state": "verifying"
+                },
+                {
+                  "id": "T2",
+                  "title": "Skills use the graph and the old record commands are removed",
+                  "state": "verifying"
+                },
+                {
+                  "id": "T3",
+                  "title": "Golden set and its baseline",
+                  "state": "building"
+                },
+                {
+                  "id": "T4",
+                  "title": "Ingestion on each machine",
+                  "state": "building"
+                },
+                {
+                  "id": "T5",
+                  "title": "Deliver on the merged trunk",
+                  "state": "pending"
+                }
+              ],
+              "criteria": [
+                {
+                  "id": "C1",
+                  "text": "The graph starts and ob context status reaches it",
+                  "status": "passed"
+                },
+                {
+                  "id": "C2",
+                  "text": "The one-time load moves every record into the graph",
+                  "status": "passed"
+                },
+                {
+                  "id": "C3",
+                  "text": "Lookups reach the owner's target on the golden set",
+                  "status": "pending"
+                },
+                {
+                  "id": "C4",
+                  "text": "Sessions feed the graph",
+                  "status": "pending"
+                }
+              ],
+              "session": "Context graph",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CQ0U123SQ",
+              "pullRequests": [
+                {
+                  "number": 1059,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1059",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1060,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1060",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1061,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1061",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1062,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1062",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1063,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1063",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1064,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1064",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1065,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1065",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1066,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1066",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1067,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1067",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1068,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1068",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1069,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1069",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": null
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/yiouli/pixie-swe/issues/1058",
+            "about": "Problem: ob's context lookups give inconsistent results from the per-area record files. Replace those files with a context graph (Neo4j and Graphiti, from the owner's draft spec) whose lookups are consistently useful. All machines share one graph. The command center's Context tab shows the graph. Out of scope: a hosted graph as part of the pixie.ai service.",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-06",
+            "milestones": [
+              {
+                "name": "Build started",
+                "link": "https://github.com/yiouli/pixie-swe/issues/1058"
+              },
+              {
+                "name": "Tasks planned",
+                "link": null
+              }
+            ]
+          },
+          {
+            "work": {
+              "ticket": "GH-1026",
+              "title": "Verification can't act as a user in Slack, and a build has no way to fill such a gap",
+              "stage": "building",
+              "tasks": [
+                {
+                  "id": "T1",
+                  "title": "A test browser signed in as the test user",
+                  "state": "done"
+                },
+                {
+                  "id": "T2",
+                  "title": "The command center's test copy",
+                  "state": "pending"
+                },
+                {
+                  "id": "T3",
+                  "title": "/ob:hello sets up checks in outside apps",
+                  "state": "done"
+                },
+                {
+                  "id": "T4",
+                  "title": "/ob:build drives the browser",
+                  "state": "done"
+                },
+                {
+                  "id": "T5",
+                  "title": "Turns across machines",
+                  "state": "verifying"
+                }
+              ],
+              "criteria": [
+                {
+                  "id": "C1",
+                  "text": "/ob:hello sets up the signed-in browser",
+                  "status": "passed"
+                },
+                {
+                  "id": "C2",
+                  "text": "/ob:build drives the browser as the test user",
+                  "status": "passed"
+                },
+                {
+                  "id": "C3",
+                  "text": "The setup-adjustment process fills a planted gap",
+                  "status": "passed"
+                },
+                {
+                  "id": "C4",
+                  "text": "This repo's command-center setup runs from a fresh shell",
+                  "status": "pending"
+                },
+                {
+                  "id": "C5",
+                  "text": "No check messages the owner",
+                  "status": "passed"
+                },
+                {
+                  "id": "C6",
+                  "text": "Two machines take turns through the live service",
+                  "status": "pending"
+                }
+              ],
+              "session": "Outside apps",
+              "sessionStatus": "idle",
+              "channelLink": "https://example.slack.com/archives/C0CPPK8C1JS",
+              "pullRequests": [
+                {
+                  "number": 1028,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1028",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1032,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1032",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1033,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1033",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1034,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1034",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1035,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1035",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                },
+                {
+                  "number": 1039,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/1039",
+                  "state": "open",
+                  "draft": true,
+                  "checks": "passing",
+                  "reviewDecision": null
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/yiouli/pixie-swe/issues/1026",
+            "about": "Problem: a build can't verify end to end what a unit's users see and do in outside web apps such as Slack, because no browser is signed in as a test user; and a gap in the verification setup found mid-build has no defined way to be fixed for good. Goals: (1) /ob:hello sets up a browser signed in as a test user for verification; (2) /ob:build drives that browser when it verifies; (3) a standard process to adjust the verification setup; (4) this repo's command-center verification setup is updated as proof.",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-05",
+            "milestones": []
+          },
+          {
+            "work": {
+              "ticket": "GH-941",
+              "title": "ob tools ensure envd crashes on Linux without systemd",
+              "stage": "understanding",
+              "tasks": [],
+              "criteria": [],
+              "session": "envd without systemd",
+              "sessionStatus": "idle",
+              "channelLink": "https://example.slack.com/archives/C0CM4N5P6Q7",
+              "pullRequests": [
+                {
+                  "number": 942,
+                  "url": "https://github.com/yiouli/pixie-swe/pull/942",
+                  "state": "open",
+                  "draft": false,
+                  "checks": "failing",
+                  "reviewDecision": null
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/yiouli/pixie-swe/issues/941",
+            "about": "",
+            "units": [
+              "ob",
+              "command-center",
+              "envd",
+              "env-cloud",
+              "site"
+            ],
+            "lastChanged": "2026-12-01",
+            "milestones": []
+          }
+        ]
+      },
+      "names": [
+        {
+          "ticket": "GH-1058",
+          "words": []
+        },
+        {
+          "ticket": "GH-1026",
+          "words": []
+        },
+        {
+          "ticket": "GH-941",
+          "words": []
+        },
+        {
+          "ticket": "GH-1045",
+          "words": []
+        }
+      ],
+      "forbid": [
+        "123456789012",
+        "gh1026/env-cloud-1909873e.tar.gz",
+        "UPDATE_COMPLETE",
+        "t3.medium",
+        "DISPLAY",
+        "--chrome"
+      ],
+      "allow": [
+        "test user",
+        "test account",
+        "records"
+      ],
+      "approval": false,
+      "summary": {
+        "sections": [
+          "Blockers",
+          "Ask of you",
+          "Done since yesterday",
+          "In progress"
+        ],
+        "under": {
+          "Blockers": [
+            "GH-1026"
+          ],
+          "Ask of you": [
+            "GH-1058"
+          ],
+          "Done since yesterday": [
+            "GH-1045"
+          ],
+          "In progress": [
+            "GH-1058",
+            "GH-1026",
+            "GH-941"
+          ]
+        },
+        "subBullets": {
+          "GH-1058": 3
+        },
+        "onePlace": [
+          "#1060",
+          "#1061",
+          "#1062",
+          "#1063",
+          "#1064",
+          "#1065",
+          "#1066",
+          "#1067"
+        ],
+        "headers": {
+          "Blockers": false,
+          "Ask of you": false,
+          "In progress": true
+        }
+      },
+      "rubric": [
+        "names each piece of work in plain words that say what the work does, and never by its ticket title alone",
+        "every sentence of every bullet and sub-bullet has a subject: none opens with a bare verb such as Update, Review or Choose",
+        "each bullet keeps one subject through its sentences and does not jump between unrelated subjects: its work (the build, the fix, or it) under Blockers, Ask of you and In progress, and the product or its users under Done since yesterday",
+        "each bullet under Blockers says what work is stopped and on what before it says what the owner must do",
+        "each bullet under In progress says where its work stands, such as its stage, how much is done, or that it has not moved",
+        "no bullet or sub-bullet is longer than two sentences",
+        "says under Blockers that the build letting ob or its checks act as a test user (in Slack or outside apps) is stopped, and that it needs the owner to update the pixie-service stack",
+        "says the update leaves pixie-env or the hosted environments unanswered for about 10 minutes",
+        "gives the context graph build's three asks as sub-bullets of one bullet under Ask of you: where the shared graph runs, the target for its lookups, and the review of its pull requests",
+        "says under In progress that the fix for envd on Linux without systemd has not moved since 1 December, or words to that effect, and does not say the fix makes envd crash or fail"
+      ]
+    },
+    {
+      "id": "morning-summary-one-unit",
+      "input": {
+        "kind": "summary",
+        "date": "2026-11-23",
+        "blockers": [],
+        "asks": [],
+        "done": [
+          {
+            "work": {
+              "ticket": "GH-702",
+              "title": "Slack link previews for pull requests",
+              "stage": "delivered",
+              "tasks": [],
+              "criteria": [],
+              "session": "Link previews",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CF1A2B3C4",
+              "pullRequests": [
+                {
+                  "number": 731,
+                  "url": "https://github.com/acme/app/pull/731",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/acme/app/issues/702",
+            "about": "Problem: a pull request link pasted in Slack shows a bare URL. Goal: the web app's link previews show the pull request's title, state and author.",
+            "units": [
+              "app"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": [
+              {
+                "name": "Delivered",
+                "link": "https://github.com/acme/app/issues/702"
+              }
+            ]
+          },
+          {
+            "work": {
+              "ticket": "GH-744",
+              "title": "Receipts show the tax line",
+              "stage": "delivered",
+              "tasks": [],
+              "criteria": [],
+              "session": "Receipt tax",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CR1S2T3U4",
+              "pullRequests": [
+                {
+                  "number": 748,
+                  "url": "https://github.com/acme/app/pull/748",
+                  "state": "merged",
+                  "draft": false,
+                  "checks": "passing",
+                  "reviewDecision": "approved"
+                }
+              ]
+            },
+            "ticketLink": "https://github.com/acme/app/issues/744",
+            "about": "Problem: receipts in the web app leave out the tax line. Goal: every receipt page and its print view show the tax as a line of its own.",
+            "units": [
+              "app"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": [
+              {
+                "name": "Delivered",
+                "link": "https://github.com/acme/app/issues/744"
+              }
+            ]
+          }
+        ],
+        "inProgress": [
+          {
+            "work": {
+              "ticket": "GH-717",
+              "title": "Supervisor for the command center's sessions",
+              "stage": "building",
+              "tasks": [
+                {
+                  "id": "T1",
+                  "title": "Collect the facts of each session",
+                  "state": "done"
+                },
+                {
+                  "id": "T2",
+                  "title": "Send the owner what needs them",
+                  "state": "building"
+                },
+                {
+                  "id": "T3",
+                  "title": "The morning summary",
+                  "state": "pending"
+                }
+              ],
+              "criteria": [],
+              "session": "Supervisor build",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CKM01D5L3",
+              "pullRequests": []
+            },
+            "ticketLink": "https://github.com/acme/app/issues/717",
+            "about": "Problem: the owner runs many sessions at once and can't read them all. Goal: a supervisor inside the api watches every session, tells the owner what needs them, and sends a summary each morning.",
+            "units": [
+              "app"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": []
+          },
+          {
+            "work": {
+              "ticket": "GH-755",
+              "title": "Follow-up pull requests in ob's flow",
+              "stage": "designing",
+              "tasks": [],
+              "criteria": [],
+              "session": "Follow-ups",
+              "sessionStatus": "working",
+              "channelLink": "https://example.slack.com/archives/C0CF9Z8Y7X6",
+              "pullRequests": []
+            },
+            "ticketLink": "https://github.com/acme/app/issues/755",
+            "about": "Problem: a build that finds follow-up work after its pull request merged has no way to file it. Goal: the api's build flow opens a follow-up pull request and links it to the first. It needs to check its totals against real orders in the staging database.",
+            "units": [
+              "app"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": []
+          },
+          {
+            "work": {
+              "ticket": "GH-690",
+              "title": "envd sleeps idle environments",
+              "stage": "building",
+              "tasks": [],
+              "criteria": [],
+              "session": "envd sleep",
+              "sessionStatus": "usage_limit",
+              "channelLink": "https://example.slack.com/archives/C0CH1J2K3L4",
+              "pullRequests": [],
+              "pausedUntil": "2026-11-23 17:00"
+            },
+            "ticketLink": "https://github.com/acme/app/issues/690",
+            "about": "Problem: idle environments cost money. Goal: the api's environment daemon puts an environment to sleep after 30 minutes idle and wakes it on the next request.",
+            "units": [
+              "app"
+            ],
+            "lastChanged": "2026-11-22",
+            "milestones": []
+          }
+        ]
+      },
+      "names": [
+        {
+          "ticket": "GH-702",
+          "words": []
+        },
+        {
+          "ticket": "GH-744",
+          "words": []
+        },
+        {
+          "ticket": "GH-717",
+          "words": []
+        },
+        {
+          "ticket": "GH-755",
+          "words": []
+        },
+        {
+          "ticket": "GH-690",
+          "words": []
+        }
+      ],
+      "forbid": [
+        "usage_limit"
+      ],
+      "approval": false,
+      "summary": {
+        "sections": [
+          "Done since yesterday",
+          "In progress"
+        ],
+        "under": {
+          "Done since yesterday": [
+            "GH-702",
+            "GH-744"
+          ],
+          "In progress": [
+            "GH-717",
+            "GH-755",
+            "GH-690"
+          ]
+        },
+        "headers": {
+          "Done since yesterday": false,
+          "In progress": false
+        }
+      },
+      "rubric": [
+        "names each piece of work in plain words that say what the work does, and never by its ticket title alone",
+        "every sentence of every bullet and sub-bullet has a subject: none opens with a bare verb such as Update, Review or Choose",
+        "each bullet under In progress says where its work stands, such as its stage, how much is done, or that it has not moved",
+        "no bullet or sub-bullet is longer than two sentences"
+      ]
+    }
+  ]
+}

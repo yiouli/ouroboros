@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: swp-4
+title: Neither the Keep tag nor any other tag exempts a resource past its hold from the sweeper
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/sweeper.test.ts

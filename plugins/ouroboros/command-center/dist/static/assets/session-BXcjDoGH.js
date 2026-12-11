@@ -1,0 +1,1 @@
+import{i as e}from"./markdown-parser-vendor-CUMoj5nO.js";import{T as t,d as n}from"./index-BDMhNcuR.js";var r=e(),i=()=>(0,r.jsx)(n,{message:(0,r.jsx)(t,{id:`notfound.session.title`}),description:(0,r.jsx)(t,{id:`notfound.session.description`})});export{i as notFoundComponent};

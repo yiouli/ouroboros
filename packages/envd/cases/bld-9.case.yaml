@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-9
+title: After a stop and start, the log of an unchanged rebuild shows CACHED for every layer (proven only with fakes since the self-hosted EC2 suites went, GH-1003)
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/builder-vm.test.ts

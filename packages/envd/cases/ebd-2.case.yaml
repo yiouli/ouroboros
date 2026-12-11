@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ebd-2
+title: "The overlay pins built services to image: <ref>@<manifestDigest> with pull_policy: missing, or image: <ref> with pull_policy: never for the local builder"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/env-build.test.ts

@@ -1,0 +1,25 @@
+{
+  "repoRoot": "{profile_dir}",
+  "harnessCwd": "",
+  "harnessCommand": [
+    "python3",
+    "stub_harness.py",
+    "--dataset",
+    "{dataset}",
+    "--run-name",
+    "{run_name}",
+    "--out",
+    "{out}",
+    "--api-base-url",
+    "{api_base_url}"
+  ],
+  "itemsFlag": "--items",
+  "overrideFileEnvVar": "DUMMY_PROMPT_OVERRIDE_FILE",
+  "candidateKeys": ["system", "followup"],
+  "defaultSeams": ["system"],
+  "guardrailDimensions": ["safety"],
+  "guardrailPatternIds": ["9.9"],
+  "datasetsDir": "datasets",
+  "seedCommand": ["python3", "stub_seed.py"],
+  "reflectionModel": "stub/reflection-model"
+}

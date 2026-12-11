@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Creates a Slack CLI project for one bot from ../template.
+#
+#   scaffold --name <bot name> --team <T…> --user <U…> --cwd <dir> [--roots <dir:dir>] [--dir <project dir>]
+#
+#   --name   Slack app and bot display name (≤ 35 characters)
+#   --team   workspace the CLI is logged in to (slack auth list)
+#   --user   Slack member IDs allowed to drive the bot, comma-separated
+#   --cwd    directory new Claude sessions start in
+#   --roots  directories a thread may switch to with cwd:/!cwd (default: --cwd)
+#   --dir    project location (default: ~/.local/share/claude-slack-bots/<slug>)
+#
+# Prints the project directory. The project holds no secrets: the CLI hands the tokens to
+# bin/start at run time.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+name="" team="" user="" cwd="" roots="" dir=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --name) name="$2"; shift 2 ;;
+    --team) team="$2"; shift 2 ;;
+    --user) user="$2"; shift 2 ;;
+    --cwd) cwd="$2"; shift 2 ;;
+    --roots) roots="$2"; shift 2 ;;
+    --dir) dir="$2"; shift 2 ;;
+    *) echo "scaffold: unknown argument $1" >&2; exit 2 ;;
+  esac
+done
+for v in name team user cwd; do
+  [ -n "${!v}" ] || { echo "scaffold: --$v is required" >&2; exit 2; }
+done
+[ ${#name} -le 35 ] || { echo "scaffold: --name must be at most 35 characters" >&2; exit 2; }
+[[ "$team" =~ ^[TE][A-Z0-9]+$ ]] || { echo "scaffold: --team must be a team ID (T…)" >&2; exit 2; }
+[[ "$user" =~ ^[UW][A-Z0-9]+(,[UW][A-Z0-9]+)*$ ]] || { echo "scaffold: --user must be member IDs (U…)" >&2; exit 2; }
+cwd="$(cd "$cwd" && pwd)" || { echo "scaffold: --cwd is not a directory" >&2; exit 2; }
+roots="${roots:-$cwd}"
+
+slug="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-//; s/-$//')"
+dir="${dir:-$HOME/.local/share/claude-slack-bots/$slug}"
+if [ -e "$dir" ]; then
+  echo "scaffold: $dir already exists; pick another --name or --dir" >&2
+  exit 1
+fi
+
+mkdir -p "$(dirname "$dir")"
+cp -r "$here/template" "$dir"
+cd "$dir"
+
+python3 - "$name" <<'PY'
+import json, sys, uuid
+name = sys.argv[1]
+m = json.load(open("manifest.json"))
+m["display_information"]["name"] = name
+m["features"]["bot_user"]["display_name"] = name
+json.dump(m, open("manifest.json", "w"), indent=2)
+c = json.load(open(".slack/config.json"))
+c["project_id"] = str(uuid.uuid4())
+json.dump(c, open(".slack/config.json", "w"), indent=2)
+PY
+
+cat > bot.env <<EOF
+# Non-secret settings for this bot. The Slack tokens are not here: slack run passes them to bin/start.
+BOT_TEAM_ID=$team
+# Who may drive the bot (Slack member IDs). Anyone else is ignored.
+CC_ALLOWED_USERS=$user
+CC_DEFAULT_CWD=$cwd
+CC_ALLOWED_ROOTS=$roots
+# Answer @mentions in channels the bot is invited to, as well as DMs.
+CC_ALLOW_CHANNELS=1
+# Every risky tool call asks in Slack (Approve / Deny).
+CC_DEFAULT_MODE=default
+CC_STATE_FILE=$dir/state/threads.json
+EOF
+mkdir -p state
+
+# Fetch the bridge now, so the first slack run doesn't stall on the download.
+. ./bridge.lock
+uvx --quiet --from "$BRIDGE_SPEC" python -c 'import cc_slack' >&2
+
+echo "$dir"

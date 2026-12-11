@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cp-13
+title: Socket tokens are stored as sha256 hashes with a TTL and a scope; acting on another principal's environment is denied, every call is audited with redacted arguments, and env_up is rate-limited
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/api.test.ts

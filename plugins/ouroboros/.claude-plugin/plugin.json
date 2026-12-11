@@ -1,0 +1,9 @@
+{
+  "name": "ob",
+  "displayName": "Ouroboros",
+  "description": "A software engineer for one codebase: /ob:build builds what you ask for, /ob:hello sets ob up for a project, and /ob:command-center starts the command center, reading one project profile at .ouroboros/.",
+  "author": { "name": "yiouli" },
+  "repository": "https://github.com/yiouli/ouroboros",
+  "license": "AGPL-3.0-only",
+  "keywords": ["software-engineering", "pull-requests", "verification"]
+}

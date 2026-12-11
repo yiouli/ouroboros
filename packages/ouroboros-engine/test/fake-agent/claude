@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// FAKE `claude` for the tests of the agent adapter (src/evals/agent-run.ts): it speaks stream-json
+// and runs no model. It reads one user message and does what the JSON file $FAKE_AGENT_PLAN says.
+//
+// With an MCP server in its --mcp-config it is an agent: it starts that server, as Claude Code
+// would, lists its tools, makes each call of the plan's `calls`, and ends its turn with the plan's
+// `verdict` and `accounts` as a JSON object inside a sentence. With no server it is a judge, and
+// ends its turn with the plan's `judge`. `reply` makes it end its turn with that text instead.
+// It appends what it was given and what the tools answered to $FAKE_AGENT_LOG, one JSON per line.
+import { spawn } from "node:child_process";
+import { appendFileSync, readFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+
+const argv = process.argv.slice(2);
+const after = (flag) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : undefined; };
+const plan = JSON.parse(readFileSync(process.env.FAKE_AGENT_PLAN, "utf8"));
+const log = (entry) => { if (process.env.FAKE_AGENT_LOG) appendFileSync(process.env.FAKE_AGENT_LOG, `${JSON.stringify(entry)}\n`); };
+const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
+const servers = JSON.parse(readFileSync(after("--mcp-config"), "utf8")).mcpServers ?? {};
+
+/** Speaks MCP to one stdio server: initialize, list the tools, make the calls. */
+async function useServer(def, calls) {
+  const child = spawn(def.command, def.args ?? [], { env: { ...process.env, ...(def.env ?? {}) }, stdio: ["pipe", "pipe", "inherit"] });
+  const waiting = new Map();
+  createInterface({ input: child.stdout }).on("line", (line) => { const m = JSON.parse(line); waiting.get(m.id)?.(m); });
+  let n = 0;
+  const ask = (method, params) => new Promise((done) => { const id = ++n; waiting.set(id, done); child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`); });
+  const init = await ask("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake", version: "0" } });
+  child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+  const tools = (await ask("tools/list", {})).result?.tools ?? [];
+  const answers = [];
+  for (const c of calls) answers.push((await ask("tools/call", { name: c.tool, arguments: { step: c.step, call: c.call } })).result);
+  child.stdin.end();
+  await new Promise((done) => child.once("close", done));
+  return { server: init.result?.serverInfo?.name, tools: tools.map((t) => t.name), answers };
+}
+
+emit({ type: "system", subtype: "init", tools: [], mcp_servers: Object.keys(servers) });
+let answered = false;
+createInterface({ input: process.stdin }).on("line", async (line) => {
+  if (answered) return;
+  answered = true;
+  const content = JSON.parse(line).message.content;
+  const names = Object.keys(servers);
+  const judge = names.length === 0;
+  const entry = { role: judge ? "judge" : "agent", argv, cwd: process.cwd(), servers, content };
+  if (!judge) Object.assign(entry, await useServer(servers[names[0]], plan.calls ?? []));
+  log(entry);
+  const answer = judge
+    ? { verdict: plan.judge ?? "yes", why: plan.why ?? "the calls back the account" }
+    : { verdict: plan.verdict ?? "pass", steps: Object.entries(plan.accounts ?? {}).map(([id, account]) => ({ id, account })) };
+  emit({ type: "assistant", message: { content: [{ type: "text", text: "done" }] } });
+  emit({ type: "result", result: plan.reply ?? `Here is my answer.\n\`\`\`json\n${JSON.stringify(answer)}\n\`\`\`` });
+}).on("close", () => process.exit(0));

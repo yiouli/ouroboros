@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ret-1
+title: Every repository envd creates or uses gets an ECR lifecycle policy expiring untagged images after 1 day and tagged ones registries.ecr.image_days (14 by default) after their push, set with PutLifecyclePolicy only when the repository's policy differs
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ecr.test.ts

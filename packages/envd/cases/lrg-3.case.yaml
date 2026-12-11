@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: lrg-3
+title: The acceptance harness packages/envd/test/acceptance/ has one check-<n>.test.ts per check, runs with pnpm --filter @pixie/envd test:acceptance -- --check <n or range>, and plants markers in a source comment, a spec label, a secret, a start log line and a database row
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance-harness.test.ts

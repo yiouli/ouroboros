@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ec2-9
+title: EC2 VMs pull private images from runtimes.ec2.ecr_registries through the ECR credential helper; other registry values are refused
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ec2.test.ts

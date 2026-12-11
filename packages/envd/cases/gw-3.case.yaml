@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: gw-3
+title: With gateway.domain set, addresses use it, the edge carries aliases under it, and the gateway accepts Host under it besides *.localhost
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/gateway-domain.test.ts

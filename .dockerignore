@@ -1,0 +1,5 @@
+# The build context for compose.env.yaml's images is the repo root. envd sends a git tree, which has neither
+# of these; a local `docker build` from a checkout must not copy them over the image's own install.
+.git
+**/node_modules
+**/.pnpm-store

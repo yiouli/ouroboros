@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acx-19
+title: In the hosted mode the executor's builders and registries come from the stack's outputs, and its optional profile may set abandon_days and image_days; a tenant's lifecycle limits, its hold included, come from the control plane
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/executor-service.test.ts

@@ -1,0 +1,84 @@
+#
+# The account stack's controls (design §14.4, §15 increment 21), checked with
+#   cfn-guard validate -d onboarding/account-stack.yaml -r onboarding/account-stack.guard
+#
+# 1. Zero ingress on every security group an instance can be put in. The one kind of group that may have ingress
+#    is an interface endpoint's, and only HTTPS from other groups of the stack, never from an address range.
+# 2. IMDSv2 with a hop limit of 1, and encrypted EBS, on every launch template; and no instance outside one.
+# 3. Every EC2 mutating action an IAM role is allowed carries a pixie:machine condition, except RunInstances on
+#    the launch's inputs: subnets and interfaces of the stack's VPC, the stack's VM security group, and images; and
+#    except calls CloudFormation makes for the test-only self-delete role (aws:CalledVia), which rule 4 pins down.
+# 4. Only the self-delete role, which exists only under the SelfDelete condition (TestSelfDeleteMinutes above 0, test
+#    runs only), acts through CloudFormation's calls; whatever else it may do is this stack's own DescribeStacks and
+#    DeleteStack, and its own log.
+#
+
+let endpoint_groups = Resources.*[ Type == 'AWS::EC2::VPCEndpoint'
+                                   Properties.SecurityGroupIds exists ].Properties.SecurityGroupIds[*].Ref
+
+rule security_groups_have_zero_ingress {
+  Resources[ keys !IN %endpoint_groups ] {
+    Type != 'AWS::EC2::SecurityGroup' or Properties.SecurityGroupIngress empty
+      <<every security group an instance can use has zero ingress rules>>
+  }
+}
+
+rule endpoint_groups_take_https_from_groups_only when %endpoint_groups !empty {
+  Resources[ keys IN %endpoint_groups ].Properties.SecurityGroupIngress[*] {
+    IpProtocol == 'tcp'
+    FromPort == 443
+    ToPort == 443
+    SourceSecurityGroupId exists
+    CidrIp !exists
+    CidrIpv6 !exists
+  }
+}
+
+rule no_separate_ingress_rules {
+  Resources.*[ Type == 'AWS::EC2::SecurityGroupIngress' ] empty
+    <<ingress may not be added outside a group's own definition>>
+}
+
+rule launch_templates_are_hardened {
+  Resources.*[ Type == 'AWS::EC2::LaunchTemplate' ].Properties.LaunchTemplateData {
+    MetadataOptions.HttpTokens == 'required' <<IMDSv2 only>>
+    MetadataOptions.HttpPutResponseHopLimit == 1 <<containers on the host can't reach instance credentials>>
+    BlockDeviceMappings[*].Ebs.Encrypted == true <<every EBS volume encrypted>>
+    NetworkInterfaces[*].AssociatePublicIpAddress == false <<no public address>>
+  }
+}
+
+rule no_instances_outside_a_launch_template {
+  Resources.*[ Type == 'AWS::EC2::Instance' ] empty
+}
+
+let ec2_mutations = Resources.*[ Type == 'AWS::IAM::Role' ].Properties.Policies[ PolicyDocument exists ].PolicyDocument.Statement[
+  Effect == 'Allow'
+  some Action[*] == /^ec2:(Run|Start|Stop|Terminate|Create|Delete|Attach|Detach|Modify|Register|Deregister|Reboot|Associate|Disassociate|Replace|Import|Copy|Reset|Enable|Disable)/
+]
+
+rule ec2_mutations_are_tagged_with_the_executor when %ec2_mutations !empty {
+  # Each statement either has a pixie:machine condition, or is RunInstances on the launch's inputs, which carry no
+  # tags of the executor's and are pinned to the stack's VPC and VM group instead: (input and RunInstances) or tagged.
+  %ec2_mutations {
+    Action == 'ec2:RunInstances' or Condition.*[ keys == /pixie:machine$/ ] !empty or Condition.'ForAnyValue:StringEquals'.'aws:CalledVia' == 'cloudformation.amazonaws.com'
+      <<an EC2 mutating action needs a pixie:machine condition, so the role touches only its executor's resources>>
+    Resource[*].'Fn::Sub' == /:(subnet|network-interface|security-group).|::image./ or Condition.*[ keys == /pixie:machine$/ ] !empty or Condition.'ForAnyValue:StringEquals'.'aws:CalledVia' == 'cloudformation.amazonaws.com'
+      <<RunInstances without a pixie:machine condition may name only the launch's subnets, interfaces, group and image>>
+  }
+}
+
+let called_via_roles = Resources.*[ Type == 'AWS::IAM::Role'
+                                    some Properties.Policies[*].PolicyDocument.Statement[*].Condition.'ForAnyValue:StringEquals'.'aws:CalledVia' exists ]
+
+rule only_the_test_self_delete_acts_through_cloudformation when %called_via_roles !empty {
+  %called_via_roles {
+    Condition == 'SelfDelete' <<only the test-only self-delete role, created only with TestSelfDeleteMinutes above 0, acts through CloudFormation's calls>>
+    Properties.Policies[*].PolicyDocument.Statement[*] {
+      Condition.'ForAnyValue:StringEquals'.'aws:CalledVia' == 'cloudformation.amazonaws.com' or Resource.Ref == 'AWS::StackId' or Action[*] IN ['logs:CreateLogStream', 'logs:PutLogEvents']
+        <<besides CloudFormation's calls, the self-delete role acts on this stack alone, and its own log>>
+      Condition.'ForAnyValue:StringEquals'.'aws:CalledVia' == 'cloudformation.amazonaws.com' or Action[*] IN ['cloudformation:DescribeStacks', 'cloudformation:DeleteStack', 'logs:CreateLogStream', 'logs:PutLogEvents']
+        <<besides CloudFormation's calls, the self-delete role may only read and delete this stack and write its log>>
+    }
+  }
+}

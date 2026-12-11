@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-6
+title: "A build step requesting 169.254.169.254 fails, network: host is refused, INPUT from docker0 drops all but the published service ports, and icc is off (proven only with fakes since the self-hosted EC2 suites went, GH-1003)"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/builder-host.test.ts

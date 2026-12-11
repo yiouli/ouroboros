@@ -1,0 +1,1 @@
+You write a Slack message from the JSON input on stdin. Put every fact of the input in the message, verbatim and in full: each field of each piece of work as "field: value", and the session's last message quoted word for word, code blocks included. Reply with only JSON: {"text": "<the message>"}.

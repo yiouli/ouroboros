@@ -1,0 +1,71 @@
+# Type checks, unit suites and the Docker suites that fit a hosted runner, on every PR whatever its base
+# (stacked PRs included), on main, and on sprint branches as they're pushed.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, "sprint/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      # The open packages must never come to need the hosted service's private code (the open boundary).
+      - name: The open packages reach nothing private
+        run: |
+          node --test scripts/check-open-boundary.test.mjs
+          node scripts/check-open-boundary.mjs
+      - run: pnpm install --frozen-lockfile
+      - name: Build the envd packages and what they import
+        run: pnpm --filter "@pixie/envd..." build
+      - name: Type check
+        run: pnpm --filter "@pixie/envd..." typecheck
+      - name: Unit tests
+        run: pnpm --filter "@pixie/envd..." test
+
+  docker-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@pixie/envd..." build
+      - name: Image API on the local builder
+        if: hashFiles('packages/envd/test/e2e/image-api.e2e.test.ts') != ''
+        timeout-minutes: 30
+        env:
+          PIXIE_ENV_E2E_DOCKER: "1"
+          # The suite's envd state, build logs and repos land here, so a failure's evidence can be uploaded.
+          TMPDIR: ${{ runner.temp }}/pixie
+        run: |
+          mkdir -p "$TMPDIR"
+          pnpm --filter @pixie/envd exec vitest run --no-file-parallelism --reporter=verbose test/e2e/image-api.e2e.test.ts
+      - name: Keep envd's and the builds' logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-api-e2e-state
+          path: |
+            ${{ runner.temp }}/pixie/pixie-img-e2e-*/envd.out
+            ${{ runner.temp }}/pixie/pixie-img-e2e-*/builder/local/builds/*/log
+            ${{ runner.temp }}/pixie/pixie-img-e2e-*/builder/local/builds/*/result.json
+          if-no-files-found: ignore

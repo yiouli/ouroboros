@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import { check, DEFAULT_SYNC_EXCLUDE, hasErrors, loadSpec, normalize } from "../src/index.js";
+import { fixtureFiles, memFs, ROOT } from "./helpers.js";
+
+async function spec(xenv: string, services: string, links: Record<string, string> = {}) {
+  const text = `x-env:\n${xenv.replace(/^/gm, "  ")}\nservices:\n${services.replace(/^/gm, "  ")}\n`;
+  return loadSpec({ repoRoot: ROOT }, memFs({ [`${ROOT}/compose.env.yaml`]: text }, links));
+}
+const rules = (fs: { rule: string }[]) => fs.map((f) => f.rule);
+
+describe("normalize: defaults", () => {
+  it("fills every default from spec-reference.md", () => {
+    const { xenv, findings } = normalize({ version: 1, project: "p", expose: { web: { service: "web", port: 3000 } } });
+    expect(findings).toEqual([]);
+    expect(xenv.runtime.default).toBe("local-compose");
+    expect(xenv.sync.exclude).toEqual(DEFAULT_SYNC_EXCLUDE);
+    expect(xenv.expose.web).toEqual({ service: "web", port: 3000, kind: "http", websocket: false, mode: "subdomain", public: false });
+    expect(xenv.ready).toEqual({ completed: [], healthy: ["web"], probes: [], timeoutMs: 45 * 60_000 });
+    expect(xenv.lifecycle).toEqual({ idleTtlMs: 15 * 60_000, maxTtlMs: 72 * 3_600_000, onIdle: "sleep", onMax: "destroy", wakeOnRequest: false });
+  });
+
+  it("defaults scenario retries to 1 and db_diff max_rows to 1000", () => {
+    const { xenv } = normalize({
+      version: 1, project: "p",
+      verify: { db_diff: { service: "pg", database: "app", tables: ["t"] }, scenarios: { s: { runner: "command", service: "a", argv: ["true"] } } },
+    });
+    expect(xenv.verify.scenarios.s!.retries).toBe(1);
+    expect(xenv.verify.dbDiff!.maxRows).toBe(1000);
+  });
+});
+
+describe("normalize: schema errors", () => {
+  it.each([
+    [{ version: 2, project: "p" }, "schema.version"],
+    [{ version: 1, project: "Bad_Name" }, "schema.project"],
+    [{ version: 1, project: "p", runtime: { default: "k8s" } }, "schema.enum"],
+    [{ version: 1, project: "p", expose: { "this-route-name-is-too-long": { service: "a", port: 1 } } }, "schema.route_name"],
+    [{ version: 1, project: "p", expose: { web: { service: "a", port: 70000 } } }, "schema.type"],
+    [{ version: 1, project: "p", ready: { timeout: "soon" } }, "schema.duration"],
+    [{ version: 1, project: "p", hooks: { after_up: ["no colon here"] } }, "schema.command"],
+    [{ version: 1, project: "p", data: { pg: { provider: "pg-template" } } }, "schema.required"],
+    [{ version: 1, project: "p", secrets: { "bad-name": { target: "a" } } }, "schema.secret_name"],
+    [{ version: 1, project: "p", verify: { scenarios: { s: { runner: "playwright" } } } }, "schema.required"],
+  ])("%j → %s", (raw, rule) => {
+    expect(rules(normalize(raw).findings)).toContain(rule);
+  });
+});
+
+describe("normalize: unknown fields (design §5.3)", () => {
+  it("reports each field no reader knows as an error naming its path, at any depth, and accepts dictionary keys", () => {
+    const { findings } = normalize({
+      version: 1, project: "p", overlay_dir: "/etc",
+      expose: { web: { service: "web", port: 3000, prot: "http" }, api: { service: "api", port: 8080 } },
+      lifecycle: { idle_ttl: "1h", idle_tll: "2h" },
+    });
+    expect(findings.filter((f) => f.rule === "schema.unknown_field").map((f) => [f.level, f.path, f.message])).toEqual([
+      ["error", "x-env.overlay_dir", "unknown field overlay_dir"],
+      ["error", "x-env.expose.web.prot", "unknown field prot"],
+      ["error", "x-env.lifecycle.idle_tll", "unknown field idle_tll"],
+    ]);
+  });
+
+  it("names the spec file beside the field when the spec loads (SEAM-7)", async () => {
+    const s = await spec("version: 1\nproject: p\nexpose: { web: { service: web, port: 3000, prot: http } }", "web: { image: nginx }");
+    const f = check(s, { allow: [] }).find((x) => x.rule === "schema.unknown_field")!;
+    expect([s.specPath, f.path]).toEqual([`${ROOT}/compose.env.yaml`, "x-env.expose.web.prot"]);
+    expect(hasErrors([f])).toBe(true);
+  });
+});
+
+describe("check: references", () => {
+  it("passes the generic fixture with no errors", async () => {
+    const s = await loadSpec({ repoRoot: ROOT }, memFs(fixtureFiles("generic")));
+    expect(check(s, { allow: [] }).filter((f) => f.level === "error")).toEqual([]);
+  });
+
+  it("passes the large fixture with no finding at all, and nothing allowed", async () => {
+    const s = await loadSpec({ repoRoot: ROOT }, memFs(fixtureFiles("large")));
+    expect(check(s, { allow: [] })).toEqual([]);
+  });
+
+  it.each([
+    ["expose: { web: { service: nope, port: 1 } }", "ref.service"],
+    ["ready: { probes: [{ route: missing, path: /, expect: 200 }] }", "ref.route"],
+    ["expose: { db: { service: a, port: 5432, kind: tcp } }\nready: { probes: [{ route: db, path: /, expect: 200 }] }", "ref.route"],
+    ["build: { a: { paths: [x/**] } }", "ref.build"],
+  ])("%s → %s", async (xenv, rule) => {
+    const s = await spec(`version: 1\nproject: p\n${xenv}`, "a: { image: x }");
+    expect(rules(check(s, { allow: [] }))).toContain(rule);
+  });
+
+  it("warns when share_with joins services with different build targets", async () => {
+    const s = await spec("version: 1\nproject: p\nbuild: { b: { share_with: a } }", "a: { build: { context: . } }\nb: { build: { context: ., target: t } }");
+    expect(check(s, { allow: [] }).find((f) => f.rule === "build.share_with_mismatch")?.level).toBe("warning");
+  });
+
+  it("rejects a secret used as a build arg, by key or by reference (T8)", async () => {
+    const s = await spec(
+      "version: 1\nproject: p\nsecrets: { NPM_TOKEN: { target: a }, API_KEY: { target: a } }",
+      "a: { build: { context: ., args: { NPM_TOKEN: x, OTHER: \"${API_KEY}\" } } }",
+    );
+    const found = check(s, { allow: [] }).filter((f) => f.rule === "secret.build_arg");
+    expect(found.map((f) => [f.level, f.path])).toEqual([
+      ["error", "services.a.build.args.NPM_TOKEN"],
+      ["error", "services.a.build.args.OTHER"],
+    ]);
+  });
+});
+
+describe("check: policy lint (design §14.3)", () => {
+  it.each([
+    ["privileged: true", "policy.privileged", "privileged"],
+    ["network_mode: host", "policy.host_namespace", "host_namespaces"],
+    ["pid: host", "policy.host_namespace", "host_namespaces"],
+    ["ipc: host", "policy.host_namespace", "host_namespaces"],
+    ["devices: [/dev/kvm]", "policy.devices", "devices"],
+    ["cap_add: [SYS_ADMIN]", "policy.cap_add", "cap_add"],
+    ["volumes: [/var/run/docker.sock:/var/run/docker.sock]", "policy.docker_sock", "docker_sock"],
+    ["volumes: [/etc:/host-etc:ro]", "policy.mount_outside", "outside_mounts"],
+    ["volumes: [../sibling:/x]", "policy.mount_outside", "outside_mounts"],
+    ["volumes: [~/.aws:/root/.aws]", "policy.mount_outside", "outside_mounts"],
+    ["volumes: [{ type: bind, source: /home, target: /h }]", "policy.mount_outside", "outside_mounts"],
+    ["env_file: [/etc/secrets.env]", "policy.env_file_outside", "outside_mounts"],
+    ["build: { context: ../elsewhere }", "policy.context_outside", "outside_mounts"],
+  ] as const)("%s → %s: an error on every runtime naming projects.p.allow, and allowed by allow: [%s]", async (svc, rule, feature) => {
+    const s = await spec("version: 1\nproject: p", `a:\n  image: x\n  ${svc}`);
+    const found = check(s, { allow: [] }).find((f) => f.rule === rule);
+    expect(found?.level).toBe("error");
+    expect(found?.message).toContain(`projects.p.allow: [${feature}]`);
+    expect(check(s, { allow: [feature] }).find((f) => f.rule === rule)).toBeUndefined();
+    // Allowing a different feature leaves this one refused.
+    const other = feature === "privileged" ? "devices" : "privileged";
+    expect(check(s, { allow: [other] }).find((f) => f.rule === rule)?.level).toBe("error");
+  });
+
+  it("refuses privileged: true until the project allows it, and the error names projects.<p>.allow", async () => {
+    const s = await spec("version: 1\nproject: shop", "a:\n  image: x\n  privileged: true");
+    expect(hasErrors(check(s, { allow: [] }))).toBe(true);
+    expect(check(s, { allow: [] }).find((f) => f.rule === "policy.privileged")?.message).toMatch(/projects\.shop\.allow/);
+    expect(hasErrors(check(s, { allow: ["privileged"] }))).toBe(false);
+  });
+
+  it("refuses top-level secret files outside the worktree until outside_mounts is allowed", async () => {
+    const text = "x-env: { version: 1, project: p }\nservices: { a: { image: x } }\nsecrets: { s: { file: /etc/shadow } }\n";
+    const s = await loadSpec({ repoRoot: ROOT }, memFs({ [`${ROOT}/compose.env.yaml`]: text }));
+    expect(check(s, { allow: [] }).find((f) => f.rule === "policy.file_outside")?.level).toBe("error");
+    expect(rules(check(s, { allow: ["outside_mounts"] }))).not.toContain("policy.file_outside");
+  });
+
+  it.each([
+    "cap_add: [NET_BIND_SERVICE, CAP_CHOWN]",
+    "volumes: [./src:/app/src, data:/data]",
+    "env_file: .env",
+    "network_mode: service:b",
+  ])("allows %s", async (svc) => {
+    const s = await spec("version: 1\nproject: p", `a:\n  image: x\n  ${svc}\nb: { image: y }`);
+    expect(hasErrors(check(s, { allow: [] }))).toBe(false);
+  });
+
+  it("follows symlinks: an in-repo path that links outside the worktree is rejected", async () => {
+    const s = await spec("version: 1\nproject: p", "a:\n  image: x\n  volumes: [./cache:/cache]", { [`${ROOT}/cache`]: "/var/lib/shared" });
+    expect(rules(check(s, { allow: [] }))).toContain("policy.mount_outside");
+  });
+
+  it("ignores services outside the active profiles", async () => {
+    const s = await spec("version: 1\nproject: p\ncompose: { profiles: [app] }", "a:\n  image: x\n  privileged: true\n  profiles: [tools]");
+    expect(hasErrors(check(s, { allow: [] }))).toBe(false);
+  });
+
+});

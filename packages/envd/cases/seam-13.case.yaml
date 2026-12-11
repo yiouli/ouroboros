@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: seam-13
+title: ControlApi.resolve answers a project and its executor from the operator config self-hosted
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/control-api.test.ts

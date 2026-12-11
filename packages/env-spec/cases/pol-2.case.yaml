@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: pol-2
+title: fixtures/large compiles with no finding
+component: env-spec
+tier: interface
+runner: command
+run:
+  cwd: packages/env-spec
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/check.test.ts

@@ -1,0 +1,17 @@
+schema: ouroboros/case@1
+id: ec2-2
+title: On a real t3.large, up, sleep, wake, extend and destroy pass
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-7.test.ts
+    - test/acceptance/check-11.test.ts
+    - test/acceptance/check-12.test.ts
+    - test/acceptance/check-13.test.ts

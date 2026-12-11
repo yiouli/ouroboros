@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ebd-3
+title: "Compose build fields translate: network: host is refused naming the service, additional_contexts become named contexts, build.secrets must name a profile secret, build.ssh uses projects.<p>.build_ssh_key (missing key fails at plan naming the service), extra_hosts become --add-host"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/env-build.test.ts

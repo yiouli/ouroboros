@@ -1,0 +1,949 @@
+[
+ {
+  "id": "elysia-1606",
+  "issueTitle": "t.ObjectString default value does not work and t.Optional doest not work with t.ObjectString",
+  "prTitle": "Fix nested formdata",
+  "prAuthor": "Teyik0",
+  "merged": true,
+  "closer": 1607,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   1606
+  ],
+  "otherPrs": [
+   {
+    "number": 1610,
+    "title": "patch 1.4.19",
+    "merged": true,
+    "state": "MERGED"
+   }
+  ],
+  "lag": 0,
+  "size": {
+   "lines": 2647,
+   "files": 9
+  },
+  "files": [
+   "src/compose.ts +14-2",
+   "src/index.ts +20-6",
+   "src/replace-schema.ts +266-0",
+   "src/schema.ts +69-487",
+   "src/type-system/index.ts +5-2",
+   "test/aot/has-type.test.ts +84-0",
+   "test/type-system/formdata.test.ts +910-0",
+   "test/type-system/object-string.test.ts +47-1",
+   "test/units/replace-schema-type.test.ts +731-3"
+  ],
+  "prBody": "This fix #1606 and #1138 by adding coerceFormdata capabilities.\r\n\r\nAt first I just wanted to fix #1606 when I saw that t.Optional was'nt working with t.ObjectString but when changing t.ObjectString default value from '{}' to options.default it was breaking t.ArrayQuery. I was in a dead end.\r\n\r\nThen after looking at the code, I understood that Elysia coercion is amazing and that I just needed that out of the box for nested formdata. Thus, I wanted to fix replaceSchema function and somehow end up rewriting it to make it more readable and functional. The root cause was somewhere in the composeProperties function, but in any case with the rewrite it's not needed anymore.\r\n\r\nFinally, since the rewrite was working and fixing 1606, I just needed to add a coerceFormdata function such as stringToStructureCoercions for ArrayQuery. And of course a bunch of new tests (most of the PR is new test).\r\n\r\nThe only drawback is that coerceFormdata is only working for elysia type system. But all already coercion is only working for elysia type system, thus I think it's ok like this.\r\n\r\nI hope you will take some time to review it, and, in any case I learned so much reading the code base and for that big thanks!\r\n\r\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\r\n\r\n## Summary by CodeRabbit\r\n\r\n* **New Features**\r\n  * Enhanced validation for form data submissions with file uploads and complex nested structures.\r\n\r\n* **Bug Fixes**\r\n  * Improved handling of union-based schema"
+ },
+ {
+  "id": "graphiti-2020",
+  "issueTitle": "[Bug] Neo4j: UUID-addressed operations do not enforce the requested `group_id` — cross-group read and delete despite the documented group parameter",
+  "prTitle": "[Codex Security] Episode UUID lookups bypass the selected group boundary",
+  "prAuthor": "danielchalef",
+  "merged": true,
+  "closer": 2178,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   2020
+  ],
+  "otherPrs": [
+   {
+    "number": 2040,
+    "title": "fix(mcp): enforce group_id on UUID-addressed tools",
+    "merged": false,
+    "state": "CLOSED"
+   },
+   {
+    "number": 2198,
+    "title": "Send group_id from the MCP episode, fact, and saga tools and require graphiti-core 0.32.0",
+    "merged": true,
+    "state": "MERGED"
+   }
+  ],
+  "lag": 0,
+  "size": {
+   "lines": 1397,
+   "files": 17
+  },
+  "files": [
+   "graphiti_core/edges.py +59-10",
+   "graphiti_core/graphiti.py +250-69",
+   "graphiti_core/ingestion/phases.py +31-7",
+   "graphiti_core/models/edges/edge_db_queries.py +4-4",
+   "graphiti_core/nodes.py +77-4",
+   "mcp_server/README.md +12-4",
+   "mcp_server/docker/Dockerfile +1-1",
+   "mcp_server/docker/Dockerfile.standalone +1-1",
+   "mcp_server/docker/README-falkordb-combined.md +16-16",
+   "mcp_server/docker/docker-compose.yml +1-1",
+   "mcp_server/pyproject.toml +2-2",
+   "mcp_server/src/graphiti_mcp_server.py +18-10",
+   "mcp_server/tests/test_group_routing.py +158-13",
+   "pyproject.toml +1-1",
+   "tests/ingestion/ingestion_fixtures.py +10-2",
+   "tests/test_episode_group_isolation.py +609-0",
+   "uv.lock +1-1"
+  ],
+  "prBody": "## Scope of this PR\n\nThis PR has the graphiti-core fix and the MCP server changes that use it. It sets graphiti-core to 0.32.0 and the MCP server to 1.1.4. The MCP changes came from #2198, which merged into this branch.\n\nCore changes:\n\n- `ruff format` now passes. The new test file has the license header.\n- `EpisodicNode.get_by_uuid`, `EpisodicNode.get_by_uuids`, `Graphiti.remove_episode`, and `Graphiti.get_nodes_and_edges_by_episode` have docstrings for `group_id` and `require_all`.\n- `EntityEdge.get_by_uuid` and `EntityEdge.get_by_uuids` accept an optional `group_id`. `remove_episode` and `get_nodes_and_edges_by_episode` send `group_id` to these fact lookups. This covers the fact (entity edge) part of GHSA-ffvj-pf2p-38h3.\n- `Graphiti.summarize_saga` accepts an optional `group_id`. With `group_id`, a saga from a different group raises `NodeNotFoundError` before the LLM call and before any write.\n- `summarize_saga` sends only episodes in the saga's group to the LLM. Thus a legacy `HAS_EPISODE` link to an episode in a different group does not put that episode's content in the summary.\n- The existing-edge lookup in `add_triplet` stays unscoped. Thus the group check finds a fact UUID from a different group before the UUID-based `MERGE` can overwrite that fact.\n\nBehavior changes:\n\n- When the caller gives `group_id`, an episode or saga UUID from a different group raises `NodeNotFoundError`, and a fact UUID from a different group raises `EdgeNotFoundError`. The operation does not re"
+ },
+ {
+  "id": "serena-1984",
+  "issueTitle": "Resolve external paths through a registry instead of hard-coding the backend in FileProxy",
+  "prTitle": "Add language backend registry",
+  "prAuthor": "opcode81",
+  "merged": true,
+  "closer": 2057,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   1984
+  ],
+  "otherPrs": [],
+  "lag": 0,
+  "size": {
+   "lines": 938,
+   "files": 50
+  },
+  "files": [
+   "docs/autogen_docs.py +3-3",
+   "pyproject.toml +1-2",
+   "scripts/demo_diagnostics.py +3-2",
+   "scripts/demo_find_defining_symbol.py +3-2",
+   "scripts/demo_find_implementing_symbol.py +3-2",
+   "scripts/demo_progressive_tool_shortening.py +6-5",
+   "scripts/demo_run_tools.py +3-2",
+   "src/serena/agent.py +12-39",
+   "src/serena/cli.py +7-7",
+   "src/serena/code_editor.py +2-1",
+   "src/serena/config/serena_config.py +19-74",
+   "src/serena/dashboard.py +1-1",
+   "src/serena/jetbrains/jetbrains_backend.py +105-0",
+   "src/serena/jetbrains/jetbrains_types.py +0-8",
+   "src/serena/language_backend.py +251-0",
+   "src/serena/lsp/lsp_backend.py +80-0",
+   "src/serena/lsp/lsp_diagnostics.py +1-1",
+   "src/serena/mcp.py +2-1",
+   "src/serena/project.py +16-16",
+   "src/serena/project_server.py +3-2",
+   "src/serena/repl/facade.py +1-9",
+   "src/serena/tools/query_project_tools.py +7-11",
+   "src/serena/tools/tools_base.py +2-18",
+   "src/serena/util/file_proxy.py +3-32",
+   "test/serena/config/test_serena_config.py +24-22",
+   "test/serena/test_code_editor_atomic_writes.py +8-0",
+   "test/serena/test_fs_api.py +2-2",
+   "test/serena/test_ls_file_sync.py +5-2",
+   "test/serena/test_repl_tool.py +5-3",
+   "test/serena/test_serena_agent.py +2-1",
+   "test/serena/test_symbol.py +3-3",
+   "test/solidlsp/al/test_al_basic.py +8-8",
+   "test/solidlsp/angular/test_angular_basic.py +1-0",
+   "test/solidlsp/angular/test_angular_error_cases.py +2-0",
+   "test/solidlsp/clojure/test_clojure_indexing.py +4-2",
+   "test/solidlsp/crystal/test_crystal_basic.py +3-1",
+   "test/solidlsp/dart/test_dart_basic.py +1-0",
+   "test/solidlsp/erlang/test_erlang_ignored_dirs.py +4-0",
+   "test/solidlsp/julia/test_fatou.py +1-1",
+   "test/solidlsp/pascal/test_pascal_basic.py +1-1",
+   "test/solidlsp/python/test_symbol_retrieval.py +1-0",
+   "test/solidlsp/ruby/test_ruby_symbol_retrieval.py +2-0",
+   "test/solidlsp/rust/test_rust_basic.py +2-2",
+   "test/solidlsp/scss/test_scss_basic.py +2-0",
+   "test/solidlsp/svelte/test_svelte_basic.py +4-3",
+   "test/solidlsp/svelte/test_svelte_references.py +2-2",
+   "test/solidlsp/svelte/test_svelte_rename.py +2-0",
+   "test/solidlsp/test_ls_start_cleanup.py +2-2",
+   "test/solidlsp/test_pdeathsig.py +6-4",
+   "test/solidlsp/test_process_group_cleanup.py +7-3"
+  ],
+  "prBody": "Fully reifies language backends and adds a registry, which can dynamically add new backends at startup.\r\n\r\nResolves #1984 "
+ },
+ {
+  "id": "folo-3705",
+  "issueTitle": "Can you provide export functions for common academic formats or integrate with Zotero?",
+  "prTitle": "feat: add Zotero integration",
+  "prAuthor": "cscnk52",
+  "merged": true,
+  "closer": 3738,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   3705
+  ],
+  "otherPrs": [],
+  "lag": 0,
+  "size": {
+   "lines": 386,
+   "files": 12
+  },
+  "files": [
+   "apps/desktop/layer/renderer/src/hooks/biz/useEntryActions.tsx +7-0",
+   "apps/desktop/layer/renderer/src/modules/command/commands/id.ts +1-0",
+   "apps/desktop/layer/renderer/src/modules/command/commands/integration.tsx +147-0",
+   "apps/desktop/layer/renderer/src/modules/settings/tabs/integration.tsx +125-60",
+   "locales/app/en.json +3-0",
+   "locales/app/zh-CN.json +3-0",
+   "locales/settings/en.json +8-0",
+   "locales/settings/zh-CN.json +8-0",
+   "packages/internal/components/src/ui/platform-icon/collections/zotero.tsx +13-0",
+   "packages/internal/components/src/ui/platform-icon/icons.ts +1-0",
+   "packages/internal/shared/src/settings/defaults.ts +5-0",
+   "packages/internal/shared/src/settings/interface.ts +5-0"
+  ],
+  "prBody": "<!-- DO NOT IGNORE THE TEMPLATE!\r\n\r\nThank you for contributing!\r\n\r\nBefore submitting the PR, please make sure you do the following:\r\n\r\n- Read the [Contributing Guide](/contribute).\r\n- Check that there isn't already a PR that solves the problem the same way to avoid creating a duplicate.\r\n- Provide a description in this PR that addresses **what** the PR is solving, or reference the issue that it solves (e.g. `fixes #123`).\r\n- Ideally, include relevant tests that fail without this PR but pass with it.\r\n\r\n-->\r\n\r\n### Description\r\n\r\n<!-- Please insert your description here and provide especially info about the \"what\" this PR is solving -->\r\n\r\n### PR Type\r\n\r\n<!-- Please check the type of PR: -->\r\n\r\n- [x] Feature\r\n- [ ] Bugfix\r\n- [ ] Hotfix\r\n- [ ] Other (please describe):\r\n\r\n### Screenshots (if UI change)\r\n\r\n![image](https://github.com/user-attachments/assets/7d03374a-aa55-4659-9b9b-a3aadf80f90d)\r\n\r\n![image](https://github.com/user-attachments/assets/b9d723f8-fcb5-47be-b730-08092133435e)\r\n\r\n### Demo Video (if new feature)\r\n\r\n### Linked Issues\r\n\r\ncloses #3705\r\n\r\n### Additional context\r\n\r\nadd Zotero integration\r\n\r\nsort integration setting panel, extract 'Save AI Summary as description' in general part\r\n\r\n<!-- e.g. is there anything you'd like reviewers to focus on? -->\r\n\r\n### Changelog\r\n\r\n<!-- Please ensure the changelog/next.md is updated if this is a feature or hotfix: -->\r\n\r\n- [ ] I have updated the changelog/next.md with my changes.\r\n"
+ },
+ {
+  "id": "chartdb-606",
+  "issueTitle": "Title: Add Support for VARCHAR Size Limits and Identity Columns in PostgreSQL",
+  "prTitle": "feat(chart max length): add support for edit char max length",
+  "prAuthor": "guyb1",
+  "merged": true,
+  "closer": 613,
+  "closerIsPr": true,
+  "keyword": false,
+  "prIssues": [
+   224,
+   606
+  ],
+  "otherPrs": [],
+  "lag": 0,
+  "size": {
+   "lines": 470,
+   "files": 32
+  },
+  "files": [
+   "src/i18n/locales/ar.ts +2-0",
+   "src/i18n/locales/bn.ts +2-0",
+   "src/i18n/locales/de.ts +2-0",
+   "src/i18n/locales/en.ts +1-0",
+   "src/i18n/locales/es.ts +2-0",
+   "src/i18n/locales/fr.ts +2-0",
+   "src/i18n/locales/gu.ts +2-0",
+   "src/i18n/locales/hi.ts +2-0",
+   "src/i18n/locales/id_ID.ts +2-0",
+   "src/i18n/locales/ja.ts +2-0",
+   "src/i18n/locales/ko_KR.ts +2-0",
+   "src/i18n/locales/mr.ts +2-0",
+   "src/i18n/locales/ne.ts +2-0",
+   "src/i18n/locales/pt_BR.ts +2-0",
+   "src/i18n/locales/ru.ts +2-0",
+   "src/i18n/locales/te.ts +2-0",
+   "src/i18n/locales/tr.ts +2-0",
+   "src/i18n/locales/uk.ts +2-0",
+   "src/i18n/locales/vi.ts +2-0",
+   "src/i18n/locales/zh_CN.ts +2-0",
+   "src/i18n/locales/zh_TW.ts +2-0",
+   "src/lib/data/data-types/clickhouse-data-types.ts +29-13",
+   "src/lib/data/data-types/data-types.ts +23-1",
+   "src/lib/data/data-types/generic-data-types.ts +6-6",
+   "src/lib/data/data-types/mariadb-data-types.ts +6-6",
+   "src/lib/data/data-types/mysql-data-types.ts +6-6",
+   "src/lib/data/data-types/postgres-data-types.ts +9-5",
+   "src/lib/data/data-types/sql-server-data-types.ts +8-8",
+   "src/lib/data/data-types/sqlite-data-types.ts +3-3",
+   "src/lib/domain/db-field.ts +1-1",
+   "src/pages/editor-page/side-panel/tables-section/table-list/table-list-item/table-list-item-content/table-field/table-field-modal/table-field-modal.tsx +156-0",
+   "src/pages/editor-page/side-panel/tables-section/table-list/table-list-item/table-list-item-content/table-field/table-field.tsx +21-112"
+  ],
+  "prBody": ""
+ },
+ {
+  "id": "verl-7191",
+  "issueTitle": "Model merger success path lacks a terminal Hugging Face output check",
+  "prTitle": "[ckpt, model] fix: validate model merger outputs",
+  "prAuthor": "kaining-never-stop",
+  "merged": true,
+  "closer": 7193,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   7191
+  ],
+  "otherPrs": [],
+  "lag": 0,
+  "size": {
+   "lines": 284,
+   "files": 4
+  },
+  "files": [
+   "tests/model_merger/test_output_validation_on_cpu.py +183-0",
+   "verl/model_merger/base_model_merger.py +4-0",
+   "verl/model_merger/megatron_model_merger.py +3-0",
+   "verl/model_merger/output_validation.py +94-0"
+  ],
+  "prBody": "### What does this PR do?\n\nFixes #7191.\n\n`verl.model_merger` currently has no terminal filesystem-level check after model serialization. A standard Transformers model normally writes its weights, but the merger supports pluggable/custom model implementations and multiple save paths, so callers have no explicit final postcondition for a complete Hugging Face artifact.\n\nThis PR makes that success contract explicit by validating:\n\n- after the common FSDP/single-process save path;\n- on Megatron rank 0 after all distributed shards and metadata are written.\n\nThe check requires a parseable `config.json` plus either a non-empty standard weight file or a complete standard sharded-weight index. Incomplete outputs raise an actionable `RuntimeError` before upload. The validator does not load model tensors. Parameter merging, key conversion, dtype, sharding, LoRA behavior, CLI arguments, and public function signatures are unchanged.\n\nAI assistance was used for repository inspection, test scaffolding, implementation support, and preparation of this description. I reviewed every changed line, reproduced the missing postcondition on unpatched `main`, and ran the tests listed below.\n\n### Checklist Before Starting\n\n- [x] Searched for similar PRs: https://github.com/verl-project/verl/pulls?q=is%3Apr+is%3Aopen+model+merger+output+validation\n- [x] Title: `[ckpt, model] fix: validate model merger outputs`\n- [x] No open PR references #7191.\n\nThis does not duplicate #7068, which fixes exported key c"
+ },
+ {
+  "id": "mem0-6388",
+  "issueTitle": "mem0ai/oss crashes at import when unused optional provider SDKs aren't installed",
+  "prTitle": "fix(ts-sdk): lazy-load optional provider SDKs in mem0ai/oss",
+  "prAuthor": "blazingretinol",
+  "merged": true,
+  "closer": 6389,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   6388
+  ],
+  "otherPrs": [],
+  "lag": 0,
+  "size": {
+   "lines": 802,
+   "files": 38
+  },
+  "files": [
+   "docs/open-source/configuration.mdx +1-1",
+   "mem0-ts/package.json +36-0",
+   "mem0-ts/src/oss/src/embeddings/fastembed.ts +6-8",
+   "mem0-ts/src/oss/src/embeddings/google.ts +17-5",
+   "mem0-ts/src/oss/src/embeddings/langchain.ts +1-1",
+   "mem0-ts/src/oss/src/embeddings/ollama.ts +17-5",
+   "mem0-ts/src/oss/src/embeddings/vertexai.ts +6-9",
+   "mem0-ts/src/oss/src/llms/anthropic.ts +16-3",
+   "mem0-ts/src/oss/src/llms/google.ts +17-3",
+   "mem0-ts/src/oss/src/llms/groq.ts +17-3",
+   "mem0-ts/src/oss/src/llms/langchain.ts +9-10",
+   "mem0-ts/src/oss/src/llms/mistral.ts +17-5",
+   "mem0-ts/src/oss/src/llms/ollama.ts +14-5",
+   "mem0-ts/src/oss/src/rerankers/cohere.ts +6-8",
+   "mem0-ts/src/oss/src/rerankers/zeroentropy.ts +6-8",
+   "mem0-ts/src/oss/src/storage/SupabaseHistoryManager.ts +23-3",
+   "mem0-ts/src/oss/src/utils/load_peer.ts +13-0",
+   "mem0-ts/src/oss/src/vector_stores/azure_ai_search.ts +44-16",
+   "mem0-ts/src/oss/src/vector_stores/azure_mysql.ts +6-8",
+   "mem0-ts/src/oss/src/vector_stores/baidu.ts +6-8",
+   "mem0-ts/src/oss/src/vector_stores/cassandra.ts +6-8",
+   "mem0-ts/src/oss/src/vector_stores/chroma.ts +6-8",
+   "mem0-ts/src/oss/src/vector_stores/elasticsearch.ts +6-8",
+   "mem0-ts/src/oss/src/vector_stores/langchain.ts +2-2",
+   "mem0-ts/src/oss/src/vector_stores/mongodb.ts +6-8",
+   "mem0-ts/src/oss/src/vector_stores/opensearch.ts +6-8",
+   "mem0-ts/src/oss/src/vector_stores/pinecone.ts +6-8",
+   "mem0-ts/src/oss/src/vector_stores/qdrant.ts +56-34",
+   "mem0-ts/src/oss/src/vector_stores/redis.ts +36-12",
+   "mem0-ts/src/oss/src/vector_stores/supabase.ts +27-3",
+   "mem0-ts/src/oss/src/vector_stores/turbopuffer.ts +6-8",
+   "mem0-ts/src/oss/src/vector_stores/upstash_vector.ts +6-8",
+   "mem0-ts/src/oss/src/vector_stores/valkey.ts +3-8",
+   "mem0-ts/src/oss/src/vector_stores/vectorize.ts +24-2",
+   "mem0-ts/src/oss/src/vector_stores/weaviate.ts +6-8",
+   "mem0-ts/src/oss/tests/anthropic-llm.test.ts +13-4",
+   "mem0-ts/src/oss/tests/optional-peers.test.ts +10-1",
+   "mem0-ts/src/oss/tests/qdrant-url-port.test.ts +29-23"
+  ],
+  "prBody": "## Linked Issue\n\nCloses #6388\n\nRelated: #3291 (SQLite / `disableHistory` half of the same class of problem, handled by #5720) · leaner alternative to the stalled #4444 (see note below).\n\n## Description\n\nImporting `Memory` from `mem0ai/oss` crashes at **load time** whenever an optional provider SDK is absent, even for a user who configured only pgvector + OpenAI.\n\n**Root cause:** the OSS entry barrel `mem0-ts/src/oss/src/index.ts` uses `export *` to re-export every provider, so ESM/CJS eagerly evaluates each provider module's top level on any import from `mem0ai/oss`. Twelve provider modules value-imported their SDK at module top (`import Anthropic from \"@anthropic-ai/sdk\"`, `import { Ollama } from \"ollama\"`, …), so Node runs `require(\"ollama\")` (and 11 siblings) the instant the barrel loads — before any user config is read. A pgvector + OpenAI user still crashed with `MODULE_NOT_FOUND: Cannot find module 'ollama'` at `new Memory()` and had to install 10+ unused peers just to boot (plus npm peer-dependency warnings).\n\n**Fix:** switch those 12 SDKs from top-level value `import` to `import type` (erased at compile) and load each lazily via `await import()` inside the code path that needs a client — the exact pattern already used by `pinecone.ts` and the 16 previously-migrated providers. Vector stores route every public method through a memoized `initialize()`, with the private `ensureClient()` called only inside `_doInitialize()` (race-free); LLMs, embedders, and the Supabase hi"
+ },
+ {
+  "id": "documenso-2678",
+  "issueTitle": "No Length Restriction on Name Field Allows Excessive Input",
+  "prTitle": "fix: security improvements",
+  "prAuthor": "catalinpit",
+  "merged": true,
+  "closer": null,
+  "closerIsPr": false,
+  "keyword": false,
+  "prIssues": [
+   2678
+  ],
+  "otherPrs": [
+   {
+    "number": 2727,
+    "title": "fix: Length Restriction on Name Field ",
+    "merged": false,
+    "state": "CLOSED"
+   }
+  ],
+  "lag": 70.3,
+  "size": {
+   "lines": 364,
+   "files": 17
+  },
+  "files": [
+   "apps/remix/app/components/forms/profile.tsx +2-4",
+   "apps/remix/app/components/forms/signup.tsx +3-5",
+   "apps/remix/app/entry.server.tsx +9-2",
+   "apps/remix/app/root.tsx +21-8",
+   "apps/remix/app/routes/embed+/_v0+/_layout.tsx +8-13",
+   "apps/remix/app/utils/nonce.ts +22-0",
+   "apps/remix/server/load-context.ts +33-0",
+   "apps/remix/server/main.js +2-1",
+   "apps/remix/server/router.ts +16-0",
+   "apps/remix/server/security-headers.ts +169-0",
+   "apps/remix/vite.config.ts +4-0",
+   "packages/auth/server/types/email-password.ts +2-1",
+   "packages/lib/constants/auth.ts +15-0",
+   "packages/lib/server-only/user/forgot-password.ts +2-2",
+   "packages/lib/server-only/user/update-password.ts +6-0",
+   "packages/trpc/server/profile-router/schema.ts +3-1",
+   "packages/trpc/server/team-router/schema.ts +7-3"
+  ],
+  "prBody": "## Description\r\n\r\n  - Add shared ZNameSchema that rejects URLs (http/https/www) to prevent phishing via emails\r\n  - Apply ZNameSchema to signup, profile update, team name, and team email name validation\r\n  - Enforce minimum 3-character name length\r\n  - Reduce password reset token expiry from 24 hours to 1 hour\r\n  - Invalidate password reset tokens when user manually updates their password\r\n  - Replace user enumeration error message on signup with a generic message\r\n\r\n## Checklist\r\n\r\n<!--- Please check the boxes that apply to this pull request. -->\r\n<!--- You can add or remove items as needed. -->\r\n\r\n- [ ] I have tested these changes locally and they work as expected.\r\n- [ ] I have added/updated tests that prove the effectiveness of these changes.\r\n- [ ] I have updated the documentation to reflect these changes, if applicable.\r\n- [ ] I have followed the project's coding style guidelines.\r\n- [ ] I have addressed the code review feedback from the previous submission, if applicable.\r\n"
+ },
+ {
+  "id": "astrbot-10926",
+  "issueTitle": "[Bug] Outbound voice is transcoded to WAV: base64 payload exceeds OneBot frame limit and the connection is closed (1009)",
+  "prTitle": "fix: keep MP3 payloads when encoding outbound records (avoid WAV inflation)",
+  "prAuthor": "JosephTian876",
+  "merged": true,
+  "closer": 10927,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   10926
+  ],
+  "otherPrs": [
+   {
+    "number": 10928,
+    "title": "fix: add timeouts to ffmpeg/ffprobe subprocess calls in media_utils",
+    "merged": false,
+    "state": "OPEN"
+   },
+   {
+    "number": 10929,
+    "title": "fix: Music component drops its type on serialization (missing data.type)",
+    "merged": false,
+    "state": "OPEN"
+   }
+  ],
+  "lag": 0,
+  "size": {
+   "lines": 224,
+   "files": 6
+  },
+  "files": [
+   "astrbot/core/message/components.py +11-1",
+   "astrbot/core/platform/sources/satori/satori_event.py +24-3",
+   "astrbot/core/platform/sources/webchat/webchat_event.py +8-2",
+   "astrbot/core/utils/media_utils.py +128-29",
+   "astrbot/dashboard/services/chat_service.py +14-2",
+   "changelogs/unreleased.md +2-0"
+  ],
+  "prBody": "# fix: keep mp3 payloads when encoding outbound records to base64\n\n## Problem\n\nSince v4.26.0 (`7c366a708`, #8764 \"fix: unify media reference handling\"),\n`Record.convert_to_base64()` resolves every outbound audio payload with\n`target_format=\"wav\"`. Every record is therefore transcoded by ffmpeg into PCM\nWAV before it is base64 encoded, even when the source is already a compressed\nMP3 and the platform accepts MP3.\n\nMeasured on the real payload that triggered this report (320 kbps MP3,\n1083.102 s, 43,325,693 B, md5 `fc96f5ffe93f03585781b0de5fa523ce`):\n\n| Stage | v4.29.1 (current) | This PR (MP3) |\n| --- | --- | --- |\n| Audio payload | 191,057,162 B PCM WAV | 43,325,693 B MP3 (byte-identical to source) |\n| base64 length | 254,742,884 chars (242.94 MiB) | 57,767,592 chars (55.09 MiB) |\n| OneBot frame (JSON, UTF-8) | 254,743,057 B (242.94 MiB) | 57,767,680 B (55.09 MiB) |\n| Conversion cost | 2.8 s ffmpeg subprocess + 191 MB temp file | 0.2 s, no subprocess, no temp file |\n\nA 242.94 MiB single WebSocket frame is above the 100 MiB per-frame limit\nenforced by the OneBot implementation in use, so the connection was closed with\nWebSocket close code 1009. AstrBot then waited for its own 120 s tool timeout\nand the user received nothing.\n\nFor accuracy about history: before v4.26.0, `Record.convert_to_base64()` passed\nthe **original bytes of every format** through to base64 — there was no\n`media_utils` and no transcoding at all (`7c366a708^`). v4.26.0 introduced the\nuniversal WAV conversion"
+ },
+ {
+  "id": "openai-agents-python-5341",
+  "issueTitle": "RunState.from_json resumes the wrong same-name agent when hook state changes",
+  "prTitle": "fix: preserve RunState agent ownership across hook state changes",
+  "prAuthor": "jbeckwith-oai",
+  "merged": true,
+  "closer": 5362,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   5341
+  ],
+  "otherPrs": [
+   {
+    "number": 210,
+    "title": "validation: fresh-process approval-owner matrix for OpenAI SDK #5341",
+    "merged": false,
+    "state": "OPEN"
+   }
+  ],
+  "lag": 0,
+  "size": {
+   "lines": 528,
+   "files": 8
+  },
+  "files": [
+   "src/agents/_run_state_agent_identity.py +46-1",
+   "src/agents/run_state.py +51-2",
+   "tests/fixtures/run_state/features/v1_20_tool_output_guardrail_boundary.json +74-0",
+   "tests/fixtures/run_state/generate_corpus.py +16-0",
+   "tests/fixtures/run_state/minimal/v1_20.json +60-0",
+   "tests/fixtures/run_state/sources.json +11-0",
+   "tests/test_run_state.py +2-1",
+   "tests/test_run_state_hook_identity.py +264-0"
+  ],
+  "prBody": "### Summary\n\nThis pull request fixes saved runs resuming the wrong same-name agent when mutable hook state changes. Agent identity now retains the hook type/category without instance attributes, keeping resumed execution and approvals attached to the original logical owner when the graph remains distinguishable.\n\nRunState schema 1.21 marks the new semantics. This is a targeted compatibility change:\n\n- Saving or restoring rejects non-callable hooked agents that cannot be distinguished without hook instance attributes. Saving fails before context serialization callbacks.\n- Older checkpoints reject only when unrecorded hook state could determine the duplicate-agent ordering. Root priority, hook presence, distinct hook types/categories, and earlier distinguishing signature fields preserve safe legacy mappings.\n- There is no global unique-name requirement. Existing no-hook ambiguity/reapproval behavior and callable-hook identity remain unchanged.\n\nAffected applications should use unique agent names before starting new persistable runs. Renaming agents does not repair an ambiguous existing checkpoint. Restore errors occur before owner resolution or resumed execution. Public method docstrings explain this boundary; release-timed documentation is separate.\n\n### Test plan\n\n- Four original execution/approval-owner regressions fail with the released identity expression and pass with the fix, covering streaming/non-streaming and single/sticky approval.\n- Six feedback regressions fail aga"
+ },
+ {
+  "id": "lightrag-4125",
+  "issueTitle": "Transition WebUI to account-only authentication before role-based authorization",
+  "prTitle": "feat(webui): transition WebUI to account-only authentication (#4125)",
+  "prAuthor": "Pioneer-Weirdo",
+  "merged": true,
+  "closer": 4121,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   4125
+  ],
+  "otherPrs": [
+   {
+    "number": 4703,
+    "title": "fix(webui): confirm destructive clear, announce streaming, fix shell focus and nesting",
+    "merged": true,
+    "state": "MERGED"
+   }
+  ],
+  "lag": 0,
+  "size": {
+   "lines": 2187,
+   "files": 56
+  },
+  "files": [
+   "README-id.md +2-0",
+   "README-ja.md +2-0",
+   "README-zh.md +2-0",
+   "README.md +2-0",
+   "docs/LightRAG-API-Server-zh.md +18-2",
+   "docs/LightRAG-API-Server.md +34-2",
+   "docs/MultiSiteDeployment.md +24-0",
+   "docs/UserDefinedUI.md +1-1",
+   "env.example +7-0",
+   "lightrag/api/lightrag_server.py +5-4",
+   "lightrag/api/utils_api.py +5-5",
+   "lightrag_webui/src/App.tsx +8-31",
+   "lightrag_webui/src/AppRouter.tsx +4-1",
+   "lightrag_webui/src/WorkspaceAppRouter.tsx +4-1",
+   "lightrag_webui/src/api/lightrag-stream.test.ts +32-138",
+   "lightrag_webui/src/api/lightrag.test.ts +17-2",
+   "lightrag_webui/src/api/lightrag.ts +52-90",
+   "lightrag_webui/src/api/webuiCredentials.test.ts +169-0",
+   "lightrag_webui/src/components/ApiKeyAlert.tsx +0-113",
+   "lightrag_webui/src/components/MigrationErrorScreen.tsx +1-1",
+   "lightrag_webui/src/components/WebUIAuthBoundary.tsx +52-0",
+   "lightrag_webui/src/features/LoginPage.tsx +14-1",
+   "lightrag_webui/src/features/retrieval/useQuerySession.ts +1-3",
+   "lightrag_webui/src/features/workspace/WorkspaceApp.test.tsx +4-19",
+   "lightrag_webui/src/features/workspace/WorkspaceApp.tsx +1-43",
+   "lightrag_webui/src/features/workspace/WorkspaceQueryView.tsx +1-11",
+   "lightrag_webui/src/features/workspace/WorkspaceWelcome.tsx +4-3",
+   "lightrag_webui/src/features/workspace/authBootstrap.test.ts +14-1",
+   "lightrag_webui/src/features/workspace/authBootstrap.ts +8-4",
+   "lightrag_webui/src/features/workspace/credentialProbe.test.ts +0-343",
+   "lightrag_webui/src/features/workspace/credentialProbe.ts +0-113",
+   "lightrag_webui/src/hooks/usePageRestoreGeneration.test.ts +6-6",
+   "lightrag_webui/src/lib/webuiAuthMode.test.ts +10-0",
+   "lightrag_webui/src/lib/webuiAuthMode.ts +14-0",
+   "lightrag_webui/src/locales/ar.json +9-9",
+   "lightrag_webui/src/locales/de.json +9-9",
+   "lightrag_webui/src/locales/en.json +9-9",
+   "lightrag_webui/src/locales/fr.json +9-9",
+   "lightrag_webui/src/locales/id.json +9-9",
+   "lightrag_webui/src/locales/ja.json +9-9",
+   "lightrag_webui/src/locales/ko.json +9-9",
+   "lightrag_webui/src/locales/ru.json +9-9",
+   "lightrag_webui/src/locales/uk.json +9-9",
+   "lightrag_webui/src/locales/vi.json +9-9",
+   "lightrag_webui/src/locales/zh.json +9-9",
+   "lightrag_webui/src/locales/zh_TW.json +9-9",
+   "lightrag_webui/src/migrations/importGraph.test.ts +4-11",
+   "lightrag_webui/src/migrations/removeLegacyApiKey.test.ts +108-0",
+   "lightrag_webui/src/migrations/removeLegacyApiKey.ts +23-0",
+   "lightrag_webui/src/migrations/runSettingsStorageSplit.ts +2-2",
+   "lightrag_webui/src/migrations/splitSettingsStorage.ts +14-0",
+   "lightrag_webui/src/stores/settings.ts +6-10",
+   "lightrag_webui/src/stores/state.ts +5-6",
+   "lightrag_webui/src/stores/webuiAuth.ts +8-0",
+   "lightrag_webui/src/webuiAuthEntries.test.tsx +211-0",
+   "tests/api/auth/test_webui_auth_discovery.py +105-0"
+  ],
+  "prBody": "# Rework of #4121 → implements #4125\n\nSupersedes the API-key fallback proposed in #4121, as you suggested. This PR\nremoves API-key use from the WebUI instead of letting a stale bearer token fall\nback to the API key.\n\nI implemented the **revised, narrower scope** of #4125 — the version that says\nthe earlier requirements to unify authentication helpers, middleware and route\ndependencies are superseded and deferred. So the backend authentication\ndecisions are deliberately untouched here; the only backend change is one\nadditive, non-secret field.\n\n## What changed\n\n### Frontend (both entries: `/webui` and `/workspace`)\n- The API-key input dialog and its error-triggered flow are gone\n  (`ApiKeyAlert`, the credential probe and its tests are deleted).\n- No WebUI request path reads or sends an API key any more. A stale\n  `X-API-Key` header is stripped centrally in the request layer so Axios and the\n  streaming `fetch` cannot diverge.\n- Persisted legacy `apiKey` values are migrated away without touching unrelated\n  settings and without bypassing the existing storage-version safeguards.\n  Unknown future storage versions are left untouched and never used as\n  credentials.\n- All four deployment configurations are handled explicitly via\n  `webuiAuthMode()`. API-key-only shows actionable configuration guidance\n  instead of protected screens, login retries, guest-refresh loops or key\n  prompts. A server that cannot distinguish fully open from API-key-only\n  reports `unknown`, and the WebUI t"
+ },
+ {
+  "id": "better-auth-11675",
+  "issueTitle": "cimd: inFlightResolutionByClientId never settles when the resolving request is cancelled; later resolutions hang",
+  "prTitle": "fix(cimd): save coalesced fetches per request and bound stalled fetches",
+  "prAuthor": "gustavovalverde",
+  "merged": true,
+  "closer": 12731,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   11675
+  ],
+  "otherPrs": [
+   {
+    "number": 11681,
+    "title": "fix(cimd): bound in-flight resolution liveness and reclaim wedged fetch permits",
+    "merged": false,
+    "state": "CLOSED"
+   },
+   {
+    "number": 50,
+    "title": "fix(auth): fit requests under the free plan's 10 ms CPU limit",
+    "merged": true,
+    "state": "MERGED"
+   }
+  ],
+  "lag": 0,
+  "size": {
+   "lines": 1555,
+   "files": 7
+  },
+  "files": [
+   ".changeset/cimd-bound-joined-fetch-wait.md +5-0",
+   ".changeset/cimd-persist-coalesced-metadata-per-request.md +5-0",
+   ".changeset/cimd-reclaim-stalled-fetch-permit.md +5-0",
+   "docs/content/docs/plugins/cimd.mdx +6-2",
+   "packages/cimd/src/client-store.ts +1-1",
+   "packages/cimd/src/coalescing.test.ts +1218-0",
+   "packages/cimd/src/resolver.ts +256-56"
+  ],
+  "prBody": "Fixes #11675\nPart of #12358: the coalescing fix; the public metadata resolver is a separate change for `next` (#12745)\nCloses #11681: same bounded wait and permit reclaim, implemented here on the per-request save design\nCloses #12617: its coalescing half is carried here, by @ghazy2001\n\n## Summary\n\nOn runtimes that build an auth context per request, a Client ID Metadata Document client could resolve without ever being written to that request's database: concurrent requests shared one in-flight promise covering both the fetch and the save. A runtime that ends the request that started a fetch could also leave every later request for that `client_id` waiting forever. Coalescing now covers only the network fetch, each request saves with its own context, and a stalled fetch can no longer hold other requests or fetch slots.\n\n## Reviewer notes\n\n- **No request waits on another request's save.** Waiting would tie a request to another request's lifetime. Instead, a cached document that no request has saved yet is saved by the next request that finds it, so a request that ends mid-save cannot leave the older stored client in use behind a fresh cache entry. Saves are not ordered across requests, so an older save that lands after a newer document was saved marks that document to be saved again on its next cache hit.\n- **Joined requests wait at most 10 seconds,** then fetch for themselves. A fetch holds its concurrency permit on a 10-second lease; the next fetch to start takes back the perm"
+ },
+ {
+  "id": "gemini-cli-30007",
+  "issueTitle": "Headless: on SIGTERM/SIGINT during run_shell_command the command keeps running, gemini exits 0, and the tool call is never recorded in the session",
+  "prTitle": "fix(cli,core): kill child processes, record cancelled tools, and preserve signal exit code on headless abort",
+  "prAuthor": "duvanka-prasad",
+  "merged": true,
+  "closer": 30204,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   30007
+  ],
+  "otherPrs": [
+   {
+    "number": 30051,
+    "title": "fix(cli): kill active shells and persist tool calls on headless interruption",
+    "merged": false,
+    "state": "CLOSED"
+   }
+  ],
+  "lag": 0,
+  "size": {
+   "lines": 640,
+   "files": 16
+  },
+  "files": [
+   "packages/cli/src/nonInteractiveCli.test.ts +100-0",
+   "packages/cli/src/nonInteractiveCli.ts +54-14",
+   "packages/cli/src/nonInteractiveCliAgentSession.ts +31-10",
+   "packages/cli/src/utils/cleanup.test.ts +14-2",
+   "packages/cli/src/utils/cleanup.ts +15-1",
+   "packages/cli/src/utils/errors.ts +5-2",
+   "packages/core/src/agent/legacy-agent-session.ts +11-0",
+   "packages/core/src/core/geminiChat.test.ts +55-0",
+   "packages/core/src/core/geminiChat.ts +35-1",
+   "packages/core/src/services/chatRecordingService.test.ts +70-0",
+   "packages/core/src/services/chatRecordingService.ts +32-12",
+   "packages/core/src/services/shellExecutionService.test.ts +48-0",
+   "packages/core/src/services/shellExecutionService.ts +38-0",
+   "packages/core/src/utils/errors.ts +2-2",
+   "packages/core/src/utils/sessionUtils.test.ts +74-0",
+   "packages/core/src/utils/sessionUtils.ts +12-0"
+  ],
+  "prBody": "## Summary\n\nWhen a non-interactive (`-p`) `gemini` run receives `SIGTERM`, `SIGINT`, or `SIGHUP` while `run_shell_command` is executing:\n1. Active detached child shell process groups and PTYs are now terminated during exit cleanup so background shell commands do not survive after `gemini` exits.\n2. Scheduled tool calls are persisted immediately when the model stream completes, updated in place when cancelled/completed, and synthesized with an interrupted `functionResponse` on `--resume` if no final result was recorded.\n3. Non-interactive modes (`nonInteractiveCli.ts` and `nonInteractiveCliAgentSession.ts`) now preserve signal-specific exit codes (`130` for `SIGINT`, `143` for `SIGTERM`, `129` for `SIGHUP`) instead of exiting `0` or hardcoding `130`.\n\n## Details\n\n- **`ShellExecutionService.cleanupAllActiveProcesses()` & `runExitCleanup()`**: Tracks and terminates all active child process groups (`activeChildProcesses`) and PTYs (`activePtys`) via `killProcessGroup({ ..., escalate: true })` during exit cleanup (`cleanup.ts`), ensuring detached shell commands spawned by `run_shell_command` are cleaned up before process exit.\n- **Immediate `Scheduled` Tool Call Persistence & In-Place Update**:\n  - `GeminiChat.sendMessageStream()` immediately records `CoreToolCallStatus.Scheduled` tool calls via `chatRecordingService.recordToolCalls()` as soon as the model turn finishes streaming.\n  - `ChatRecordingService.recordToolCalls()` searches backwards for an existing `gemini` message cont"
+ },
+ {
+  "id": "promptfoo-8440",
+  "issueTitle": "Support functions for transformers when using the node package",
+  "prTitle": "feat(eval): support inline function transforms via Node.js package",
+  "prAuthor": "mldangelo",
+  "merged": true,
+  "closer": 8441,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   8440
+  ],
+  "otherPrs": [],
+  "lag": 0,
+  "size": {
+   "lines": 2576,
+   "files": 32
+  },
+  "files": [
+   "examples/config-node-package/full-eval.js +17-0",
+   "scripts/generateJsonSchema.ts +66-13",
+   "site/docs/configuration/expected-outputs/index.md +12-12",
+   "site/docs/configuration/guide.md +4-0",
+   "site/docs/usage/node-package.md +50-0",
+   "site/static/config-schema.json +94-91",
+   "src/assertions/contextUtils.ts +11-6",
+   "src/index.ts +154-1",
+   "src/prompts/index.ts +20-10",
+   "src/providers/index.ts +87-35",
+   "src/providers/sagemaker.ts +102-105",
+   "src/redteam/providers/shared.ts +11-3",
+   "src/types/index.ts +9-7",
+   "src/types/providers.ts +13-3",
+   "src/types/transform.ts +38-0",
+   "src/util/transform.ts +116-32",
+   "src/validators/providers.ts +3-2",
+   "src/validators/shared.ts +14-0",
+   "test/assertions/contextUtils.test.ts +57-5",
+   "test/assertions/runAssertion.test.ts +106-0",
+   "test/config-schema.test.ts +106-0",
+   "test/evaluator.integration.realTransforms.test.ts +307-0",
+   "test/evaluator.integration.transforms.test.ts +5-0",
+   "test/index.test.ts +235-0",
+   "test/prompts/index.test.ts +34-2",
+   "test/providers/index.test.ts +113-1",
+   "test/providers/sagemaker.test.ts +129-0",
+   "test/redteam/providers/shared.test.ts +70-0",
+   "test/types/providers.test.ts +1-0",
+   "test/types/transform.test.ts +14-0",
+   "test/util/provider.test.ts +2-1",
+   "test/util/transform.test.ts +242-5"
+  ],
+  "prBody": "## Summary\n\n- Allow passing JavaScript functions directly as `transform`, `transformVars`, and `contextTransform` values when using promptfoo as a Node.js package\n- Previously these fields only accepted strings (inline JS expressions or `file://` references)\n- Enables better IDE support, type checking, and debugging when writing evals programmatically\n\n## Changes\n\n### Core\n- `src/util/transform.ts` — `transform()` now accepts `string | TransformFunction`; added typed `TransformContext` interface, `getTransformLabel()` helper, and `INLINE_FUNCTION_LABEL` constant\n- `src/types/index.ts` — Zod schemas accept functions for `transform`, `transformVars`, `contextTransform`, `postprocess`\n- `src/types/providers.ts` — Provider interfaces use `TransformFunction`\n- `src/validators/shared.ts` — Shared `StringOrFunctionSchema` with validation message\n- `src/validators/providers.ts` — Import shared schema\n- `src/assertions/contextUtils.ts` — Uses `getTransformLabel()` for error messages\n- `src/index.ts` — Exports `TransformFunction` and `TransformContext` types\n\n### Tests\n- 7 unit tests for inline function transforms (sync, async, context, vars, errors)\n- 3 assertion-level tests with metadata/context access\n- 2 integration tests for provider and test-level function transforms\n- 2 contextUtils tests for function contextTransform\n- 4 tests for `getTransformLabel()` and error propagation\n\n### Docs\n- New \"Transform functions\" section in node-package docs with code example\n- Updated assertion "
+ },
+ {
+  "id": "scalar-11090",
+  "issueTitle": "scalar-app: cURL import reads data without -X as GET, turns a body before the URL into a query parameter, and ignores bundled flags and --json",
+  "prTitle": "fix(scalar-app): import cURL data as the request body and default the method to POST",
+  "prAuthor": "kunalgoesbyken",
+  "merged": true,
+  "closer": 11091,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   11090
+  ],
+  "otherPrs": [],
+  "lag": 0,
+  "size": {
+   "lines": 1695,
+   "files": 7
+  },
+  "files": [
+   ".changeset/curl-import-data-body.md +7-0",
+   "projects/scalar-app/src/features/command-palette/helpers/get-operation-from-curl.test.ts +208-1",
+   "projects/scalar-app/src/features/command-palette/helpers/get-operation-from-curl.ts +5-4",
+   "projects/scalar-app/src/features/command-palette/helpers/parse-curl.test.ts +855-7",
+   "projects/scalar-app/src/features/command-palette/helpers/parse-curl.ts +395-42",
+   "projects/scalar-app/src/features/command-palette/helpers/parse-windows-command.test.ts +58-0",
+   "projects/scalar-app/src/features/command-palette/helpers/parse-windows-command.ts +113-0"
+  ],
+  "prBody": "## Problem\n\nThe cURL importer decides what data flags mean from the raw command text instead of the parsed flags. Data before the URL and any `-G` substring turn the body into query parameters, a command without `-X` is always a GET, repeated data flags keep only the last one, bundled and attached short flags (`-sG`, `-XPOST`, `-dfoo`) and `--json` are not read, and `-d ''` swallows the URL. Chrome's \"Copy as cURL\" for a POST has no `-X`, so it imports as a GET. The same importer also cannot read \"Copy as cURL (cmd)\" from Chrome or Firefox, which keeps its `^` escapes, and `-F`/`--form` fields are ignored, so a multipart upload imports as a GET without a body.\n\n```sh\ncurl --url ^\"https://api.example.com/v1/users^\" ^\n  -H ^\"Content-Type: application/json^\" ^\n  --data-raw ^\"^{^\"^\"name^\"^\":^\"^\"Ada^\"^\"^}^\"\n```\n\n```sh\ncurl -F 'name=Ada' -F 'city=Pune' https://api.example.com/v1/users\n```\n\n## Solution\n\n`parseCurlCommand` now expands bundled and attached short flags, then collects the data flags (including `--json`) and `-G`/`--get` while it walks the arguments, and decides once at the end. Without `-G` the data, with repeated flags joined by `&` like curl, is the request body and the method defaults to POST unless `-X`/`--request` sets one, wherever that flag appears. With `-G` the data is appended to the URL's query parameters and the method stays unset, so it imports as a GET. `--json` is data that also sets `Content-Type` and `Accept` to `application/json` unless the command set"
+ },
+ {
+  "id": "ai-23760",
+  "issueTitle": "`streamFunctionCallArguments` on Vertex drops empty arrays and objects from tool-call input",
+  "prTitle": "fix(google): keep empty arrays and objects in streamed Vertex tool-call input",
+  "prAuthor": "gr2m",
+  "merged": true,
+  "closer": 23892,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   23760
+  ],
+  "otherPrs": [
+   {
+    "number": 23771,
+    "title": "fix(google): keep empty containers in streamed Vertex tool calls",
+    "merged": false,
+    "state": "CLOSED"
+   },
+   {
+    "number": 23951,
+    "title": "Backport: fix(google): keep empty arrays and objects in streamed Vertex tool-call input",
+    "merged": true,
+    "state": "MERGED"
+   },
+   {
+    "number": 9266,
+    "title": "feat(vertex,gemini): stream Gemini 3+ tool-call arguments incrementally",
+    "merged": false,
+    "state": "OPEN"
+   },
+   {
+    "number": 1822,
+    "title": "Add Vertex streamed empty-container reproduction example",
+    "merged": true,
+    "state": "MERGED"
+   }
+  ],
+  "lag": 0,
+  "size": {
+   "lines": 304,
+   "files": 5
+  },
+  "files": [
+   ".changeset/vertex-stream-empty-containers.md +7-0",
+   "examples/ai-functions/src/reproduction/google-vertex-stream-function-call-args-empty-containers.ts +45-0",
+   "packages/google/src/google-json-accumulator.test.ts +118-4",
+   "packages/google/src/google-json-accumulator.ts +52-3",
+   "packages/google/src/google-language-model.test.ts +75-0"
+  ],
+  "prBody": "## Background\r\n\r\nWith `providerOptions.vertex.streamFunctionCallArguments: true` (or `google.streamFunctionCallArguments`), Vertex streams tool-call arguments as `partialArgs`, one entry per leaf, addressed by JSON path. An empty array or object has no leaves, so it only ever shows up as a value-less entry. For an empty array, that is the `$.path[]` array terminator ([google/adk-go#1630](https://github.com/google/adk-go/pull/1630) shows Vertex sending this terminator). `GoogleJSONAccumulator` skipped every value-less entry, so `[]` and `{}` arguments disappeared from both the `tool-input-delta` text and the final `tool-call` input. Optional fields went missing without any error (e.g. `[]` meant to clear a list became a no-op), and required fields failed schema validation.\r\n\r\nThis is an alternative to #23771, which fixes the same issue.\r\n\r\n## Summary\r\n\r\n- `GoogleJSONAccumulator`: a value-less entry for a path that has no value yet becomes an empty container. If the path ends in `[]` it becomes an array, otherwise an object. Value-less entries for paths that already have a value (string and array terminators) are still ignored, and so are value-less root paths (`$`, `$[]`).\r\n- Difference from #23771: the empty container is opened on the path stack instead of being written as a closed `[]`/`{}` literal. If Vertex later streams children under that path (e.g. `$.recipe`, then `$.recipe.name`), they are written inside the container. The concatenated `tool-input-delta` text stays a "
+ },
+ {
+  "id": "cherry-studio-25407",
+  "issueTitle": "[Bug]: During Agent runs, stage description text is bunched below tool calls and cannot be mapped to specific calls in execution order",
+  "prTitle": "fix(message-renderer): preserve agent reply order",
+  "prAuthor": "DeJeune",
+  "merged": true,
+  "closer": "commit 0455ef4b",
+  "closerIsPr": false,
+  "keyword": true,
+  "prIssues": [
+   25407
+  ],
+  "otherPrs": [],
+  "lag": 0,
+  "size": {
+   "lines": 1005,
+   "files": 11
+  },
+  "files": [
+   ".agents/notes/implemented/bug-fix/2026-11-26-agent-reply-content-order.i18n.yaml +5-0",
+   ".agents/notes/implemented/bug-fix/2026-11-26-agent-reply-content-order.md +28-0",
+   ".agents/notes/implemented/bug-fix/2026-11-26-agent-reply-content-order.zh.md +28-0",
+   "src/renderer/components/chat/messages/blocks/MessagePartsRenderer.tsx +171-225",
+   "src/renderer/components/chat/messages/blocks/MessageProcessGroup.tsx +24-11",
+   "src/renderer/components/chat/messages/blocks/__tests__/AgentNavigateCard.test.tsx +5-3",
+   "src/renderer/components/chat/messages/blocks/__tests__/MessagePartsRenderer.test.tsx +103-29",
+   "src/renderer/components/chat/messages/blocks/__tests__/messagePartLayouts.test.ts +68-50",
+   "src/renderer/components/chat/messages/blocks/addressedPartLayout.ts +20-13",
+   "src/renderer/components/chat/messages/blocks/messagePartLayouts.ts +57-163",
+   "src/renderer/components/chat/messages/list/messageSearch.ts +1-1"
+  ],
+  "prBody": "<!-- Template from https://github.com/kubevirt/kubevirt/blob/main/.github/PULL_REQUEST_TEMPLATE.md?-->\n<!--  Thanks for sending a pull request!  Here are some tips for you:\n1. Consider creating this PR as draft: https://github.com/CherryHQ/cherry-studio/blob/main/CONTRIBUTING.md\n-->\n\n### What this PR does\n\nBefore this PR: Agent narration could appear below the tools it preceded during streaming or after Stop.\n\nAfter this PR: Live and saved replies render narration and tools in part order, with consistent spacing between text and process groups.\n\n<!-- (optional, in `fixes #<issue number>(, fixes #<issue_number>, ...)` format, will close the issue(s) when PR gets merged)*: -->\n\nFixes #25407\n\n### Why we need it and why it was done in this way\n\nThe following tradeoffs were made: Separate disclosures for contiguous process groups and in-place folding when intermediate prose is hidden\n\nThe following alternatives were considered: A Stop-specific guard or new final-answer metadata in each harness\n\nLinks to places where the discussion took place: <!-- optional: slack, other GH issue, mailinglist, ... --> #25407\n\n### Agent Note / Spec\n\n<!-- Link the note and Spec PR, or write `N/A — <reason>` for a local/mechanical change. -->\n\nAgent Note: [Preserve Agent reply content order](https://github.com/CherryHQ/cherry-studio/blob/ce621466b71ec19bd178e176afdd8253f0709e10/.agents/notes/implemented/bug-fix/2026-11-26-agent-reply-content-order.md)\n\nSpec PR: N/A (direct renderer bug fix)\n\nAcceptanc"
+ },
+ {
+  "id": "lobehub-18551",
+  "issueTitle": "🐛 [Bot] Feishu reactions API rejects Unicode emoji: every status-reaction swap fails with 231001",
+  "prTitle": "🐛 fix(bot): read Feishu chat history and decode WeChat voice",
+  "prAuthor": "rdmclin2",
+  "merged": true,
+  "closer": 19323,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   18551
+  ],
+  "otherPrs": [
+   {
+    "number": 18552,
+    "title": "🐛 fix(bot): map Feishu reaction emojis to emoji_type identifiers",
+    "merged": false,
+    "state": "CLOSED"
+   },
+   {
+    "number": 18605,
+    "title": "fix: map Feishu reaction emojis to platform identifiers",
+    "merged": false,
+    "state": "OPEN"
+   }
+  ],
+  "lag": 0,
+  "size": {
+   "lines": 2170,
+   "files": 41
+  },
+  "files": [
+   "apps/server/src/services/bot/AgentBridgeService.ts +43-0",
+   "apps/server/src/services/bot/BotMessageRouter.ts +31-9",
+   "apps/server/src/services/bot/__tests__/AgentBridgeService.test.ts +68-0",
+   "apps/server/src/services/bot/__tests__/BotMessageRouter.test.ts +63-1",
+   "apps/server/src/services/bot/platforms/feishu/boundedMemoryCache.ts +49-0",
+   "apps/server/src/services/bot/platforms/feishu/chatComposition.test.ts +141-0",
+   "apps/server/src/services/bot/platforms/feishu/chatComposition.ts +117-0",
+   "apps/server/src/services/bot/platforms/feishu/client.test.ts +165-1",
+   "apps/server/src/services/bot/platforms/feishu/client.ts +125-9",
+   "apps/server/src/services/bot/platforms/feishu/reactionEmoji.test.ts +51-0",
+   "apps/server/src/services/bot/platforms/feishu/reactionTracker.test.ts +65-0",
+   "apps/server/src/services/bot/platforms/feishu/reactionTracker.ts +116-0",
+   "apps/server/src/services/bot/platforms/feishu/service.test.ts +102-0",
+   "apps/server/src/services/bot/platforms/feishu/service.ts +68-8",
+   "apps/server/src/services/bot/platforms/slack/client.ts +20-0",
+   "apps/server/src/services/bot/platforms/types.ts +28-0",
+   "apps/server/src/services/bot/platforms/wechat/client.test.ts +9-2",
+   "docs/usage/channels/feishu.mdx +2-0",
+   "docs/usage/channels/feishu.zh-CN.mdx +2-0",
+   "docs/usage/channels/lark.mdx +2-0",
+   "docs/usage/channels/lark.zh-CN.mdx +2-0",
+   "packages/builtin-skills/src/lobehub/references/bot-feishu.ts +2-0",
+   "packages/builtin-skills/src/lobehub/references/bot-lark.ts +2-0",
+   "packages/chat-adapter-feishu/src/adapter.test.ts +51-0",
+   "packages/chat-adapter-feishu/src/adapter.ts +31-8",
+   "packages/chat-adapter-feishu/src/api.ts +58-4",
+   "packages/chat-adapter-feishu/src/index.ts +1-0",
+   "packages/chat-adapter-feishu/src/reactionEmoji.ts +151-0",
+   "packages/chat-adapter-wechat/package.json +2-1",
+   "packages/chat-adapter-wechat/src/adapter.test.ts +58-8",
+   "packages/chat-adapter-wechat/src/adapter.ts +15-3",
+   "packages/chat-adapter-wechat/src/index.ts +2-0",
+   "packages/chat-adapter-wechat/src/types.ts +6-0",
+   "packages/chat-adapter-wechat/src/voice.test.ts +141-0",
+   "packages/chat-adapter-wechat/src/voice.ts +127-0",
+   "packages/context-engine/src/providers/BotPlatformContextInjector.ts +2-0",
+   "packages/prompts/src/prompts/botPlatformContext/__snapshots__/index.test.ts.snap +29-0",
+   "packages/prompts/src/prompts/botPlatformContext/index.test.ts +48-0",
+   "packages/prompts/src/prompts/botPlatformContext/index.ts +54-8",
+   "src/features/ResourceManager/components/Explorer/ItemDropdown/useFileItemDropdown.test.tsx +34-0",
+   "src/features/ResourceManager/components/Explorer/ItemDropdown/useFileItemDropdown.tsx +14-11"
+  ],
+  "prBody": "Bot-channel fixes from one iteration (LOBE-13803, LOBE-13407) plus a small ResourceManager visibility gate that was found on the way.\n\n#### Feishu / Lark — history reads no longer stall (LOBE-13803)\n\n- Inject the current conversation's `{ platform, channelId }` into the bot platform prompt (`<current_conversation>`). `readMessages` takes `channelId` as a required parameter and most platforms have no `listChannels` to discover it with, so the model used to fall back to asking the user for a group ID. Resolved through each platform's own `extractChatId`, so the injected value is exactly what its message service accepts.\n- Turn Lark permission failures into actionable errors: `230027` now names the scope to add (`im:message.group_msg`, needed on top of `im:message:readonly` for group history), and `LarkApiClient` appends Lark's `permission_violations` / `troubleshooter` details instead of dropping them.\n- Reactions: map unicode emoji to Feishu `emoji_type` (Feishu never accepts unicode, so every status swap was failing with `231001`), remember `reaction_id` in Redis so a step swap replaces the previous reaction instead of stacking, and tell the model which named reactions exist when a tool call passes an unmapped one.\n- Decide the no-@mention exemption from real chat composition (`GET /im/v1/chats/{id}` → `user_count` / `bot_count`, cached 10 min) through a new optional `PlatformClient.isSoloBotConversation`. The old \"how many distinct humans have spoken here\" heuristic misread "
+ },
+ {
+  "id": "unsloth-18005",
+  "issueTitle": "Windows ROCm: GPU monitor never shows utilization or temperature (3D-only counter, no sensor source)",
+  "prTitle": "Studio: show GPU utilization and temperature on Windows ROCm",
+  "prAuthor": "BlagonravovSL",
+  "merged": true,
+  "closer": "commit 55951032",
+  "closerIsPr": false,
+  "keyword": true,
+  "prIssues": [
+   18005
+  ],
+  "otherPrs": [
+   {
+    "number": 18079,
+    "title": "fix(studio): report Windows ROCm utilization and temperature",
+    "merged": false,
+    "state": "CLOSED"
+   }
+  ],
+  "lag": 0,
+  "size": {
+   "lines": 751,
+   "files": 6
+  },
+  "files": [
+   "studio/backend/tests/test_rocm_windows_counter_display_cache.py +9-10",
+   "studio/backend/tests/test_rocm_windows_gpu_temperature_18005.py +100-0",
+   "studio/backend/tests/test_rocm_windows_gpu_util_locale.py +7-4",
+   "studio/backend/tests/test_rocm_windows_pdh_engines_18005.py +154-0",
+   "studio/backend/tests/test_rocm_windows_vram_7072.py +176-15",
+   "studio/backend/utils/hardware/hardware.py +241-35"
+  ],
+  "prBody": "Fixes #18005.\nThe GPU monitor reports 0 % utilization and no temperature on Windows + ROCm. The utilization counter is filtered to engtype_3D, while a HIP workload runs on the Compute engine, and there is no temperature source at all in the Windows path.\n\n- utilization: query the adapter's LUID and every engine type, sum per engine type and take the busiest one. The all-instance query takes ~5.3 s and exceeds the 5 s subprocess timeout, so narrow the counter path by LUID (2.4 s). Keep it out of the shared combined display query and cache it for 3 s so the UI does not spawn PowerShell per poll.\n- temperature: read the adapter sensor through D3DKMT (D3DKMTOpenAdapterFromLuid + D3DKMTQueryAdapterInfo type 62, int32 at offset 56, tenths of a degree) with ctypes and gdi32 - no vendor library, no administrator rights, no new dependency.\n- power stays None: the AMD driver returns 0 through D3DKMT and WDDM counters carry no such field.\n\nMeasured on Ryzen AI Max+ 395 / Radeon 8060S (gfx1151), unsloth 2026.11.5: idle 1.0-1.2 % / 35-36 C, training 100.0 % / 82.0 C.\n\nThe temperature method follows Strata (MIT license, apps/host/server/windows-gpu.mjs); this implementation is independent Python + ctypes, no code copied.\n\n### Follow-up changes on this branch\n\n- One adapter's engine utilization is read in process through PDH (`pdh.dll`, English counter path, one query per LUID) instead of a PowerShell Get-Counter. As a standard (non-admin) user on a gfx1151 Windows box the narrowed Get-Coun"
+ },
+ {
+  "id": "litellm-54462",
+  "issueTitle": "[Feature]: Customer Management budget state as response headers (app customer org / member), incl. streaming and 422",
+  "prTitle": "feat(proxy): opt-in response headers for app customer org and member budgets per window",
+  "prAuthor": "moe-berri",
+  "merged": true,
+  "closer": 54483,
+  "closerIsPr": true,
+  "keyword": true,
+  "prIssues": [
+   54462
+  ],
+  "otherPrs": [],
+  "lag": 0,
+  "size": {
+   "lines": 705,
+   "files": 13
+  },
+  "files": [
+   "litellm/proxy/_types.py +4-0",
+   "litellm/proxy/auth/app_auth.py +18-14",
+   "litellm/proxy/auth/auth_exception_handler.py +7-2",
+   "litellm/proxy/auth/customer_hierarchy_auth.py +116-54",
+   "litellm/proxy/common_request_processing.py +8-0",
+   "litellm/proxy/common_utils/customer_budget_headers.py +81-0",
+   "litellm/proxy/proxy_server.py +1-0",
+   "litellm/rust/crates/config/generated/db_settings.json +1-0",
+   "litellm/rust/crates/config/src/db/settings/keys.rs +1-0",
+   "litellm/types/proxy/auth/customer_hierarchy.py +14-0",
+   "tests/integration/spend/test_app_customer_budgets.py +117-2",
+   "tests/unit/proxy/auth/test_customer_hierarchy_auth.py +77-3",
+   "tests/unit/proxy/common_utils/test_customer_budget_headers.py +185-0"
+  ],
+  "prBody": "## Handwritten 1-3 sentence description\r\n\r\nopt-in headers returning budget info for customer management\r\n\r\n<details>\r\n<summary>Details</summary>\r\n\r\nLink to Devin session: https://app.devin.ai/sessions/0a5ac82b92254ca0abb8d75d5f88627d\r\nOpen in Devin Desktop: https://app.devin.ai/desktop/session/0a5ac82b92254ca0abb8d75d5f88627d?variant=devin\r\nRequested by: @moe-berri\r\n\r\n## TLDR\r\n\r\nProblem this solves:\r\n\r\n- An app cannot show its customer how much budget is left\r\n- Budget state is only readable through the admin-only management API\r\n- A 422 budget error does not say which window ran out\r\n\r\nHow it solves it:\r\n\r\n- A proxy that sets `general_settings.customer_budget_response_headers: true` reports the app customer org and member budgets on every response\r\n- Off by default, because a key not pinned to one customer org reads the budget of whichever org it names\r\n- Each budget window gets its own headers, duration in the name\r\n- Same headers on streaming, non-streaming and the 422 budget error\r\n\r\n## User Flow\r\n\r\nBefore: an app that serves customer orgs gets no budget state back, so it cannot warn a customer before they are blocked\r\n\r\n1. The app sends POST https://litellm-domain/v1/chat/completions with its key, `x-litellm-customer-org-alias` and `x-litellm-customer-member-id`\r\n2. The 200 response, streaming or not, has no header about the customer's spend or budget\r\n3. A later call returns 422 with no header saying which budget ran out or when it resets\r\n\r\nAfter, with `general_setting"
+ }
+]

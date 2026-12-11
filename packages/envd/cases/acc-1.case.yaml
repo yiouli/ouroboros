@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-1
+title: pixie-env up reaches ready on EC2 for the large stack with no project code in packages/*/src; ENV_URL_web returns 200 with a value fetched server-side from ENV_URL_api; a presigned PUT to ENV_URL_files round-trips; the rt websocket echoes
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-8.test.ts

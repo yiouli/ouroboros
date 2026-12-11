@@ -1,0 +1,5 @@
+{
+  "comment": "Neutrality fixture. The engine must run with no real profile installed. An empty protectedBranches list means the guard allows every push, which is what a bare engine should do.",
+  "protectedBranches": [],
+  "message": "Blocked: this git push skips the pre-push hook and targets a protected branch.\nRun it without the skip flag, and fix whatever the gate reports."
+}

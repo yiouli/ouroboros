@@ -1,0 +1,85 @@
+problem: |
+  A shop owner photographs products on a phone and uploads them, one after another. Each storefront page shows a photo at one of three sizes.
+
+  ```mermaid
+  sequenceDiagram
+    actor O as Shop owner
+    participant U as Upload
+    O->>U: photo 1
+    Note over U: makes three sizes, about two seconds
+    U-->>O: done
+    O->>U: photo 2
+  ```
+
+  | Need | In the owner's words |
+  | --- | --- |
+  | Upload without waiting | "I want to send the next photo right away." |
+  | Any phone's photos | "My phone saves HEIC; my old one saved JPEG." |
+
+  The wait comes from making the sizes inside the upload.[^queue]
+
+  [^queue]: Measured on the current upload: 1.9 seconds a photo at the median.
+goals: |
+  - **Fast uploads.** An upload returns in under a second.
+  - **Every format.** HEIC, JPEG and PNG all produce the three sizes.
+
+  Not a goal: **editing photos.** Cropping and filters belong to the storefront editor.
+requirements: |
+  | Kind | Requirement |
+  | --- | --- |
+  | Functional | The upload stores the original and returns before any size exists |
+  | Functional | Every size exists within a minute of the upload |
+  | Technical | One library decodes HEIC, JPEG and PNG |
+solution:
+  design: |
+    **Resize in a background worker fed by a queue.** The owner never waits for the sizes.[^queue]
+
+    ```mermaid
+    flowchart LR
+      upload["Upload API"] --> store[("Object store")]
+      upload --> queue["Resize queue"] --> worker["Resize worker"] --> store
+    ```
+
+    ### Use case: upload a photo
+
+    The upload adds a resize job and returns.
+
+    [^queue]: Resizing in the request was the alternative: simpler, but every upload would wait about two seconds.
+  subsystems:
+    - name: Resize worker
+      design: |
+        **One library for every format.** The worker reads the original and writes the three sizes.[^lib]
+
+        [^lib]: libvips decodes HEIC as well as JPEG and PNG.
+            It also keeps memory flat on large photos.
+
+            A second paragraph of the same footnote.
+      subsystems:
+        - name: Format decoder
+          design: |
+            The decoder picks the codec from the file's first bytes, never its name.
+
+            #### Why bytes
+
+            A phone may name a HEIC file `.jpg`.
+implementation: |
+  ```ts
+  interface ResizeJob { original: string; sizes: ("small" | "medium" | "large")[] }
+  ```
+
+  A failed job is retried five times, then parked.[^retries]
+
+  | Increment | Scope | Depends on | Done when |
+  | --- | --- | --- | --- |
+  | 1. Queue | The queue and the upload's enqueue | none | The upload test returns in under a second |
+  | 2. Worker | The worker and the library | 1 | Three sizes exist for each fixture photo |
+
+  [^retries]: Five covers the store's brief outages.
+overview: |
+  | What | In one line |
+  | --- | --- |
+  | Uploads return at once | The upload stores the original and queues a resize job |
+  | Every phone format | One library decodes HEIC as well as JPEG and PNG |
+
+  The key idea is to move resizing out of the upload.
+name: Thumbnailer

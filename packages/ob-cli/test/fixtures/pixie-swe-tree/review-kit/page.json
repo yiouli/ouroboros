@@ -1,0 +1,96 @@
+{
+  "schema": "review-kit/page@1",
+  "title": "Dummy review",
+  "storageKey": "review-kit-dummy-v1",
+  "header": {
+    "blurb": "Neutrality fixture. Two cases, one axis each, no project identity.",
+    "summary": [
+      {
+        "label": "cases",
+        "value": "2"
+      },
+      {
+        "label": "insufficient",
+        "value": "1"
+      }
+    ]
+  },
+  "addCase": {
+    "enabled": true,
+    "prompt": "Name anything this dummy corpus should cover."
+  },
+  "cases": [
+    {
+      "id": "dummy-001-doubles-input",
+      "title": "Doubling 2 yields 4 through the real doubler service",
+      "pills": [
+        {
+          "label": "Proof falls short",
+          "tone": "bad"
+        },
+        {
+          "label": "reads back data it seeded itself",
+          "tone": "warn"
+        }
+      ],
+      "sections": [
+        {
+          "heading": "What the test actually checks",
+          "body": "It seeds 4 into a map and asserts the map returns 4; the doubler service is never invoked.",
+          "tone": "short"
+        }
+      ],
+      "detail": [
+        {
+          "heading": "Spec source (doubler.spec.ts)",
+          "body": "const m = new Map([['x', 4]]); expect(m.get('x')).toBe(4);",
+          "code": true
+        }
+      ],
+      "tags": {
+        "verdict": "INSUFFICIENT"
+      },
+      "axes": [
+        {
+          "key": "verdict",
+          "label": "The verdict",
+          "agentValue": "INSUFFICIENT",
+          "vocabulary": [
+            "SUFFICIENT",
+            "INSUFFICIENT"
+          ],
+          "plain": {
+            "SUFFICIENT": "Proof holds",
+            "INSUFFICIENT": "Proof falls short"
+          }
+        }
+      ],
+      "group": "Doubler suite"
+    },
+    {
+      "id": "dummy-002-control",
+      "title": "A sufficient control case",
+      "pills": [
+        {
+          "label": "Proof holds",
+          "tone": "ok"
+        }
+      ],
+      "tags": {
+        "verdict": "SUFFICIENT"
+      },
+      "axes": [
+        {
+          "key": "verdict",
+          "label": "The verdict",
+          "agentValue": "SUFFICIENT",
+          "vocabulary": [
+            "SUFFICIENT",
+            "INSUFFICIENT"
+          ]
+        }
+      ],
+      "group": "Control suite"
+    }
+  ]
+}

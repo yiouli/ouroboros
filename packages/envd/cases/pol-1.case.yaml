@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: pol-1
+title: check() refuses privileged, host network_mode/pid/ipc, a docker.sock mount, devices, cap_add outside the allowlist, and bind mounts, env_file, build contexts or build secrets resolving outside the worktree, on both ec2 and local-compose, unless projects.<p>.allow names the feature, and the error names projects.<p>.allow
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/policy.test.ts

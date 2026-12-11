@@ -1,0 +1,31 @@
+{
+  "id": "GH-717",
+  "title": "Supervisor",
+  "url": "https://github.com/acme/shop/issues/717",
+  "state": "closed",
+  "lastActivityAt": "2026-11-21T08:30:00Z",
+  "pullRequests": [
+    {
+      "url": "https://github.com/acme/shop/pull/51",
+      "number": 51,
+      "state": "open",
+      "draft": true,
+      "checks": "pending",
+      "reviewDecision": null,
+      "updatedAt": "2026-11-21T07:00:00Z"
+    },
+    {
+      "url": "https://github.com/acme/shop/pull/52",
+      "number": 52,
+      "state": "merged",
+      "draft": false,
+      "checks": "passing",
+      "reviewDecision": "approved",
+      "updatedAt": "2026-11-20T07:00:00Z"
+    }
+  ],
+  "closing": {
+    "completed": false,
+    "prs": []
+  }
+}

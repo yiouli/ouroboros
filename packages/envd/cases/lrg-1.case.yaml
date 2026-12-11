@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: lrg-1
+title: examples/large-stack/ has 15 Compose services including RabbitMQ, OpenSearch, ClickHouse, Postgres, LocalStack and a websocket service, routes web, api, files and rt, the presign, version, me, echo and POST /api/test/session behaviors, and scenarios/signed-in.spec.ts, which signs in through POST /api/test/session
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/reference.test.ts

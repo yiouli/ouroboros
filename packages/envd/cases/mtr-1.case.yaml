@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: mtr-1
+title: The usage table records one row per phase interval with the instance type, and pixie-env usage --since 7d reports environment-hours per phase and project with an estimated cost from pricing
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle-rules.test.ts

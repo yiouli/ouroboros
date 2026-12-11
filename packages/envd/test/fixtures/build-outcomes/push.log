@@ -1,0 +1,34 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 79B done
+#1 DONE 
+
+#2 [internal] load metadata for docker.io/library/alpine:
+#2 DONE 
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 
+
+#4 [1/2] FROM docker.io/library/alpine:3.20@sha256:<digest>
+#4 resolve docker.io/library/alpine:3.20@sha256:<digest>  done
+#4 CACHED
+
+#5 [2/2] RUN echo push-test-26855
+#5 0.329 push-test-26855
+#5 DONE 
+
+#6 exporting to image
+#6 exporting layers  done
+#6 exporting manifest sha256:<digest>
+#6 exporting manifest sha256:<digest>  done
+#6 exporting config sha256:<digest> done
+#6 naming to localhost:1/rbb/pushfail:1 done
+#6 unpacking to localhost:1/rbb/pushfail:1 done
+#6 pushing layers done
+#6 ERROR: failed to push localhost:1/rbb/pushfail:1: failed to do request: Head "https://localhost:1/v2/rbb/pushfail/blobs/sha256:<digest>": dial tcp 127.0.0.1:1: connect: connection refused
+------
+ > exporting to image:
+------
+ERROR: failed to build: failed to solve: failed to push localhost:1/rbb/pushfail:1: failed to do request: Head "https://localhost:1/v2/rbb/pushfail/blobs/sha256:<digest>": dial tcp 127.0.0.1:1: connect: connection refused

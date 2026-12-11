@@ -1,0 +1,24 @@
+{
+  "schema": "design-adherence/data-mapping@1",
+  "_note": "Neutrality fixture. Maps the entity kinds the _dummy prototype demonstrates onto Node-only recipes, so compile-data-plan.mjs and the parity probe run bare with no repo, database, or app.",
+  "kinds": {
+    "record": {
+      "recipe": "data-seed",
+      "tierCeiling": "exact"
+    },
+    "setting": {
+      "recipe": "data-seed",
+      "tierCeiling": "exact"
+    },
+    "media-device": {
+      "_note": "A camera or a microphone is not a row anybody can seed. The browser provides it, so the plan marks the entity seeded via the browser and prepare-data has nothing to run for it. Chromium's fake devices report their own labels, so a requirement marker naming a real device has to be re-authored against what the fake reports.",
+      "capability": "fake-media",
+      "tierCeiling": "present"
+    },
+    "call-audio-input": {
+      "_note": "A second browser-provided kind, so the plan is exercised with more than one capability entry. A picker that lists audio inputs reads whatever the browser reports, and the fake devices supply that list, so only the presence of a populated picker compares across the two sides.",
+      "capability": "fake-media",
+      "tierCeiling": "present"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-2
+title: After a one-line change to services/api/src/version.ts, env_up returns ready within 90 seconds, the home page shows the new string, and exactly one service's build reason isn't present; a repeat env_up returns within 1 second
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-8.test.ts

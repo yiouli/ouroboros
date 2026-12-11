@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: swp-3
+title: An instance whose snapshot is still pending is not terminated, and a snapshot that fails is retried on the next run while the instance stays
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/sweeper.test.ts

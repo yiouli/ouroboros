@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# One `slack run` for this project. The first run creates the app ("<name> (local)") in the
+# workspace and installs it; later runs reuse it. The CLI then launches bin/start with the tokens.
+set -euo pipefail
+
+project="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$project"
+
+slack="${SLACK_CMD:-$HOME/.slack/bin/slack}"
+team="$(sed -n 's/^BOT_TEAM_ID=//p' bot.env)"
+[ -n "$team" ] || { echo "run: BOT_TEAM_ID is missing from bot.env" >&2; exit 2; }
+
+# Reuse the app this project already created for the team, if any.
+app="$(python3 - "$team" <<'PY'
+import json, sys
+team = sys.argv[1]
+try:
+    data = json.load(open(".slack/apps.dev.json"))
+except (OSError, ValueError):
+    sys.exit(0)
+def walk(o):
+    if isinstance(o, dict):
+        if o.get("app_id") and o.get("team_id") == team:
+            print(o["app_id"]); sys.exit(0)
+        for v in o.values(): walk(v)
+    elif isinstance(o, list):
+        for v in o: walk(v)
+walk(data)
+PY
+)"
+if [ -n "$app" ]; then target=(--app "$app"); else target=(--team "$team"); fi
+
+exec "$slack" run --skip-update --hide-triggers --manifest-source local \
+  --org-workspace-grant all "${target[@]}" </dev/null

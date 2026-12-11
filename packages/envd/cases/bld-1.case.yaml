@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-1
+title: One builder VM per (machine, region), created on the first build and tagged pixie:managed, pixie:machine and pixie:role=builder; m7i.4xlarge default, 50 GB root, and an encrypted 500 GB gp3 data volume with DeleteOnTermination=false
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/builder-vm.test.ts

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: life-2
+title: Provision and wake arm shutdown -h +(idle_ttl+30m); extend jobs re-arm it at most every 15 minutes; start fails with a policy error when inspectHost shows no armed timer
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle-rules.test.ts

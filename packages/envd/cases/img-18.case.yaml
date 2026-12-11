@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-18
+title: Build-time services start on first use with --restart unless-stopped and a volume, pass ready.http before admission, give each build a 128-bit token (403 otherwise) and its inputs and report, are replaced on a new digest once unused, and expand {{services.<name>.url}} in args
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/e2e/image-api.e2e.test.ts

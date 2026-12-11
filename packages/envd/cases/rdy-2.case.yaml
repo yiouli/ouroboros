@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: rdy-2
+title: The start runs detached under setsid nohup flock boot.lock and writes its exit code to the bootId marker, so an SSH drop can't kill it (proven only with fakes since the self-hosted EC2 suites went, GH-1003)
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ec2.test.ts

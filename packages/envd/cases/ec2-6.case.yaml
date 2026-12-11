@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ec2-6
+title: SSH retries a connection that closed before its handshake, and a throttled StartSession, three times with backoff, and never retries any other failing ProxyCommand
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ec2.test.ts

@@ -1,0 +1,75 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  The Pixie account sweeper (design §12.5) in one more region an account executor serves, deployed by the account
+  stack's StackSet (design §13.4): it stops, snapshots and deletes that executor's resources whose holds ran out.
+
+Parameters:
+  ExecutorId:
+    Type: String
+    AllowedPattern: "^ex-[0-9a-f]{8}$"
+  SweeperRoleArn:
+    Type: String
+    Description: The account stack's sweeper role, narrowed to pixie:machine=<ExecutorId> in every region.
+
+Resources:
+  SweeperLog:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/pixie-envd-sweeper-${ExecutorId}"
+      RetentionInDays: 30
+  Sweeper:
+    Type: AWS::Lambda::Function
+    DependsOn: [SweeperLog]
+    Properties:
+      FunctionName: !Sub "pixie-envd-sweeper-${ExecutorId}"
+      Description: The Pixie account sweeper (design §12.5), for this executor's resources only
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Timeout: 300
+      MemorySize: 256
+      Role: !Ref SweeperRoleArn
+      Environment:
+        Variables:
+          MODE: enforce
+          MACHINE: !Ref ExecutorId
+          PARAMETER: !Sub "/pixie/sweeper/${ExecutorId}/last-run"
+      Code:
+        ZipFile: |
+          // @SWEEPER_JS@ (build:executor puts the bundled sweeper here)
+          exports.handler = async () => { throw new Error("this template wasn't built by build:executor"); };
+  SweeperSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Runs the Pixie account sweeper every 15 minutes
+      ScheduleExpression: rate(15 minutes)
+      State: ENABLED
+      Targets: [{ Id: sweeper, Arn: !GetAtt Sweeper.Arn }]
+  SweeperInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Sweeper
+      Action: "lambda:InvokeFunction"
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt SweeperSchedule.Arn
+  SweeperErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The Pixie account sweeper failed a run; what the executor left may outlive its hold
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref Sweeper }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  SweeperParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/pixie/sweeper/${ExecutorId}/last-run"
+      Type: String
+      Value: '{"installed":true}'
+      Description: The Pixie account sweeper's last run; the executor creates nothing in a region without it

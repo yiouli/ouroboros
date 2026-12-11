@@ -1,0 +1,399 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Overview, WorkCard } from "@pixie/command-center-relay";
+import { FakeMessenger } from "@pixie/command-center-relay/testing";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { agentRoutes, type AgentToolsDeps } from "./AgentTools.ts";
+import { OwnerThreads, PASSING_ON } from "./OwnerThreads.ts";
+import { DEFAULT_SETTINGS } from "./settings.ts";
+import type { SessionFacts, Snapshot, WorkFacts } from "./Snapshot.ts";
+import { SupervisorDb } from "./SupervisorDb.ts";
+
+const T0 = new Date(2026, 11, 9, 14, 5).getTime();
+const ROOT = "1765289100.000100";
+const AGENT = "agent-session";
+const TOKEN = "agent-token";
+
+const session = (over: Partial<SessionFacts> = {}): SessionFacts => ({
+  id: "s1",
+  projectDir: "/work/app",
+  projectName: "app",
+  folder: "/work/app",
+  title: "Supervisor build",
+  status: "working",
+  process: "command_center",
+  processStartedAt: T0,
+  processSeenAt: T0,
+  lastEntryAt: T0,
+  lastMessage: null,
+  usageResetsAt: null,
+  firstRunAt: T0,
+  workId: "w1",
+  ...over,
+});
+
+const work = (over: Partial<WorkFacts> = {}): WorkFacts => ({
+  id: "w1",
+  projectDir: "/work/app",
+  ticket: "GH-717",
+  stage: "building",
+  requirements: "",
+  designs: [],
+  criteria: [],
+  tasks: [],
+  prs: [],
+  blockers: [],
+  updatedAt: T0,
+  sessions: ["s1"],
+  ticketView: null,
+  ticketReadAt: null,
+  ticketReadFor: null,
+  pullRequests: [],
+  trackerError: null,
+  readyPrs: [],
+  prsRead: true,
+  ...over,
+  reached: over.reached ?? over.stage ?? "building",
+});
+
+const snapshot: Snapshot = {
+  at: T0,
+  sessions: { s1: session() },
+  work: {
+    w1: work(),
+    w9: work({ id: "w9", ticket: "GH-600", stage: "delivered", sessions: [] }),
+  },
+  obErrors: {},
+};
+
+const overview: Overview = {
+  at: T0,
+  counts: { needsYou: 0, inProgress: 1, delivered: 1 },
+  groups: [],
+  more: 0,
+};
+
+const card: WorkCard = {
+  workKey: "work:w1",
+  state: "in_progress",
+  name: "GH-717",
+  title: null,
+  link: null,
+  stage: "Building",
+  progress: { done: 4, total: 9 },
+  actions: [],
+  pullRequests: [],
+  latest: null,
+  dive: null,
+};
+
+const setup = (
+  o: {
+    busy?: { sessionId: string; dir: string }[];
+    startResult?: { started: boolean; message?: string };
+  } = {},
+) => {
+  const busy = o.busy ?? [];
+  const startResult = o.startResult ?? { started: true };
+  const updatesStarted: boolean[] = [];
+  const messenger = new FakeMessenger();
+  const db = SupervisorDb.open(
+    join(mkdtempSync(join(tmpdir(), "cc-agent-tools-")), "supervisor.db"),
+  );
+  db.saveSnapshot(snapshot, () => T0);
+  db.addAgentThread(ROOT, AGENT, T0);
+  const sent: { sessionId: string; text: string }[] = [];
+  const started: { dir: string; firstMessage: string }[] = [];
+  const abandoned: string[] = [];
+  const owner = new OwnerThreads({
+    messenger,
+    db,
+    machine: "yol-desktop",
+    log: () => {},
+    now: () => T0,
+    settings: () => DEFAULT_SETTINGS,
+    owners: ["U0OWNER"],
+    projects: () => [
+      { name: "pixie-swe", dir: "/work/pixie-swe" },
+      { name: "ouroboros", dir: "/work/ouroboros" },
+    ],
+    startSession: (s) => {
+      started.push(s);
+      return Promise.resolve({ sessionId: "new-session" });
+    },
+    overview: () => overview,
+    abandon: (_dir, workId) => {
+      abandoned.push(workId);
+      return Promise.resolve();
+    },
+    runner: {
+      send: (sessionId, text) => {
+        sent.push({ sessionId, text });
+        return Promise.resolve("sent");
+      },
+      inTurn: () => false,
+      takeOver: () => Promise.resolve(),
+    },
+    peers: () => Promise.resolve(null),
+    entries: () => [{ kind: "reply", text: "Tests pass; opening the PR.", uuid: "u1", at: T0 }],
+  });
+  const deps: AgentToolsDeps = {
+    owner,
+    projects: () => [
+      { name: "pixie-swe", dir: "/work/pixie-swe" },
+      { name: "ouroboros", dir: "/work/ouroboros" },
+    ],
+    card: async (key) => (key === "work:w1" ? card : null),
+    updates: {
+      check: async () => '{"outdated":true,"plugin":{"installed":"aaa","latest":"bbb"}}',
+      start: async (force) => {
+        updatesStarted.push(force);
+        return startResult;
+      },
+      busy: () => busy,
+    },
+  };
+  const app = agentRoutes({
+    sessionOfToken: (token) => (token === TOKEN ? AGENT : token === "build-token" ? "s1" : null),
+    host: () => ({ deps, rootOf: (sessionId) => db.agentRootOf(sessionId) }),
+  });
+  let id = 0;
+  const rpc = async (method: string, params: object = {}, token = TOKEN) =>
+    app.request("/mcp", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+    });
+  const call = async (name: string, args: object = {}) => {
+    const res = await rpc("tools/call", { name, arguments: args });
+    const body = z
+      .object({
+        result: z.object({
+          content: z.array(z.object({ text: z.string() })),
+          isError: z.boolean().optional(),
+        }),
+      })
+      .parse(await res.json());
+    return {
+      text: body.result.content.map((c) => c.text).join("\n"),
+      isError: body.result.isError === true,
+    };
+  };
+  /** The direct messages posted, as text, thread root and buttons. */
+  const dms = () =>
+    messenger.posts.flatMap((p) =>
+      p.message.kind === "mrkdwn"
+        ? [{ text: p.message.text, thread: p.thread.root, buttons: p.message.buttons }]
+        : [],
+    );
+  return { db, messenger, sent, started, abandoned, updatesStarted, rpc, call, dms };
+};
+
+describe("the supervisor agent's tools (GH-1099)", () => {
+  it("lists every tool to an agent session's token", async () => {
+    const { rpc } = setup();
+    const body = z
+      .object({ result: z.object({ tools: z.array(z.object({ name: z.string() })) }) })
+      .parse(await (await rpc("tools/list")).json());
+    expect(body.result.tools.map((t) => t.name).sort()).toEqual(
+      [
+        "abandon",
+        "ask_choice",
+        "check_updates",
+        "update",
+        "dive",
+        "cancel_watch",
+        "list_projects",
+        "list_watches",
+        "list_work",
+        "reply",
+        "send_to_session",
+        "show_overview",
+        "show_status",
+        "start_session",
+        "watch",
+        "work_details",
+      ].sort(),
+    );
+  });
+
+  it("refuses a build session's token and an unknown one", async () => {
+    const { rpc } = setup();
+    expect((await rpc("tools/list", {}, "build-token")).status).toBe(401);
+    expect((await rpc("tools/list", {}, "nope")).status).toBe(401);
+  });
+
+  it("answers initialize with its server name", async () => {
+    const { rpc } = setup();
+    const body = z
+      .object({ result: z.object({ serverInfo: z.object({ name: z.string() }) }) })
+      .parse(await (await rpc("initialize", { protocolVersion: "2025-06-18" })).json());
+    expect(body.result.serverInfo.name).toBe("supervisor");
+  });
+
+  it("posts a reply in the agent's own thread", async () => {
+    const { call, dms } = setup();
+    await call("reply", { text: "Two builds are going." });
+    expect(dms()).toContainEqual(
+      expect.objectContaining({ text: "Two builds are going.", thread: ROOT }),
+    );
+  });
+
+  it("lists only the work in progress, each with its key", async () => {
+    const { call } = setup();
+    const { text } = await call("list_work");
+    expect(text).toContain("work:w1");
+    expect(text).toContain("GH-717");
+    expect(text).not.toContain("GH-600");
+  });
+
+  it("gives a build's details, its session's last replies included, by ticket", async () => {
+    const { call } = setup();
+    const { text } = await call("work_details", { work: "GH-717" });
+    expect(text).toContain("Tests pass; opening the PR.");
+  });
+
+  it("posts the work overview in the agent's thread", async () => {
+    const { call, messenger } = setup();
+    await call("show_overview");
+    const posted = messenger.posts.find((p) => p.message.kind === "overview");
+    expect(posted?.thread.root).toBe(ROOT);
+    expect(posted?.message).toEqual({ kind: "overview", overview });
+  });
+
+  it("posts a build's status card in the agent's thread", async () => {
+    const { call, messenger } = setup();
+    await call("show_status", { work: "GH-717" });
+    expect(messenger.posts.map((p) => [p.thread.root, p.message])).toEqual([
+      [ROOT, { kind: "workCard", card }],
+    ]);
+  });
+
+  it("asks a question with one button per option", async () => {
+    const { call, dms } = setup();
+    await call("ask_choice", { question: "Which project?", options: ["pixie-swe", "ouroboros"] });
+    const dm = dms().find((d) => d.text === "Which project?");
+    expect(dm?.thread).toBe(ROOT);
+    expect(dm?.buttons?.map((b) => [b.action, b.label])).toEqual([
+      ["agent_choice", "pixie-swe"],
+      ["agent_choice", "ouroboros"],
+    ]);
+  });
+
+  it("starts a session in a named project with the task as its first message", async () => {
+    const { call, started, dms } = setup();
+    const { text } = await call("start_session", {
+      project: "ouroboros",
+      task: "Fix the flaky login test",
+    });
+    expect(started).toEqual([{ dir: "/work/ouroboros", firstMessage: "Fix the flaky login test" }]);
+    expect(text).toContain("new-session");
+    expect(
+      dms().some(
+        (d) => d.thread === ROOT && d.text.startsWith("I started a session in *ouroboros*"),
+      ),
+    ).toBe(true);
+  });
+
+  it("starts nothing for a project it doesn't know", async () => {
+    const { call, started } = setup();
+    const { isError } = await call("start_session", { project: "nowhere", task: "x" });
+    expect(started).toEqual([]);
+    expect(isError).toBe(true);
+  });
+
+  it("posts a Dive in button for a build's session in the agent's thread", async () => {
+    const { call, messenger } = setup();
+    const { isError } = await call("dive", { work: "GH-717" });
+    expect(isError).toBe(false);
+    const post = messenger.posts.at(-1);
+    expect(post?.thread.root).toBe(ROOT);
+    expect(post?.message).toMatchObject({
+      buttons: [{ action: "dive", label: "Dive in", value: "s1", dive: true }],
+    });
+  });
+
+  it("passes the owner's words to the build's session unchanged, asking for an answer, and says it was delivered", async () => {
+    const { call, sent, dms } = setup();
+    await call("send_to_session", { work: "GH-717", words: "use us-west-2" });
+    expect(sent).toEqual([
+      {
+        sessionId: "s1",
+        text: `${PASSING_ON}:\n\nuse us-west-2\n\nAnswer in one short paragraph, which the supervisor passes back to the owner. Then carry on.`,
+      },
+    ]);
+    expect(
+      dms().some((d) => d.thread === ROOT && d.text.startsWith("Delivered to the session")),
+    ).toBe(true);
+  });
+
+  it("abandons a build with ob and tells its session to stop", async () => {
+    const { call, abandoned, sent } = setup();
+    await call("abandon", { work: "GH-717" });
+    expect(abandoned).toEqual(["w1"]);
+    expect(sent[0]?.text).toContain("The owner abandoned this work.");
+  });
+
+  it("watches a build for a point in its thread, lists it, and cancels only its own thread's watches", async () => {
+    const { call, db } = setup();
+    expect((await call("watch", { work: "GH-717", point: "design" })).text).toContain('"id": 1');
+    expect(db.watches()).toEqual([{ id: 1, root: ROOT, work_key: "work:w1", point: "design" }]);
+    expect((await call("list_watches")).text).toContain('"point": "design"');
+    const other = db.addWatch("1765289999.000100", "work:w1", "merged", T0);
+    expect((await call("cancel_watch", { id: other })).isError).toBe(true);
+    expect((await call("cancel_watch", { id: 1 })).text).toBe("cancelled");
+    expect(db.watches().map((w) => w.root)).toEqual(["1765289999.000100"]);
+  });
+
+  it("refuses to watch for a point it doesn't know", async () => {
+    const { call, db } = setup();
+    expect((await call("watch", { work: "GH-717", point: "lunch" })).isError).toBe(true);
+    expect(db.watches()).toEqual([]);
+  });
+
+  it("says so when it can't find the work named", async () => {
+    const { call } = setup();
+    const { isError, text } = await call("dive", { work: "GH-999" });
+    expect(isError).toBe(true);
+    expect(text).toContain("GH-999");
+  });
+});
+
+describe("the supervisor agent's update tools", () => {
+  it("check_updates gives ob's own status", async () => {
+    const { call } = setup();
+    expect((await call("check_updates")).text).toContain('"latest":"bbb"');
+  });
+
+  it("update starts the update when no session is mid-turn", async () => {
+    const { call, updatesStarted } = setup();
+    const r = await call("update");
+    expect(r.isError).toBe(false);
+    expect(updatesStarted).toEqual([false]);
+  });
+
+  it("update without force starts nothing while a session is mid-turn, and names it", async () => {
+    const { call, updatesStarted } = setup({ busy: [{ sessionId: "s1", dir: "/work/pixie-swe" }] });
+    const r = await call("update");
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("1 session");
+    expect(r.text).toContain("s1");
+    expect(r.text).toContain("force");
+    expect(updatesStarted).toEqual([]);
+  });
+
+  it("update with force starts the forced update while sessions are mid-turn", async () => {
+    const { call, updatesStarted } = setup({ busy: [{ sessionId: "s1", dir: "/work/pixie-swe" }] });
+    expect((await call("update", { force: true })).isError).toBe(false);
+    expect(updatesStarted).toEqual([true]);
+  });
+
+  it("update says why when the update didn't start", async () => {
+    const { call } = setup({ startResult: { started: false, message: "no systemd here" } });
+    const r = await call("update");
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("no systemd here");
+  });
+});

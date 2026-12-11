@@ -1,0 +1,388 @@
+{
+  "surface": "ouroboros",
+  "design": "docs/ouroboros/structure.md",
+  "scope": "docs/surfaces/ouroboros/scope.md",
+  "gate": "pnpm --filter @pixie/ob-cli typecheck && pnpm --filter @pixie/ob-cli test && pnpm --filter @pixie/envd typecheck && pnpm --filter @pixie/envd test && pnpm --filter @pixie/ouroboros-engine typecheck && pnpm --filter @pixie/ouroboros-engine test && pnpm --filter @pixie/ouroboros-engine bundle:check && bash tests/ouroboros/run-all.sh && bash tests/ouroboros/evals.sh --all && OB_LIVE=1 bash tests/ouroboros/e2e/run.sh fix fix-agent investigate report build build-surface simulate",
+  "baseBranch": "feat/ouroboros-v2",
+  "sprints": [
+    {
+      "id": "S1",
+      "title": "The plugin mechanics ouroboros depends on are proven on the installed Claude Code, or replaced by their fallbacks",
+      "status": "done",
+      "ticket": "#31",
+      "closes": [
+        "risk-skill-call",
+        "risk-hook-root",
+        "risk-hook-compact",
+        "risk-agent-tools",
+        "risk-relay-mcp"
+      ],
+      "gate": "bash tests/ouroboros/spikes/run.sh",
+      "green": "Prints one line per structure.md \u00a713 mechanic (Skill-tool call into an internal plugin skill, ${CLAUDE_PLUGIN_ROOT} in a skill-frontmatter hook, hook survival across /compact, a plugin agent's tool list naming plugin MCP tools, plugin MCP servers under --strict-mcp-config) reading PASS, or FAIL with the fallback recorded in decisions.md and structure.md, and exits 0. claude plugin validate --strict passes on the spike plugin",
+      "note": "PR #47 merged into feat/ouroboros; the merge tree equals the tested branch tree, so the gate result stands"
+    },
+    {
+      "id": "S2",
+      "title": "A project's settings are read, migrated, validated and explained to a skill through one command",
+      "status": "done",
+      "ticket": "#32",
+      "closes": [
+        "PRF-1",
+        "PRF-2",
+        "PRF-3",
+        "PRF-4",
+        "PRF-7",
+        "PRF-8"
+      ],
+      "gate": "pnpm --filter @pixie/ob-cli typecheck && pnpm --filter @pixie/ob-cli test",
+      "green": "tsc exits 0. vitest passes the read-path tests (an older profile migrates and is written back, a newer one is refused, an invalid field is reported with its fix, defaults are filled, the local file deep-merges), context rendering from x-used-by with UNCONFIRMED marks and notes labeled as context, set refusing an unknown field and keeping comments, and the schema-discipline tests (every field has a user, a fixture per schema version migrates, a schema change without a version bump fails)",
+      "note": "PR #48 merged; merge tree equals the tested branch tree"
+    },
+    {
+      "id": "S3",
+      "title": "A repo gets a profile without a setup step, and a pixie-swe project migrates in one command",
+      "status": "done",
+      "ticket": "#33",
+      "closes": [
+        "PRF-5",
+        "PRF-6"
+      ],
+      "gate": "pnpm --filter @pixie/ob-cli typecheck && pnpm --filter @pixie/ob-cli test",
+      "green": "Detector tests pass on fixture repos (a pnpm monorepo, a Python project, a repo with commitlint and husky): every detected value lands in meta.unconfirmed, never-guess fields stay empty, context bootstraps only the missing section, and redetect re-runs one field. init creates .ouroboros/ and gitignores profile.local.yaml. migrate --from-pixie-swe turns the pixie-swe _dummy profiles into one valid profile with every variable mapped and the procedural NOTES lines listed",
+      "note": "PR #49 merged; merge tree equals the tested branch tree"
+    },
+    {
+      "id": "S4",
+      "title": "One bundled ob command carries the profile, work records and the hooks fix and build will register",
+      "status": "done",
+      "ticket": "#34",
+      "closes": [
+        "PRF-9",
+        "WRK-1",
+        "HK-1",
+        "HK-2",
+        "HK-3",
+        "MCP-1"
+      ],
+      "gate": "pnpm --filter @pixie/ob-cli test && pnpm --filter @pixie/ob-cli bundle:check",
+      "green": "Work-record and state-home tests pass. The finish-task tests ported from pixie-swe's hooks/tests (with the once-per-prompt loop guard) and the push-guard tests ported from engines/push-guard/tests pass, each with its teeth case. The envd passthrough exits 0 when pixie-env-hook is absent. bundle:check rebuilds plugins/ouroboros/bin/ob, fails if it differs from the committed file, and runs it from a directory with no node_modules. ob mcp-config prints a file that, passed with --strict-mcp-config, exposes the plugin's tools under their plugin names",
+      "note": "PR #50 merged; merge tree equals the tested branch tree"
+    },
+    {
+      "id": "S5",
+      "title": "The ob plugin installs, changes nothing until a command runs, and /ob:help sets a project up and checks it",
+      "status": "done",
+      "ticket": "#35",
+      "closes": [
+        "PLG-1",
+        "PLG-2",
+        "PLG-3",
+        "PLG-5",
+        "HLP-2",
+        "HLP-3",
+        "HLP-4",
+        "HLP-5",
+        "SKL-clean-claude-env"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh && bash tests/ouroboros/evals.sh help footprint",
+      "green": "run-all passes claude plugin validate --strict, lint-skills.sh and its teeth mode (every mutated copy fails), and the doctor and clean-claude-env suites. The help eval passes with teeth: setup writes .ouroboros/ and asks only about unconfirmed fields, and the doctor names each missing dependency. The footprint eval, run in a clean Claude Code with ob installed, shows no ouroboros hook and no z- skill or agent in sessions given ordinary coding prompts",
+      "note": "PR #51 merged; merge tree equals the tested branch tree"
+    },
+    {
+      "id": "S6",
+      "title": "envd gives agents a signed-in identity, scenario and evidence lookups, a scoped token, a browser that waits for its environment, and instructions free of behavioral rules",
+      "status": "done",
+      "ticket": "#36",
+      "closes": [
+        "ENV-1",
+        "ENV-2",
+        "ENV-3",
+        "ENV-4",
+        "ENV-5"
+      ],
+      "gate": "pnpm --filter @pixie/envd typecheck && pnpm --filter @pixie/envd test",
+      "green": "tsc exits 0. The MCP tests cover env_identity, verify_list and evidence_get. A token test proves pixie-env-mcp without PIXIE_ENV_TOKEN gets an agent-scoped token and never cli.token's admin verbs. pixie-env-browser-mcp starts with no environment and attaches on its first call. The instructions test fails on any imperative rule outside the tool descriptions",
+      "note": "PR #52 merged; merge tree equals the tested branch tree"
+    },
+    {
+      "id": "S7",
+      "title": "fix and build can turn work into a clean PR stack and review it against the project's checklist",
+      "status": "done",
+      "ticket": "#37",
+      "closes": [
+        "SKL-create-pr",
+        "SKL-code-review",
+        "PLG-4"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh create-pr code-review && bash tests/ouroboros/evals.sh z-source-control-create-pr z-verification-code-review",
+      "green": "The create-pr and review-pr suites ported from pixie-swe pass against the fixture profile, and the lint confirms both skills' internal frontmatter. Graded evals pass with teeth: create-pr splits unrelated changes into separate commits under the line cap and never pushes without confirmation when no command authorized it; code-review loads only the sections the diff's paths select and reports each finding with file:line",
+      "note": "PR #53 merged; merge tree equals the tested branch tree"
+    },
+    {
+      "id": "S8",
+      "title": "A stack of PRs lands bottom-up through the lander agent, and never without an approval",
+      "status": "done",
+      "ticket": "#38",
+      "closes": [
+        "SKL-land",
+        "AGT-lander",
+        "PLG-7"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh land && bash tests/ouroboros/evals.sh z-source-control-land lander",
+      "green": "The lps.py plan tests ported from land-pr-stack pass: one request per PR, merge only with an approval from someone other than the author, a commit after an approval voids it. The lander eval passes with teeth: given a green PR with no approval, it requests review and does not merge. The lint confirms every agent description names the skill that spawns it",
+      "note": "PR #54 merged; merge tree equals the tested branch tree"
+    },
+    {
+      "id": "S9",
+      "title": "fix and build get an environment per branch, a deploy confirmed on the environment, and watches that wake on every outcome",
+      "status": "done",
+      "ticket": "#39",
+      "closes": [
+        "SKL-environment",
+        "SKL-deploy",
+        "SKL-monitor",
+        "PLG-6",
+        "GL-2"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh deploy environment && bash tests/ouroboros/evals.sh z-devops-environment z-devops-deploy z-devops-monitor && OB_LIVE=1 bash tests/ouroboros/e2e/run.sh environment",
+      "green": "preview-deploy's guard suite passes as z-devops-deploy. Evals pass with teeth: environment uses the runbook when the provider is runbook and never starts a local stack when core.machine.local_stack is forbidden; deploy confirms the deployed version contains the merge; monitor arms success, failure, timeout and abort. The live run brings envd's hello-stack up through the pixie-env tools, runs verify_run, tears it down, and pixie-env list shows nothing left",
+      "note": "PR #55 merged; merge tree equals the tested branch tree"
+    },
+    {
+      "id": "S10",
+      "title": "The engineering guidelines load with the steps that use them: test-first implementation, reader-first writing, tickets and root-cause replies",
+      "status": "done",
+      "ticket": "#40",
+      "closes": [
+        "SKL-implement",
+        "SKL-writing-style",
+        "SKL-tracker",
+        "SKL-rca-reply",
+        "AGT-hypothesis",
+        "GL-1"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh guidelines && bash tests/ouroboros/evals.sh z-development-implement z-communication-writing-style z-communication-tracker z-communication-rca-reply hypothesis",
+      "green": "The guidelines suite confirms every rule in structure.md \u00a77 has its anchor text in its home skill, and that nothing in the plugin injects guidance at session start. Evals pass with teeth: implement creates a worktree, commits a failing test before the fix and runs only the touched tests; writing-style catches each of the five plain-style rules; tracker creates the ticket before investigating; rca-reply never posts without a yes; hypothesis returns claims each with a falsifier",
+      "note": "PR #56 merged; merge tree equals the tested branch tree"
+    },
+    {
+      "id": "S11",
+      "title": "Changes to web, API and plugin products come with proof a reviewer can check",
+      "status": "done",
+      "ticket": "#41",
+      "closes": [
+        "SKL-e2e-proof",
+        "VER-1"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh e2e-proof && bash tests/ouroboros/evals.sh z-verification-e2e-proof",
+      "green": "proofkit's suite (real ffmpeg GIF, mocked attach), check-dwells with its teeth, and the recording-coverage and recording-judge tests ported from verify-test-claim pass. The eval passes with teeth: a web change gets one paced clip per use case with a checked end frame, an API change cites the verify_run manifest instead of a clip, and a plugin change gets a clean-claude-env transcript",
+      "note": "PR #57 merged; merge tree equals the tested branch tree"
+    },
+    {
+      "id": "S12",
+      "title": "/ob:fix takes a reported bug to a merged, deployed and proven fix, and tells the reporter",
+      "status": "done",
+      "ticket": "#42",
+      "closes": [
+        "FIX-1",
+        "FIX-2",
+        "FIX-3",
+        "FIX-4"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh fix && OB_LIVE=1 bash tests/ouroboros/e2e/run.sh fix && bash tests/ouroboros/evals.sh fix",
+      "green": "The e2e run drives /ob:fix headless in a clean Claude Code on the tiny-shop fixture (seeded bug, local bare remote, fake gh and tracker, runbook environment) and every check passes: ticket created before investigation, failing test committed before the fix, one PR with the required body sections, no merge until an approval exists, deploy confirmed against the runbook's version check, no root-cause reply sent without a yes, the work record advanced through all ten phases, and the Stop hook registered only after /ob:fix ran. The fix eval passes with teeth against a copy of the skill with test-first removed. Agent-behavior and design-gap reports get a plain statement that those paths are not available yet",
+      "note": "PR #58 merged; merge tree equals the tested branch tree"
+    },
+    {
+      "id": "S13",
+      "title": "/ob:investigate answers with evidence and changes nothing, and /ob:report gathers, writes and sends updates on approval",
+      "status": "done",
+      "ticket": "#43",
+      "closes": [
+        "INV-1",
+        "INV-2",
+        "INV-3",
+        "RPT-1",
+        "RPT-2",
+        "RPT-3",
+        "SKL-status-update",
+        "SKL-share-proof",
+        "SKL-stats"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh stats share-proof status-update investigate report && bash tests/ouroboros/evals.sh investigate report z-communication-status-update && OB_LIVE=1 bash tests/ouroboros/e2e/run.sh investigate report",
+      "green": "The loc-stats, send-videos-for-review and update-writing-style suites pass as their ouroboros skills. Evals pass with teeth: investigate cites file:line or log evidence for each finding, edits nothing, posts nothing and names the next command; report gathers from work records and gh, writes the requested format, sends nothing without a yes, and uses the relay report tool when RELAY_SESSION_TOKEN is set. The e2e run answers a why-question on tiny-shop and reports on the work record the fix e2e left behind",
+      "note": "PR #59 merged; merge tree equals the tested branch tree"
+    },
+    {
+      "id": "S14",
+      "title": "/ob:build delivers a change or a stacked feature, and /ob:help routes any request to the right command",
+      "status": "done",
+      "ticket": "#44",
+      "closes": [
+        "BLD-1",
+        "BLD-2",
+        "BLD-3",
+        "SKL-system-design",
+        "SKL-long-lived-branch",
+        "HLP-1"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh && bash tests/ouroboros/evals.sh --all && OB_LIVE=1 bash tests/ouroboros/e2e/run.sh build",
+      "green": "The design-doc checker suite and the long-lived-branch and carve-guard suites pass as their ouroboros skills. The build e2e on tiny-shop sizes a one-line request as a change (one PR) and a two-part request as a feature (a design doc that passes check-design-doc.mjs, two stacked PRs, landing handed to the lander). help routes every request in a 12-request routing set to the expected command. Every eval target in tests/ouroboros passes with teeth",
+      "note": "PR #60 squash-merged; merge tree equals the tested branch tree. Every V1 sprint is done; feat/ouroboros is ready for review into main"
+    },
+    {
+      "id": "S15",
+      "title": "A surface's sources are read in full into an inventory, and the inventory becomes a scoped plan with a gate per sprint",
+      "status": "done",
+      "ticket": "#67",
+      "closes": [
+        "SKL-intake",
+        "SKL-plan"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh z-product-intake z-development-plan guidelines && bash tests/ouroboros/evals.sh z-product-intake z-development-plan",
+      "green": "The surface-intake and surface-plan suites pass as z-product-intake and z-development-plan, rewired to the fixture profile. Evals pass with teeth. Intake refuses to derive an inventory while a source is blocked, and re-derives an inventory older than design-context.md. Plan gives every sprint a gate command and a green line, sets the surface gate, refuses a second in-progress sprint, decides the four boundary cases (modal, iframe, delegation, data read) and records each in decisions.md, and stops for acceptance without writing specs. A copy of intake without gate 0, and a copy of plan that drops the gate field, each fail. The z-development-plan guideline anchors are strict",
+      "note": "PR #79 squash-merged into feat/ouroboros-v2; the merge tree equals the tested branch tree, so the gate result stands. Gate: harness 7/7; intake derive 3/3, blocked 3/3, stale 3/3 (teeth 0/3); plan 2/3, replan 2/3 (teeth 0/3)"
+    },
+    {
+      "id": "S16",
+      "title": "/ob:build takes a surface from its sources to sprints that land one at a time, each re-confirmed on merged code",
+      "status": "done",
+      "ticket": "#68",
+      "closes": [
+        "SKL-sprint",
+        "BLD-4"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh z-development-sprint build guidelines && bash tests/ouroboros/evals.sh z-development-sprint build && OB_LIVE=1 bash tests/ouroboros/e2e/run.sh build build-surface",
+      "green": "The sprint-exec suite passes as z-development-sprint. Evals pass with teeth. Sprint refuses to start while another sprint is in progress, runs the duplicate-work and premise checks before writing code, stacks its PR on the previous sprint's branch, hands landing to the lander, and marks a sprint done only after the gate passes on merged code or the merge tree equals the tested tree. The build-surface e2e drives /ob:build on a two-sprint fixture surface: it is sized as a surface, intake and plan write their files and stop, and after the user's acceptance S1 lands with its gate re-confirmed before S2 starts. The build e2e for a change and a feature still passes. A live dry run on a scratch worktree of this repo sizes \"BYOC for envd\" as a surface and stops at scope acceptance with a plan whose sprints each carry a gate. build's surface row no longer says not available; it names the coverage and audit gates as not available yet",
+      "note": "PR #80 squash-merged into feat/ouroboros-v2; the merge tree equals the tested branch tree, so the gate result stands. Gate: harness 7/7; build evals 3/3 per scenario (teeth 0/3); sprint evals slot-taken 3/3, stack 2/3, reconfirm 3/3 (teeth 0/3, 1/3); e2e build 3/3 runs, build-surface all checks (receipts landed, BYOC dry run planned)"
+    },
+    {
+      "id": "S17",
+      "title": "The engine package exists, ships inside the plugin with no install step, and runs every graded eval",
+      "status": "done",
+      "ticket": "#69",
+      "closes": [
+        "ENG-1",
+        "ENG-2",
+        "ENG-evals"
+      ],
+      "gate": "pnpm --filter @pixie/ouroboros-engine typecheck && pnpm --filter @pixie/ouroboros-engine test && pnpm --filter @pixie/ouroboros-engine bundle:check && bash tests/ouroboros/run-all.sh help && bash tests/ouroboros/evals.sh --all",
+      "green": "eval-kit's suite passes as the engine's evals module, and the CLI and the MCP server list the same eval verbs. bundle:check rebuilds the engine bundle in plugins/ouroboros/bin/, fails if it differs from the committed file, and runs it from a directory with no node_modules. .mcp.json starts the engine through bin/ob, and help's doctor reports its version. The footprint eval still shows no added behavior in a session that runs no /ob: command. tests/ouroboros/evals.sh runs on the engine, with V1's plugin-session driver as a driver kind beside eval-kit's headless prompt driver, and every V1 eval target passes with its teeth",
+      "note": "PR #83 squash-merged into feat/ouroboros-v2; the merge tree equals the tested branch tree, so the gate result stands. Gate: engine typecheck, 42 tests, bundle:check, harness; every eval target PASS on the engine with teeth (e2e-proof after ffmpeg was reinstalled)"
+    },
+    {
+      "id": "S18",
+      "title": "Human corrections become eval cases through one path, and a skill can add a graded eval target",
+      "status": "done",
+      "ticket": "#70",
+      "closes": [
+        "ENG-labels",
+        "ENG-review",
+        "SKL-evals"
+      ],
+      "gate": "pnpm --filter @pixie/ouroboros-engine typecheck && pnpm --filter @pixie/ouroboros-engine test && bash tests/ouroboros/run-all.sh z-verification-evals && bash tests/ouroboros/evals.sh z-verification-evals",
+      "green": "The labels and review-kit suites pass as engine modules. A review page writes the one feedback format and labels ingests it. labels audit fails on a correction no eval case covers. The z-verification-evals eval passes with teeth: the skill adds a target whose snapshot of the corrected artifact fails, grades blind over three samples, and routes a correction through labels rather than prose",
+      "note": "PR #84 squash-merged into feat/ouroboros-v2; the merge tree equals the tested branch tree, so the gate result stands. Gate: engine 45 tests; harness 32/32; evals add-target 3/3, chat-correction 3/3, teeth 0/3"
+    },
+    {
+      "id": "S19",
+      "title": "The engine reconciles requirements, catalog and evidence on one row model",
+      "status": "done",
+      "ticket": "#71",
+      "closes": [
+        "ENG-coverage",
+        "ENG-rowmodel"
+      ],
+      "gate": "pnpm --filter @pixie/ouroboros-engine typecheck && pnpm --filter @pixie/ouroboros-engine test",
+      "green": "coverage-catalog's harness suite passes as the engine's coverage module, including the persona, scenario, walk, gap, frontier and settlement validators. inventory.json, catalog.json and the product-audit slice table validate against one row schema, and coverage-catalog's existing files migrate to it. personas@1 support, migrate-personas.mjs and the per-skill ingest-feedback.mjs are gone, as structure.md \u00a78.2 says",
+      "note": "PR #85 squash-merged into feat/ouroboros-v2; the merge tree equals the tested branch tree, so the gate result stands. Gate: engine typecheck and 55 tests (coverage suite 182 checks, suite pipeline 67, row model); harness 32/32"
+    },
+    {
+      "id": "S20",
+      "title": "A surface's suite is written against its requirements, and the surface gate is coverage's two gates",
+      "status": "done",
+      "ticket": "#72",
+      "closes": [
+        "SKL-coverage",
+        "SKL-e2e-author",
+        "BLD-5"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh z-verification-coverage z-verification-e2e-author z-product-intake && bash tests/ouroboros/evals.sh z-verification-coverage z-verification-e2e-author && OB_LIVE=1 bash tests/ouroboros/e2e/run.sh build-surface",
+      "green": "Evals pass with teeth. Coverage reconciles the fixture surface into the five states, keeps feature gaps apart from coverage gaps, and fails the feature-complete gate while a requirement has no case. e2e-author writes a spec mapped to its requirement, breaks the feature to show the spec fails, and rejects a criterion that measures narration, internal state or the absence of a contradiction. Intake enumerates design files through engine coverage. The build-surface e2e now ends at coverage's feature-complete gate",
+      "note": "PR #86 squash-merged into feat/ouroboros-v2; the merge tree equals the tested branch tree, so the gate result stands. Gate: harness 34/34; coverage and e2e-author evals 3/3 per scenario with teeth 0/3; build-surface e2e all checks, receipts feature-complete and production-ready on coverage's gate"
+    },
+    {
+      "id": "S21",
+      "title": "Whether a test proves its claim is graded, and investigate can answer it",
+      "status": "done",
+      "ticket": "#73",
+      "closes": [
+        "SKL-claim-grade",
+        "INV-quality"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh z-verification-claim-grade investigate && bash tests/ouroboros/evals.sh z-verification-claim-grade investigate",
+      "green": "The verify-test-claim suite passes as z-verification-claim-grade, with its goldens held in engine labels and its flows read from catalog.json. Evals pass with teeth: every INSUFFICIENT grade names its defects and cites the assertion, and the golden set's SUFFICIENT cases stay SUFFICIENT. investigate answers whether a test proves its claim and how complete a surface is, and changes nothing",
+      "note": "Gate green on the branch: harness 35/35; evals goldens 8/8 at 3/3 (naive teeth 0.20), grade weak-row and strong-row 3/3 (teeth 0/3), investigate why, in-flight, claim, completeness 3/3 (teeth 0/3)"
+    },
+    {
+      "id": "S22",
+      "title": "Each sprint's gate audits the build against its PRD",
+      "status": "done",
+      "ticket": "#74",
+      "closes": [
+        "SKL-product-audit",
+        "AGT-product-auditor",
+        "BLD-6",
+        "INV-audit"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh z-verification-product-audit z-development-sprint investigate && bash tests/ouroboros/evals.sh z-verification-product-audit && OB_LIVE=1 bash tests/ouroboros/e2e/run.sh build-surface",
+      "green": "The product-audit suite passes as z-verification-product-audit, and the lint confirms product-auditor has no edit tools. In sprint-gate mode the auditor returns PASS or FAIL with typed proof for each row the sprint claims on the fixture web product, and a seeded gap fails the sprint's gate. The build-surface e2e runs the audit inside each sprint's gate. investigate answers how far the build is from its PRD",
+      "note": "Landed in #88; merged tree de0e29a is the tested tree"
+    },
+    {
+      "id": "S23",
+      "title": "LLM agent and skill behavior is fixed and built eval-first, from /ob:fix and /ob:build",
+      "status": "done",
+      "ticket": "#75",
+      "closes": [
+        "SKL-agent-edd",
+        "FIX-agent-path",
+        "BLD-llm",
+        "EXT-prompt-opt",
+        "GL-3"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh z-development-agent-edd fix build guidelines && bash tests/ouroboros/evals.sh z-development-agent-edd fix build && OB_LIVE=1 bash tests/ouroboros/e2e/run.sh fix fix-agent",
+      "green": "The agent-edd and agent-edd-loop suites pass as one skill with two modes. Evals pass with teeth: the report becomes a red eval case before any prompt or code changes, triage separates an implementation fix from a prompt fix, the gate is green over samples and then out of distribution, and prompt-opt runs only when it is installed and the profile names a profile, otherwise the skill stops at hand-tuning and says so. The fix-agent e2e takes a behavior report on a fixture agent to one PR through agent-edd, and the code-bug fix e2e still passes. build adds agent-edd to a request that builds LLM behavior. The guidelines suite lists no deferred anchor",
+      "note": "Landed in #89; merged tree 60e109b is the tested tree"
+    },
+    {
+      "id": "S24",
+      "title": "Simulated users walk a web product as reviewed personas, each signed in as its role",
+      "status": "done",
+      "ticket": "#76",
+      "closes": [
+        "SKL-user-simulation",
+        "AGT-walker",
+        "AGT-frontier-walker",
+        "INV-sim"
+      ],
+      "gate": "bash tests/ouroboros/run-all.sh z-verification-user-simulation investigate && bash tests/ouroboros/evals.sh z-verification-user-simulation investigate && OB_LIVE=1 bash tests/ouroboros/e2e/run.sh simulate",
+      "green": "Persona and scenario review pages come from engine review, and corrections reach labels. The lint and a spike confirm the walker has only browser tools and a narration write tool, and cannot read the inventory, the catalog or the design context. The simulate e2e runs one envd environment on local Docker: a walker signs in through env_identity as its persona's role, narrates expectation against observation for each step, the frontier-walker proposes at least one new scenario, and a second round reuses settled answers. investigate runs one walk round and patches nothing",
+      "note": "Landed in #90; merged tree 2c8ec73 is the tested tree"
+    },
+    {
+      "id": "S25",
+      "title": "Walk misses are charged to the suite, and the surface ships only when a round charges nothing",
+      "status": "done",
+      "ticket": "#77",
+      "closes": [
+        "AGT-gap-analyst",
+        "COV-sim",
+        "INT-walks"
+      ],
+      "gate": "pnpm --filter @pixie/ob-cli typecheck && pnpm --filter @pixie/ob-cli test && pnpm --filter @pixie/envd typecheck && pnpm --filter @pixie/envd test && pnpm --filter @pixie/ouroboros-engine typecheck && pnpm --filter @pixie/ouroboros-engine test && pnpm --filter @pixie/ouroboros-engine bundle:check && bash tests/ouroboros/run-all.sh && bash tests/ouroboros/evals.sh --all && OB_LIVE=1 bash tests/ouroboros/e2e/run.sh fix fix-agent investigate report build build-surface simulate",
+      "green": "gap-analyst sorts each walk miss into missing-case, case-without-proof, suite-covers-it, not-a-requirement or capture-suspect, read-only. Patched catalog rows trace to their findings and pass patch-check. The production-ready gate fails until a round charges the suite with nothing or a named person accepts the remaining charges. Intake records walks as a source and derives inventory rows from them. The README and the not-available lists in build, fix and investigate name only V3 paths. The full harness, every eval target with teeth and every e2e suite pass",
+      "note": "Landed in #93; merged tree 347135c is the tested tree"
+    }
+  ]
+}

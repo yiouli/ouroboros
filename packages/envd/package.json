@@ -1,0 +1,78 @@
+{
+  "name": "@pixie/envd",
+  "version": "0.2.1",
+  "description": "Per-machine daemon that gives coding agents a full-stack environment per worktree, locally or on a VM, with MCP tools and a CLI.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./protocol": {
+      "types": "./dist/protocol/index.d.ts",
+      "default": "./dist/protocol/index.js"
+    },
+    "./control": {
+      "types": "./dist/control/index.d.ts",
+      "default": "./dist/control/index.js"
+    },
+    "./relay": {
+      "types": "./dist/relay/index.d.ts",
+      "default": "./dist/relay/index.js"
+    },
+    "./plugin": {
+      "types": "./dist/plugins/api.d.ts",
+      "default": "./dist/plugins/api.js"
+    }
+  },
+  "bin": {
+    "envd": "dist/bin/envd.js",
+    "pixie-env": "dist/bin/pixie-env.js",
+    "pixie-env-hook": "dist/bin/pixie-env-hook.js"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "service",
+    "skills"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:sweeper": "rm -rf dist/sweeper && tsc -p tsconfig.sweeper.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --exclude 'test/e2e/**' --exclude 'test/acceptance/**'",
+    "test:acceptance": "node test/acceptance/run.mjs",
+    "sweep:aws": "node test/sweep-aws.mjs",
+    "build:executor": "node scripts/build-executor.mjs",
+    "bundle": "node scripts/bundle.mjs",
+    "bundle:check": "node scripts/bundle.mjs --check"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cloudformation": "^3.1158.0",
+    "@aws-sdk/client-cloudwatch-logs": "^3.1158.0",
+    "@aws-sdk/client-ec2": "^3.1147.0",
+    "@aws-sdk/client-ecr": "^3.1147.0",
+    "@aws-sdk/client-s3": "^3.1158.0",
+    "@aws-sdk/client-secrets-manager": "^3.1158.0",
+    "@aws-sdk/client-ssm": "^3.1147.0",
+    "@aws-sdk/client-sts": "3.1147.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "@noble/ciphers": "^1.3.0",
+    "@noble/curves": "^1.9.7",
+    "@noble/hashes": "^1.8.0",
+    "@peculiar/x509": "^1.14.0",
+    "@pixie/env-spec": "workspace:*",
+    "@pixie/verify": "workspace:*",
+    "acme-client": "5.4.0",
+    "jose": "^6.2.12",
+    "ws": "^8.21.3",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.4",
+    "@types/ws": "^8.18.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.3",
+    "esbuild": "0.28.2"
+  }
+}

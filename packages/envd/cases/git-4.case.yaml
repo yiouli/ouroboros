@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: git-4
+title: Without git_source, the first sync sends one pack and the next only the difference
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/git-sync.test.ts

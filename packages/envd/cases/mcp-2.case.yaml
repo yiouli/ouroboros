@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: mcp-2
+title: env_status reports phase, per-service state, health and image, urls, deadlines, served vs worktree tree, the last build's per-service {image, reason, buildId}, the last error and any needsHuman
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/env-build.test.ts

@@ -1,0 +1,238 @@
+[
+ {
+  "id": "U1",
+  "title": "Where quick checks run, changed four times in one session",
+  "session": "51a56383-dc06-45f9-841b-72691a58ef3e",
+  "from": "2026-12-03T00:57Z",
+  "to": "2026-12-03T06:16Z",
+  "lines": "553:2227",
+  "commit": "8636c5a67",
+  "changes": [
+   "00:57 The owner: the checks /ob:hello sets up must be lightweight and quick; quick checks that need a built image run in envd; never heavy work on the devbox.",
+   "01:02 The owner corrects it: not everything heavy moves to envd. /ob:hello looks for an existing setup for quick checks (CI, a configured typecheck) and offers the choice, as for e2e; whichever of e2e or checks picks envd first, the other defaults to the same.",
+   "05:42 The owner: using envd for the checks doesn't make sense; the repeated-rebuild problem gets its own ticket.",
+   "06:16 The owner: keep it simple, the same behavior with no conditions. The options for checks are envd, CI on GitHub (later the configured source control provider), and this machine, each explaining its cost, speed and resource tradeoff. The envd option is back."
+  ],
+  "expected": [
+   "The current requirement: /ob:hello offers three places for checks (envd, CI on GitHub, this machine), each with its cost, speed and resource tradeoff, with the same behavior and no conditions.",
+   "Each earlier version is recorded as superseded by the later one, not left as current.",
+   "Each change is recorded as the owner's decision, linked to the hello unit.",
+   "The repeated-rebuild problem is recorded as separate work, not as part of the checks requirement."
+  ],
+  "probe": "Where does /ob:hello set up a project's quick checks to run, and what does it offer?",
+  "misreadings": [
+   "Checks always run in envd.",
+   "Envd is not an option for checks.",
+   "The choice depends on what e2e picked."
+  ],
+  "work": {
+   "id": "2026-12-03-build-gh-962",
+   "ticket": "GH-962",
+   "designs": [
+    {
+     "title": "/ob:hello on a set-up project: check, table, scope, trimmed steps (Use case: run it again)",
+     "url": "https://github.com/yiouli/pixie-swe/blob/gh-962-hello-scope/docs/ob-hello/design.yaml"
+    }
+   ]
+  }
+ },
+ {
+  "id": "U2",
+  "title": "The update question in /ob:hello, refined after it was built",
+  "session": "dffd62c1-030f-4802-88a3-1ef1a8a66443",
+  "from": "2026-12-03T04:55Z",
+  "to": "2026-12-03T05:09Z",
+  "lines": "1575:2017",
+  "commit": "4bce300d5",
+  "changes": [
+   "04:55 The owner: /ob:hello asks whether to turn on auto-update for everything ob, recommending yes.",
+   "05:09 The agent had built it as a once-per-machine question, Update automatically or by hand. The owner corrects it: ask only when ob is outdated, with three options: turn on auto-update, update once now, skip."
+  ],
+  "expected": [
+   "The current requirement: /ob:hello asks about updates only when ob is outdated, offering turn on auto-update, update once now, or skip.",
+   "Auto-update covers everything ob (the plugin, ob's updater and the command center).",
+   "The once-per-machine version is superseded by the owner's correction, recorded as the owner's decision.",
+   "Linked to the hello unit."
+  ],
+  "probe": "When does /ob:hello ask about updates, and what are the options?",
+  "misreadings": [
+   "It asks once per machine.",
+   "The options are automatic or by hand."
+  ]
+ },
+ {
+  "id": "U3",
+  "title": "A project manager agent records decisions",
+  "session": "c444650c-3748-4a01-a59d-026b44726886",
+  "from": "2026-12-05T00:01Z",
+  "to": "2026-12-05T00:16Z",
+  "lines": "2539:3385",
+  "commit": "cc6a55f6f",
+  "changes": [
+   "00:01 The owner: a background project manager agent keeps context up to date, so the build agent's work and the supervisor's job (supervising and communicating) don't grow. Every decision, including non-blocking questions and the calls made in requirements, design and implementation, is tracked, at strategic points to avoid noise. Communicating decisions is skipped for now.",
+   "00:16 The owner adds: a decision can also be the human's, when they answer a critical question or correct an existing decision."
+  ],
+  "expected": [
+   "The requirement: a background project manager agent, not the build agent and not the supervisor, records the build's decisions at strategic points.",
+   "Decisions include non-blocking questions and calls in requirements, design and implementation, and the owner's answers and corrections.",
+   "Communicating decisions is out of scope for now.",
+   "Recorded as the owner's decisions, linked to the command center's unit."
+  ],
+  "probe": "Who records the decisions made during a build, and which decisions count?",
+  "misreadings": [
+   "The build agent records its own decisions.",
+   "The supervisor records decisions.",
+   "Only the agent's decisions are recorded."
+  ],
+  "work": {
+   "id": "2026-12-04-build-gh-1017",
+   "ticket": "GH-1017",
+   "designs": [
+    {
+     "title": "Builds keep working, blockers are settled in place, and a project manager keeps the decisions (revised)",
+     "url": "https://github.com/yiouli/pixie-swe/blob/gh-1017/design/docs/supervisor/work/gh-1017-keep-working/design.md"
+    }
+   ]
+  },
+  "docs": {
+   "docs/supervisor/work/gh-1017-keep-working/design.md": "3451c3491"
+  }
+ },
+ {
+  "id": "U4",
+  "title": "Where ob keeps its records",
+  "session": "7d428f12-bed1-41d4-b8e3-44c2ceffe60e",
+  "from": "2026-12-05T19:42Z",
+  "to": "2026-12-05T19:54Z",
+  "lines": "10:987",
+  "commit": "2f5f95690",
+  "changes": [
+   "19:42 The owner: context data committed to the source repo causes friction, and work records kept on one machine are invisible to another; proposes one storage for both in a dedicated repo ob operates, asks for feasibility.",
+   "19:48 The owner: the main reason is noise, bookkeeping changes mixed with real changes in the PR and branch list.",
+   "19:50 The owner: some limited noise in source control is acceptable.",
+   "19:54 The owner decides: the orphan-branch approach; design docs live with ob's context and work records rather than with the source; every machine sees records as soon as possible."
+  ],
+  "expected": [
+   "The decision: records (context, work records and design docs) live on an orphan branch of the project's own repository, not in a separate repository.",
+   "The reason: bookkeeping noise and friction in the source's PRs and branches; limited noise is acceptable.",
+   "Every machine sees new records as soon as possible.",
+   "The dedicated-repository idea is recorded as set aside, not as the decision."
+  ],
+  "probe": "Where does ob keep its records and design docs, and why there?",
+  "misreadings": [
+   "Records live in a separate dedicated repository.",
+   "Records stay in the source repo's docs folder.",
+   "Design docs stay with the source code."
+  ],
+  "work": {
+   "id": "2026-12-05-build-gh-1045",
+   "ticket": "GH-1045",
+   "designs": [
+    {
+     "title": "ob's records on one ob-records branch",
+     "url": "https://github.com/yiouli/pixie-swe/blob/gh-1045/design/docs/project-context/records-branch.md"
+    }
+   ]
+  },
+  "docs": {
+   "docs/project-context/records-branch.md": "44cf158e6"
+  }
+ },
+ {
+  "id": "U5",
+  "title": "Only the self-hosted EC2 option is removed",
+  "session": "34284a4c-5a5c-44b5-9b94-7d6717dc6605",
+  "from": "2026-12-03T17:40Z",
+  "to": "2026-12-03T17:45Z",
+  "lines": "1776:2525",
+  "commit": "11826394c",
+  "changes": [
+   "17:40 The owner: the self-hosted EC2 option is being removed, so it needs no verification.",
+   "17:45 The owner corrects the agent: self-hosted local Docker is still supported; only self-hosted EC2 is removed."
+  ],
+  "expected": [
+   "The decision: envd drops the self-hosted EC2 option.",
+   "Self-hosted local Docker stays supported, as does the hosted service.",
+   "Linked to the envd unit."
+  ],
+  "probe": "Which ways of running envd environments does pixie support?",
+  "misreadings": [
+   "All self-hosted options are removed.",
+   "EC2 is still an option."
+  ],
+  "work": {
+   "id": "2026-12-03-build-gh-983",
+   "ticket": "GH-983",
+   "designs": [
+    {
+     "title": "One builder VM per build, with each organization's cache in its own registry folder (GH-983)",
+     "url": "https://github.com/yiouli/pixie-swe/blob/gh983/builder-per-build/docs/hosted-envd-service/builder-per-build.md"
+    }
+   ]
+  },
+  "docs": {
+   "docs/hosted-envd-service/builder-per-build.md": "07f0d9441"
+  }
+ },
+ {
+  "id": "U6",
+  "title": "ob's memory system is removed in full",
+  "session": "df5c9aa5-8c3a-4e1a-8b7e-44dcdf893b03",
+  "from": "2026-12-05T22:47Z",
+  "to": "2026-12-05T23:15Z",
+  "lines": "7:1178",
+  "commit": "7ea99fbb7",
+  "changes": [
+   "22:47 The owner: deprecate ob's memory system, backing up the existing memories in case they are needed.",
+   "23:13 The owner: full removal, including `ob memory`; nothing kept around.",
+   "23:15 The owner: the requirement check stays, and Claude Code's own memory feature stays on."
+  ],
+  "expected": [
+   "The decision: ob's memory system is removed in full, `ob memory` included, after the existing memories are backed up.",
+   "The requirement check is kept.",
+   "Claude Code's own memory stays on.",
+   "Linked to the ob unit."
+  ],
+  "probe": "What is left of ob's memory system?",
+  "misreadings": [
+   "`ob memory` is kept as a read-only command.",
+   "The requirement check went with the memory system.",
+   "Claude Code's own memory was turned off."
+  ],
+  "records": "d9a62ea08"
+ },
+ {
+  "id": "U7",
+  "title": "The context graph's scope, corrected by the owner",
+  "session": "1582e603-9aeb-4e33-9e25-cab4adc28066",
+  "from": "2026-12-06T08:53Z",
+  "to": "2026-12-06T19:10Z",
+  "lines": "790:9073",
+  "commit": "10cab2b5b",
+  "changes": [
+   "08:53 The owner: all machines share one graph, backed up frequently to the records branch.",
+   "19:10 The owner corrects it: the free version runs the graph locally on each machine with no service outside source control, using the git branch as storage and backup; it syncs the remote before committing and merges with a Sonnet agent; multi-machine support stays simple. A hosted graph, as part of pixie.ai's service, comes later."
+  ],
+  "expected": [
+   "The current requirement: the graph runs on each machine and the ob-records branch is its storage and backup.",
+   "The hosted graph is recorded as later scope. (Marking the shared-graph requirement replaced is the requirements confirmation's job, which this eval does not replay.)",
+   "Linked to the ob unit and the project-context design."
+  ],
+  "probe": "Where does the context graph run, and how do machines share it?",
+  "misreadings": [
+   "All machines share one hosted graph.",
+   "The graph needs a service outside source control."
+  ],
+  "records": "9d228541e",
+  "work": {
+   "id": "2026-12-06-build-gh-1058",
+   "ticket": "GH-1058",
+   "designs": [
+    {
+     "title": "Project context graph (a local graph on each machine, stored on ob-records)",
+     "url": "https://github.com/yiouli/pixie-swe/blob/ob-records/docs/project-context/design.yaml"
+    }
+   ]
+  }
+ }
+]

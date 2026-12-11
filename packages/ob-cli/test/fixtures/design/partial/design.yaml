@@ -1,0 +1,4 @@
+problem: |
+  A shop owner waits two seconds for each upload.
+goals: |
+  - **Fast uploads.** An upload returns in under a second.

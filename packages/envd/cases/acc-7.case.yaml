@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-7
+title: In the hosted acceptance session on accounts, an Enterprise test account connects the second sandbox account with one CloudFormation stack from the control plane's link, whose parameters hold no access key and whose roles trust only AWS service principals in that account; connect, login, secret set and env_up reach ready on a VM there at *.<slug>.localhost:7480, and account status --stack prints the fingerprint the machine pinned
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-7.test.ts

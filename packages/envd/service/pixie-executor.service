@@ -1,0 +1,24 @@
+# The account executor (design §4.2, §13.5): installed to /opt/pixie-executor by the stack's user-data, which writes
+# /etc/pixie-executor.env. The one-time enrollment token stays in that file (0600) and the environment, never the
+# command line, which the journal and `systemctl status` show.
+[Unit]
+Description=Pixie account executor (envd --role executor)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/pixie-executor.env
+Environment=PIXIE_EXECUTOR_HOME=/var/lib/pixie-executor HOME=/root
+ExecStart=/opt/pixie-executor/current/bin/envd --role executor --executor-id ${PIXIE_EXECUTOR_ID} --control ${PIXIE_CONTROL_URL}
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+StateDirectory=pixie-executor
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

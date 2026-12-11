@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: rly-7
+title: Sessions are refused for an expired or forged grant, a grant for another relay key, a grant for another executor, grants that name two members, a grant with no organization, and an executor key that differs from the one pinned
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/relay-session.test.ts

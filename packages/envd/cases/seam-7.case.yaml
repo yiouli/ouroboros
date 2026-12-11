@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: seam-7
+title: env_up refuses a spec with an unknown field with an error naming its file and field path, before any environment is created, because the local API runs check() on a repository spec before calling up
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/local-project.test.ts

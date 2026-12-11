@@ -1,0 +1,16 @@
+{
+  "_note": "Run evidence for the fixture. Removing an id from scoredScreenIds or moving it into blankCaptureScreenIds is the quickest way to watch the gate stop passing.",
+  "scoredScreenIds": [
+    "tiny-list",
+    "tiny-detail",
+    "tiny-edit",
+    "tiny-saved-toast"
+  ],
+  "blankCaptureScreenIds": [],
+  "passingFlowIds": [
+    "tiny-001-list",
+    "tiny-002-detail",
+    "tiny-003-edit",
+    "tiny-004-retention"
+  ]
+}

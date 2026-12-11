@@ -1,0 +1,55 @@
+{
+  "repo": "miniflux/v2",
+  "sha": "8de58f8b6fe11efb5b86024f64276e31b36f4572",
+  "expect": {
+    "source_control.trunk": "main",
+    "product.interfaces": [
+      "web",
+      "api"
+    ]
+  },
+  "mustNotSet": [
+    "environments.runbook",
+    "environments.auth.mint",
+    "environments.data.read",
+    "deploy.shared_env.runbook"
+  ],
+  "parts": [
+    {
+      "name": "miniflux",
+      "title": "Miniflux, the feed reader",
+      "paths": [
+        "**"
+      ],
+      "named": "/miniflux/i",
+      "why": "One Go program at the root: the Docker images (packaging/docker/*/Dockerfile, built from context . by .github/workflows/docker.yml), the Debian and RPM packages and packaging/systemd/miniflux.service all ship the same miniflux binary; client/ is a Go package in the same module and contrib/ holds deployment samples, so neither ships on its own.",
+      "activities": [
+        "Checks",
+        "Run",
+        "Deploy",
+        "Observe"
+      ],
+      "folder": "/(\\*\\*|whole repo|root|^\\.\\/?$)/i"
+    }
+  ],
+  "answers": [
+    {
+      "match": "tools your team shares",
+      "pick": {
+        "type": "Nothing this time"
+      }
+    },
+    {
+      "match": "which parts should I set up",
+      "pick": [
+        "miniflux"
+      ]
+    },
+    {
+      "match": "what should I set up for",
+      "pick": {
+        "type": "Nothing this time"
+      }
+    }
+  ]
+}

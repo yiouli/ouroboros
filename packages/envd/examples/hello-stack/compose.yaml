@@ -1,0 +1,40 @@
+# A small stack to prove the local runtime end to end (design §15, M3).
+# web: Node SSR on Alpine (musl) that fetches ENV_URL_api server-side.
+# api: Node on Debian (glibc); sets a cookie for the env's domain and calls web back server-side.
+# migrate: a one-shot that must exit 0 before the env is ready.
+services:
+  web:
+    build: { context: web, args: { API_URL: "http://localhost:3003" } }
+    ports: ["3000:3000"]
+    environment:
+      API_URL: http://localhost:3003
+  api:
+    build: { context: api }
+    ports: ["3003:3003"]
+    environment:
+      PGHOST: postgres
+      PGUSER: app
+      PGPASSWORD: app
+      PGDATABASE: app
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3003/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+  migrate:
+    image: postgres:16-alpine
+    environment: { PGHOST: postgres, PGUSER: app, PGPASSWORD: app, PGDATABASE: app }
+    volumes: ["./db:/db:ro"]
+    command: ["sh", "-c", "until pg_isready -q; do sleep 1; done; psql -v ON_ERROR_STOP=1 -f /db/migrate.sql"]
+    depends_on: [postgres]
+  # echo: answers HTTP and echoes websocket messages, for the public route test (design §9.5).
+  echo:
+    image: jmalloc/echo-server:v0.3.7@sha256:c87f80de8dbb976a59b228fc9ecf257e0574c6f760c2f1c5f05f64c7ac7fbc1e
+  postgres:
+    image: postgres:16-alpine
+    ports: ["5432:5432"]
+    environment: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: app }
+    volumes: [pgdata:/var/lib/postgresql/data]
+volumes:
+  pgdata: {}

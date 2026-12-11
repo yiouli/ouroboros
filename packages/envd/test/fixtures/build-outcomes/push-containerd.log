@@ -1,0 +1,40 @@
+pixie: docker buildx build, deadline 300s
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 77B done
+#1 DONE 
+
+#2 [auth] library/alpine:pull token for registry-1.docker.io
+#2 DONE 
+
+#3 [internal] load metadata for docker.io/library/alpine:
+#3 DONE 
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 
+
+#5 [1/2] FROM docker.io/library/alpine:3.20@sha256:<digest>
+#5 CACHED
+
+#6 [2/2] RUN echo push-b70605d4
+#6 0.038 push-b70605d4
+#6 DONE 
+
+#7 exporting to image
+#7 exporting layers
+#7 exporting layers  done
+#7 writing image sha256:<digest> done
+#7 naming to localhost:34243/rbb/e2e-unpushed:t-b70605d4 done
+#7 DONE 
+
+#8 resolving provenance for metadata file
+#8 DONE 
+
+#9 pushing localhost:34243/rbb/e2e-unpushed:t-b70605d4 with docker
+#9 ERROR: Get "http://localhost:34243/v2/": dial tcp [::1]:34243: connect: connection refused
+------
+ > pushing localhost:34243/rbb/e2e-unpushed:t-b70605d4 with docker:
+------
+ERROR: failed to build: Get "http://localhost:34243/v2/": dial tcp [::1]:34243: connect: connection refused

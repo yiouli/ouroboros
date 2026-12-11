@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: hold-9
+title: On EC2, after a reap scan, describe-instances shows the environment VM's pixie:expires within 2 hours 5 minutes of now (proven only with fakes since the self-hosted EC2 suites went, GH-1003)
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ec2.test.ts

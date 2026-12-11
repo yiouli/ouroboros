@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cp-1
+title: env_up reaches ready on FakeRuntime
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle.test.ts

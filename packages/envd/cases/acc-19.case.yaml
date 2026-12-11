@@ -1,0 +1,15 @@
+schema: ouroboros/case@1
+id: acc-19
+title: "With machine_id e2e-sweep-<run id>, an environment brought up with hold: 20m holding a marker row and envd then killed is terminated with one completed snapshot tagged with its pixie:env within 65 minutes; the restarted envd's env_status shows it sleeping with restorableUntil, env_up reaches ready and env_sql finds the marker row; an unattached builder-tagged 1 GB volume an hour past its pixie:expires is gone after the next sweeper run; and /pixie/sweeper/last-run is under 15 minutes old (proven only with fakes since the self-hosted EC2 suites went, GH-1003)"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/sweeper.test.ts
+    - test/restore.test.ts

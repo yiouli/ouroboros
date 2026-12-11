@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: swp-2
+title: "A resource with no readable pixie:expires (missing or malformed) is never deleted by that run: the sweeper tags it now plus its pixie:hold, or when that is missing too its kind's default, 14 days with pixie:role=builder, 3 days for a snapshot and 2 hours otherwise"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/sweeper.test.ts

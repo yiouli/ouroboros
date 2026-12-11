@@ -1,0 +1,15 @@
+schema: ouroboros/case@1
+id: acc-16
+title: "A build reaching 169.254.169.254 fails; network: host is refused; concurrent builds read back only their own report; a build past memoryGb ends oom_killed while its neighbour ends built (proven only with fakes since the self-hosted EC2 suites went, GH-1003)"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/builder-host.test.ts
+    - test/vm-builder.test.ts

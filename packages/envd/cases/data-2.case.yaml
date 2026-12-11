@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: data-2
+title: The pg-template provider clones app_<env> from golden_<v>, resets by drop and re-clone under a per-template lock that terminates stray connections, and injects ${ENV_DATA_<name>_url}
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/data.test.ts

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-13
+title: Two concurrent builds each read back only their own build-time service report
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/e2e/image-api.e2e.test.ts

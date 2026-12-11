@@ -1,0 +1,12 @@
+node_modules/
+dist/
+!plugins/ouroboros/command-center/**/dist/
+*.tsbuildinfo
+.relay/
+.playwright-mcp/
+__pycache__/
+*.pyc
+
+# ouroboros eval reports
+tests/ouroboros/.reports/
+.ouroboros/profile.local.yaml

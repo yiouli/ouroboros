@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: rly-5
+title: envd and the executor run Noise_IK_25519_ChaChaPoly_BLAKE2s over the broker's spliced websockets; envd pins each executor's key the first time the control plane reports it and refuses any other key for that executor
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/relay-noise.test.ts

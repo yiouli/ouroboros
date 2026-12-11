@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acx-2
+title: build:executor writes the self-contained tarball and the stack template, and .github/workflows/release-executor.yml signs the tarball keylessly with Sigstore and publishes the template beside it unsigned
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/release-workflow.test.ts

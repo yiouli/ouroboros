@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cp-7
+title: Sleep then wake returns the environment to ready
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle.test.ts

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-12
+title: In the hosted acceptance session on accounts, with the executor instance terminated during a build, the Auto Scaling group's replacement finishes the job and env_exec succeeds on every earlier environment
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-12.test.ts

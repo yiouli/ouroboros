@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-18
+title: With max_parallel_jobs 10 and quota for ten VMs, ten named large-stack environments brought up without waiting then env_wait all reach ready within 1.5x one cold env_up's time measured in the same run (proven only with fakes since the self-hosted EC2 suites went, GH-1003)
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/job-limit.test.ts

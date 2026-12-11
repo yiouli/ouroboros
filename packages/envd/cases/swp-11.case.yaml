@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: swp-11
+title: The executor refuses provision and builder creation in a region with no /pixie/sweeper/last-run, unless sweeper.skip_regions names it
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ec2.test.ts

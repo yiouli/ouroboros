@@ -1,0 +1,15 @@
+schema: ouroboros/case@1
+id: bld-16
+title: A push failing with ImageTagAlreadyExistsException fails the build with a conflict error naming the tag and its digest; after admin.imageAdopt the next build finds it present (proven only with fakes since the self-hosted EC2 suites went, GH-1003)
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/image-api.test.ts
+    - test/vm-builder.test.ts

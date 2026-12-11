@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cp-15
+title: A failed step leaves the environment failed with failed_step and the JobError; retryable errors retry with backoff up to max_attempts, and needsHuman reaches the agent verbatim
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle.test.ts

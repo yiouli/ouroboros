@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-2
+title: On a capacity error the builder tries another type of the same family, then a fresh volume in another zone
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/builder-vm.test.ts

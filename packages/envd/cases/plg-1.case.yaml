@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: plg-1
+title: Plugins load only from the operator profile, hot-reload on save, and a broken edit keeps the last working version loaded
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/plugins.test.ts

@@ -1,0 +1,10 @@
+[
+  {
+    "flowId": "dummy-001-doubles-input",
+    "specFile": "doubler.spec.ts",
+    "title": "doubler stores the doubled value",
+    "status": "passed",
+    "durationMs": 1200,
+    "webmPath": "./no-such-clip.webm"
+  }
+]

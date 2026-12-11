@@ -1,0 +1,15 @@
+# The v6 fixture as version 7 holds it: every field no kept skill reads is gone, the notes with them.
+# Kept unchanged so every later schema version proves it can migrate it.
+schema_version: 7
+project:
+  name: shop
+  repo: acme/shop
+source_control:
+  trunk: main
+units:
+  shop:
+    paths: ['**']
+    checks:
+      test: { command: 'pnpm --filter <pkg> test -- <path>' }
+meta:
+  unconfirmed: [units.shop.checks.test.command]

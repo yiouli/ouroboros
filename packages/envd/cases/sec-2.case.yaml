@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: sec-2
+title: Spec hooks run only inside containers on the environment's host, and overlays come only from the operator profile
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle-rules.test.ts

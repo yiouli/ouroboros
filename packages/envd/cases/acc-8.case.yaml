@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-8
+title: In the hosted acceptance session on accounts, checks 1 to 3 pass through the hosted control plane with the same tool-result JSON keys as self-hosted, and check 2's update includes its source push
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-8.test.ts

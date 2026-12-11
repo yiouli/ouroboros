@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Runs this bot as a user service that starts at login and restarts slack run when it exits.
+# Linux: a systemd user unit (plus linger, so it survives logout). macOS: a launchd agent.
+#
+#   install-service            install and start
+#   install-service --remove   stop and uninstall
+set -euo pipefail
+
+project="$(cd "$(dirname "$0")/.." && pwd)"
+label="claude-slack-bot-$(basename "$project")"
+# A service doesn't see the shell's PATH: bake in where slack, uv(x), claude, git and python3 live.
+path=""
+for tool in slack uvx claude git python3 curl; do
+  p="$(command -v "$tool")" || { echo "install-service: $tool is not on PATH" >&2; exit 1; }
+  d="$(dirname "$p")"
+  case ":$path:" in *":$d:"*) ;; *) path="${path:+$path:}$d" ;; esac
+done
+path="$path:/usr/local/bin:/usr/bin:/bin"
+
+case "$(uname -s)" in
+  Linux)
+    unit="$HOME/.config/systemd/user/$label.service"
+    if [ "${1:-}" = "--remove" ]; then
+      systemctl --user disable --now "$label" 2>/dev/null || true
+      rm -f "$unit"; systemctl --user daemon-reload
+      echo "removed $label"; exit 0
+    fi
+    mkdir -p "$(dirname "$unit")"
+    cat > "$unit" <<EOF
+[Unit]
+Description=Claude Slack bot ($(basename "$project"))
+After=network-online.target
+
+[Service]
+WorkingDirectory=$project
+ExecStart=$project/bin/run
+Environment=PATH=$path
+Restart=always
+RestartSec=10
+StandardOutput=append:$project/state/run.log
+StandardError=append:$project/state/run.log
+
+[Install]
+WantedBy=default.target
+EOF
+    systemctl --user daemon-reload
+    systemctl --user enable --now "$label"
+    loginctl enable-linger "$USER" 2>/dev/null || echo "install-service: could not enable linger; the bot stops at logout" >&2
+    echo "installed $label (systemctl --user status $label)"
+    ;;
+  Darwin)
+    plist="$HOME/Library/LaunchAgents/$label.plist"
+    if [ "${1:-}" = "--remove" ]; then
+      launchctl unload "$plist" 2>/dev/null || true
+      rm -f "$plist"; echo "removed $label"; exit 0
+    fi
+    mkdir -p "$(dirname "$plist")"
+    cat > "$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$label</string>
+  <key>ProgramArguments</key><array><string>$project/bin/run</string></array>
+  <key>WorkingDirectory</key><string>$project</string>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>$path</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>$project/state/run.log</string>
+  <key>StandardErrorPath</key><string>$project/state/run.log</string>
+</dict>
+</plist>
+EOF
+    launchctl load "$plist"
+    echo "installed $label (launchctl list | grep $label)"
+    ;;
+  *) echo "install-service: unsupported OS $(uname -s)" >&2; exit 1 ;;
+esac

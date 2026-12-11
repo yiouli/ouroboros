@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vendor-browser": { "command": "${CLAUDE_PLUGIN_ROOT}/bin/ob", "args": ["browser-mcp", "--profile", "vendor"] },
+    "test-browser": { "command": "${CLAUDE_PLUGIN_ROOT}/bin/ob", "args": ["browser-mcp", "--profile", "test"] },
+    "work": { "command": "${CLAUDE_PLUGIN_ROOT}/bin/ob", "args": ["work-mcp"] },
+    "context": { "command": "${CLAUDE_PLUGIN_ROOT}/bin/ob", "args": ["context-mcp"] }
+  }
+}

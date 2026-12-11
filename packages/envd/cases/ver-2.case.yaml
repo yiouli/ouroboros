@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ver-2
+title: A verify job takes a shared lock that holds off sync and start until it finishes
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/verify.test.ts

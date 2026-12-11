@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cp-6
+title: A lost lease is requeued
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle.test.ts

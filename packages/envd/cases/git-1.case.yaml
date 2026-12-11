@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: git-1
+title: projects.<p>.git_source {url, deploy_key} replaces git_seed and is used in both modes
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/git-sync.test.ts

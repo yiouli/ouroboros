@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-17
+title: A reap scan leaves the builder VM and its volume; with idle_minutes 5 the builder stops within 10 minutes of its last build; after restart an unchanged rebuild shows CACHED for every layer
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-11.test.ts

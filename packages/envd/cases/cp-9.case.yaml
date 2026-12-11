@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cp-9
+title: A result for a stale generation is recorded but leaves the phase unchanged
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle-rules.test.ts

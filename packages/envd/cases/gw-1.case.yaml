@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: gw-1
+title: The gateway on 127.0.0.1:7480 routes by Host to the environment's upstream with Host unchanged, passes websocket upgrades, rejects any Host outside *.localhost (or the gateway domain), and records activity
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/gateway.test.ts

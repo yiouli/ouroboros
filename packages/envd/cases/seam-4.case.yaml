@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: seam-4
+title: Store is an asynchronous interface implemented by store-sqlite.ts, and test/store-contract.ts tests it
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/store-contract.test.ts

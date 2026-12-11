@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: seam-9
+title: SourceStore.register maps env key to worktree in process, and checkout returns the worktree only after checking it still hashes to the tree id, else source_missing
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/source-store.test.ts

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: sec-1
+title: Secret values are resolved by the executor at stage, delivered 0600 as Compose secrets or env files, redacted in logs, job events and audit, and never reach the control plane
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/sec-events.test.ts

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: hold-2
+title: env_up takes hold, a duration such as 2h or 3d, defaulting to 2 hours; it travels as UpRequest.holdMs, is kept in envs.hold_ms (a nullable column, null meaning the default), and a later env_up that names one changes it
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/holds.test.ts

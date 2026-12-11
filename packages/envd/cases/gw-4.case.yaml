@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: gw-4
+title: On Docker, two environments reach ready at once and GET ENV_URL_web of each returns 200 with the string hello-stack's API returns at /api/hello, fetched server-side from ENV_URL_api
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/e2e/docker.e2e.test.ts

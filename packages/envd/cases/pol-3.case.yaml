@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: pol-3
+title: "A spec's lifecycle can only shorten idle_ttl and max_ttl; longer values or on_max: sleep apply only when projects.<p>.lifecycle allows them"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/policy.test.ts

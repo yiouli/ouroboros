@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: rly-11
+title: Trees no environment serves older than 7 days are pruned from the executor's object cache, and a lost tree fails sync with source_missing until the next push
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/source-push.test.ts

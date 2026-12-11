@@ -1,0 +1,171 @@
+schema_version: 8
+project:
+  name: ouroboros
+  repo: yiouli/ouroboros
+source_control:
+  trunk: main
+  check:
+    call: gh repo view yiouli/ouroboros --json viewerPermission
+    expect: WRITE|MAINTAIN|ADMIN
+meta:
+  detected:
+    - project-name
+    - github-repo
+    - default-branch
+tickets:
+  adapter: builtin:github
+queue:
+  commands:
+    - ^pnpm( -r| --recursive)? (install|i|build|test)\b
+    - ^(bash |sh )?tests/ouroboros/(run-all|evals)\.sh\b
+    - ^claude plugin eval\b
+    - ^docker (compose (up|build)|build)\b
+    - ^pixie-env up\b.*--runtime local-compose
+docs:
+  check:
+    call: Artifact {"action":"list","limit":1}
+    expect: ""
+units:
+  ob:
+    paths:
+      - plugins/ouroboros/**
+      - packages/ob-cli/**
+      - packages/ouroboros-engine/**
+    footprint:
+      runner: { cpus: 4, memory_gb: 6, disk_gb: 30 }
+      builder: { cpus: 2, memory_gb: 6, disk_gb: 30 }
+    run:
+      prerequisites:
+        - node >=22.13 (24 used)
+        - pnpm 11 (packageManager pnpm@11.0.9, through corepack)
+        - git
+        - pixie-env 0.2.1 or later, signed in to Pixie's hosted service, for Run
+      setup: pixie-env up --wait 1800
+      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" ob -- pnpm
+        install --frozen-lockfile --offline --filter @pixie/ob-cli... --filter
+        @pixie/ouroboros-engine...
+      launch: pixie-env up --wait 1800
+      ready:
+        check: pixie-env status | grep -q "· ob running (healthy)"
+      config:
+        CLAUDE_CODE_OAUTH_TOKEN: A Claude Code subscription token from claude
+          setup-token, never an API key; the hosted project's secret (already
+          stored), read by the ob service as an environment variable for its
+          headless sessions
+      driver:
+        surface: agent
+        command: bash .claude/skills/run-ob/drive.sh
+        sign_in: The session in the ob service signs in with the CLAUDE_CODE_OAUTH_TOKEN
+          secret
+    deploy:
+      check:
+        call: claude plugin list --json | node -e 'for (const p of
+          JSON.parse(require("fs").readFileSync(0, "utf8"))) if (p.id ===
+          "ob@ouroboros" && p.scope === "user") console.log("installed", p.id,
+          p.version)' && git ls-remote https://github.com/yiouli/ouroboros.git
+          refs/heads/main
+        expect: ^installed ob@ouroboros [0-9a-f]{12}$
+  command-center:
+    paths:
+      - command-center/**
+    footprint:
+      runner: { cpus: 4, memory_gb: 6, disk_gb: 30 }
+      builder: { cpus: 2, memory_gb: 6, disk_gb: 30 }
+    run:
+      prerequisites:
+        - Node.js 24 or newer (package.json engines)
+        - pnpm through corepack
+        - git
+      setup: pixie-env up --wait 1800
+      build: pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk
+        'NR==1{print $1}')" command-center -- pnpm --filter
+        "@pixie/command-center..." build
+      launch: pixie-env up --wait 1800
+      ready:
+        check: curl -sf "$(pixie-env status | awk '$1=="command-center"{print
+          $2}')/api/version" | grep -q "\"version\""
+      config:
+        CCV_PASSWORD: The web app's sign-in password; the environment spec sets a fixed
+          test value, and the API takes it as a bearer token
+        CLAUDE_CODE_OAUTH_TOKEN: A Claude Code subscription token (claude setup-token)
+          that the sessions the command center starts sign in with; the
+          project's stored pixie-env secret
+        CCV_ENV: production in the environment, so the built web app is served
+        HOME: The fixture's home folder, whose .claude holds the sessions the web app
+          lists
+        PIXIE_RELAY_CONFIG: The command center's settings file (projects and Slack),
+          made by the fixture; it reads the Slack tokens from SLACK_APP_TOKEN
+          and SLACK_BOT_TOKEN, and makes the Slack test user the owner
+        SLACK_APP_TOKEN: "The test Slack app's app-level token (xapp-, Socket Mode): one
+          standing app in the test workspace, apart from the app the owner's own
+          command center runs as; the project's pixie-env secret, which the
+          owner stores with pixie-env secret set. The copy connects with it only
+          while the driver switches Slack on (env/cc-slack)"
+        SLACK_BOT_TOKEN: The test Slack app's bot token (xoxb-); the project's pixie-env
+          secret, which the owner stores with pixie-env secret set
+        SLACK_TEST_USER_ID: The Slack test user's member id (U...), a separate account
+          in the test workspace, never the owner's own; the project's pixie-env
+          secret. The fixture makes it the copy's owner, and the driver acts in
+          Slack as that user from the test browser's saved sign-in
+      driver:
+        surface: gui
+        command: bash .claude/skills/run-command-center/drive.sh
+        sign_in: The spec's test password (CCV_PASSWORD), typed on /login; the API takes
+          it as a bearer token
+        seed: "command-center/scripts/e2e/prepare_fixture.sh, run by the service at
+          start: projects demo and plain with mock-global-claude-dir's sessions"
+      browser:
+        check:
+          call: ob browser-check --profile test https://app.slack.com/client
+          expect: app\.slack\.com/client/T[A-Z0-9]+
+        as: The Slack test user (SLACK_TEST_USER_ID) in the test workspace that holds
+          the test Slack app, a separate account from the owner's own
+    deploy:
+      check:
+        call: node
+          ~/.pixie-relay/install/current/command-center/relay/dist/bin/command-center.js
+          setup version --json
+        expect: '"running":\{"id":"[^"]+"\}.*"plugin_folder":"[^"]*/ob/[0-9a-f]{12}"'
+    observe:
+      logs:
+        check:
+          call: node
+            "${PIXIE_RELAY_STATE_DIR:-$HOME/.pixie-relay}/install/current/command-center/relay/dist/bin/command-center.js"
+            logs | tail -n 20
+          expect: timestamp=\S+ level=
+  envd:
+    paths:
+      - packages/envd/**
+      - packages/env-spec/**
+      - packages/verify/**
+    footprint:
+      runner: { cpus: 4, memory_gb: 6, disk_gb: 30 }
+      builder: { cpus: 2, memory_gb: 6, disk_gb: 30 }
+    run:
+      prerequisites:
+        - node >=22.13
+        - pnpm 11 through corepack (corepack enable)
+        - Docker, for the local-compose runtime and the Docker e2e suite
+      setup: pixie-env up --wait 1800
+      build: pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk
+        'NR==1{print $1}')" envd -- pnpm --filter "@pixie/envd..." build
+      launch: pixie-env up --wait 1800
+      ready:
+        check: pixie-env status | grep -q '· envd running (healthy)'
+      config:
+        PIXIE_ENV_HOME: envd's state directory (cli.token, mcp.token, envd.sock, env.db,
+          envd.log, config.yaml); /var/lib/envd in the environment's image,
+          ~/.pixie-env by default
+        PIXIE_ENV_LOG_LEVEL: log level, info by default
+        config.yaml: "optional, in the state directory: gateway.port (7480), mcp.port
+          (7481), projects, and the hosted block; the environment's envd runs
+          without one"
+        PIXIE_ENV_TOKEN: overrides the token pixie-env reads from cli.token
+      driver:
+        surface: cli
+        command: bash .claude/skills/run-envd/drive.sh
+        sign_in: "none: pixie-env inside the envd container uses the admin token envd
+          writes to $PIXIE_ENV_HOME/cli.token at start, and the MCP step uses
+          the headers pixie-env mcp-headers gives"
+        seed: "none: the lint step copies examples/hello-stack into a temporary git repo
+          inside the container"

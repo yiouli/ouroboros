@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: life-3
+title: A sleep the control plane starts records desired.sleep, so the environment doesn't wake on the next tick
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle-rules.test.ts

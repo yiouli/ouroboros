@@ -1,0 +1,215 @@
+{
+  "schema": "coverage-catalog/inventory@1",
+  "surface": "tiny",
+  "project": null,
+  "_note": "The fingerprint below is the enumeration of design.xml. Editing design.xml without re-running `cli.mjs enumerate tiny` and updating it here is exactly the staleness the gate is supposed to catch, so a mismatch here failing the gate is correct behaviour and not a broken fixture.",
+  "sourceLedger": [
+    {
+      "kind": "design",
+      "ref": "design.xml",
+      "status": "present",
+      "fingerprint": "a7cb2afe7a931896",
+      "check": "structural enumeration of the section's direct children"
+    },
+    {
+      "kind": "prd",
+      "ref": "docs/tiny.md",
+      "status": "present",
+      "check": "read the surface's product doc in full"
+    },
+    {
+      "kind": "prototype",
+      "ref": "none",
+      "status": "absent",
+      "check": "no interactive prototype was ever built for this imaginary surface"
+    },
+    {
+      "kind": "conversation",
+      "ref": "none",
+      "status": "absent",
+      "check": "no review thread exists because this surface is a fixture"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "tiny-list",
+      "title": "The item list shows every item",
+      "kind": "screen",
+      "sources": [
+        {
+          "kind": "design",
+          "nodeId": "1:20"
+        },
+        {
+          "kind": "prd",
+          "ref": "docs/tiny.md#list"
+        },
+        {
+          "kind": "existing-catalog",
+          "ref": "tiny-001-list"
+        }
+      ],
+      "reach": {
+        "mode": "url",
+        "route": "/items"
+      },
+      "impl": {
+        "status": "unknown",
+        "probe": {
+          "query": "ItemList"
+        }
+      },
+      "e2e": {
+        "flowIds": [
+          "tiny-001-list"
+        ]
+      },
+      "design": {
+        "screenIds": [
+          "tiny-list"
+        ]
+      }
+    },
+    {
+      "id": "tiny-detail",
+      "title": "Opening an item shows its detail panel",
+      "kind": "screen",
+      "sources": [
+        {
+          "kind": "design",
+          "nodeId": "1:30"
+        }
+      ],
+      "reach": {
+        "mode": "action",
+        "route": "/items"
+      },
+      "impl": {
+        "status": "unknown",
+        "probe": {
+          "query": "ItemDetailPanel"
+        }
+      },
+      "e2e": {
+        "flowIds": [
+          "tiny-002-detail"
+        ]
+      },
+      "design": {
+        "screenIds": [
+          "tiny-detail"
+        ]
+      }
+    },
+    {
+      "id": "tiny-edit",
+      "title": "An item can be edited",
+      "kind": "flow",
+      "sources": [
+        {
+          "kind": "design",
+          "nodeId": "1:60"
+        }
+      ],
+      "reach": {
+        "mode": "action",
+        "route": "/items"
+      },
+      "impl": {
+        "status": "unknown",
+        "probe": {
+          "query": "ItemEditForm"
+        }
+      },
+      "e2e": {
+        "flowIds": [
+          "tiny-003-edit"
+        ]
+      },
+      "design": {
+        "screenIds": [
+          "tiny-edit"
+        ]
+      }
+    },
+    {
+      "id": "tiny-saved-toast",
+      "title": "Saving shows a confirmation toast",
+      "kind": "transient-state",
+      "sources": [
+        {
+          "kind": "design",
+          "nodeId": "1:40"
+        }
+      ],
+      "reach": {
+        "mode": "transient",
+        "route": "/items",
+        "note": "the toast auto-dismisses, so the capture holds the response open"
+      },
+      "impl": {
+        "status": "unknown",
+        "probe": {
+          "query": "SavedToast"
+        }
+      },
+      "e2e": {
+        "flowIds": [
+          "tiny-003-edit"
+        ]
+      },
+      "design": {
+        "screenIds": [
+          "tiny-saved-toast"
+        ]
+      }
+    },
+    {
+      "id": "tiny-retention",
+      "title": "Deleted items are purged after the retention window",
+      "kind": "behavior",
+      "sources": [
+        {
+          "kind": "prd",
+          "ref": "tiny PRD section 4"
+        }
+      ],
+      "reach": {
+        "mode": "seeded",
+        "note": "needs aged rows in place before anything is observable"
+      },
+      "impl": {
+        "status": "built",
+        "pinned": true,
+        "checkedWith": "pinned by the fixture; there is no real retention job to probe"
+      },
+      "e2e": {
+        "flowIds": [
+          "tiny-004-retention"
+        ]
+      }
+    },
+    {
+      "id": "tiny-import",
+      "title": "Items can be imported from a file",
+      "kind": "flow",
+      "sources": [
+        {
+          "kind": "prd",
+          "ref": "tiny PRD section 5"
+        }
+      ],
+      "reach": {
+        "mode": "action"
+      },
+      "impl": {
+        "status": "absent"
+      },
+      "exclusion": {
+        "reason": "import is out of scope for the first release",
+        "decidedBy": "the imaginary owner",
+        "expires": "2099-01-01"
+      }
+    }
+  ]
+}

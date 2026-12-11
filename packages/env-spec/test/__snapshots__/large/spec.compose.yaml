@@ -1,0 +1,94 @@
+
+x-env:
+  version: 1
+  project: bigco
+  runtime: { default: ec2, resources: { cpus: 8, memory_gb: 32, disk_gb: 150 } }
+  sync:
+    ship_ignored: [ services/api/.env ]
+  expose:
+    web: { service: web, port: 3000 }
+    admin: { service: admin, port: 3001 }
+    api: { service: api, port: 3003 }
+    rt: { service: realtime, port: 8000, websocket: true }
+    files: { service: localstack, port: 4566 }
+    mail: { service: mailpit, port: 8025 }
+    db: { service: postgres, port: 5432, kind: tcp }
+  build:
+    api: { paths: [ "services/api/**", "packages/**", "pnpm-lock.yaml" ] }
+    worker: { paths: [ "services/api/**", "packages/**", "pnpm-lock.yaml" ] }
+    scheduler: { share_with: worker }
+    migrate: { paths: [ "services/api/migrations/**", "services/api/Dockerfile" ] }
+    web: { paths: [ "apps/web/**", "packages/**", "pnpm-lock.yaml" ] }
+    admin: { paths: [ "apps/admin/**", "packages/**", "pnpm-lock.yaml" ] }
+    realtime: { paths: [ "services/realtime/**" ] }
+  data:
+    postgres:
+      provider: migrate
+      migrate_service: migrate
+      seed: [ "api: node dist/seed.js --fixture e2e" ]
+      reset_volumes: [ pgdata ]
+  cloud:
+    s3:
+      {
+        mode: localstack,
+        service: localstack,
+        init: [ "awslocal s3 mb s3://uploads-${ENV_ID}" ]
+      }
+    sqs:
+      {
+        mode: localstack,
+        service: localstack,
+        init: [ "awslocal sqs create-queue --queue-name jobs-${ENV_ID}" ]
+      }
+  secrets:
+    AUTH_API_KEY: { target: [ api, worker ], as_env: true }
+  ready:
+    completed: [ migrate ]
+    healthy: [ api, web, admin, realtime ]
+    probes:
+      - { route: api, path: /healthz, expect: 200 }
+      - { route: web, path: /, expect: [ 200, 307 ] }
+    timeout: 60m
+  lifecycle: { idle_ttl: 2h, max_ttl: 2d }
+  verify:
+    db_diff: { service: postgres, database: app, tables: [ uploads, jobs ] }
+    scenarios:
+      upload:
+        runner: playwright
+        spec: e2e/upload.spec.ts
+        reset_data: true
+        gate: true
+        expect:
+          - {
+              sql: "select state from jobs order by id desc limit 1",
+              equals: [ [ "done" ] ],
+              within: 120s
+            }
+          - {
+              route: api,
+              path: /uploads/latest,
+              json_path: $.status,
+              equals: processed,
+              within: 2m
+            }
+      health: { runner: http, requests: [ { route: api, path: /healthz } ] }
+
+services:
+  web:
+    build:
+      {
+        args:
+          {
+            NEXT_PUBLIC_API_URL: "${ENV_URL_api}",
+            NEXT_PUBLIC_APP_URL: "${ENV_URL_web}",
+            NEXT_PUBLIC_RT_URL: "${ENV_URL_rt}"
+          }
+      }
+  api:
+    environment:
+      TRUSTED_ORIGINS: ${ENV_URL_web},${ENV_URL_admin}
+      S3_PUBLIC_ENDPOINT: ${ENV_URL_files}
+      UPLOAD_BUCKET: uploads-${ENV_ID}
+  worker:
+    environment:
+      JOB_QUEUE: jobs-${ENV_ID}

@@ -1,0 +1,60 @@
+#!/usr/bin/env node
+// A fake `gh` for the tracker tests: it reads and writes a JSON state file (FAKE_GH_STATE) holding the
+// issues, labels and pull requests of one repository, logs every call, and never reaches GitHub.
+// FAKE_GH_FAIL=<message> makes every call fail with that message on stderr.
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
+
+const file = process.env.FAKE_GH_STATE;
+if (!file) { process.stderr.write("fake gh: FAKE_GH_STATE is not set\n"); process.exit(1); }
+const state = JSON.parse(readFileSync(file, "utf8"));
+const args = process.argv.slice(2);
+state.calls = [...(state.calls ?? []), args];
+// Written to a file of its own, then renamed, so a call reading at the same time sees a whole file.
+const save = () => { const tmp = `${file}.${process.pid}`; writeFileSync(tmp, JSON.stringify(state, null, 2)); renameSync(tmp, file); };
+const fail = (msg) => { save(); process.stderr.write(msg + "\n"); process.exit(1); };
+if (process.env.FAKE_GH_FAIL) fail(process.env.FAKE_GH_FAIL);
+
+const flags = (name) => args.flatMap((a, i) => (a === name ? [args[i + 1]] : []));
+const flag = (name) => flags(name)[0];
+const pick = (obj, fields) => Object.fromEntries((fields ?? "").split(",").filter(Boolean).map((f) => [f, obj[f]]));
+const [group, cmd, target] = args;
+const issueOf = (n) => state.issues[n] ?? fail(`GraphQL: Could not resolve to an issue or pull request with the number of ${n}.`);
+
+if (group === "issue" && cmd === "view") {
+  const i = issueOf(target);
+  const out = { number: Number(target), title: i.title, url: i.url, state: i.state, updatedAt: i.updatedAt,
+    labels: i.labels.map((name) => ({ id: name, name, description: "", color: "ededed" })), comments: i.comments };
+  save(); process.stdout.write(JSON.stringify(pick(out, flag("--json"))) + "\n");
+} else if (group === "issue" && cmd === "edit") {
+  const i = issueOf(target);
+  for (const l of flags("--add-label")) for (const name of l.split(",")) {
+    if (!state.labels.includes(name)) fail(`'${name}' not found`);
+    if (!i.labels.includes(name)) i.labels.push(name);
+  }
+  for (const l of flags("--remove-label")) for (const name of l.split(",")) i.labels = i.labels.filter((x) => x !== name);
+  save(); process.stdout.write(`${i.url}\n`);
+} else if (group === "issue" && cmd === "comment") {
+  const i = issueOf(target);
+  i.comments.push({ body: flag("--body"), createdAt: "2026-11-22T12:00:00Z" });
+  save(); process.stdout.write(`${i.url}#issuecomment-1\n`);
+} else if (group === "label" && cmd === "list") {
+  save(); process.stdout.write(JSON.stringify(state.labels.map((name) => ({ name }))) + "\n");
+} else if (group === "label" && cmd === "create") {
+  if (state.labels.includes(target)) fail(`label with name "${target}" already exists; use \`--force\` to update its color and description`);
+  state.labels.push(target);
+  save(); process.stdout.write(`✓ Label "${target}" created\n`);
+} else if (group === "pr" && cmd === "view") {
+  const n = String(target).match(/(\d+)$/)?.[1];
+  const pr = state.prs[n] ?? fail(`GraphQL: Could not resolve to a PullRequest with the number of ${n}.`);
+  save(); process.stdout.write(JSON.stringify(pick(pr, flag("--json"))) + "\n");
+} else if (group === "api" && cmd === "graphql") {
+  // The closing facts of one issue: its state, why it was closed, and the pull requests that closed it.
+  const n = flags("-F").find((f) => f.startsWith("number="))?.slice("number=".length);
+  const i = issueOf(n);
+  const nodes = (i.closedBy ?? []).map((p) => ({ url: state.prs[p].url, state: state.prs[p].state, mergedAt: state.prs[p].mergedAt }));
+  save(); process.stdout.write(JSON.stringify({ data: { repository: { issue: { state: i.state, stateReason: i.stateReason ?? null, closedByPullRequestsReferences: { nodes } } } } }) + "\n");
+} else if (group === "repo" && cmd === "view") {
+  save(); process.stdout.write(JSON.stringify({ nameWithOwner: state.repo }) + "\n");
+} else {
+  fail(`fake gh: unsupported call ${args.join(" ")}`);
+}

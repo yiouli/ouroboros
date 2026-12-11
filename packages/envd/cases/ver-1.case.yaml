@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ver-1
+title: A verify job is queued only while the environment is ready and serving the tree id the caller sent, otherwise verify_run returns behind; the executor re-checks the served generation before starting
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/directory.test.ts

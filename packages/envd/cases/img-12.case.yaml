@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-12
+title: With envd killed mid-build, the build finishes and the restarted envd's image.wait returns its digest; the requeued step checks result.json, then the live unit, and starts nothing if either exists
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/e2e/image-api.e2e.test.ts

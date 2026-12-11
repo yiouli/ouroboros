@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: spec-2
+title: envKey is sha256(project, machine id, realpath(worktree), name); the slug is slug(name ?? branch) cut to 20 characters plus 4 hex of envKey, fixed at creation, a valid DNS label and Compose project name
+component: env-spec
+tier: interface
+runner: command
+run:
+  cwd: packages/env-spec
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/identity-tokens.test.ts

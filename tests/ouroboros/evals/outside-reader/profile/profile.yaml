@@ -1,0 +1,3 @@
+schema_version: 3
+communication:
+  reader_model: claude-sonnet-5-5

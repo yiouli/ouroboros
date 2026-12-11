@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: spec-9
+title: pixie-env lint runs the compiler's check() without a daemon
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lint-cli.test.ts

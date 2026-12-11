@@ -1,0 +1,2 @@
+# Carrier files either side may touch. They never decide a verdict.
+^README\.md$

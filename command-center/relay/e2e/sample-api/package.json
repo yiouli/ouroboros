@@ -1,0 +1,5 @@
+{
+  "name": "sample-api",
+  "type": "module",
+  "main": "server.js"
+}

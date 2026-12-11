@@ -1,0 +1,1 @@
+ALTER TABLE `sessions` ADD `usage_limit_json` text;

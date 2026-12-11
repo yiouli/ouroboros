@@ -1,0 +1,54 @@
+{
+  "schema": "coverage-catalog/inventory@1",
+  "surface": "noskin",
+  "project": null,
+  "_note": "The second neutrality fixture, and the one that holds the engine to SKILL.md's promise that any SUBSET of the four input kinds is a valid starting point. `noskin` has a PRD and nothing else: no design file, no prototype, no review thread. Before this fixture existed the engine required a design metadata dump to run at all, so a surface specified only in prose could not be checked even though the skill's own documentation invited exactly that. Design absence here is a recorded finding rather than an omission, which is the distinction the ledger exists to carry: `absent` means someone looked and there is nothing, and it passes; `unreachable` or `stale` means the source exists and nobody could read it, and that blocks, because an inventory cannot be known complete against a source no one has seen.",
+  "sourceLedger": [
+    {
+      "kind": "design",
+      "ref": "none",
+      "status": "absent",
+      "check": "this imaginary surface is backend-only and was never drawn; no design file exists in the fixture directory"
+    },
+    {
+      "kind": "prd",
+      "ref": "docs/noskin.md",
+      "status": "present",
+      "check": "read the surface's product doc in full"
+    },
+    {
+      "kind": "prototype",
+      "ref": "none",
+      "status": "absent",
+      "check": "no interactive prototype was ever built for this imaginary surface"
+    },
+    {
+      "kind": "conversation",
+      "ref": "none",
+      "status": "absent",
+      "check": "no review thread exists because this surface is a fixture"
+    }
+  ],
+  "requirements": [
+    {
+      "id": "noskin-retry",
+      "title": "A failed write is retried before the caller sees an error",
+      "kind": "behavior",
+      "sources": [{ "kind": "prd", "ref": "docs/noskin.md#retry" }],
+      "reach": { "mode": "seeded", "note": "needs a forced failure injected before the call" },
+      "impl": { "status": "unknown", "probe": { "query": "retryWrite" } },
+      "e2e": { "flowIds": ["noskin-001-retry"] },
+      "design": { "screenIds": [] }
+    },
+    {
+      "id": "noskin-isolation",
+      "title": "A read for one tenant never returns another tenant's rows",
+      "kind": "behavior",
+      "sources": [{ "kind": "prd", "ref": "docs/noskin.md#isolation" }],
+      "reach": { "mode": "seeded", "note": "needs two tenants seeded" },
+      "impl": { "status": "unknown", "probe": { "query": "scopeToTenant" } },
+      "e2e": { "flowIds": ["noskin-002-isolation"] },
+      "design": { "screenIds": [] }
+    }
+  ]
+}

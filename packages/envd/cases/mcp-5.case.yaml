@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: mcp-5
+title: env_sql runs in a read-only transaction unless write is set
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/data.test.ts

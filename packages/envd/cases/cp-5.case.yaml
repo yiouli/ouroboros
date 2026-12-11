@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cp-5
+title: A failure retries from the failed step
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle.test.ts

@@ -1,0 +1,8 @@
+{
+  "name": "ob-spike",
+  "version": "0.0.0",
+  "description": "Throwaway plugin that probes the Claude Code mechanics the ouroboros design depends on.",
+  "author": {
+    "name": "yiouli"
+  }
+}

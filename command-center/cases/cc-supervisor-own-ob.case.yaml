@@ -1,0 +1,11 @@
+schema: ouroboros/case@1
+id: cc-supervisor-own-ob
+title: "One service, kept current, one editable settings file, one runner, doing ob's queued work. Setting up more folders adds them to the one service's settings; a saved edit to the projects takes effect without a restart, and an edit to any other field when the service next starts; every field in the file is read; every session the service runs, for the web app or Slack, is a `claude -p` process (Claude Code's own non-interactive command line) with no Slack token in its environment, and the web app lists every such process, whoever started it, and accepts every permission mode Claude Code offers. The service is kept on the command center that ships in the newest ob plugin version on the machine, the one install the owner chose: within 45 minutes of a Claude Code session starting with a new plugin version, once no turn the service runs is open and none has ended in the last 15 minutes, the service runs that version, or the build it ran before when a step fails, and a version whose automatic update failed isn't tried again automatically. `updates.auto: false` in the settings file stops automatic updates from the next check on, and a developer's build run from a checkout is never moved. Setup and the start command still offer an update whenever the service runs a build other than the newest version, and an accepted update ends the same way. The service starts ob's own command on each queue ob leaves work in, one queue at a time, within a minute of the work being queued or of the queue before it finishing. After a shutdown of any length, the service starts and connects to Slack within a minute of the operator's user session starting, with no sign-in; the Slack CLI's login is needed only to create the machine's app and to apply a version that changes the app's settings. Serves N7, N9, N10, N13, N17."
+component: command-center
+tier: interface
+runner: command
+run:
+  cwd: command-center
+  argv: [pnpm, exec, vitest, run, src/server/core/supervisor/settings.test.ts, src/server/core/supervisor/Reports.test.ts, -t, "GH-885"]
+  expect:
+    exit: 0

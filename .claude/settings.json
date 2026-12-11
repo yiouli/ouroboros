@@ -1,0 +1,15 @@
+{
+  "enabledPlugins": {
+    "ob@ouroboros": true
+  },
+  "extraKnownMarketplaces": {
+    "ouroboros": {
+      "source": {
+        "source": "github",
+        "repo": "yiouli/ouroboros",
+        "ref": "main"
+      },
+      "autoUpdate": true
+    }
+  }
+}

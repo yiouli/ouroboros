@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ec2-10
+title: On EC2 a reaper run against a real tagged instance with no record finds it and respects protect and keep_tag (proven only with fakes since the self-hosted EC2 suites went, GH-1003)
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/reaper.test.ts

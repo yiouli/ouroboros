@@ -1,0 +1,16 @@
+[Unit]
+Description=Pixie Environments daemon (envd)
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+Environment=PIXIE_ENV_HOME=%h/.pixie-env
+ExecStart=/usr/local/bin/node /usr/local/lib/node_modules/@pixie/envd/dist/bin/envd.js
+Restart=on-failure
+RestartSec=5
+# envd stops its jobs cleanly; remote hosts keep their own self-stop timers.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-19
+title: base_pull_failed names toomanyrequests when Docker Hub rate-limits the builder
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/classify.test.ts

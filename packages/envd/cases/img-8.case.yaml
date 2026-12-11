@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-8
+title: classify.ts maps exit codes, cgroup memory.events and log tails to reasons, including oom_killed only for exit 137 with oom_kill > 0, and passes tables recorded from real outcomes
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/classify.test.ts

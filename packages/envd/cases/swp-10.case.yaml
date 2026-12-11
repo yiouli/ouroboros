@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: swp-10
+title: envd reads /pixie/sweeper/last-run in every reap scan, and pixie-env doctor and env_status report a sweeper that hasn't succeeded within an hour
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/sweeper-state.test.ts

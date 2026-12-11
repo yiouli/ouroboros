@@ -1,0 +1,54 @@
+{
+  "repo": "healthchecks/healthchecks",
+  "sha": "59caeef534d5f8151fd42da529c08fad6c719be2",
+  "expect": {
+    "source_control.trunk": "master",
+    "product.interfaces": [
+      "web",
+      "api"
+    ]
+  },
+  "mustNotSet": [
+    "environments.runbook",
+    "environments.auth.mint",
+    "environments.data.read",
+    "deploy.shared_env.runbook"
+  ],
+  "parts": [
+    {
+      "name": "healthchecks",
+      "title": "Healthchecks, the cron job monitor",
+      "paths": [
+        "**"
+      ],
+      "named": "/healthchecks/i",
+      "why": "One Django app: .github/workflows/publish_docker_image.yml builds docker/Dockerfile from context ., the whole repo; no other folder has a Dockerfile, platform file, release workflow or service unit.",
+      "activities": [
+        "Checks",
+        "Run",
+        "Deploy"
+      ],
+      "folder": "/(\\*\\*|whole repo|root|^\\.\\/?$)/i"
+    }
+  ],
+  "answers": [
+    {
+      "match": "tools your team shares",
+      "pick": {
+        "type": "Nothing this time"
+      }
+    },
+    {
+      "match": "which parts should I set up",
+      "pick": [
+        "healthchecks"
+      ]
+    },
+    {
+      "match": "what should I set up for",
+      "pick": {
+        "type": "Nothing this time"
+      }
+    }
+  ]
+}

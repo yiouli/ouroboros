@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-9
+title: In the hosted acceptance session on accounts, during checks 7 and 8, grep -c <marker> over the hosted Postgres dump, the hosted service's logs and a broker capture returns 0
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-9.test.ts

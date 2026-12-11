@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-12
+title: builder.sh idle stops the builder after idle_minutes with nothing running or queued, or after 30 minutes without contact; waiters touch last-contact every minute; no build is admitted unless the idle timer is armed; admin.builderStop stops it at once
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/builder-host.test.ts

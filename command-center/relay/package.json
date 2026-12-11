@@ -1,0 +1,39 @@
+{
+  "name": "@pixie/command-center-relay",
+  "version": "0.1.0",
+  "description": "The command center's settings, its setup commands and launcher, and its chat side behind the Messenger interface, with Slack as the messenger.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "bin": {
+    "command-center": "dist/bin/command-center.js",
+    "relay": "dist/bin/relay.js"
+  },
+  "files": [
+    "dist",
+    "slack-app"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@slack/socket-mode": "^3.1.0",
+    "@slack/web-api": "^8.2.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.3"
+  }
+}

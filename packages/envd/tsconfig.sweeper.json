@@ -1,0 +1,6 @@
+{
+  // The account sweeper alone (design §12.5), compiled for the account stack, which inlines it as Lambda code.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "rootDir": "src/sweeper", "outDir": "dist/sweeper", "declaration": false, "sourceMap": false },
+  "include": ["src/sweeper"]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "ouroboros",
+  "owner": {
+    "name": "yiouli"
+  },
+  "metadata": {
+    "description": "Claude Code plugins from the ouroboros repo."
+  },
+  "plugins": [
+    {
+      "name": "ob",
+      "source": "./plugins/ouroboros",
+      "description": "Ouroboros: fix, build, investigate, report and help for one codebase, reading one project profile at .ouroboros/."
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: swp-9
+title: Each sweeper run writes its time and counts to /pixie/sweeper/last-run and its errors to its log group
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/sweeper.test.ts

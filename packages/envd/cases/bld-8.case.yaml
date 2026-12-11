@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-8
+title: builder.sh floor stops the newest build when available memory falls below 2 GB, ending it infrastructure/memory_floor
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/builder-host.test.ts

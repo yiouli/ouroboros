@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cli-2
+title: The CLI has ls, ssh, forward, usage, audit, reap, retry, token mint, doctor, install-service, mcp-config, lint and run
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/forward.test.ts

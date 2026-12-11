@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: mcp-3
+title: "The MCP server acts with PIXIE_ENV_TOKEN when set, else mints an agent-scoped token (envs: own, verbs: agent) once from cli.token"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/agent-token.test.ts

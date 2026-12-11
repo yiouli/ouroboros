@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-22
+title: image.resolve reports present only when envd recorded the digest as built or an admin adopted it and the registry still holds the tag at that digest
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/image-api.test.ts

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-7
+title: A build past its memoryGb ends oom_killed while a concurrent one ends built (proven only with fakes since the self-hosted EC2 suites went, GH-1003)
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/vm-builder.test.ts

@@ -1,0 +1,13 @@
+{
+  "hooks": {
+    "get-manifest": "./bin/get-manifest",
+    "start": "./bin/start"
+  },
+  "config": {
+    "protocol-version": ["default"],
+    "sdk-managed-connection-enabled": true,
+    "watch": {
+      "manifest": { "paths": ["manifest.json"] }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "_comment": "Neutrality fixture. The engine must run against this profile alone, with no real profile present. Nothing here names a real repo, remote, or person.",
+  "defaultBase": "",
+  "allowedAuthors": [],
+  "subjectPattern": ""
+}

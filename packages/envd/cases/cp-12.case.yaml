@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cp-12
+title: "Every job carries its generation and an idempotency key: subject.id:kind:generation for an environment's steps, <env>:verify:<run id> for a verify run, reap:<project>:<runtime>:<time> for a reap scan and <build id>:image_build:1 for an image build; asked twice, each makes one job; payloads carry ids, tree ids and settings, never source, specs or secret values, except a self-hosted image build's request, which the design keeps self-hosted only"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/executor-compile.test.ts

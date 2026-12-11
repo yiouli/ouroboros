@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-11
+title: In the hosted acceptance session on accounts, with idle_ttl 30 minutes and the hosted control plane stopped for 90 minutes, every VM is stopped; after restart env_list returns each environment once and there is one instance per environment
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-11.test.ts

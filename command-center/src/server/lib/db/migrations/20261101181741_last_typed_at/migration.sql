@@ -1,0 +1,1 @@
+ALTER TABLE `sessions` ADD `last_typed_at_ms` integer;

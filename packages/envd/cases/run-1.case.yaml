@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: run-1
+title: pixie-env run --ephemeral --name <n> [--ref] -- <cmd> brings the environment up, resets data, sets ENV_URL_*, PIXIE_ENV_ID and PIXIE_ENV_SLUG, saves service logs, and destroys or sleeps it in a finally, including on SIGTERM
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/run.test.ts

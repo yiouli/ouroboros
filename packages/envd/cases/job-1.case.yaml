@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: job-1
+title: limits.max_parallel_jobs (default 8) is read into AgentCaps.maxParallel; with 8 and ten provisions on FakeRuntime the peak is 8 and the other two report waiting for a job slot in env_status
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/job-limit.test.ts

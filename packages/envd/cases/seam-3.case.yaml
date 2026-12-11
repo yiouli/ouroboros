@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: seam-3
+title: The executor compiles specs (agent/compile.ts) and keeps each generation's CompiledEnv, recompiling it from the cached tree and profile when missing; the control plane receives only the CompiledSummary through the sync report
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/executor-compile.test.ts

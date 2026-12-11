@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ebd-5
+title: An EC2 environment with no builders.<region> entry gets a builder derived from runtimes.ec2 with the documented defaults
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/builder-config.test.ts

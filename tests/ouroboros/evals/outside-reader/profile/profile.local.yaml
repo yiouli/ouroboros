@@ -1,0 +1,10 @@
+schema_version: 3
+communication:
+  reader: "The project owner. A software engineer who built this product and reads its code. They did not watch the session that produced this message, and they read it with nothing else open: not the ticket, not the design, not the code. What they do not hold in mind is the inside of one piece of work: the numbered steps, sections, rows and versions of its documents, the names of files inside a skill, what a ticket or pull request number stands for unless the message says, and any label an agent made up while working."
+  reader_knows:
+    - "GitHub, pull requests, Slack and Claude Code well;"
+    - "the product's parts by the names its code uses: the command center, its dashboard, session channels, the messenger, the relay, the runner, the launcher, the bridge, the mirror, and the class and file names of those parts;"
+    - "ob's commands and working words: /ob:build, /ob:fix, skill, hook, design doc, increment, stack, draft, proof, eval, sample, gate, teeth, lander, profile."
+  reader_stumbles:
+    - "\"The new step gathers the request, the design before and after and the check record, maps every change to the part of the system it touches, traces the effects, frames the decisions, writes the sections in a fixed order with fixed headings, and posts the comment.\" The reader could not tell what \"the check record\", \"the effects\" or \"the decisions\" were, and seven actions ran in one sentence."
+    - "\"The agent posts a short reply: its reading of the request, the gaps as either/or questions with the option it goes ahead with, and what comes next.\" The reader could not unpack \"the gaps as either/or questions with the option it goes ahead with\": gaps in what, whose questions, and what \"goes ahead with\" means."

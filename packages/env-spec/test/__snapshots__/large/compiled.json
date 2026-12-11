@@ -1,0 +1,378 @@
+{
+  "project": "bigco",
+  "composeArgs": [
+    "-p",
+    "feat-login-3f9a",
+    "--project-directory",
+    "/work/repo",
+    "-f",
+    "/work/repo/compose.yaml",
+    "-f",
+    "/state/envs/env_01/compiled/spec.compose.yaml",
+    "-f",
+    "/state/envs/env_01/compiled/compose.pixie.yaml",
+    "--env-file",
+    "/state/envs/env_01/compiled/env.vars"
+  ],
+  "routes": [
+    {
+      "name": "web",
+      "service": "web",
+      "port": 3000,
+      "kind": "http",
+      "hostname": "web.feat-login-3f9a.localhost"
+    },
+    {
+      "name": "admin",
+      "service": "admin",
+      "port": 3001,
+      "kind": "http",
+      "hostname": "admin.feat-login-3f9a.localhost"
+    },
+    {
+      "name": "api",
+      "service": "api",
+      "port": 3003,
+      "kind": "http",
+      "hostname": "api.feat-login-3f9a.localhost"
+    },
+    {
+      "name": "rt",
+      "service": "realtime",
+      "port": 8000,
+      "kind": "http",
+      "hostname": "rt.feat-login-3f9a.localhost"
+    },
+    {
+      "name": "files",
+      "service": "localstack",
+      "port": 4566,
+      "kind": "http",
+      "hostname": "files.feat-login-3f9a.localhost"
+    },
+    {
+      "name": "mail",
+      "service": "mailpit",
+      "port": 8025,
+      "kind": "http",
+      "hostname": "mail.feat-login-3f9a.localhost"
+    },
+    {
+      "name": "db",
+      "service": "postgres",
+      "port": 5432,
+      "kind": "tcp"
+    }
+  ],
+  "urls": {
+    "web": "http://web.feat-login-3f9a.localhost:7480",
+    "admin": "http://admin.feat-login-3f9a.localhost:7480",
+    "api": "http://api.feat-login-3f9a.localhost:7480",
+    "rt": "http://rt.feat-login-3f9a.localhost:7480",
+    "files": "http://files.feat-login-3f9a.localhost:7480",
+    "mail": "http://mail.feat-login-3f9a.localhost:7480"
+  },
+  "vars": {
+    "ENV_ID": "feat-login-3f9a",
+    "ENV_DOMAIN": "feat-login-3f9a.localhost",
+    "ENV_GATEWAY_PORT": "7480",
+    "ENV_URL_web": "http://web.feat-login-3f9a.localhost:7480",
+    "ENV_HOST_web": "web.feat-login-3f9a.localhost:7480",
+    "ENV_URL_admin": "http://admin.feat-login-3f9a.localhost:7480",
+    "ENV_HOST_admin": "admin.feat-login-3f9a.localhost:7480",
+    "ENV_URL_api": "http://api.feat-login-3f9a.localhost:7480",
+    "ENV_HOST_api": "api.feat-login-3f9a.localhost:7480",
+    "ENV_URL_rt": "http://rt.feat-login-3f9a.localhost:7480",
+    "ENV_HOST_rt": "rt.feat-login-3f9a.localhost:7480",
+    "ENV_URL_files": "http://files.feat-login-3f9a.localhost:7480",
+    "ENV_HOST_files": "files.feat-login-3f9a.localhost:7480",
+    "ENV_URL_mail": "http://mail.feat-login-3f9a.localhost:7480",
+    "ENV_HOST_mail": "mail.feat-login-3f9a.localhost:7480"
+  },
+  "builds": [
+    {
+      "service": "admin",
+      "context": ".",
+      "dockerfile": "apps/admin/Dockerfile",
+      "args": {},
+      "pathspecs": [
+        ":(glob)apps/admin/**",
+        ":(glob)packages/**",
+        ":(glob)pnpm-lock.yaml",
+        "apps/admin/Dockerfile"
+      ]
+    },
+    {
+      "service": "api",
+      "context": ".",
+      "dockerfile": "services/api/Dockerfile",
+      "args": {},
+      "pathspecs": [
+        ":(glob)services/api/**",
+        ":(glob)packages/**",
+        ":(glob)pnpm-lock.yaml",
+        "services/api/Dockerfile"
+      ]
+    },
+    {
+      "service": "ingest",
+      "context": "services/ingest",
+      "dockerfile": "services/ingest/Dockerfile",
+      "args": {},
+      "pathspecs": [
+        ":(glob)services/ingest/**",
+        "services/ingest/Dockerfile"
+      ]
+    },
+    {
+      "service": "migrate",
+      "context": ".",
+      "dockerfile": "services/api/Dockerfile",
+      "args": {},
+      "pathspecs": [
+        ":(glob)services/api/migrations/**",
+        ":(glob)services/api/Dockerfile",
+        "services/api/Dockerfile"
+      ],
+      "target": "migrate"
+    },
+    {
+      "service": "realtime",
+      "context": ".",
+      "dockerfile": "services/realtime/Dockerfile",
+      "args": {},
+      "pathspecs": [
+        ":(glob)services/realtime/**",
+        "services/realtime/Dockerfile"
+      ]
+    },
+    {
+      "service": "scheduler",
+      "context": ".",
+      "dockerfile": "services/api/Dockerfile",
+      "args": {},
+      "pathspecs": [
+        ":(glob)**",
+        "services/api/Dockerfile"
+      ],
+      "target": "worker",
+      "shareWith": "worker"
+    },
+    {
+      "service": "web",
+      "context": ".",
+      "dockerfile": "apps/web/Dockerfile",
+      "args": {
+        "NEXT_PUBLIC_API_URL": "http://api.feat-login-3f9a.localhost:7480",
+        "NEXT_PUBLIC_APP_URL": "http://web.feat-login-3f9a.localhost:7480",
+        "NEXT_PUBLIC_RT_URL": "http://rt.feat-login-3f9a.localhost:7480"
+      },
+      "pathspecs": [
+        ":(glob)apps/web/**",
+        ":(glob)packages/**",
+        ":(glob)pnpm-lock.yaml",
+        "apps/web/Dockerfile"
+      ]
+    },
+    {
+      "service": "worker",
+      "context": ".",
+      "dockerfile": "services/api/Dockerfile",
+      "args": {},
+      "pathspecs": [
+        ":(glob)services/api/**",
+        ":(glob)packages/**",
+        ":(glob)pnpm-lock.yaml",
+        "services/api/Dockerfile"
+      ],
+      "target": "worker"
+    }
+  ],
+  "images": {
+    "admin": "pixie/bigco-admin:1c914f8a77ed6985",
+    "api": "pixie/bigco-api:c0a1ae8d2b2fba47",
+    "ingest": "pixie/bigco-ingest:1046275a650ab1e1",
+    "migrate": "pixie/bigco-migrate:fd1983507d4c5d32",
+    "realtime": "pixie/bigco-realtime:295d5431f6afff8e",
+    "scheduler": "pixie/bigco-worker:b5af9b657f835c89",
+    "web": "pixie/bigco-web:373ea478a375bcd7",
+    "worker": "pixie/bigco-worker:b5af9b657f835c89"
+  },
+  "ready": {
+    "completed": [
+      "migrate"
+    ],
+    "healthy": [
+      "api",
+      "web",
+      "admin",
+      "realtime"
+    ],
+    "probes": [
+      {
+        "route": "api",
+        "path": "/healthz",
+        "expect": [
+          200
+        ]
+      },
+      {
+        "route": "web",
+        "path": "/",
+        "expect": [
+          200,
+          307
+        ]
+      }
+    ],
+    "timeoutMs": 3600000
+  },
+  "data": {
+    "postgres": {
+      "name": "postgres",
+      "provider": "migrate",
+      "seed": [
+        {
+          "service": "api",
+          "command": "node dist/seed.js --fixture e2e"
+        }
+      ],
+      "resetVolumes": [
+        "pgdata"
+      ],
+      "migrateService": "migrate"
+    }
+  },
+  "cloud": {
+    "s3": {
+      "name": "s3",
+      "mode": "localstack",
+      "service": "localstack",
+      "init": [
+        "awslocal s3 mb s3://uploads-${ENV_ID}"
+      ]
+    },
+    "sqs": {
+      "name": "sqs",
+      "mode": "localstack",
+      "service": "localstack",
+      "init": [
+        "awslocal sqs create-queue --queue-name jobs-${ENV_ID}"
+      ]
+    }
+  },
+  "secrets": [
+    {
+      "name": "AUTH_API_KEY",
+      "targets": [
+        "api",
+        "worker"
+      ],
+      "required": true,
+      "asEnv": true
+    }
+  ],
+  "hooks": {
+    "afterUp": []
+  },
+  "verify": {
+    "scenarios": {
+      "upload": {
+        "name": "upload",
+        "runner": "playwright",
+        "resetData": true,
+        "gate": true,
+        "retries": 1,
+        "expect": [
+          {
+            "kind": "sql",
+            "sql": "select state from jobs order by id desc limit 1",
+            "equals": [
+              [
+                "done"
+              ]
+            ],
+            "withinMs": 120000
+          },
+          {
+            "kind": "http",
+            "route": "api",
+            "path": "/uploads/latest",
+            "withinMs": 120000,
+            "jsonPath": "$.status",
+            "equals": "processed"
+          }
+        ],
+        "spec": "e2e/upload.spec.ts"
+      },
+      "health": {
+        "name": "health",
+        "runner": "http",
+        "resetData": false,
+        "gate": false,
+        "retries": 1,
+        "expect": [],
+        "requests": [
+          {
+            "route": "api",
+            "method": "GET",
+            "path": "/healthz",
+            "expect": [
+              200
+            ]
+          }
+        ]
+      }
+    },
+    "dbDiff": {
+      "service": "postgres",
+      "database": "app",
+      "tables": [
+        "uploads",
+        "jobs"
+      ],
+      "ignoreColumns": [],
+      "maxRows": 1000
+    }
+  },
+  "sync": {
+    "exclude": [
+      ".git/",
+      "node_modules/",
+      ".pnpm-store/",
+      "dist/",
+      ".next/",
+      ".turbo/",
+      "coverage/",
+      "*.tsbuildinfo"
+    ],
+    "shipIgnored": [
+      "services/api/.env"
+    ]
+  },
+  "lifecycle": {
+    "idleTtlMs": 7200000,
+    "maxTtlMs": 172800000,
+    "onIdle": "sleep",
+    "onMax": "destroy",
+    "wakeOnRequest": false
+  },
+  "services": [
+    "admin",
+    "api",
+    "clickhouse",
+    "ingest",
+    "localstack",
+    "mailpit",
+    "migrate",
+    "opensearch",
+    "postgres",
+    "rabbitmq",
+    "realtime",
+    "redis",
+    "scheduler",
+    "web",
+    "worker"
+  ],
+  "specDigest": "893b6c71c88f3175472431cff21ae9064550615e5ec189887b6a3763cf80e338"
+}

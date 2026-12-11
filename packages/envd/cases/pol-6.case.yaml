@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: pol-6
+title: The control plane enforces max_active_envs and max_parallel_builds; a job over a limit waits queued with not_before, and env_status says why; a free-memory guard holds back local environments
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/policy.test.ts

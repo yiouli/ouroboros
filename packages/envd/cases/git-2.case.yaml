@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: git-2
+title: The ec2 sync picks the base commit (git merge-base self-hosted, the pushed baseCommit hosted), has the VM fetch it with --depth=1 using the deploy key from a 0700 directory removed after, streams a pack of the missing objects into git index-pack, checks out with git read-tree -mu skipping sync.exclude, writes ship_ignored files and overlays inline, and checks the index against the tree id
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/git-sync.test.ts

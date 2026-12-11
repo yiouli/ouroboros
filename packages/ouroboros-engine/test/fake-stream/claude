@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# FAKE `claude` for the plugin-session driver's tests: speaks stream-json. For every user message on
+# stdin it emits an init event (once), one assistant tool_use (a Skill call named after the plugin's
+# first skill) and a result. The result text says whether the plugin directory it was given carries
+# a BROKEN marker, so a teeth copy of the plugin can be told apart. It appends its argv to
+# $FAKE_STREAM_ARGV_LOG and its environment to $FAKE_STREAM_ENV_LOG when set, and exits after
+# $FAKE_STREAM_EXIT_AFTER turns when set, the way a session that dies early does. After turn
+# $FAKE_STREAM_NOTIFY_AFTER it also emits an unprompted result, the way a background subagent's
+# notification turn does. With $FAKE_STREAM_ASK (an AskUserQuestion input as JSON), each turn also
+# asks it: the PreToolUse hooks on AskUserQuestion in the --settings file run on it, the way Claude
+# Code runs them, and the tool result is the answers their updatedInput carries. With
+# $FAKE_STREAM_HANG set it answers nothing, the way a session that runs into its time limit does.
+[ -n "${FAKE_STREAM_ARGV_LOG:-}" ] && printf '%s\n' "$*" >> "$FAKE_STREAM_ARGV_LOG"
+[ -n "${FAKE_STREAM_ENV_LOG:-}" ] && env >> "$FAKE_STREAM_ENV_LOG"
+plugin=""
+settings=""
+while [ $# -gt 0 ]; do case "$1" in --plugin-dir) shift; plugin="$1" ;; --settings) shift; settings="$1" ;; esac; shift; done
+ask() { # the hooks' answers to $FAKE_STREAM_ASK, as one tool_result event
+  SETTINGS="$settings" node -e '
+    const { execSync } = require("node:child_process");
+    const fs = require("node:fs");
+    const input = JSON.parse(process.env.FAKE_STREAM_ASK);
+    let answers = null;
+    const hooks = process.env.SETTINGS ? (JSON.parse(fs.readFileSync(process.env.SETTINGS, "utf8")).hooks?.PreToolUse ?? []) : [];
+    for (const h of hooks) if (new RegExp(`^(${h.matcher})$`).test("AskUserQuestion")) for (const c of h.hooks) {
+      const out = execSync(c.command, { input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_input: input }), shell: "/bin/sh" }).toString();
+      const o = out.trim() ? JSON.parse(out).hookSpecificOutput : undefined;
+      if (o?.permissionDecision === "allow" && o.updatedInput?.answers) answers = o.updatedInput.answers;
+    }
+    console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "AskUserQuestion", input }] } }));
+    console.log(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", content: answers ? JSON.stringify(answers) : "no answer" }] } }));'
+}
+state="intact"; [ -e "$plugin/BROKEN" ] && state="broken"
+n=0
+echo '{"type":"system","subtype":"init","tools":["Skill"],"mcp_servers":[]}'
+[ -n "${FAKE_STREAM_HANG:-}" ] && exec sleep 60
+while IFS= read -r line; do
+  n=$((n + 1))
+  text="$(printf '%s' "$line" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).message.content)}catch{console.log("")}})')"
+  printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"ob:help"}},{"type":"tool_use","name":"Bash","input":{"command":"echo turn %s"}}]}}\n' "$n"
+  printf '{"type":"user","message":{"content":[{"type":"tool_result","content":"turn %s ok"}]}}\n' "$n"
+  [ -n "${FAKE_STREAM_ASK:-}" ] && ask
+  printf '{"type":"result","result":"%s: turn %s got %s"}\n' "$state" "$n" "$text"
+  if [ "$n" = "${FAKE_STREAM_NOTIFY_AFTER:-}" ]; then printf '{"type":"result","result":"%s: notification"}\n' "$state"; fi
+  if [ "$n" = "${FAKE_STREAM_EXIT_AFTER:-}" ]; then exit 3; fi
+done

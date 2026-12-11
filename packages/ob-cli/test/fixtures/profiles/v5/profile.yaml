@@ -1,0 +1,21 @@
+# The v4 fixture as version 5 holds it: the same shape, since version 5 only retires the settings of
+# the recorder the removed proof skill carried. Kept unchanged so every later schema version proves it can migrate it.
+schema_version: 5
+project: { name: shop, repo: acme/shop }
+product: { interfaces: [web, api] }
+source_control:
+  trunk: main
+  protected_branches: [main, release]
+  ticket: { pattern: '^SHOP-[0-9]+', fallback: NOTICKET }
+  checks:
+    test: 'pnpm --filter <pkg> test -- <path>'
+  merge: { method: squash }
+  review_request: { gating_bots: [coderabbitai] }
+tracker: { kind: linear, issue_url: 'https://linear.app/acme/issue/<id>', prefixes: [SHOP] }
+environments: { provider: pixie-env, gates: [checkout-smoke] }
+communication: { audience: non-technical, glossary: { ingestion: "getting your files ready" } }
+deploy:
+  shared_env: { name: dev, url: 'https://dev.shop.example' }
+  notes: The dev deploy queue is FIFO behind trunk builds.
+meta:
+  unconfirmed: [source_control.checks.test]

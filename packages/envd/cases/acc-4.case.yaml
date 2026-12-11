@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-4
+title: "With envd killed and idle_ttl 30 minutes, the VM is stopped within 60 minutes; a build on a VM whose timer was cleared fails with policy; privileged: true fails check() for ec2 unless allowed"
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-11.test.ts

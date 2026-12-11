@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: mcp-6
+title: The local API sets behind by comparing served.treeId with the worktree's current tree id
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle.test.ts

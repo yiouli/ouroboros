@@ -1,0 +1,17 @@
+{
+  "action": "ready_for_review",
+  "repository": {
+    "full_name": "acme/shop"
+  },
+  "pull_request": {
+    "number": 7,
+    "draft": false,
+    "body": "## Summary\n\nChanges the greeting.\n\n## Proof\n<!-- ob-proof v1 {\"version\":1,\"rows\":[{\"claim\":\"The greeting shows on the home page\",\"interface\":\"web\",\"visible\":true,\"type\":\"shown\",\"fingerprint\":\"{{FP}}\"}]} -->\n| Claim | Proof | Evidence |\n| --- | --- | --- |\n| The greeting shows on the home page | shown | none |\n",
+    "base": {
+      "sha": "{{BASE}}"
+    },
+    "head": {
+      "sha": "{{HEAD}}"
+    }
+  }
+}

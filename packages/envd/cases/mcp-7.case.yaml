@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: mcp-7
+title: MCP calls over InMemoryTransport against FakeRuntime pass, including token-scope denials
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/mcp.test.ts

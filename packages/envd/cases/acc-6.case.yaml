@@ -1,0 +1,15 @@
+schema: ouroboros/case@1
+id: acc-6
+title: pixie-env run --ephemeral exits with the suite's code and leaves its environment destroyed for a pass, a fail and SIGTERM; a tagged instance with no record is stopped by the next reap scan and terminated after its one-hour grace (proven only with fakes since the self-hosted EC2 suites went, GH-1003)
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/run.test.ts
+    - test/reaper.test.ts

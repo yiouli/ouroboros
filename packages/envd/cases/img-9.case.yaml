@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-9
+title: Every BuildRecord ends with an outcome of built, failed, infrastructure or cancelled and one of the design's reason codes
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/image-api.test.ts

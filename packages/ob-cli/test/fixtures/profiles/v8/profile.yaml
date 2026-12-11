@@ -1,0 +1,11 @@
+# The v7 fixture as version 8 holds it: the unit's checks are gone, and the note that nobody confirmed them.
+# Kept unchanged so every later schema version proves it can migrate it.
+schema_version: 8
+project:
+  name: shop
+  repo: acme/shop
+source_control:
+  trunk: main
+units:
+  shop:
+    paths: ['**']

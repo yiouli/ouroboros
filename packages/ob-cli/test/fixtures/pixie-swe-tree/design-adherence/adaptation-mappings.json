@@ -1,0 +1,18 @@
+[
+ {
+  "match": { "action": "click", "role": "button", "name": "Open debug panel" },
+  "from": { "name": "Open debug panel" },
+  "to": { "name": "Settings" },
+  "replacementSteps": [
+   { "action": "click", "locator": { "role": "button", "name": "Settings" } }
+  ],
+  "why": "the build has no debug panel; its settings drawer exposes the same state toggles",
+  "side": "build"
+ },
+ {
+  "matchRow": { "id": "sample-device-picker" },
+  "endStateMarker": "Fake Audio Input 1",
+  "why": "a row rewrite changes what the recorder does with one row rather than which steps it runs. It reaches capture.settleMs and endStateMarker, each on one side only. Here the design prototype hardcodes the designer's own device names and the headless build enumerates the browser's fake devices, so one literal marker cannot gate both sides",
+  "side": "build"
+ }
+]

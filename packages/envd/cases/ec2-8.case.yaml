@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ec2-8
+title: Instances are tagged pixie:managed, pixie:machine (the executor id), pixie:env, pixie:project and Owner, plus runtimes.ec2.tags
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ec2.test.ts

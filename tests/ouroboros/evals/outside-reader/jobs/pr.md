@@ -1,0 +1,1 @@
+A pull request description. The reader decides whether to approve the change, and where to look in its diff. Its parts: what changes and why, as before and after; how to read the change; how it was tested; what is risky or limited.

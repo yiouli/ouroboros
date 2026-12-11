@@ -1,0 +1,22 @@
+# The context graph's entity types and link types (docs/project-context/design.yaml, "Graph model"). ob writes this
+# file to context/ontology.yaml on the ob-records branch when a project's graph is first set up; from then on that
+# copy is the one every machine reads. Add or change a type there: no change to ob's code is needed.
+entities:
+  Requirement: Something the product must do, in the owner's terms, as free text.
+  GeneralContext: Anything else an agent should know, as free text, such as a decision, the owner's words, or a fact or constraint from a conversation.
+  Unit: A part of the project from the profile's units, with its own run, check and deploy skills.
+  File: A file in the repository, keyed by its path.
+  Design: A design doc, or one part of it by its address.
+  WorkRecord: One build or fix that ob tracked, as a pointer to its work record.
+# Each link: the pairs of entity types it may join, from the thing to the reason it exists, and whether lookups walk it.
+links:
+  PART_OF: { pairs: [[File, Unit], [Design, Design], [Design, Unit]], walked: true }
+  BELONGS_TO: { pairs: [[Requirement, Unit]], walked: true }
+  ADDRESSES: { pairs: [[Design, Requirement], [WorkRecord, Requirement]], walked: true }
+  IMPLEMENTS: { pairs: [[File, Requirement], [File, Design]], walked: true }
+  VERIFIES: { pairs: [[File, Requirement]], walked: true }
+  CHANGED_IN: { pairs: [[File, WorkRecord]], walked: true }
+  MADE_IN: { pairs: [[GeneralContext, WorkRecord]], walked: true }
+  FOLLOWS: { pairs: [[WorkRecord, Design]], walked: true }
+  RESTS_ON: { pairs: [[Requirement, GeneralContext], [Design, GeneralContext], [File, GeneralContext], [Unit, GeneralContext], [WorkRecord, GeneralContext], [GeneralContext, GeneralContext], [GeneralContext, Requirement], [GeneralContext, Design]], walked: true }
+  SUPERSEDES: { pairs: [[GeneralContext, GeneralContext], [Requirement, Requirement]], walked: false }

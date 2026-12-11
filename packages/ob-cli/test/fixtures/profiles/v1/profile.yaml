@@ -1,0 +1,24 @@
+# A v1 profile as a project would commit it. Kept unchanged so every later schema version
+# proves it can migrate this shape.
+schema_version: 1
+core:
+  project: { name: shop, repo: acme/shop }
+  product: { interfaces: [web, api] }
+  source_control:
+    trunk: main
+    protected_branches: [main, release]
+    ticket: { pattern: '^SHOP-[0-9]+', fallback: NOTICKET }
+    checks:
+      test: 'pnpm --filter <pkg> test -- <path>'
+  tracker: { kind: linear, issue_url: 'https://linear.app/acme/issue/<id>', prefixes: [SHOP] }
+  environments: { provider: pixie-env, gates: [checkout-smoke] }
+  communication: { audience: non-technical, glossary: { ingestion: "getting your files ready" } }
+skills:
+  z-source-control-land:
+    merge_method: squash
+    gating_bots: [coderabbitai]
+  z-devops-deploy:
+    shared_env: { name: dev, url: 'https://dev.shop.example' }
+    notes: The dev deploy queue is FIFO behind trunk builds.
+meta:
+  unconfirmed: [core.source_control.checks.test]

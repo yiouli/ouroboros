@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acx-8
+title: onboarding/account-stack.yaml creates the VPC (or uses given subnets) with endpoints, the zero-inbound VM security group and VM profile, the executor role, the builder profile, the KMS-encrypted bucket, the Secrets Manager prefix, the log group, an Auto Scaling group of one, and the cleanup function, with the parameters and outputs of design §13.5
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/account-stack.test.ts

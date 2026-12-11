@@ -1,0 +1,1 @@
+A review of a revised design. The reader decides whether to approve the revision, and answers the decisions it puts to them. Its parts: what the revision is about, what the reader will see differently, where it differs from their request, their decisions, how the system changes, what else it touches, and their request checked point by point.

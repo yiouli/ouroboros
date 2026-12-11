@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ver-5
+title: The control plane stores only the run id and verdicts of a verify run; the manifest and files stay in the result directory
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/verify.test.ts

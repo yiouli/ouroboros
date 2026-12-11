@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: seam-5
+title: "test/boundaries.test.ts enforces: control/ imports only protocol/; agent/, runtime/, data/ and relay/ never import control/ or local/; local/ never imports control/, agent/ or runtime/; only daemon.ts wires a role"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/boundaries.test.ts

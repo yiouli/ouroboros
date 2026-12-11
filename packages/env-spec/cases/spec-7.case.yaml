@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: spec-7
+title: A secret name used in any build arg is rejected by the compiler
+component: env-spec
+tier: interface
+runner: command
+run:
+  cwd: packages/env-spec
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/check.test.ts

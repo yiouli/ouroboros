@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-16
+title: Git contexts are fetched at the commit by the builder, the missing objects packed and verified by git index-pack, the paths archived, and inline files written content-addressed; a context that can't be materialized ends infrastructure/context_unavailable
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/build-context.test.ts

@@ -1,0 +1,108 @@
+# build-bench: plain Claude Code on real GitHub issues
+
+20 closed issues from open-source Python and TypeScript projects (`cases.json`). Each comes with its
+**reference**: the full set of merged PRs that implemented that issue and nothing else (`prs`). The
+cases span five bands of PR count: 1 PR (5 cases), 2–4 (6), 5–10 (5), 11–25 (1) and 26–50 (3).
+The first case set (`cases.v1.json`, `tasks.v1/`) was retired on 2026-12-01. An audit found that most
+of its reference PRs bundled other work, came from self-filed issues, or never fully fixed the
+issue (`audit-cases.mjs` gathers the GitHub link signals behind that audit).
+
+A case is kept only when:
+
+1. the issue is closed as completed, and the reference builds all of it;
+2. every reference PR is merged and serves only this issue (under ~20% unrelated lines);
+3. the set is complete, which means checking the same files' history for 30 days after the last PR,
+   because links are often missing;
+4. the issue was not filed by the first PR's author within 24 hours of opening that PR;
+5. the issue was filed before the first PR was opened;
+6. the issue, plus the comments posted before the first PR, says what "done" means;
+7. the PRs carry real source changes.
+
+For a multi-PR case, `base_sha` is the commit just before the first PR merged, and `pr` is the
+earliest-opened PR, which sets the cutoff for the task text. Each case also records a `checklist`
+of what the finished reference delivers, for grading, and the `concerns` found during selection.
+`task_body: "current"` builds the task from the issue's current body, for cases where the
+maintainer narrowed the issue and the reference implements that narrowed version.
+
+For each case, the runner:
+
+1. checks the repo out at the commit just before the fixing PR merged (`base_sha`), with no remote
+   and no later history;
+2. gives the agent only `tasks/<id>.md`: the issue's title, its body as it stood when the PR was
+   opened, and the comments posted before then (never the PR's text or diff);
+3. runs plain headless Claude Code (`claude-opus-5-5`, effort `medium`, no plugins, no user settings)
+   in a Docker box;
+4. answers every question the agent asks with "your recommendation". AskUserQuestion is answered by
+   a hook; a question in plain text is answered by the judge loop below;
+5. waits until the session has stopped working, then asks a Sonnet judge whether it is done,
+   blocked, or asking. "Stopped working" means:
+   - the last turn has ended;
+   - Claude Code's background-task list is empty (no background subagent, shell or monitor);
+   - no process the agent started is still running in the box, after a 10-minute grace;
+   - nothing has arrived for 20 s.
+
+   If the agent is asking, the runner replies "your recommendation" and waits again;
+6. after done or blocked, it saves the change and the last message.
+
+## The sandbox
+
+The box sits on an internal Docker network with no route out. Its only exit is a mitmproxy container
+(`sandbox/proxy/repo_block.py`) whose CA the box trusts. The proxy refuses:
+
+- any URL naming the case's repository on any host: github.com, api.github.com, raw, codeload,
+  objects, deepwiki, sourcegraph, jsdelivr `gh/`, and others;
+- GitHub GraphQL queries that name the repository;
+- private and loopback addresses, so the box cannot reach the host or the LAN.
+
+The project's own packages (`packages` in `cases.json`, found by `node make-packages.mjs`) are
+shown as they stood at the base commit (`sandbox/proxy/pkg_block.py`), since a later release may
+contain the fix. At the start of each run the runner lists, on the host, the releases published
+before the base's commit time (`lib/packages.mjs`). In the box:
+
+- npm packuments lose later versions, their times and the readme; `latest` points at the base's
+  latest; later tarballs and version documents get 404;
+- the PyPI simple index and JSON API list only earlier files, and the JSON describes the base's
+  latest; later files on files.pythonhosted.org get 404; the project's PyPI pages are refused;
+- package CDNs and info sites (unpkg, jsdelivr, esm.sh, npmjs.com, deps.dev, ...) serve the package
+  only at a pinned earlier version.
+
+Everything else passes, including other GitHub repos and the package registries.
+`node selftest.mjs [<case id>]` proves this without a model call (21 checks, plus 5 or 6 for the
+case's first npm and first PyPI package).
+
+Known gaps: forks of the repo are not blocked; neither are the project's docs site, Docker images
+outside ghcr.io, or registry mirrors beyond the ones listed in `pkg_block.py`. Claude's server-side
+WebSearch runs at Anthropic, so its results can show snippets of the repo's pages. Every request
+the box makes is logged, so these leaks can be audited after a run.
+
+## Running
+
+```sh
+claude setup-token                       # once; save the token:
+mkdir -p ~/.config/ob-build-bench && $EDITOR ~/.config/ob-build-bench/token
+node run.mjs --case chartdb-606          # one case
+node run.mjs                             # all 20, one at a time
+```
+
+Options: `--model`, `--effort`, `--judge-model`, `--max-replies` (20), `--timeout-min` (240),
+`--stray-grace-min` (10), `--quiet-sec` (20), `--memory` (12g), `--cpus` (6), `--depth` (history
+fetched, 200), `--out <dir>`, `--keep` (leave the box running), `--rebuild-image`.
+
+Each run writes to `~/.cache/ob-build-bench/runs/<time>/<case id>/`:
+
+| file | what |
+|---|---|
+| `result.json` | status (done, blocked, stalled, timeout, crashed, judge-failed, error), minutes, replies, every judge verdict, change size, blocked-request count |
+| `changes.patch` | the agent's whole change from the base: commits, staged, unstaged, untracked (built envs such as node_modules or .venv left out) |
+| `last-message.md` | the agent's last message, when it did not end done |
+| `stream.jsonl` | the session's stream-json, with the runner's messages and verdicts |
+| `transcripts/` | Claude Code's own transcript |
+| `proxy/requests.jsonl`, `proxy/blocked.jsonl` | every request the box made, and every refusal |
+| `repo/` | the checkout as the agent left it |
+
+`summary.json` in the run folder collects every case's result.
+
+## Refreshing tasks
+
+`node make-tasks.mjs [<case id>...]` rebuilds `tasks/*.md` from GitHub on the host. One leak remains:
+lightrag-4125's issue was written after its fixing PR #4121 and names it. The proxy refuses that PR.

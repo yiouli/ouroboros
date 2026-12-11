@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-20
+title: image.logs pages by fromByte and maxBytes with optional gzip, and image.wait sends Progress frames with the last log line
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/e2e/image-api.e2e.test.ts

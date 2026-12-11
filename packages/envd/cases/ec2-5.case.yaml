@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ec2-5
+title: The ControlMaster socket lives in $XDG_RUNTIME_DIR/pixie-ssh/ (else /tmp/pixie-ssh-<uid>/, 0700); another user's or an enterable directory, or a path still too long, is refused before any VM launches
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ec2.test.ts

@@ -1,0 +1,26 @@
+{
+  "name": "@pixie/ouroboros-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The ouroboros engine: graded evals (and, as V2 grows, labels, review and coverage) behind one CLI and one MCP server, bundled into the ob plugin as bin/ob-engine.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "bundle": "node scripts/bundle.mjs",
+    "bundle:check": "node scripts/bundle.mjs --check"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.4",
+    "@vscode/tree-sitter-wasm": "0.3.1",
+    "esbuild": "0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.3",
+    "web-tree-sitter": "0.26.13",
+    "yaml": "^2.9.1"
+  },
+  "dependencies": {
+    "neo4j-driver": "^5.28.3"
+  }
+}

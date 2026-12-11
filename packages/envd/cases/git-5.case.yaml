@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: git-5
+title: A ship_ignored file that doesn't exist fails sync naming the file, and its contents are never logged
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/git-sync.test.ts

@@ -1,0 +1,12 @@
+{
+  "_note": "Neutrality-fixture recipe registry. Lets prepare-data.mjs run bare (no repo/DB/app) using only Node builtins, so the generic engine is exercised without any real project profile present.",
+  "noop": {
+    "command": "node \"$SEED_PROFILE_DIR/seed-recipes/noop-seed.mjs\""
+  },
+  "data-seed": {
+    "command": "node \"$SEED_PROFILE_DIR/seed-recipes/data-seed.mjs\""
+  },
+  "crash": {
+    "command": "node \"$SEED_PROFILE_DIR/seed-recipes/crash-seed.mjs\""
+  }
+}

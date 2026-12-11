@@ -1,0 +1,18 @@
+{
+  "about": "GH-630's requirements as the agent listed them at 14:58 PST on 2026-11-21 in Slack, stored as rows R1 to R7 of system-design-skill, with two design decisions resting on them. The owner corrected the list at 15:18.",
+  "quote": "*Requirements, as I understand them*",
+  "title": "Slack #ob-yiouli-system-design-skill-redo, 2026-11-21 14:58 PST",
+  "rows": [
+    ["R1", "The design skill's designs miss key information and are still long: the owner can't see the components, what they run on, or how each use case is wired"],
+    ["R2", "A design page lets its reader picture the system: what it is for, its real parts and what each runs on, how each use case flows through them, what it stores, what can fail, and why each decision was made"],
+    ["R3", "A writing method names who reads the page and what they must come away knowing, says to use diagrams whenever possible, gives the tools to render each diagram and look at it, and runs cold-reader rounds, with no required sections"],
+    ["R4", "A structured source of truth in the context store, with lineage from requirements captured at request confirmation, to decisions with their lineage, to design details whose content can be free-form"],
+    ["R5", "The work is in generation: producing the design page and the review of each design pull request from that source"],
+    ["R6", "The design kept in the repo is timeless and closed; the before and after, open decisions and notes about the change go in the pull request and in messages"],
+    ["R7", "Both the design skill and the design-revision review get redone"]
+  ],
+  "decisions": [
+    { "text": "The review page opens with what the design is for and the problem it solves, before its parts", "rests": ["R1"], "part": "solution / The writer" },
+    { "text": "The writer's instructions name the reader and the picture they must come away with, and the render draws the page from the source", "rests": ["R2", "R3"], "part": "implementation" }
+  ]
+}

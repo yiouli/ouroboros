@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Keeps the bot up: `slack run` exits after 24 h idle and on auth errors (invalid_auth,
+# token_expired, token_revoked), so restart it with backoff. Output goes to state/run.log.
+# Stop with: kill "$(cat state/supervise.pid)"
+set -uo pipefail
+
+project="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$project"
+mkdir -p state
+echo $$ > state/supervise.pid
+trap 'kill "$child" 2>/dev/null; rm -f state/supervise.pid; exit 0' INT TERM
+
+delay=5
+while true; do
+  started=$(date +%s)
+  echo "supervise: starting slack run at $(date -Is)" >> state/run.log
+  ./bin/run >> state/run.log 2>&1 &
+  child=$!
+  wait "$child"
+  code=$?
+  echo "supervise: slack run exited with $code at $(date -Is)" >> state/run.log
+  # A run that lasted a while was healthy: restart quickly. Fast failures back off up to 5 min.
+  if [ $(( $(date +%s) - started )) -gt 300 ]; then delay=5; else delay=$(( delay * 2 > 300 ? 300 : delay * 2 )); fi
+  sleep "$delay" & child=$!; wait "$child"
+done

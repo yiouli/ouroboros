@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Slack CLI `get-manifest` hook: prints the app manifest. The CLI passes `--source <project dir>`,
+# which is ignored; the manifest lives next to bin/.
+exec cat "$(dirname "$0")/../manifest.json"

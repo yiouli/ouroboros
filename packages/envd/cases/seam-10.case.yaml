@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: seam-10
+title: The store holds tokens and worktrees tables, so the control plane never stores a path, except in a self-hosted image build's request, which the design keeps self-hosted only
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/store.test.ts

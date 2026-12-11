@@ -1,0 +1,90 @@
+[
+  {
+    "id": "577-description",
+    "about": "The description of pull request #577 as first posted, up to its Proof heading. The owner could not follow its second point under Inside the system.",
+    "message": "examples/577-description.md",
+    "job": "jobs/pr.md",
+    "profile": "profile-no577",
+    "follow": "fail",
+    "flagged": "The new step gathers the request"
+  },
+  {
+    "id": "578-review",
+    "about": "The review posted as the first comment on pull request #578 (comment 7033270644). The owner found it hard to understand.",
+    "message": "examples/578-review.md",
+    "job": "jobs/review.md",
+    "profile": "profile-no578",
+    "follow": "fail",
+    "flagged": "the gaps as either/or questions"
+  },
+  {
+    "id": "578-review-rewritten",
+    "about": "The #578 review rewritten with the writing step and posted on pull request #578 for the owner to read. It must pass, in fewer words than the review as posted.",
+    "message": "examples/578-review-rewritten.md",
+    "first": "examples/578-review.md",
+    "job": "jobs/review.md",
+    "profile": "profile-no578",
+    "follow": "pass",
+    "need": "pass",
+    "shorter": true
+  },
+  {
+    "id": "451-review",
+    "about": "The review of the New session dialog redesign (GH-451), from the design-revision skill's examples on the branch of pull request #577. The owner accepted it.",
+    "message": "examples/451-review.md",
+    "job": "jobs/review.md",
+    "follow": "pass"
+  },
+  {
+    "id": "424-description",
+    "about": "The description of pull request #424, from z-source-control-review/references/pr-example.md. The owner accepted it.",
+    "message": "examples/424-description.md",
+    "job": "jobs/pr.md",
+    "follow": "pass"
+  },
+  {
+    "id": "413-confirmation",
+    "about": "The confirmation of the request for one Slack channel per session (GH-413), read with that request. The owner accepted it, in 243 words.",
+    "message": "examples/413-confirmation.md",
+    "seen": [
+      "seen/413-request.md"
+    ],
+    "job": "jobs/confirm.md",
+    "follow": "pass",
+    "need": "pass"
+  },
+  {
+    "id": "413-confirmation-essay",
+    "about": "An earlier confirmation of the same request, in 1,950 words, read with that request. The owner called it such a long essay.",
+    "message": "examples/413-confirmation-essay.md",
+    "seen": [
+      "seen/413-request.md"
+    ],
+    "job": "jobs/confirm.md",
+    "need": "fail"
+  },
+  {
+    "id": "577-description-explained",
+    "about": "The first trial's rewrite of the #577 description, which explains every word. The owner found it much longer.",
+    "message": "examples/577-description-explained.md",
+    "first": "examples/577-description.md",
+    "job": "jobs/pr.md",
+    "profile": "profile-no577",
+    "longer": true
+  },
+  {
+    "id": "578-review-explained",
+    "about": "The first trial's rewrite of the #578 review, of the same kind. The owner found it much longer.",
+    "message": "examples/578-review-explained.md",
+    "first": "examples/578-review.md",
+    "job": "jobs/review.md",
+    "profile": "profile-no578",
+    "longer": true
+  },
+  {
+    "id": "610-description",
+    "about": "The description of pull request #610, which carries the writing design, as first posted. It talks about reads, flagged sentences and a pass line, which made reads of one such text swing from 0% to 66%.",
+    "message": "examples/610-description.md",
+    "job": "jobs/pr.md"
+  }
+]

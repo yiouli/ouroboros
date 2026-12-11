@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-10
+title: image.cancel ends a build within 30 seconds and docker image inspect <ref> exits non-zero
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/e2e/image-api.e2e.test.ts

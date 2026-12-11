@@ -1,0 +1,120 @@
+# The reference large stack (design §15 inputs): 15 services on two networks, with a broker, a search
+# cluster, an analytics database, Postgres, emulated AWS and a websocket service. Runs as is with
+# `docker compose up`; envd's overlay replaces the host ports with its edge.
+networks:
+  front: {}
+  back: {}
+x-pg: &pg { PGHOST: postgres, PGUSER: app, PGPASSWORD: app, PGDATABASE: app }
+x-node-health: &node-health
+  interval: 3s
+  retries: 60
+services:
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    ports: ["4100:3000"]
+    environment: { API_URL: http://localhost:4103 }
+    networks: [front]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"], <<: *node-health }
+  admin:
+    build: { context: ., dockerfile: apps/admin/Dockerfile }
+    ports: ["4101:3001"]
+    environment: { API_URL: http://localhost:4103 }
+    networks: [front]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/healthz"], <<: *node-health }
+  api:
+    build: { context: ., dockerfile: services/api/Dockerfile }
+    ports: ["4103:3003"]
+    environment:
+      <<: *pg
+      WEB_URL: http://localhost:4100
+      # The hooks route's internet address, for registering callbacks with outside services; empty without public access.
+      PUBLIC_HOOKS_URL: ${ENV_PUBLIC_URL_hooks:-}
+      FILES_URL: http://localhost:4566
+      S3_ENDPOINT: http://localstack:4566
+      UPLOAD_BUCKET: uploads
+      RABBITMQ_URL: http://guest:guest@rabbitmq:15672
+      OPENSEARCH_URL: http://opensearch:9200
+      CLICKHOUSE_URL: http://clickhouse:8123
+      REDIS_HOST: redis
+      # This file is the stack's test configuration, so it turns on POST /api/test/session.
+      TEST_SESSIONS: "1"
+    networks: [front, back]
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3003/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], <<: *node-health }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      opensearch: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+  realtime:
+    build: { context: ., dockerfile: services/realtime/Dockerfile }
+    ports: ["4108:8000"]
+    environment: { REDIS_HOST: redis }
+    networks: [front, back]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/healthz"], <<: *node-health }
+  worker:
+    build: { context: ., dockerfile: services/api/Dockerfile, target: worker }
+    environment: { <<: *pg, RABBITMQ_URL: "http://guest:guest@rabbitmq:15672", OPENSEARCH_URL: "http://opensearch:9200" }
+    networks: [back]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      opensearch: { condition: service_healthy }
+  scheduler:
+    build: { context: ., dockerfile: services/api/Dockerfile, target: worker }
+    command: ["node", "services/api/src/scheduler.ts"]
+    environment: { RABBITMQ_URL: "http://guest:guest@rabbitmq:15672" }
+    networks: [back]
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+  ingest:
+    build: { context: ., dockerfile: services/ingest/Dockerfile }
+    environment: { CLICKHOUSE_URL: http://clickhouse:8123 }
+    networks: [back]
+    depends_on:
+      clickhouse: { condition: service_healthy }
+  migrate:
+    build: { context: ., dockerfile: services/api/Dockerfile, target: migrate }
+    environment: *pg
+    networks: [back]
+    depends_on: [postgres]
+  postgres:
+    image: postgres:16-alpine
+    ports: ["5432:5432"]
+    environment: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: app }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [back]
+  redis:
+    image: redis:7.4-alpine
+    networks: [back]
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports: ["15672:15672"]
+    networks: [back]
+    # Through the management API the services use; rabbitmq-diagnostics would run as root and leave
+    # an Erlang cookie the server can't read.
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://guest:guest@127.0.0.1:15672/api/health/checks/alarms"], interval: 5s, retries: 60 }
+  opensearch:
+    image: opensearchproject/opensearch:2.17.1
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    networks: [back]
+    healthcheck: { test: ["CMD-SHELL", "curl -fs http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow"], interval: 5s, retries: 120 }
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    environment: { CLICKHOUSE_SKIP_USER_SETUP: "1" }
+    networks: [back]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"], interval: 3s, retries: 60 }
+  localstack:
+    image: localstack/localstack:3.8
+    ports: ["4566:4566"]
+    environment: { SERVICES: s3 }
+    networks: [front, back]
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports: ["8025:8025"]
+    networks: [back]
+volumes:
+  pgdata: {}

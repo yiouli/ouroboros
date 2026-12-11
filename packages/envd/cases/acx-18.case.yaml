@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acx-18
+title: "onboarding/account-stack.yaml creates the sweeper of section 12.5 in each region the executor serves, with its role narrowed to pixie:machine=<executor id>: in the stack's own region directly and in the SweeperRegions parameter's regions through a self-managed StackSet the stack owns; adding a region is a stack update, and the executor refuses to provision in a region with no sweeper"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/account-stack.test.ts

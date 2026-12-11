@@ -1,0 +1,25 @@
+# The v5 fixture as version 6 holds it: parts and project-wide checks became units, the tracker became the
+# ticket adapter where it was GitHub, and every other retired value moved to project.notes with its path.
+# Kept unchanged so every later schema version proves it can migrate it.
+schema_version: 6
+project:
+  name: shop
+  repo: acme/shop
+  notes: 'Retired by the version 6 schema (units, checks and the ticket adapter): tracker.kind was "linear".'
+product: { interfaces: [web, api] }
+source_control:
+  trunk: main
+  protected_branches: [main, release]
+  ticket: { pattern: '^SHOP-[0-9]+', fallback: NOTICKET }
+  checks:
+    format: 'pnpm prettier --write <files>'
+  merge: { method: squash }
+  review_request: { gating_bots: [coderabbitai] }
+units:
+  shop:
+    paths: ['**']
+    checks:
+      test: { command: 'pnpm --filter <pkg> test -- <path>' }
+communication: { audience: non-technical, glossary: { ingestion: "getting your files ready" } }
+meta:
+  unconfirmed: [units.shop.checks.test.command]

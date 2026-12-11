@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: rly-6
+title: Streams use the streamId|type|length frame with OPEN, DATA, WINDOW (64 KiB initial) and CLOSE, one per I5 call, gateway connection or bulk transfer
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/relay-mux.test.ts

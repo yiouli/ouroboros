@@ -1,0 +1,26 @@
+{
+	auto_https off
+	admin off
+}
+
+:7480 {
+	@route_web host web.feat-login-3f9a.localhost
+	handle @route_web {
+		reverse_proxy web:3000
+	}
+	@route_api host api.feat-login-3f9a.localhost
+	handle @route_api {
+		reverse_proxy api:3003
+	}
+	@route_rt host rt.feat-login-3f9a.localhost
+	handle @route_rt {
+		reverse_proxy realtime:8000
+	}
+	@route_files host files.feat-login-3f9a.localhost
+	handle @route_files {
+		reverse_proxy localstack:4566
+	}
+	handle {
+		respond "pixie-edge: no route for {host}" 404
+	}
+}

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: swp-5
+title: The sweeper reads only resources tagged pixie:managed=true and keeps no state of its own, so a missed run, a doubled run or a redeploy changes nothing; with MODE=report it logs its plan and acts on nothing
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/sweeper.test.ts

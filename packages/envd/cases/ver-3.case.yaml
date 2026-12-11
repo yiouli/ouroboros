@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ver-3
+title: runIsolated runs test code in a one-off container in the edge's network namespace with the tree mounted read-only
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/verify.test.ts

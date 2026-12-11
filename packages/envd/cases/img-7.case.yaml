@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-7
+title: Discard builds take a caller-chosen key and leave no image
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/e2e/image-api.e2e.test.ts

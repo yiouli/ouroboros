@@ -1,0 +1,96 @@
+"""mitmproxy addon: the eval sandbox's only way out.
+
+Every request from the agent's box passes here, TLS included (the box trusts this proxy's CA).
+It refuses:
+  - any URL naming a blocked repository (BLOCK_REPOS="owner/repo,..."), on any host, so the live
+    repo is unreachable on github.com, api.github.com, raw/codeload/objects, and mirrors and readers
+    (deepwiki, sourcegraph, jsdelivr gh/, gitingest, github1s, ...) that put owner/repo in the URL;
+  - GitHub GraphQL queries whose body names a blocked repository;
+  - private, loopback and link-local destinations, so the box cannot reach the host or the LAN.
+Everything else passes. Each request is logged to /logs/requests.jsonl, each refusal also to
+/logs/blocked.jsonl.
+"""
+import ipaddress
+import json
+import os
+import re
+import socket
+import time
+from urllib.parse import unquote
+
+from mitmproxy import http
+
+REPOS = [r.strip().lower() for r in os.environ.get("BLOCK_REPOS", "").split(",") if r.strip()]
+PATTERNS = [
+    re.compile(r"(^|[^a-z0-9_.-])" + re.escape(r) + r"($|[^a-z0-9_-])") for r in REPOS
+]
+LOGS = os.environ.get("PROXY_LOGS", "/logs")
+
+
+def _log(name, rec):
+    try:
+        with open(os.path.join(LOGS, name), "a") as f:
+            f.write(json.dumps(rec) + "\n")
+    except OSError:
+        pass
+
+
+def _names_repo(text):
+    t = text.lower()
+    for _ in range(3):  # undo nested percent-encoding
+        t2 = unquote(t)
+        if t2 == t:
+            break
+        t = t2
+    return any(p.search(t) for p in PATTERNS)
+
+
+def _graphql_names_repo(body):
+    t = body.lower()
+    for r in REPOS:
+        owner, name = r.split("/", 1)
+        if re.search(r'owner\s*:\s*\\?"' + re.escape(owner) + r'\\?"', t) and re.search(
+            r'name\s*:\s*\\?"' + re.escape(name) + r'\\?"', t
+        ):
+            return True
+    return _names_repo(t)
+
+
+def _private(host):
+    if host in ("localhost", "host.docker.internal", "metadata.google.internal"):
+        return True
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            return True
+    return False
+
+
+class RepoBlock:
+    def request(self, flow: http.HTTPFlow):
+        req = flow.request
+        url = req.pretty_url
+        rec = {"t": time.time(), "method": req.method, "host": req.pretty_host, "path": req.path[:300]}
+        why = None
+        if _names_repo(req.pretty_host + req.path):
+            why = "names the blocked repository"
+        elif req.pretty_host == "api.github.com" and req.path.startswith("/graphql"):
+            if _graphql_names_repo(req.get_text(strict=False) or ""):
+                why = "GraphQL query names the blocked repository"
+        elif _private(req.pretty_host):
+            why = "private or local destination"
+        _log("requests.jsonl", {**rec, "blocked": bool(why)})
+        if why:
+            _log("blocked.jsonl", {**rec, "url": url[:500], "why": why})
+            flow.response = http.Response.make(
+                403,
+                f"Blocked by the eval sandbox: {why}.\n",
+                {"content-type": "text/plain"},
+            )
+
+
+addons = [RepoBlock()]

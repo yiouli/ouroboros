@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-20
+title: With SweeperRegions set, the account stack's StackSet execution role trusts only the stack's own StackSet administration role, never the account's root or another principal; every other role it creates trusts only AWS services in the customer's account
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/hosted-acceptance.test.ts

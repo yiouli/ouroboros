@@ -1,0 +1,11 @@
+{
+  "name": "outside-reader",
+  "kind": "code-deterministic",
+  "driver": "deterministic",
+  "samples": 1,
+  "teeth": {
+    "source": "broken-flag",
+    "treatmentMin": 0.67,
+    "baselineMax": 0.34
+  }
+}

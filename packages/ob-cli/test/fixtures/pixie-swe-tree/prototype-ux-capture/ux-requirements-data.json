@@ -1,0 +1,68 @@
+{
+  "schema": "prototype-ux/requirements@1",
+  "project": "dummy",
+  "surface": "dummy-data-surface",
+  "prototype": {
+    "sourceRef": "profiles/_dummy/prototype/data.html",
+    "version": "v1",
+    "url": null,
+    "viewport": { "width": 1440, "height": 900 }
+  },
+  "explorations": [],
+  "coverage": { "notExplored": [] },
+  "demonstratedData": {
+    "schema": "prototype-ux/demonstrated-data@1",
+    "capturedIn": "v1",
+    "entities": [
+      {
+        "id": "records",
+        "kind": "record",
+        "count": 3,
+        "distribution": { "state": { "Active": 1, "Waiting": 1, "Closed": 1 } },
+        "instances": [
+          {
+            "key": "alpha-one",
+            "values": { "name": "Alpha One", "org": "Acme Rockets", "state": "Active" },
+            "relativeTimes": { "lastTouchedAt": { "offsetMinutes": -12, "displayed": "12m" } }
+          },
+          {
+            "key": "beta-two",
+            "values": { "name": "Beta Two", "org": "Blue Ocean", "state": "Waiting" },
+            "relativeTimes": { "lastTouchedAt": { "offsetMinutes": -180, "displayed": "3h" } }
+          }
+        ]
+      }
+    ],
+    "screens": [
+      {
+        "screen": "record-list",
+        "shows": [{ "entity": "records", "presentation": "list", "visibleCount": 3 }]
+      }
+    ]
+  },
+  "rows": [
+    {
+      "id": "record-list",
+      "title": "Record list",
+      "kind": "screen",
+      "area": "root",
+      "screen": null,
+      "reach": [],
+      "trigger": null,
+      "requiresDataTier": "exact",
+      "expected": {
+        "summary": "The record list loads with one row per record.",
+        "notes": "Heading reads Record list; each row shows a name, an org, a state, and a relative time.",
+        "endState": "Static list of records."
+      },
+      "capture": { "mode": "screenshot" },
+      "status": "discovered",
+      "provenance": {
+        "discoveredIn": "v1",
+        "lastConfirmedIn": "v1",
+        "explorer": "fixture",
+        "date": "2026-08-29"
+      }
+    }
+  ]
+}

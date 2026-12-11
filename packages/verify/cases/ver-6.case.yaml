@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ver-6
+title: The verifier's tools (verify_run, verify_list, evidence_get) are registered on envd's MCP server and routed as verifier.* methods, envd reading nothing but run ids and verdicts
+component: verify
+tier: interface
+runner: command
+run:
+  cwd: packages/verify
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/tools.test.ts

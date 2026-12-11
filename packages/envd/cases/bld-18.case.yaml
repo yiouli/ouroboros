@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-18
+title: Pushed images unused for 7 days are pruned; a build's context is deleted at its end and its log after 14 days
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/builder-host.test.ts

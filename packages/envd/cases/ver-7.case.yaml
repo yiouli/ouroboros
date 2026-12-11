@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ver-7
+title: Playwright scenarios run on EC2 VMs with @playwright/test available to the runner
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-8.test.ts

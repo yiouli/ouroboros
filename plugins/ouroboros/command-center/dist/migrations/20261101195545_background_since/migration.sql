@@ -1,0 +1,1 @@
+ALTER TABLE `sessions` ADD `background_since_ms` integer;

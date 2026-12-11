@@ -1,0 +1,30 @@
+{
+  "_note": "Neutrality fixture. The engine must run every command end to end against this profile with no real project checked out anywhere. It describes a two-screen imaginary surface whose artifacts all live inside this directory, and its impl probe searches this directory rather than any repo. Keep it working: if a change to the engine breaks this, the engine has grown a dependency on a project profile.",
+  "projectRoot": ".",
+  "design": {
+    "viewport": { "width": 1440, "height": 960 },
+    "rowTolerance": 32
+  },
+  "e2e": {
+    "adapter": "./e2e-adapter.mjs"
+  },
+  "impl": {
+    "probeCommand": ["grep", "-rqF", "{{query}}", "src"]
+  },
+  "surfaces": {
+    "tiny": {
+      "catalogSurface": "tiny",
+      "design": { "metadataDump": "design.xml" },
+      "inventory": "inventory.json",
+      "designManifest": "manifest.json",
+      "evidence": "evidence.json",
+      "designIssues": "design-issues.json"
+    },
+    "noskin": {
+      "_note": "A surface with a PRD and nothing else. It declares no `design` key at all, which is how a profile says this surface was never drawn. That is deliberately different from declaring a dump path that is not on disk, which stays an error, because a missing file someone meant to capture and a surface that was never designed are not the same problem.",
+      "catalogSurface": "noskin",
+      "inventory": "noskin.inventory.json",
+      "evidence": "noskin.evidence.json"
+    }
+  }
+}

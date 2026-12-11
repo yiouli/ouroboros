@@ -1,0 +1,32 @@
+{
+  "schema": "design-adherence/expected-differences@1",
+  "_note": "Neutral sample. The engine runs with an empty rules array, so nothing here is required. The entries below exist to show the shapes a real profile uses, including the per-surface scope pair and the path anchor, and they are parked under sampleRules so a bare run still resolves zero rules.",
+  "rules": [],
+  "sampleRules": [
+    {
+      "id": "page-main-scope",
+      "kind": "comparison-scope",
+      "surface": "sample-page",
+      "anchor": { "tag": "main" },
+      "why": "the design draws the main content area, and the surrounding app shell is not under comparison"
+    },
+    {
+      "id": "embedded-panel-scope",
+      "kind": "comparison-scope",
+      "surface": "sample-embedded-panel",
+      "anchors": {
+        "ref": { "role": "dialog", "name": "Sample panel" },
+        "build": { "frame": "iframe.sample-embed-frame" }
+      },
+      "why": "the design draws a panel on a bare page and the build renders the same panel inside an iframe on a host page, so the compared region is the panel on each side rather than the whole page"
+    },
+    {
+      "id": "sample-agent-authored-bubble",
+      "kind": "agent-authored",
+      "surface": "sample-embedded-panel",
+      "anchor": { "path": "**/div:0/span:1/div:0" },
+      "absorbs": ["copy", "flow-y"],
+      "why": "the last resort for an element the markup gives no name of any kind. A path anchor matches the element path the style probe records, where ** stands for any run of segments, * for one whole segment, and tag:* for that tag at any index. Reach for it only after a test id and a role plus name have both failed, and check the pattern against a real capture first, because position is pinned to one version of one design"
+    }
+  ]
+}

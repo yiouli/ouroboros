@@ -1,0 +1,5 @@
+{
+  "name": "hello-stack",
+  "private": true,
+  "devDependencies": { "@playwright/test": "1.61.0" }
+}

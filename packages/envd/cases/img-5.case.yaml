@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-5
+title: "decideBuild tables pass: max_parallel_builds slots, running memoryGb within the VM's memory minus 8 GB, queueTimeoutSeconds ending as infrastructure/builder_unavailable, an unarmed idle timer, and a named service failing its ready check ending as service_unavailable"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/decide-build.test.ts

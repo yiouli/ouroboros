@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: rdy-1
+title: An environment is ready only when the boot marker for this start's bootId holds 0, every ready.completed one-shot exited 0 after this boot began, every ready.healthy service is healthy (or running without a check), the data and hook markers exist for this generation, and every probe passes through the edge
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle-rules.test.ts

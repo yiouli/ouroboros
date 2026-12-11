@@ -1,0 +1,258 @@
+/**
+ * How the command center talks to a chat tool (docs/command-center/design.yaml §8). Slack is the one
+ * implementation; another tool is added by implementing this interface, with nothing above it changing.
+ */
+export interface Messenger {
+  /** Connects, and says who the bot is: its user id and, when Slack gives one, its handle. */
+  start(handlers: MessengerHandlers): Promise<{ botUserId: string; botHandle?: string }>;
+  stop(): Promise<void>;
+  /** Archives a channel; one already archived, gone or left counts as archived. Only the clean-up of session channels uses it. */
+  archiveChannel(channel: ChannelRef): Promise<void>;
+  linkTo(at: ThreadRef | MessageRef): Promise<string>;
+  post(to: ConversationRef, message: ChatMessage): Promise<MessageRef>;
+  /** Edits the status line at `at`; with `move`, deletes it and posts a new one at the bottom. */
+  setStatus(to: ConversationRef, status: StatusLine, at?: MessageRef, move?: boolean): Promise<MessageRef>;
+  update(at: MessageRef, message: ChatMessage): Promise<void>;
+  /** Deletes a message the bot posted; one already gone, or in a channel the bot left, counts as deleted. */
+  delete(at: MessageRef): Promise<void>;
+  /** A thread's messages, the root first, each with whether the bot posted it. */
+  replies(thread: ThreadRef): Promise<{ at: MessageRef; byBot: boolean }[]>;
+  /** Unpins a message; one no longer pinned, or in a channel the bot left, counts as unpinned. Only the clean-up of the dashboards the command center pinned uses it. */
+  unpin(at: MessageRef): Promise<void>;
+  /** Marks a person's message as not delivered: a reaction on it and the reason in its thread. */
+  markUndelivered(at: MessageRef, to: ConversationRef, reason: string): Promise<void>;
+  /** Marks a person's message as received by the session it went to: a check-mark reaction on it. */
+  markReceived(at: MessageRef): Promise<void>;
+  /** Asks to confirm stopping the process another program runs a session in, with Stop it and send and Cancel (design "Delivery"). */
+  askTakeOver(to: ConversationRef, q: { sessionId: string; where: TakeOverWhere }): Promise<MessageRef>;
+  /** Edits a take-over question to its outcome, with no buttons left. */
+  updateTakeOver(at: MessageRef, outcome: TakeOverOutcome): Promise<void>;
+  /** A note only `person` sees, in `where`. */
+  tellOnly(person: PersonRef, where: ChannelRef, text: string): Promise<void>;
+  /** Opens a session's Settings dialog for the click that carried `trigger` (design §11.8). */
+  openSettings(trigger: Trigger, view: SettingsView): Promise<void>;
+  /** Opens a build's Details dialog: its criteria, its tasks, then its activity, newest first. */
+  openActivity(trigger: Trigger, view: ActivityView): Promise<void>;
+  /** Opens the dialog of one action on a build's status message: its details and how to take it. */
+  openAction(trigger: Trigger, view: ActionView): Promise<void>;
+  /**
+   * Opens a session's live conversation in a modal for the click that carried `trigger`, over the
+   * dialog it came from when `push` (GH-1111). Posts, edits and marks at the returned thread show in the modal.
+   */
+  openLive(trigger: Trigger, live: { sessionId: string; name: string }, push: boolean): Promise<ThreadRef>;
+  /** Shows a live conversation as ended, with nothing to send; one already closed counts as ended. */
+  endLive(thread: ThreadRef): Promise<void>;
+  /** The owner's direct-message channel with the bot, opened once and cached (supervisor design, "Messenger"). */
+  ownerDm(): Promise<ChannelRef>;
+  /** Posts Slack mrkdwn, as written, in the owner's direct messages: at the top level, or in the thread whose root is `thread`. */
+  postDm(text: string, thread?: string, buttons?: DmButton[]): Promise<MessageRef>;
+  /** The status line under an assistant thread, such as "is checking GH-717…"; "" clears it. Without the scope it does nothing. */
+  setThreadStatus(thread: ThreadRef, status: string): Promise<void>;
+  /** The owner's direct messages after `since` (a Slack ts), top level and replies under each of `roots`, oldest first. */
+  dmHistory(since: string, roots: string[]): Promise<IncomingMessage[]>;
+}
+
+/** Whether message id (Slack ts) `a` is later than `b`, compared as seconds and then the digits after the point. */
+export const compareTs = (a: string, b: string): number => {
+  const [as = "0", af = ""] = a.split(".");
+  const [bs = "0", bf = ""] = b.split(".");
+  return Number(as) - Number(bs) || Number(af.padEnd(6, "0")) - Number(bf.padEnd(6, "0"));
+};
+
+/**
+ * A messenger's errors the command center acts on, whatever the chat tool: a message that is gone
+ * (a status line is posted again), and a conversation the bot can't post in.
+ */
+export class MessengerError extends Error {
+  readonly kind: "gone" | "not_member";
+  constructor(kind: "gone" | "not_member", message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+/** Where the process a take-over would stop runs. */
+export type TakeOverWhere = "terminal" | "background";
+/** How a take-over question ended; `expired`: nothing waits on it any more, as after a restart. */
+export type TakeOverOutcome = "taken_over" | "cancelled" | "failed" | "expired";
+
+export interface MessengerHandlers {
+  onConnected(): void;
+  onDisconnected(): void;
+  /** Every message the owner sends in the direct messages with the bot, or in a live conversation; `message.thread` names its thread. */
+  onDirectMessage(message: IncomingMessage): void;
+  /** `answers`: question text → the chosen label, or labels comma-joined for a multi-select. */
+  /** A Settings button on a status line, from the thread's channel. */
+  onSettingsClicked(e: { person: PersonRef; channel: ChannelRef; sessionId: string; trigger: Trigger }): void;
+  /** A saved Settings dialog; null fields are the operator's default. */
+  onSettingsSaved(e: { person: PersonRef; sessionId: string; settings: SessionSettings }): void;
+  /** `at`: the clicked message. */
+  onRequestAnswer(e: { person: PersonRef; requestId: string; at: MessageRef; answer: RequestAnswer }): void;
+  /** A button under a direct message was clicked (GH-1017). Its row already says the answer is being passed on: `settle` puts `done` there, or the buttons back when null (GH-1135). */
+  onDmButtonClicked(e: { person: PersonRef; action: string; value: string; at: MessageRef; settle: (done: string | null) => Promise<void> }): void;
+  /** Stop it and send (`confirm`) or Cancel on a take-over question; the command center checks the person is an owner. */
+  onTakeOverAnswered(e: { person: PersonRef; sessionId: string; at: MessageRef; confirm: boolean }): void;
+  /** `/ob-status` was typed, anywhere: the overview opens in a modal, or the note goes back to the person alone. */
+  onStatusAsked(e: { person: PersonRef }): StatusReply;
+  /** Dive in on a build's status message, an overview row, a reply or a dialog: the owner wants the session's live conversation; `push` when the click came from a dialog. */
+  onDiveClicked?(e: { person: PersonRef; sessionId: string; at: MessageRef; trigger: Trigger; push: boolean }): void;
+  /** The owner closed a live conversation's modal, or Slack no longer shows it. */
+  onLiveClosed?(e: { sessionId: string; thread: ThreadRef }): void;
+  /** Details on a build's status message: the owner wants the build's criteria, tasks and timeline. */
+  onActivityClicked?(e: { person: PersonRef; workKey: string; trigger: Trigger }): void;
+  /** Open on an action of a build's status message; `at` is the status message, `index` the action's place on it. */
+  onActionClicked?(e: { person: PersonRef; at: MessageRef; index: number; trigger: Trigger }): void;
+  /** Words the owner typed in an action's dialog and sent, for the build `workKey`, whose status message is `at`. */
+  onActionReplied?(e: { person: PersonRef; at: MessageRef; workKey: string; text: string }): void;
+}
+
+export type ChannelRef = { id: string };
+export type PersonRef = { id: string };
+/** In Slack, `id` is the message's ts. */
+export type MessageRef = { channel: string; id: string };
+/** A button under a direct message; a click reaches `onDmButtonClicked` with its `action` and `value` (GH-1017). With `dive`, it is Dive in: a click reaches `onDiveClicked` with `value` as the session. */
+export type DmButton = { action: string; label: string; value: string; style?: "primary" | "danger"; dive?: true };
+export type ThreadRef = { channel: string; root: string };
+/** A channel, or a thread in it when `root` is set; a ThreadRef is one. */
+export type ConversationRef = { channel: string; root?: string };
+/** The channel of a live conversation's thread and messages; the thread's root is the modal's view id (GH-1111). */
+export const LIVE = "live";
+/** `clarify`: the owner wants to talk the questions through first, as Claude Code's Chat about this. */
+export type RequestAnswer = { allow: boolean } | { answers: Record<string, string> } | { clarify: true };
+
+export interface IncomingMessage {
+  thread: ConversationRef;
+  at: MessageRef;
+  person: PersonRef;
+  text: string;
+  sentAt: number;
+}
+
+export type SessionStatus = "working" | "needs_approval" | "waiting_for_input" | "usage_limit" | "interrupted" | "idle";
+
+/** In Slack, the click's trigger_id; `inDialog` when the click came from a dialog, so a dialog it opens goes on top. */
+export type Trigger = { id: string; inDialog?: true };
+/** What a typed `/ob-status` gets back: the overview, shown in a modal, or a note only the caller sees. */
+export type StatusReply = { overview: Overview } | { note: string };
+
+/** A session's model, effort level and permission mode; null is the operator's default. */
+export type SessionSettings = { model: string | null; effort: string | null; permissionMode: string | null };
+
+/** `settings.editable`: false for a session a terminal holds, which Slack can't change. */
+export type StatusLine = {
+  status: SessionStatus | "disconnected" | "queued";
+  since: number;
+  /** When the account's usage limit resets, for a `usage_limit` line; null when Claude Code named no time (GH-670). */
+  resetsAt?: number | null;
+  settings?: (SessionSettings & { editable: boolean; sessionId: string }) | null;
+};
+
+/** What the Settings dialog shows; `models` are the aliases its menu offers. */
+export interface SettingsView { sessionId: string; current: SessionSettings; models: string[] }
+
+export interface Question {
+  question: string;
+  header: string;
+  options: { label: string; description: string }[];
+  multiSelect: boolean;
+}
+
+/** Where text the session got from outside its channel came from: the command center's supervisor writes as itself, never as the owner. */
+export type ElsewhereFrom = "terminal" | "web" | "supervisor" | "you";
+
+/** One message of a catch-up: a reply, or text typed to the session elsewhere. */
+export type CatchUpMessage = { kind: "reply"; text: string } | { kind: "elsewhere"; text: string; from: ElsewhereFrom };
+
+/** A piece of work's state, as its status mark shows it (status-card design). */
+export type WorkState = "in_progress" | "waiting_on_you" | "error" | "delivered" | "abandoned";
+
+/** Where Dive in leads: the session's live conversation. */
+export type DiveTarget = { sessionId: string };
+
+/** A build's status message: what the owner reads at a glance, edited in place as the build moves. */
+export interface WorkCard {
+  /** The build, as the Details button names it. */
+  workKey: string;
+  state: WorkState;
+  /** The ticket, else the title. */
+  name: string;
+  /** The title, when `name` is the ticket. */
+  title: string | null;
+  /** The ticket's page, when there is one. */
+  link: string | null;
+  /** The stage as people read it, such as "Building". */
+  stage: string;
+  /** The stages and tasks done, of those done and still expected. */
+  progress: { done: number; total: number };
+  /** What the owner needs to do, each opened in its dialog by its place here. */
+  actions: CardAction[];
+  pullRequests: { label: string; url: string; state: string }[];
+  latest: { text: string; at: number } | null;
+  dive: DiveTarget | null;
+}
+
+/** What stops a build on the owner: a blocker it recorded, a session's pending prompt or question, or a session the supervisor couldn't get going. */
+export type CardAction = { kind: "need" | "request" | "cannot_resume"; title: string; item: BlockerItem };
+
+/** One action's dialog: `at` is the build's status message, whose thread the dialog's clicks and words reply in. */
+export interface ActionView {
+  at: MessageRef;
+  workKey: string;
+  name: string;
+  action: CardAction;
+  dive: DiveTarget | null;
+}
+
+/** A build's Details: its criteria and tasks with their status, then the activity the owner hears of only when they ask, newest first. */
+export interface ActivityView {
+  name: string;
+  criteria: { text: string; status: string }[];
+  tasks: { title: string; state: string }[];
+  items: { at: number; text: string; link: string | null }[];
+}
+
+/** One open blocker in a blockers reply: what the owner does, why, and the question's options as buttons. */
+export interface BlockerItem {
+  actions: string;
+  why: string | null;
+  question: { text: string; options: DmButton[] } | null;
+}
+
+/** One row of the work overview. */
+export interface OverviewRow {
+  state: WorkState;
+  name: string;
+  title: string | null;
+  link: string | null;
+  /** The stage, and task progress when the record has tasks, such as "Building 3/5 tasks". */
+  progress: string;
+  movedAt: number;
+  /** The build's status message, whose thread Open thread opens; null before one is posted. */
+  thread: MessageRef | null;
+}
+
+/** The overview of all work: counts, then rows grouped by project; `more` rows were left out. */
+export interface Overview {
+  at: number;
+  counts: { needsYou: number; inProgress: number; delivered: number };
+  groups: { project: string; rows: OverviewRow[] }[];
+  more: number;
+}
+
+export type ChatMessage =
+  /** Markdown. */
+  | { kind: "reply"; text: string }
+  /** Slack mrkdwn, posted as written: text already in Slack's markup, such as the supervisor's direct messages; `buttons` below it. */
+  | { kind: "mrkdwn"; text: string; buttons?: DmButton[] }
+  | { kind: "elsewhere"; text: string; from: ElsewhereFrom }
+  /** The messages a conversation missed, in one post, after a count of the older ones left out (design §11.3). */
+  | { kind: "catchUp"; omitted: number; messages: CatchUpMessage[] }
+  /** `closed`: nobody can answer it any more, and why. */
+  | { kind: "permission"; requestId: string; tool: string; detail: string; answered?: { allow: boolean; by: string }; closed?: { reason: string } }
+  /** `answered.clarify`: the owner picked Chat about this, which answers none of the questions. */
+  | { kind: "question"; requestId: string; questions: Question[]; answered?: { answers: Record<string, string>; by: string; clarify?: true }; closed?: { reason: string } }
+  | { kind: "notice"; text: string }
+  | { kind: "workCard"; card: WorkCard }
+  /** The reply under a build's status message when its session stopped on blockers; `mention` is the person notified. `closed` replaces the buttons once the session works again. */
+  | { kind: "blockers"; mention: string; name: string; blockers: BlockerItem[]; closed?: string }
+  | { kind: "overview"; overview: Overview };

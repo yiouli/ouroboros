@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: rst-1
+title: A reap scan that finds an environment's instance gone records it sleeping with { snapshotId, restorableUntil } in its handle when a snapshot tagged with its pixie:env exists, and destroyed when none does
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/reaper.test.ts

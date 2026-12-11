@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: data-1
+title: The migrate provider runs the migrate one-shot then seed hooks at provision, and reset removes reset_volumes then migrates and seeds without rebuilding
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/data.test.ts

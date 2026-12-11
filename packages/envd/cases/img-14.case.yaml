@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-14
+title: readFiles are read back with docker create and docker cp, never running code, work on a distroless image, and are cached by configDigest
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/e2e/image-api.e2e.test.ts

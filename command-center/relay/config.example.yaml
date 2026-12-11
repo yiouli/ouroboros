@@ -1,0 +1,28 @@
+# ~/.pixie-relay/config.yaml (or the path in PIXIE_RELAY_CONFIG): the command center's settings on
+# this machine. `command-center setup init` writes it and `command-center setup project` adds each project. Every field
+# is defined in docs/command-center/config-reference.md. Unknown keys are errors; keys of an earlier
+# release are removed at the next start.
+slack:
+  app_token: env:SLACK_APP_TOKEN    # set by the launcher (manual setup: ~/.pixie-relay/env, mode 0600)
+  bot_token: env:SLACK_BOT_TOKEN
+  team_id: T0123                    # the workspace the Slack CLI logged in to
+  app_name: Ouroboros my-machine # the app's and bot's display name, at most 35 characters
+
+# The owner: the one person who can chat with sessions and answer their approvals.
+owners: [U0123]
+machine: yol-desktop                # this machine's name on its dashboards; default the host name
+
+web:
+  port: 3400                        # the web app; dashboard links point here
+
+sessions:
+  max_running: 16                   # claude -p processes at once
+  idle_end_hours: 4                 # a quiet process is closed; the next message resumes the session
+  permission_mode: default          # approvals go to the session's thread
+  # claude_path: /usr/local/bin/claude   # when the service runs with a narrow PATH
+  cross_session_messages: false    # reserved, no effect yet: a message for a session open in a terminal waits for it to close
+
+# One entry per project: its folder and its Slack channel, where its dashboard is pinned.
+projects:
+  - { dir: ~/work/api, channel: C0AAA111 }
+  - { dir: ~/work/web, channel: C0BBB222, name: web }

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Switches a test copy's Slack connection, through `pixie-env exec <env> command-center -- bash env/cc-slack <on|off|status>`.
+# on and off restart the server (env/serve.sh), which ends the sessions running in this copy.
+set -euo pipefail
+SLACK_ON=/tmp/ccv-slack-on
+PID_FILE=/tmp/ccv-server.pid
+case "${1:-}" in
+  status) [ -e "$SLACK_ON" ] && echo on || echo off ;;
+  on|off)
+    if [ "$1" = on ]; then touch "$SLACK_ON"; else rm -f "$SLACK_ON"; fi
+    kill "$(cat "$PID_FILE")" 2>/dev/null || true
+    echo "$1" ;;
+  *) echo "usage: cc-slack <on|off|status>" >&2; exit 64 ;;
+esac

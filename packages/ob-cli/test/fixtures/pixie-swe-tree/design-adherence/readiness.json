@@ -1,0 +1,11 @@
+{
+  "schema": "design-adherence/readiness@1",
+  "timeoutMs": 6000,
+  "busySelectors": ["[data-placeholder]"],
+  "routes": [
+    {
+      "match": "prototype-late",
+      "minElements": [{ "selector": "[data-item]", "count": 3 }]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-13
+title: "With idle_minutes: 5 the builder is stopped within 10 minutes of its last build"
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-11.test.ts

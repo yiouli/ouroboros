@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-11
+title: A build past deadlineSeconds ends as failed/deadline
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/e2e/image-api.e2e.test.ts

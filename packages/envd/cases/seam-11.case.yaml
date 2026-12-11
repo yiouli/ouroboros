@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: seam-11
+title: I12 events replay every ControlEvent after a cursor, and the local API registers routes on ready, marks them sleeping on sleep so the gateway can serve its 503 page or wake the environment, and removes them on destroy
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/events.test.ts

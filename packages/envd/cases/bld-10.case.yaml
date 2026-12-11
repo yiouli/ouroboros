@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-10
+title: A one-file dirty change sends under 50 KB over SSM to the builder
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/build-context.test.ts

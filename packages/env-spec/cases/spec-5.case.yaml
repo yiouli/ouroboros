@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: spec-5
+title: The overlay strips host ports with !reset, adds the pixie-edge service with its generated Caddyfile and route aliases (under .localhost and the gateway domain), labels every service pixie.env and pixie.project, and mounts declared secrets as Compose secrets
+component: env-spec
+tier: interface
+runner: command
+run:
+  cwd: packages/env-spec
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/compile.test.ts

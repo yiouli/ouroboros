@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Slack CLI `start` hook. With `sdk-managed-connection-enabled`, `slack run` creates and installs
+# the app, then launches this with the app-level token and bot token in the environment
+# (SLACK_APP_TOKEN / SLACK_BOT_TOKEN, duplicated as SLACK_CLI_XAPP / SLACK_CLI_XOXB).
+# The tokens are never written to disk.
+set -euo pipefail
+
+project="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$project"
+
+: "${SLACK_APP_TOKEN:?not set: run this through slack run, not directly}"
+: "${SLACK_BOT_TOKEN:?not set: run this through slack run, not directly}"
+
+# cc-slack removes SLACK_APP_TOKEN/SLACK_BOT_TOKEN from its environment before spawning claude.
+# The CLI's duplicates would still reach every command Claude runs, so drop them here.
+unset SLACK_CLI_XAPP SLACK_CLI_XOXB
+
+mkdir -p state
+# Record who the bot is (no tokens), so the agent driving setup can tell the user where to find it.
+curl -fsS -H "Authorization: Bearer $SLACK_BOT_TOKEN" https://slack.com/api/auth.test \
+  | python3 -c '
+import json, sys, time
+d = json.load(sys.stdin)
+if not d.get("ok"):
+    sys.exit("start: auth.test failed: %s" % d.get("error"))
+keep = {k: d.get(k) for k in ("team", "team_id", "user", "user_id", "bot_id", "url")}
+keep["checked_at"] = int(time.time())
+json.dump(keep, open("state/identity.json", "w"), indent=2)
+print("start: bot @%(user)s (%(user_id)s) in %(team)s (%(team_id)s)" % keep, flush=True)
+'
+
+# Non-secret bridge settings (allowed users, working directory, ...). cc-slack reads this file
+# with setdefault semantics, so the tokens from the CLI always win.
+export CC_ENV_FILE="$project/bot.env"
+# shellcheck source=../bridge.lock
+. "$project/bridge.lock"
+exec uvx --quiet --from "$BRIDGE_SPEC" cc-slack

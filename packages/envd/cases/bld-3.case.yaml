@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: bld-3
+title: The builder's daemon.json uses the classic image store, builder gc with 300GB and a 7-day policy, and icc false
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/builder-host.test.ts

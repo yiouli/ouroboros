@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ebd-6
+title: hello-stack reaches ready on the local builder, then on EC2 with every image pulled by digest and docker compose build never run on the VM
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/env-build.test.ts

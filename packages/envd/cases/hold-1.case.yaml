@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: hold-1
+title: Every instance, volume and snapshot envd creates carries pixie:hold (the hold's length in seconds) and pixie:expires (an ISO 8601 UTC time), written at launch from HostSpec.holdUntil on environment VMs, the builder and its data volume; a new environment VM's pixie:expires is 2 hours after its launch
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/holds.test.ts

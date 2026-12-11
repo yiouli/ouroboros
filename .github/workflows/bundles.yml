@@ -1,0 +1,61 @@
+# The ob plugin's committed bundles (bin/ob, bin/ob-engine, envd's three in bin/, and command-center/) are rebuilt
+# here after their sources merge into main, and committed to main when they changed, so a pull request carries only
+# the sources.
+name: bundles
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - command-center/**
+      - packages/ob-cli/**
+      - packages/ouroboros-engine/**
+      - packages/envd/**
+      - packages/env-spec/**
+      - packages/verify/**
+      - pnpm-lock.yaml
+      - .github/workflows/bundles.yml
+  workflow_dispatch:
+
+# A newer run on main builds from a later main, so it replaces an older one.
+concurrency:
+  group: bundles
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  bundles:
+    # It pushes to main, so a manual run from another branch would push that branch's commits there.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Build every bundle
+        run: |
+          pnpm --filter @pixie/ob-cli bundle
+          pnpm --filter @pixie/ouroboros-engine bundle
+          pnpm --filter @pixie/envd bundle
+          pnpm --filter @pixie/command-center bundle
+      - name: The bundles run with no node_modules
+        run: pnpm --filter @pixie/ob-cli --filter @pixie/ouroboros-engine --filter @pixie/envd bundle:check
+      - name: Commit the bundles to main
+        run: |
+          git add plugins/ouroboros/bin plugins/ouroboros/command-center
+          if git diff --cached --quiet; then echo "the bundles are up to date"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "chore(bundles): rebuild from ${GITHUB_SHA::12}"
+          # main may have moved since the checkout, by a commit that starts no run of its own.
+          for _ in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git pull --rebase origin main
+          done
+          exit 1

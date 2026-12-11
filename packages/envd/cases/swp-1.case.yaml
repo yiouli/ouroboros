@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: swp-1
+title: "planSweep(resources, now) is a pure function returning at most one step per resource: a running instance past its pixie:expires is stopped; a stopped one with pixie:env and no snapshot of its root gets one, tagged with the instance's tags, pixie:snapshot-of=<instance id> and a 3-day hold; a stopped one with pixie:env whose snapshot is completed is terminated; a stopped one without pixie:env, such as the builder, is terminated; an available volume past its expiry is deleted; and a snapshot past its own is deleted"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/sweeper.test.ts

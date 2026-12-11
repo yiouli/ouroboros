@@ -1,0 +1,17 @@
+// The stack's services run as TypeScript under Node 24's type stripping, so imports name .ts files and
+// only erasable syntax is used. Check with: npx tsc -p examples/large-stack (from packages/envd).
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "typeRoots": ["../../node_modules/@types"],
+    "types": ["node"]
+  },
+  "include": ["apps", "services", "packages"]
+}

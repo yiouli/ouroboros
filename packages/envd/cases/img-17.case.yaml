@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: img-17
+title: Packs are made correctly from blobless and shallow mirrors
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/build-context.test.ts

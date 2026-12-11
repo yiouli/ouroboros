@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: acc-3
+title: With the session cookie POST ENV_URL_api/api/test/session returns, GET /api/me returns admin where it returns 401 without; env_logs, env_exec, env_sql and env_reset_data return without error; a verify_run Playwright scenario leaves files under ~/.pixie-env/evidence/<run-id>/
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-8.test.ts

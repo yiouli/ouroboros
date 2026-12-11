@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: spec-8
+title: pnpm --filter @pixie/env-spec test passes golden snapshots of the compiled output for fixtures/generic and fixtures/large
+component: env-spec
+tier: interface
+runner: command
+run:
+  cwd: packages/env-spec
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/compile.test.ts

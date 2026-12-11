@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: data-3
+title: x-env.cloud init commands run inside the LocalStack service after it is healthy
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/cloud-init.test.ts

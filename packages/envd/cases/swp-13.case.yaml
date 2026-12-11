@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: swp-13
+title: "The sweeper's MODE is enforce by default: it carries out its plan, snapshotting, stopping and terminating instances and deleting volumes and snapshots"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/sweeper.test.ts

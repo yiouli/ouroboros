@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ec2-3
+title: "With idle_ttl: 30m, after envd is killed the instance reaches stopped within 60 minutes"
+component: envd
+tier: system
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/acceptance/check-11.test.ts

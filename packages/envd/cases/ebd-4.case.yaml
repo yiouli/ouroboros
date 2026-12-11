@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ebd-4
+title: "Environments are waiters: two environments needing one image join one build, env_down of one leaves it running for the other, and the last waiter's env_down cancels it as cancelled/env_down"
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/env-build.test.ts

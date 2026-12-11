@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "noEmit": true,
+    "paths": { "@pixie/ob-cli/work": ["../ob-cli/src/work.ts"], "@pixie/ob-cli/profile": ["../ob-cli/src/profile.ts"], "@pixie/ob-cli/design": ["../ob-cli/src/design.ts"], "@pixie/ob-cli/glob": ["../ob-cli/src/glob.ts"], "@pixie/ob-cli/parts": ["../ob-cli/src/parts.ts"], "@pixie/ob-cli/session": ["../ob-cli/src/session.ts"], "@pixie/ob-cli/redact": ["../ob-cli/src/redact.ts"], "@pixie/ob-cli/tools": ["../ob-cli/src/tools.ts"], "@pixie/verify": ["../verify/src/index.ts"] },
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": false
+  },
+  "include": ["src", "test"]
+}

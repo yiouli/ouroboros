@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: gw-2
+title: A sleeping environment's hostnames answer with a 503 page saying to run env_up, or wake it when lifecycle.wake_on_request is set
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/gateway-wake.test.ts

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: ret-6
+title: On EC2, aws ecr get-lifecycle-policy on a repository the builder suite creates returns the 1-day untagged rule and the image_days tagged rule (proven only with fakes since the self-hosted EC2 suites went, GH-1003)
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ecr.test.ts

@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: cp-14
+title: A second envd that can connect to a live envd.sock refuses to start
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/ipc.test.ts

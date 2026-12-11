@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: life-1
+title: An environment sleeps after idle_ttl (15 minutes by default) with no activity and is destroyed after max_ttl (3d default) unless keep is set; activity is tool calls, gateway hits and hook touches
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/lifecycle-rules.test.ts

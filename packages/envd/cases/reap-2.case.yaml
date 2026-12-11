@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: reap-2
+title: Environments asleep longer than stopped_older_than_days are destroyed
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/reaper.test.ts

@@ -1,0 +1,22 @@
+{
+  "action": "edited",
+  "repository": {
+    "full_name": "acme/shop"
+  },
+  "pull_request": {
+    "number": 7,
+    "draft": false,
+    "body": "## Summary\n\nChanges the greeting.\n\n## Test plan\n\n- pnpm test\n",
+    "base": {
+      "sha": "{{BASE}}"
+    },
+    "head": {
+      "sha": "{{HEAD}}"
+    }
+  },
+  "changes": {
+    "body": {
+      "from": "## Summary\n\nChanges the greeting.\n\n## Proof\n<!-- ob-proof v1 {\"version\":1,\"rows\":[{\"claim\":\"ob prints the greeting and exits 0\",\"interface\":\"cli\",\"visible\":true,\"type\":\"output\",\"artifact\":\"https://github.com/acme/shop/pull/7#issuecomment-1\",\"excerpt\":\"$ ob hello\\nhello\\nexit 0\",\"fingerprint\":\"{{FP}}\"},{\"claim\":\"The greeting is cached for a minute\",\"interface\":\"cli\",\"visible\":false,\"type\":\"asserted\",\"artifact\":\"https://github.com/acme/shop/actions/runs/1\",\"fingerprint\":\"{{FP}}\"},{\"claim\":\"The greeting is posted in Slack\",\"interface\":\"slack-bot\",\"visible\":true,\"type\":\"unproven\",\"blocker\":{\"kind\":\"secret\",\"detail\":\"the session transcript held a token\"},\"fingerprint\":\"{{FP}}\"}]} -->\n**Not proven on the real interface:**\n- The greeting is posted in Slack (secret: the session transcript held a token)\n\n| Claim | Proof | Evidence |\n| --- | --- | --- |\n| ob prints the greeting and exits 0 | output | [output](https://github.com/acme/shop/pull/7#issuecomment-1) |\n| The greeting is cached for a minute | asserted | [tests](https://github.com/acme/shop/actions/runs/1) |\n| The greeting is posted in Slack | unproven | none |\n\n<details><summary>ob prints the greeting and exits 0</summary>\n\n```\n$ ob hello\nhello\nexit 0\n```\n</details>\n\n## Test plan\n\n- pnpm test\n"
+    }
+  }
+}

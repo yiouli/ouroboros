@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: rst-3
+title: env_status reports restorableUntil while an environment sleeps on a snapshot
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/restore.test.ts

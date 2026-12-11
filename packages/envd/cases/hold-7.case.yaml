@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: hold-7
+title: env_status reports the environment's hold as { ms, until, renewing }
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/holds.test.ts

@@ -1,0 +1,3 @@
+# One extended regex per line. A matching path stays on the long-lived branch.
+^tools/
+^\.ci/staging-

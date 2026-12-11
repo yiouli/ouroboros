@@ -1,0 +1,3 @@
+- [Proof first](proof-first.md) — attach proof before marking a PR ready
+- [Release notes voice](release-notes-voice.md) — release notes are written for customers, in the second person
+- [Staging database](staging-database.md) — the staging database is reset every Sunday at 03:00 UTC

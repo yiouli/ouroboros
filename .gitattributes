@@ -1,0 +1,6 @@
+packages/ob-cli/schema-history/released.json linguist-generated=true
+plugins/ouroboros/bin/ob linguist-generated=true
+plugins/ouroboros/bin/ob-engine linguist-generated=true
+plugins/ouroboros/bin/envd linguist-generated=true
+plugins/ouroboros/bin/pixie-env linguist-generated=true
+plugins/ouroboros/bin/pixie-env-hook linguist-generated=true

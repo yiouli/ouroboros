@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: git-3
+title: With git_source, the first sync's bytes over the SSH connection are under 1 MB, a one-file change's next sync sends under 50 KB, and the VM's checkout hashes to the tree id
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/git-sync.test.ts

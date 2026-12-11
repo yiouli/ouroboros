@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import type { Messenger } from "../src/messenger.js";
+import { ALICE, FakeMessenger } from "../src/testing.js";
+
+// The fake the chat threads are tested against, used through the interface.
+
+describe("FakeMessenger", () => {
+  it("keeps one status line that moves to the bottom", async () => {
+    const fake = new FakeMessenger();
+    const messenger: Messenger = fake;
+    const thread = { channel: "G1" };
+    const line = await messenger.setStatus(thread, { status: "working", since: 1 });
+    await messenger.post(thread, { kind: "reply", text: "done" });
+    const moved = await messenger.setStatus(thread, { status: "idle", since: 2 }, line, true);
+    expect(fake.statuses.map((s) => s.at.id)).toEqual([moved.id]);
+  });
+});
+
+describe("FakeMessenger take-over questions (GH-717)", () => {
+  it("records each question and its outcome, and plays a click on it", async () => {
+    const fake = new FakeMessenger();
+    const messenger: Messenger = fake;
+    const answered: string[] = [];
+    await fake.start({ onStatusAsked: () => ({ note: "" }), onConnected() {}, onDisconnected() {}, onSettingsClicked() {}, onSettingsSaved() {}, onRequestAnswer() {}, onDirectMessage() {}, onDmButtonClicked() {}, onTakeOverAnswered: (e) => answered.push(`${e.person.id} ${e.sessionId} ${e.at.id} ${e.confirm}`) });
+    const at = await messenger.askTakeOver({ channel: "G1" }, { sessionId: "s1", where: "background" });
+    expect(fake.takeOvers).toEqual([{ to: { channel: "G1" }, at, sessionId: "s1", where: "background", outcome: null }]);
+    await messenger.updateTakeOver(at, "cancelled");
+    expect(fake.takeOvers[0]?.outcome).toBe("cancelled");
+    fake.answerTakeOver({ id: "U1" }, at, true);
+    expect(answered).toEqual([`U1 s1 ${at.id} true`]);
+  });
+});
+
+describe("FakeMessenger direct messages (GH-717)", () => {
+  it("posts in the owner's direct messages, records thread statuses, plays direct messages, and reads them back", async () => {
+    const fake = new FakeMessenger();
+    const messenger: Messenger = fake;
+    const direct: string[] = [];
+    await fake.start({ onStatusAsked: () => ({ note: "" }), onConnected() {}, onDisconnected() {}, onSettingsClicked() {}, onSettingsSaved() {}, onRequestAnswer() {}, onTakeOverAnswered() {}, onDmButtonClicked() {}, onDirectMessage: (m) => direct.push(`${m.text} @${m.thread.root ?? "top"}`) });
+    const dm = await messenger.ownerDm();
+    expect(dm).toEqual({ id: `D${ALICE}` });
+    const report = await messenger.postDm("Needs you");
+    await messenger.postDm("an answer", report.id);
+    expect(fake.posts.map((p) => [p.thread, p.message])).toEqual([
+      [{ channel: dm.id }, { kind: "mrkdwn", text: "Needs you" }],
+      [{ channel: dm.id, root: report.id }, { kind: "mrkdwn", text: "an answer" }],
+    ]);
+    const thread = { channel: dm.id, root: report.id };
+    await messenger.setThreadStatus(thread, "is checking…");
+    expect(fake.threadStatuses).toEqual([{ thread, status: "is checking…" }]);
+
+    const old = fake.directMessage("before");
+    const top = fake.directMessage("what needs me?");
+    const reply = fake.directMessage("and this one?", report.id);
+    // Missed while disconnected: in history, never played.
+    const missed = fake.directMessage("missed", report.id, { play: false });
+    expect(direct).toEqual(["before @top", "what needs me? @top", `and this one? @${report.id}`]);
+    const got = await messenger.dmHistory(old.at.id, [report.id]);
+    expect(got.map((m) => m.text)).toEqual([top.text, reply.text, missed.text]);
+    // A reply under a root not asked for is left out.
+    expect((await messenger.dmHistory(old.at.id, [])).map((m) => m.text)).toEqual([top.text]);
+  });
+});

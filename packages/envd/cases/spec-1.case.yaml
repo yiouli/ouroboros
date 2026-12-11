@@ -1,0 +1,14 @@
+schema: ouroboros/case@1
+id: spec-1
+title: The spec loads from the operator profile's projects.<p>.spec, else compose.env.yaml, else an x-env key in the repo's compose file; the profile's wins, and a SpecError names the file and field path
+component: envd
+tier: interface
+runner: command
+run:
+  cwd: packages/envd
+  argv:
+    - pnpm
+    - exec
+    - vitest
+    - run
+    - test/spec-source.test.ts

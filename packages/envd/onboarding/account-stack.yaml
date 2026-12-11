@@ -1,0 +1,1460 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Pixie Environments account executor (design §13.4, §13.5, §14.4): a network with no inbound path, a VM security
+  group with zero ingress, roles limited to resources tagged with this executor, a KMS-encrypted bucket for the
+  operator profile and results, a Secrets Manager prefix, a log group, the executor in an Auto Scaling group of one,
+  the account sweeper in each region it serves, and a cleanup that removes everything the executor made when the
+  stack is deleted. Pixie receives no AWS credential and no role it could assume.
+
+Parameters:
+  EnrollmentToken:
+    Type: String
+    NoEcho: true
+    Description: The one-time enrollment token from pixie-env account connect (valid one hour, spent at enrollment).
+    AllowedPattern: "^pxe_[A-Za-z0-9_-]{16,}$"
+  ControlUrl:
+    Type: String
+    Description: The hosted control plane's URL, e.g. https://control.pixie.dev.
+    AllowedPattern: "^https://[^\\s]+$"
+  Region:
+    Type: String
+    Description: The region the executor serves; must be the stack's own region.
+  SubnetIds:
+    Type: CommaDelimitedList
+    Default: ""
+    Description: >-
+      Empty for a new VPC with private subnets and no route to your networks. Otherwise private subnets of VpcId for
+      the executor, environment VMs and the builder; environments can then reach whatever those subnets reach.
+  VpcId:
+    Type: String
+    Default: ""
+    Description: The VPC of SubnetIds; empty with a new VPC.
+  SweeperRegions:
+    Type: CommaDelimitedList
+    Default: ""
+    Description: Regions besides this one the executor may create resources in; each gets the account sweeper through a StackSet this stack owns.
+  ReleaseUrl:
+    Type: String
+    Default: https://pixie-releases-us-east-2.s3.us-east-2.amazonaws.com
+    Description: Where Pixie publishes the executor's releases (https://pixie-releases-<region>.s3.<region>.amazonaws.com).
+    AllowedPattern: "^https://[a-z0-9.-]+\\.s3\\.[a-z0-9-]+\\.amazonaws\\.com(/[A-Za-z0-9._-]+)*$"
+  ReleaseVersion:
+    Type: String
+    Default: latest
+    Description: latest updates the executor to each signed release; a version pins it there and it never updates itself.
+    AllowedPattern: "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$"
+  ReleaseIdentity:
+    Type: String
+    Default: "sigstore:https://token.actions.githubusercontent.com#https://github.com/yiouli/pixie-swe/.github/workflows/release-executor.yml@refs/heads/main"
+    Description: Who signs releases; sigstore:<oidc issuer>#<identity>, or for a test release kms:<key arn> or key:<base64 PEM public key>.
+    AllowedPattern: "^(sigstore:https://[^#\\s]+#[^\\s]+|kms:arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key/[0-9a-f-]+|key:[A-Za-z0-9+/=]{40,1024})$"
+  ExecutorInstanceType:
+    Type: String
+    Default: t3.medium
+    Description: The executor's own instance.
+  BuilderInstanceType:
+    Type: String
+    Default: m7i.4xlarge
+    Description: The image builder VM, which the executor starts when an image needs building and stops when idle.
+  BuilderDataGb:
+    Type: Number
+    Default: 500
+    MinValue: 50
+    Description: The builder's data volume (its image cache), in GB.
+  VmRegistryLogin:
+    Type: String
+    Default: role
+    AllowedValues: [role, token]
+    Description: >-
+      How environment VMs and the builder reach the image registry. With role, their own roles pull and push this
+      executor's images. With token, their roles hold no registry right: the executor hands each VM a short-lived
+      token, narrowed to the images that VM may use. Use token when the executor serves several organizations.
+  VmStopScope:
+    Type: String
+    Default: executor
+    AllowedValues: [executor, self]
+    Description: >-
+      What a VM's own role may stop when the VM shuts itself down. With executor, any of this executor's instances of
+      its kind, through a StopInstances call AWS records. With self, nothing: the VM stops by shutting its OS down,
+      which stops the instance all the same. Use self when the executor serves several organizations.
+  VmEgressPorts:
+    Type: String
+    Default: ""
+    AllowedValues: ["", "22,80,443"]
+    Description: >-
+      The TCP ports an environment VM or a builder may open a connection to. Empty allows all outbound traffic. With
+      22,80,443 a VM reaches git over SSH, HTTP and HTTPS and nothing else, so it can't send mail, scan other ports
+      or join a mining pool's. Use it when the executor serves several organizations.
+  TenantCleanup:
+    Type: String
+    Default: "off"
+    AllowedValues: ["off", "on"]
+    Description: >-
+      With on, the executor may delete volumes tagged with it, and repositories and images under its own prefix,
+      which it does when an organization it serves leaves. With off, only this stack's cleanup at deletion may. Its
+      own secrets it may delete either way.
+  TenantInstanceTypes:
+    Type: String
+    Default: ""
+    AllowedPattern: "^([a-z0-9-]+\\.[a-z0-9]+(,[a-z0-9-]+\\.[a-z0-9]+)*)?$"
+    Description: >-
+      The instance types an environment may run on, comma-separated, such as t3.medium,m7i-flex.xlarge. With it the
+      executor serves tenants: it runs the projects its control plane sends it, at one of these sizes, and needs no
+      operator profile. Leave empty to list projects in the profile instead. Set with TenantBuilderTypes.
+  TenantBuilderTypes:
+    Type: String
+    Default: ""
+    AllowedPattern: "^([a-z0-9-]+\\.[a-z0-9]+(,[a-z0-9-]+\\.[a-z0-9]+)*)?$"
+    Description: The instance types an image builder may run on, comma-separated. Set with TenantInstanceTypes.
+  TenantMaxRootGb:
+    Type: String
+    Default: ""
+    AllowedPattern: "^([1-9][0-9]*)?$"
+    Description: The largest disk, in GB, an environment may ask for. Empty means 100. Needs TenantInstanceTypes.
+  TenantMaxEnvs:
+    Type: String
+    Default: ""
+    AllowedPattern: "^([1-9][0-9]*)?$"
+    Description: >-
+      The most environments this executor runs at once. Empty means 12. Needs TenantInstanceTypes.
+  TestSelfDeleteMinutes:
+    Type: String
+    Default: "0"
+    AllowedPattern: "^(0|[2-9]|[1-9][0-9]+)$"
+    Description: >-
+      For Pixie's own test runs only; leave it at 0. Above 0, a scheduled function deletes this stack that many minutes
+      after it was created, so a test run whose machine died stops billing within hours. At 0 nothing of it is created.
+
+Rules:
+  RegionIsTheStacks:
+    Assertions:
+      - Assert: !Equals [!Ref Region, !Ref "AWS::Region"]
+        AssertDescription: Region must be the stack's own region.
+  SubnetsNeedTheirVpc:
+    # Rules take only rule functions: Fn::Join isn't one.
+    RuleCondition: { "Fn::Not": [{ "Fn::EachMemberEquals": [{ Ref: SubnetIds }, ""] }] }
+    Assertions:
+      - Assert: !Not [!Equals [!Ref VpcId, ""]]
+        AssertDescription: With SubnetIds, VpcId must name their VPC.
+
+Conditions:
+  NewVpc: !Equals [!Join ["", !Ref SubnetIds], ""]
+  KmsRelease: !Equals [!Select [0, !Split [":", !Ref ReleaseIdentity]], "kms"]
+  OtherRegions: !Not [!Equals [!Join ["", !Ref SweeperRegions], ""]]
+  SelfDelete: !Not [!Equals [!Ref TestSelfDeleteMinutes, "0"]]
+  RegistryTokens: !Equals [!Ref VmRegistryLogin, token]
+  StopOnlySelf: !Equals [!Ref VmStopScope, self]
+  CleanupByExecutor: !Equals [!Ref TenantCleanup, "on"]
+  LimitVmEgress: !Not [!Equals [!Ref VmEgressPorts, ""]]
+
+Resources:
+  # The executor's id, ex- and 8 hex characters of the stack's id (design §13.5), made once so every name can use it.
+  ExecutorIdParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Join ["", ["/pixie-env/", !Join ["", ["ex-", !Select [0, !Split ["-", !Select [2, !Split ["/", !Ref "AWS::StackId"]]]]]], "/executor-id"]]
+      Type: String
+      Value: !Join ["", ["ex-", !Select [0, !Split ["-", !Select [2, !Split ["/", !Ref "AWS::StackId"]]]]]]
+      Description: The Pixie account executor's id, which every resource it creates is tagged with (pixie:machine)
+
+  # ---- the network: private subnets, a NAT gateway for egress, and the endpoints SSM, S3 and Secrets Manager need ----
+  Vpc:
+    Type: AWS::EC2::VPC
+    Condition: NewVpc
+    Properties:
+      CidrBlock: 10.73.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-pixie-env" }]
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Condition: NewVpc
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.73.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-nat" }]
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Condition: NewVpc
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.73.16.0/20
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-private-a" }]
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Condition: NewVpc
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.73.32.0/20
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-private-b" }]
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Condition: NewVpc
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Condition: NewVpc
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref InternetGateway }
+  PublicRoutes:
+    Type: AWS::EC2::RouteTable
+    Condition: NewVpc
+    Properties: { VpcId: !Ref Vpc }
+  PublicDefault:
+    Type: AWS::EC2::Route
+    Condition: NewVpc
+    DependsOn: GatewayAttachment
+    Properties: { RouteTableId: !Ref PublicRoutes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref InternetGateway }
+  PublicSubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: NewVpc
+    Properties: { SubnetId: !Ref PublicSubnet, RouteTableId: !Ref PublicRoutes }
+  NatAddress:
+    Type: AWS::EC2::EIP
+    Condition: NewVpc
+    DependsOn: GatewayAttachment
+    Properties: { Domain: vpc }
+  Nat:
+    Type: AWS::EC2::NatGateway
+    Condition: NewVpc
+    Properties: { SubnetId: !Ref PublicSubnet, AllocationId: !GetAtt NatAddress.AllocationId }
+  PrivateRoutes:
+    Type: AWS::EC2::RouteTable
+    Condition: NewVpc
+    Properties: { VpcId: !Ref Vpc }
+  PrivateDefault:
+    Type: AWS::EC2::Route
+    Condition: NewVpc
+    Properties: { RouteTableId: !Ref PrivateRoutes, DestinationCidrBlock: 0.0.0.0/0, NatGatewayId: !Ref Nat }
+  PrivateSubnetARoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: NewVpc
+    Properties: { SubnetId: !Ref PrivateSubnetA, RouteTableId: !Ref PrivateRoutes }
+  PrivateSubnetBRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: NewVpc
+    Properties: { SubnetId: !Ref PrivateSubnetB, RouteTableId: !Ref PrivateRoutes }
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: NewVpc
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.s3"
+      VpcEndpointType: Gateway
+      RouteTableIds: [!Ref PrivateRoutes]
+  # The interface endpoints answer HTTPS from the executor and the VMs only: their group's ingress names those two groups.
+  EndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: NewVpc
+    Properties:
+      VpcId: !Ref Vpc
+      GroupDescription: Pixie interface endpoints, HTTPS from the executor and the VMs only
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, SourceSecurityGroupId: !Ref ExecutorSecurityGroup, Description: the executor }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, SourceSecurityGroupId: !Ref VmSecurityGroup, Description: environment VMs and the builder }
+  SsmEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: NewVpc
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ssm"
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+  SsmMessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: NewVpc
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ssmmessages"
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+  Ec2MessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: NewVpc
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ec2messages"
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+  SecretsEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: NewVpc
+    Properties:
+      VpcId: !Ref Vpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.secretsmanager"
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+
+  # ---- zero-inbound groups for the VMs (and the builder) and for the executor ----
+  VmSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !If [NewVpc, !Ref Vpc, !Ref VpcId]
+      GroupDescription: Pixie environment VMs and the builder, no inbound, reached over SSM only
+      SecurityGroupEgress: !If
+        - LimitVmEgress
+        - - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: 0.0.0.0/0, Description: git over SSH }
+          - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: package mirrors over HTTP }
+          - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: "HTTPS, which SSM, the registry and the web use" }
+        - [{ IpProtocol: "-1", CidrIp: 0.0.0.0/0, Description: environments may make outbound connections }]
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-vms" }]
+  ExecutorSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !If [NewVpc, !Ref Vpc, !Ref VpcId]
+      GroupDescription: The Pixie account executor, no inbound, it dials out to the control plane and the relay
+      SecurityGroupEgress: [{ IpProtocol: "-1", CidrIp: 0.0.0.0/0, Description: "the control plane, the relay broker and AWS APIs" }]
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-executor" }]
+
+  # ---- the key, the bucket, the log group ----
+  Key:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: !Sub "Pixie executor ${AWS::StackName}: the profile bucket, results and Secrets Manager"
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - { Sid: Account, Effect: Allow, Principal: { AWS: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:root" }, Action: "kms:*", Resource: "*" }
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketName: !Sub
+        - "pixie-env-${Ex}-${AWS::AccountId}"
+        - Ex: !GetAtt ExecutorIdParameter.Value
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - { ServerSideEncryptionByDefault: { SSEAlgorithm: "aws:kms", KMSMasterKeyID: !GetAtt Key.Arn }, BucketKeyEnabled: true }
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt Bucket.Arn, !Sub "${Bucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+  AuditLog:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub
+        - "/pixie-env/${Ex}/audit"
+        - Ex: !GetAtt ExecutorIdParameter.Value
+      RetentionInDays: 90
+
+  # ---- the environment VMs' and the builder's roles ----
+  VmRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Pixie environment VMs, SSM agent, pulls of this executor's images, and a stop of the executor's environment VMs
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+      Policies:
+        # With VmRegistryLogin token, a VM's role reaches no image: the executor hands it a token (RegistryRole).
+        - !If
+          - RegistryTokens
+          - !Ref "AWS::NoValue"
+          - PolicyName: ecr-pull
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - { Effect: Allow, Action: "ecr:GetAuthorizationToken", Resource: "*" }
+                - Effect: Allow
+                  Action: ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"]
+                  Resource: !Sub
+                    - "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/pixie/${Ex}/*"
+                    - Ex: !GetAtt ExecutorIdParameter.Value
+        # An environment VM's idle expiry stops it with StopInstances, which AWS records, before its OS poweroff: this
+        # executor's environment VMs only (tagged pixie:env), never a terminate. IAM can't tie the call to the caller's
+        # own instance, so a VM could stop another of the executor's environment VMs, which a wake undoes. With
+        # VmStopScope self the role has no such right, and the poweroff alone stops the instance.
+        - !If
+          - StopOnlySelf
+          - !Ref "AWS::NoValue"
+          - PolicyName: stop-self
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Sid: "StopSelf"
+                  Effect: Allow
+                  Action: "ec2:StopInstances"
+                  Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                  Condition:
+                    StringEquals:
+                      "aws:ResourceTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+                      "aws:ResourceTag/pixie:managed": "true"
+                    "Null":
+                      "aws:ResourceTag/pixie:env": "false"
+  VmProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref VmRole] }
+  BuilderRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: The Pixie image builder VM, SSM agent, pull and push of this executor's images with no create or delete, and a stop of the executor's builders
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+      Policies:
+        - !If
+          - RegistryTokens
+          - !Ref "AWS::NoValue"
+          - PolicyName: ecr-push
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - { Effect: Allow, Action: "ecr:GetAuthorizationToken", Resource: "*" }
+                - Effect: Allow
+                  Action: ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage"]
+                  Resource: !Sub
+                    - "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/pixie/${Ex}/*"
+                    - Ex: !GetAtt ExecutorIdParameter.Value
+        # An idle builder stops itself with StopInstances, which AWS records, before its OS shutdown: this executor's
+        # builders only, never a terminate. IAM can't tie the call to the caller's own instance, so one of the
+        # executor's builders could stop another (in another region, there is none: they run in the stack's VPC).
+        # With VmStopScope self the role has no such right, and the builder's own shutdown stops the instance.
+        - !If
+          - StopOnlySelf
+          - !Ref "AWS::NoValue"
+          - PolicyName: stop-self
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Sid: "StopSelf"
+                  Effect: Allow
+                  Action: "ec2:StopInstances"
+                  Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                  Condition:
+                    StringEquals:
+                      "aws:ResourceTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+                      "aws:ResourceTag/pixie:role": "builder"
+                      "aws:ResourceTag/pixie:managed": "true"
+  BuilderProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub
+        - "pixie-envd-builder-${Ex}"
+        - Ex: !GetAtt ExecutorIdParameter.Value
+      Roles: [!Ref BuilderRole]
+
+  # With VmRegistryLogin token, the one role that reaches the registry. The executor assumes it with a session policy
+  # narrowed to the images one VM may use, and hands that VM the registry token the session gets. It can pull and
+  # push under this executor's prefix, and never create or delete.
+  RegistryRole:
+    Type: AWS::IAM::Role
+    Condition: RegistryTokens
+    Properties:
+      RoleName: !Sub
+        - "pixie-env-registry-${Ex}"
+        - Ex: !GetAtt ExecutorIdParameter.Value
+      Description: Pulls and pushes of this Pixie executor's images, assumed by the executor alone to make each VM's registry token
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { AWS: !GetAtt ExecutorRole.Arn }, Action: "sts:AssumeRole" }]
+      Policies:
+        - PolicyName: registry
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: "ecr:GetAuthorizationToken", Resource: "*" }
+              - Effect: Allow
+                Action: ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage"]
+                Resource: !Sub
+                  - "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/pixie/${Ex}/*"
+                  - Ex: !GetAtt ExecutorIdParameter.Value
+
+  # ---- the executor: its role, scoped to resources tagged pixie:machine=<executor id> (design §14.4) ----
+  ExecutorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: The Pixie account executor, acting only on resources tagged with its own id
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+      Policies:
+        - PolicyName: executor
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: "Describe"
+                Effect: "Allow"
+                Action:
+                  - "ec2:DescribeImages"
+                  - "ec2:DescribeInstances"
+                  - "ec2:DescribeSecurityGroups"
+                  - "ec2:DescribeSecurityGroupRules"
+                  - "ec2:DescribeSnapshots"
+                  - "ec2:DescribeVolumes"
+                  - "ec2:DescribeSubnets"
+                  - "ec2:DescribeInstanceTypes"
+                Resource: "*"
+              - Sid: "LaunchTagged"
+                Effect: "Allow"
+                Action: "ec2:RunInstances"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+                Condition:
+                  StringEquals:
+                    "aws:RequestTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+                    "aws:RequestTag/pixie:managed": "true"
+              - Sid: "LaunchInto"
+                Effect: "Allow"
+                Action: "ec2:RunInstances"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:subnet/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:network-interface/*"
+                Condition:
+                  StringEquals:
+                    "ec2:Vpc": !Sub ["arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/${VpcArnId}", { VpcArnId: !If [NewVpc, !Ref Vpc, !Ref VpcId] }]
+              - Sid: "LaunchWithGroup"
+                Effect: "Allow"
+                Action: "ec2:RunInstances"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/${VmSecurityGroup.GroupId}"
+              - Sid: "LaunchImage"
+                Effect: "Allow"
+                Action: "ec2:RunInstances"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:*::image/*"
+              - Sid: "TagOnCreate"
+                Effect: "Allow"
+                Action: "ec2:CreateTags"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+                Condition:
+                  StringEquals:
+                    "ec2:CreateAction":
+                      - "RunInstances"
+                      - "CreateVolume"
+                    "aws:RequestTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+              - Sid: "Lifecycle"
+                Effect: "Allow"
+                Action:
+                  - "ec2:StartInstances"
+                  - "ec2:StopInstances"
+                  - "ec2:TerminateInstances"
+                  - "ec2:ModifyInstanceAttribute"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+              - Sid: "BuilderVolume"
+                Effect: "Allow"
+                Action: "ec2:CreateVolume"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+                Condition:
+                  StringEquals:
+                    "aws:RequestTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+                    "aws:RequestTag/pixie:managed": "true"
+              - Sid: "BuilderAttach"
+                Effect: "Allow"
+                Action: "ec2:AttachVolume"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+              - Sid: "RenewHolds"
+                Effect: "Allow"
+                Action: "ec2:CreateTags"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+                  "ForAllValues:StringEquals":
+                    "aws:TagKeys":
+                      - "pixie:hold"
+                      - "pixie:expires"
+              - Sid: "WakeFromSnapshot"
+                Effect: "Allow"
+                Action:
+                  - "ec2:RegisterImage"
+                  - "ec2:RunInstances"
+                  - "ec2:DeleteSnapshot"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+              - Sid: "WakeImage"
+                Effect: "Allow"
+                Action: "ec2:RegisterImage"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:*::image/*"
+                Condition:
+                  StringEquals:
+                    "aws:RequestTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+              - Sid: "WakeImageTags"
+                Effect: "Allow"
+                Action: "ec2:CreateTags"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:*::image/*"
+                Condition:
+                  StringEquals:
+                    "ec2:CreateAction": "RegisterImage"
+                    "aws:RequestTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+              - Sid: "WakeImageDone"
+                Effect: "Allow"
+                Action: "ec2:DeregisterImage"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:*::image/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+              - Sid: "PassOnlyTheVmAndBuilderRoles"
+                Effect: "Allow"
+                Action: "iam:PassRole"
+                Resource:
+                  - !Sub "${VmRole.Arn}"
+                  - !Sub "${BuilderRole.Arn}"
+                Condition:
+                  StringEquals:
+                    "iam:PassedToService": "ec2.amazonaws.com"
+              - Sid: "SshToTaggedVms"
+                Effect: "Allow"
+                Action: "ssm:StartSession"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+                Condition:
+                  StringEquals:
+                    "ssm:resourceTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+              - Sid: "SshDocumentOnly"
+                Effect: "Allow"
+                Action: "ssm:StartSession"
+                Resource: !Sub "arn:${AWS::Partition}:ssm:*::document/AWS-StartSSHSession"
+              - Sid: "OwnSessions"
+                Effect: "Allow"
+                Action:
+                  - "ssm:TerminateSession"
+                  - "ssm:ResumeSession"
+                Resource: !Sub "arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:session/*"
+                Condition:
+                  StringLike:
+                    "ssm:resourceTag/aws:ssmmessages:session-id":
+                      - "${aws:userid}*"
+              - Sid: "RelayKey"
+                Effect: "Allow"
+                Action:
+                  - "ssm:PutParameter"
+                  - "ssm:GetParameter"
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/pixie-env/${ExecutorIdParameter.Value}/*"
+              - Sid: "SweeperLastRun"
+                Effect: "Allow"
+                Action: "ssm:GetParameter"
+                Resource: !Sub "arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/pixie/sweeper/${ExecutorIdParameter.Value}/last-run"
+              - Sid: "OwnBucket"
+                Effect: "Allow"
+                Action:
+                  - "s3:GetObject"
+                  - "s3:PutObject"
+                  - "s3:DeleteObject"
+                Resource: !Sub "${Bucket.Arn}/*"
+              - Sid: "OwnBucketList"
+                Effect: "Allow"
+                Action:
+                  - "s3:ListBucket"
+                  - "s3:PutLifecycleConfiguration"
+                  - "s3:GetLifecycleConfiguration"
+                Resource: !Sub "${Bucket.Arn}"
+              - Sid: "Releases"
+                Effect: "Allow"
+                Action: "s3:GetObject"
+                Resource: !Sub ["arn:${AWS::Partition}:s3:::${ReleaseBucket}/*", { ReleaseBucket: !Select [0, !Split [".", !Select [2, !Split ["/", !Ref ReleaseUrl]]]] }]
+              - Sid: "OwnSecrets"
+                Effect: "Allow"
+                Action:
+                  - "secretsmanager:CreateSecret"
+                  - "secretsmanager:PutSecretValue"
+                  - "secretsmanager:GetSecretValue"
+                  - "secretsmanager:DeleteSecret"
+                  - "secretsmanager:TagResource"
+                  - "secretsmanager:DescribeSecret"
+                Resource: !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:pixie-env/${ExecutorIdParameter.Value}/*"
+              - Sid: "ProfileSecrets"
+                Effect: "Allow"
+                Action: "secretsmanager:GetSecretValue"
+                Resource: !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:pixie-env/*"
+              - Sid: "OwnKey"
+                Effect: "Allow"
+                Action:
+                  - "kms:Decrypt"
+                  - "kms:Encrypt"
+                  - "kms:GenerateDataKey"
+                  - "kms:DescribeKey"
+                Resource: !Sub "${Key.Arn}"
+              - Sid: "Audit"
+                Effect: "Allow"
+                Action:
+                  - "logs:CreateLogStream"
+                  - "logs:PutLogEvents"
+                Resource: !Sub "${AuditLog.Arn}"
+              - Sid: "EcrToken"
+                Effect: "Allow"
+                Action: "ecr:GetAuthorizationToken"
+                Resource: "*"
+              - Sid: "OwnRepositories"
+                Effect: "Allow"
+                Action:
+                  - "ecr:CreateRepository"
+                  - "ecr:TagResource"
+                  - "ecr:DescribeRepositories"
+                  - "ecr:DescribeImages"
+                  - "ecr:ListImages"
+                  - "ecr:BatchGetImage"
+                  - "ecr:GetDownloadUrlForLayer"
+                  - "ecr:BatchCheckLayerAvailability"
+                  - "ecr:GetLifecyclePolicy"
+                  - "ecr:PutLifecyclePolicy"
+                Resource: !Sub "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/pixie/${ExecutorIdParameter.Value}/*"
+        # The role's name, not a reference: RegistryRole trusts this role, so a reference back would be a cycle.
+        - !If
+          - RegistryTokens
+          - PolicyName: registry-tokens
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Sid: "AssumeRegistryRole"
+                  Effect: Allow
+                  Action: "sts:AssumeRole"
+                  Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/pixie-env-registry-${ExecutorIdParameter.Value}"
+          - !Ref "AWS::NoValue"
+        - !If
+          - CleanupByExecutor
+          - PolicyName: tenant-cleanup
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Sid: "DeleteOwnVolumes"
+                  Effect: Allow
+                  Action: "ec2:DeleteVolume"
+                  Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:volume/*"
+                  Condition:
+                    StringEquals:
+                      "aws:ResourceTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+                      "aws:ResourceTag/pixie:managed": "true"
+                - Sid: "DeleteOwnImages"
+                  Effect: Allow
+                  Action: ["ecr:DeleteRepository", "ecr:BatchDeleteImage"]
+                  Resource: !Sub "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/pixie/${ExecutorIdParameter.Value}/*"
+                # Finding an organization's repositories lists the account's, which ECR allows only on repository/*.
+                - Sid: "ListRepositories"
+                  Effect: Allow
+                  Action: "ecr:DescribeRepositories"
+                  Resource: !Sub "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/*"
+          - !Ref "AWS::NoValue"
+        - !If
+          - KmsRelease
+          - PolicyName: release-key
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement: [{ Sid: VerifyTestReleases, Effect: Allow, Action: ["kms:DescribeKey", "kms:GetPublicKey", "kms:Verify"], Resource: !Join ["", ["arn:", !Select [1, !Split ["kms:arn:", !Ref ReleaseIdentity]]]] }]
+          - !Ref "AWS::NoValue"
+  ExecutorProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref ExecutorRole] }
+  ExecutorTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
+        InstanceType: !Ref ExecutorInstanceType
+        IamInstanceProfile: { Arn: !GetAtt ExecutorProfile.Arn }
+        MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1, HttpEndpoint: enabled }
+        NetworkInterfaces:
+          - { DeviceIndex: 0, AssociatePublicIpAddress: false, Groups: [!GetAtt ExecutorSecurityGroup.GroupId] }
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs: { VolumeSize: 30, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+        TagSpecifications:
+          - ResourceType: instance
+            Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-executor" }]
+        UserData:
+          Fn::Base64: !Sub
+            - |
+              #!/bin/bash
+              # The account executor's first boot (design §13.5): tools, the signed release, its environment, the service.
+              set -euxo pipefail
+              # The NAT gateway's route may take a moment to carry traffic.
+              for i in $(seq 1 60); do curl -fsS -o /dev/null https://s3.amazonaws.com/ && break; sleep 5; done
+              dnf install -y git
+              dnf install -y https://s3.amazonaws.com/session-manager-downloads/plugin/latest/linux_64bit/session-manager-plugin.rpm
+              install -d -m 0755 /opt/pixie-executor/bin
+              curl -fsSL --retry 5 --retry-all-errors -o /opt/pixie-executor/bin/cosign https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64
+              echo "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa  /opt/pixie-executor/bin/cosign" | sha256sum -c -
+              chmod 0755 /opt/pixie-executor/bin/cosign
+              cat > /opt/pixie-executor/install-release.sh <<'PIXIE_INSTALL_RELEASE'
+              #@INSTALL_RELEASE_SH@
+              PIXIE_INSTALL_RELEASE
+              chmod 0755 /opt/pixie-executor/install-release.sh
+              umask 077
+              cat > /etc/pixie-executor.env <<PIXIE_ENV
+              PIXIE_EXECUTOR_ID=${Ex}
+              PIXIE_CONTROL_URL=${ControlUrl}
+              PIXIE_ENROLL_TOKEN=${EnrollmentToken}
+              PIXIE_REGION=${AWS::Region}
+              PIXIE_ACCOUNT_ID=${AWS::AccountId}
+              PIXIE_BUCKET=${Bucket}
+              PIXIE_KMS_KEY_ARN=${KeyArn}
+              PIXIE_LOG_GROUP=${AuditLog}
+              PIXIE_VM_SUBNET_IDS=${VmSubnets}
+              PIXIE_VM_SECURITY_GROUP_ID=${VmGroup}
+              PIXIE_VM_INSTANCE_PROFILE=${VmProfile}
+              PIXIE_BUILDER_INSTANCE_PROFILE=${BuilderProfile}
+              PIXIE_BUILDER_INSTANCE_TYPE=${BuilderInstanceType}
+              PIXIE_BUILDER_DATA_GB=${BuilderDataGb}
+              PIXIE_ECR_REGISTRY=${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com
+              PIXIE_ECR_PREFIX=pixie/${Ex}/
+              PIXIE_VM_REGISTRY_LOGIN=${VmRegistryLogin}
+              PIXIE_SWEEPER_PARAMETER=/pixie/sweeper/${Ex}/last-run
+              PIXIE_SWEEPER_REGIONS=${Others}
+              PIXIE_RELEASE_URL=${ReleaseUrl}
+              PIXIE_RELEASE_VERSION=${ReleaseVersion}
+              PIXIE_RELEASE_IDENTITY=${ReleaseIdentity}
+              PIXIE_TENANT_INSTANCE_TYPES=${TenantInstanceTypes}
+              PIXIE_TENANT_BUILDER_TYPES=${TenantBuilderTypes}
+              PIXIE_TENANT_MAX_ROOT_GB=${TenantMaxRootGb}
+              PIXIE_TENANT_MAX_ENVS=${TenantMaxEnvs}
+              PIXIE_ENV
+              /opt/pixie-executor/install-release.sh "${ReleaseUrl}" "${ReleaseVersion}" "${ReleaseIdentity}" --no-restart
+              systemctl enable --now pixie-executor.service
+            - Ex: !GetAtt ExecutorIdParameter.Value
+              KeyArn: !GetAtt Key.Arn
+              VmSubnets: !Join [",", !If [NewVpc, [!Ref PrivateSubnetA, !Ref PrivateSubnetB], !Ref SubnetIds]]
+              VmGroup: !GetAtt VmSecurityGroup.GroupId
+              Others: !Join [",", !Ref SweeperRegions]
+  # The executor boots with egress through the NAT gateway and the endpoints in place, when the stack makes them.
+  NetworkReady:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    Metadata:
+      Ready: !If [NewVpc, !Join [",", [!Ref PrivateDefault, !Ref SsmEndpoint, !Ref SsmMessagesEndpoint, !Ref Ec2MessagesEndpoint, !Ref SecretsEndpoint, !Ref S3Endpoint, !Ref PrivateSubnetARoutes, !Ref PrivateSubnetBRoutes]], "given subnets"]
+  ExecutorGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    # The sweeper runs before the executor can create anything (design §12.5): it must be there first.
+    DependsOn: [SweeperParameter, NetworkReady]
+    Properties:
+      MinSize: "1"
+      MaxSize: "1"
+      DesiredCapacity: "1"
+      HealthCheckType: EC2
+      VPCZoneIdentifier: !If [NewVpc, [!Ref PrivateSubnetA, !Ref PrivateSubnetB], !Ref SubnetIds]
+      LaunchTemplate: { LaunchTemplateId: !Ref ExecutorTemplate, Version: !GetAtt ExecutorTemplate.LatestVersionNumber }
+      Tags:
+        - { Key: "pixie:executor", Value: !Join ["", ["ex-", !Select [0, !Split ["-", !Select [2, !Split ["/", !Ref "AWS::StackId"]]]]]], PropagateAtLaunch: true }
+
+  # ---- the account sweeper in this region (design §12.5), narrowed to this executor's resources ----
+  SweeperRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: The Pixie account sweeper for this executor, which only stops, snapshots and deletes its expired resources
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: "sts:AssumeRole", Condition: { StringEquals: { "aws:SourceAccount": !Ref "AWS::AccountId" } } }
+      Policies:
+        - PolicyName: sweeper
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: "Describe"
+                Effect: "Allow"
+                Action:
+                  - "ec2:DescribeInstances"
+                  - "ec2:DescribeVolumes"
+                  - "ec2:DescribeSnapshots"
+                Resource: "*"
+              - Sid: "Expire"
+                Effect: "Allow"
+                Action:
+                  - "ec2:StopInstances"
+                  - "ec2:TerminateInstances"
+                  - "ec2:DeleteVolume"
+                  - "ec2:DeleteSnapshot"
+                  - "ec2:CreateSnapshot"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/pixie:managed": "true"
+                    "aws:ResourceTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+              - Sid: "NewSnapshot"
+                Effect: "Allow"
+                Action: "ec2:CreateSnapshot"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                Condition:
+                  StringEquals:
+                    "aws:RequestTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+              - Sid: "HoldTags"
+                Effect: "Allow"
+                Action: "ec2:CreateTags"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+                  "ForAllValues:StringEquals":
+                    "aws:TagKeys":
+                      - "pixie:hold"
+                      - "pixie:expires"
+                      - "pixie:snapshot-of"
+              - Sid: "SnapshotTags"
+                Effect: "Allow"
+                Action: "ec2:CreateTags"
+                Resource: !Sub "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                Condition:
+                  StringEquals:
+                    "ec2:CreateAction": "CreateSnapshot"
+                    "aws:RequestTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+              - Sid: "LastRun"
+                Effect: "Allow"
+                Action: "ssm:PutParameter"
+                Resource: !Sub "arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/pixie/sweeper/${ExecutorIdParameter.Value}/last-run"
+              - Sid: "Logs"
+                Effect: "Allow"
+                Action:
+                  - "logs:CreateLogStream"
+                  - "logs:PutLogEvents"
+                # Its log group in every region it runs in, this one's and the StackSet's.
+                Resource: !Sub "arn:${AWS::Partition}:logs:*:${AWS::AccountId}:log-group:/aws/lambda/pixie-envd-sweeper-${ExecutorIdParameter.Value}:*"
+  SweeperLog:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub
+        - "/aws/lambda/pixie-envd-sweeper-${Ex}"
+        - Ex: !GetAtt ExecutorIdParameter.Value
+      RetentionInDays: 30
+  Sweeper:
+    Type: AWS::Lambda::Function
+    DependsOn: [SweeperLog]
+    Properties:
+      FunctionName: !Sub
+        - "pixie-envd-sweeper-${Ex}"
+        - Ex: !GetAtt ExecutorIdParameter.Value
+      Description: The Pixie account sweeper (design §12.5), for this executor's resources only
+      Runtime: nodejs22.x
+      Handler: index.handler
+      Timeout: 300
+      MemorySize: 256
+      Role: !GetAtt SweeperRole.Arn
+      Environment:
+        Variables:
+          MODE: enforce
+          MACHINE: !GetAtt ExecutorIdParameter.Value
+          PARAMETER: !Sub
+            - "/pixie/sweeper/${Ex}/last-run"
+            - Ex: !GetAtt ExecutorIdParameter.Value
+      Code:
+        ZipFile: |
+          // @SWEEPER_JS@ (build:executor puts the bundled sweeper here)
+          exports.handler = async () => { throw new Error("this template wasn't built by build:executor"); };
+  SweeperSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Runs the Pixie account sweeper every 15 minutes
+      ScheduleExpression: rate(15 minutes)
+      State: ENABLED
+      Targets: [{ Id: sweeper, Arn: !GetAtt Sweeper.Arn }]
+  SweeperInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Sweeper
+      Action: "lambda:InvokeFunction"
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt SweeperSchedule.Arn
+  SweeperErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The Pixie account sweeper failed a run; what the executor left may outlive its hold
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{ Name: FunctionName, Value: !Ref Sweeper }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  SweeperParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub
+        - "/pixie/sweeper/${Ex}/last-run"
+        - Ex: !GetAtt ExecutorIdParameter.Value
+      Type: String
+      Value: '{"installed":true}'
+      Description: The Pixie account sweeper's last run; the executor creates nothing in a region without it
+
+  # ---- the sweeper in the other regions it serves, through a StackSet this stack owns ----
+  StackSetAdminRole:
+    Type: AWS::IAM::Role
+    Condition: OtherRegions
+    Properties:
+      Description: Lets this stack's StackSet deploy the account sweeper to SweeperRegions in this account
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: cloudformation.amazonaws.com }, Action: "sts:AssumeRole", Condition: { StringEquals: { "aws:SourceAccount": !Ref "AWS::AccountId" } } }]
+      Policies:
+        - PolicyName: assume-execution
+          PolicyDocument:
+            Version: "2012-10-17"
+            # By name: the execution role trusts this role's ARN, so a GetAtt here would be a cycle.
+            Statement:
+              - Effect: Allow
+                Action: "sts:AssumeRole"
+                Resource: !Sub
+                  - "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/pixie-env-sweepers-${Ex}"
+                  - Ex: !GetAtt ExecutorIdParameter.Value
+  StackSetExecutionRole:
+    Type: AWS::IAM::Role
+    Condition: OtherRegions
+    Properties:
+      RoleName: !Sub
+        - "pixie-env-sweepers-${Ex}"
+        - Ex: !GetAtt ExecutorIdParameter.Value
+      Description: Creates the account sweeper in SweeperRegions for this stack's StackSet
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        # Only this stack's StackSet administration role, which self-managed StackSets assume it through; not the
+        # account's root, which would let any principal in the account the policy allows assume it (check 7).
+        Statement: [{ Effect: Allow, Principal: { AWS: !GetAtt StackSetAdminRole.Arn }, Action: "sts:AssumeRole" }]
+      Policies:
+        - PolicyName: sweeper-stacks
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: ["cloudformation:*"], Resource: "*" }
+              - { Effect: Allow, Action: ["lambda:*", "events:*", "logs:*", "cloudwatch:PutMetricAlarm", "cloudwatch:DeleteAlarms", "cloudwatch:DescribeAlarms", "ssm:PutParameter", "ssm:DeleteParameter", "ssm:GetParameters", "ssm:AddTagsToResource"], Resource: "*" }
+              - { Effect: Allow, Action: ["iam:PassRole", "iam:GetRole"], Resource: !GetAtt SweeperRole.Arn }
+  RegionalSweepers:
+    Type: AWS::CloudFormation::StackSet
+    Condition: OtherRegions
+    Properties:
+      StackSetName: !Sub
+        - "pixie-env-sweepers-${Ex}"
+        - Ex: !GetAtt ExecutorIdParameter.Value
+      Description: The Pixie account sweeper in this executor's other regions
+      PermissionModel: SELF_MANAGED
+      AdministrationRoleARN: !GetAtt StackSetAdminRole.Arn
+      ExecutionRoleName: !Ref StackSetExecutionRole
+      Parameters:
+        - { ParameterKey: ExecutorId, ParameterValue: !GetAtt ExecutorIdParameter.Value }
+        - { ParameterKey: SweeperRoleArn, ParameterValue: !GetAtt SweeperRole.Arn }
+      StackInstancesGroup:
+        - DeploymentTargets: { Accounts: [!Ref "AWS::AccountId"] }
+          Regions: !Ref SweeperRegions
+      OperationPreferences: { MaxConcurrentPercentage: 100, FailureTolerancePercentage: 0, RegionConcurrencyType: PARALLEL }
+      TemplateBody: |
+        # @SWEEPER_REGION_TEMPLATE@ (build:executor puts onboarding/sweeper-region.yaml here)
+        AWSTemplateFormatVersion: "2010-09-09"
+        Parameters: { ExecutorId: { Type: String }, SweeperRoleArn: { Type: String } }
+        Resources: { Placeholder: { Type: AWS::CloudFormation::WaitConditionHandle } }
+
+  # ---- the executor's fingerprint at creation, and the cleanup at deletion (design §13.4, §13.5) ----
+  CleanupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: The stack's own cleanup, which removes everything this executor made when the stack is deleted
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: "sts:AssumeRole", Condition: { StringEquals: { "aws:SourceAccount": !Ref "AWS::AccountId" } } }
+      Policies:
+        - PolicyName: cleanup
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: "Describe"
+                Effect: "Allow"
+                Action:
+                  - "ec2:DescribeInstances"
+                  - "ec2:DescribeVolumes"
+                  - "ec2:DescribeSnapshots"
+                  - "ec2:DescribeImages"
+                  - "autoscaling:DescribeAutoScalingGroups"
+                  - "ecr:DescribeRepositories"
+                  - "secretsmanager:ListSecrets"
+                Resource: "*"
+              - Sid: "StopTheExecutor"
+                Effect: "Allow"
+                Action: "autoscaling:UpdateAutoScalingGroup"
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/pixie:executor": !GetAtt ExecutorIdParameter.Value
+              - Sid: "RemoveTagged"
+                Effect: "Allow"
+                Action:
+                  - "ec2:TerminateInstances"
+                  - "ec2:DeleteVolume"
+                  - "ec2:DeleteSnapshot"
+                  - "ec2:DeregisterImage"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:volume/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*::snapshot/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:*::image/*"
+                Condition:
+                  StringEquals:
+                    "aws:ResourceTag/pixie:machine": !GetAtt ExecutorIdParameter.Value
+              - Sid: "Repositories"
+                Effect: "Allow"
+                Action:
+                  - "ecr:DeleteRepository"
+                  - "ecr:BatchDeleteImage"
+                  - "ecr:ListImages"
+                Resource: !Sub "arn:${AWS::Partition}:ecr:*:${AWS::AccountId}:repository/pixie/${ExecutorIdParameter.Value}/*"
+              - Sid: "Secrets"
+                Effect: "Allow"
+                Action: "secretsmanager:DeleteSecret"
+                Resource: !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:pixie-env/${ExecutorIdParameter.Value}/*"
+              - Sid: "Bucket"
+                Effect: "Allow"
+                Action:
+                  - "s3:ListBucket"
+                  - "s3:ListBucketVersions"
+                  - "s3:DeleteObject"
+                  - "s3:DeleteObjectVersion"
+                Resource:
+                  - !Sub "${Bucket.Arn}"
+                  - !Sub "${Bucket.Arn}/*"
+              - Sid: "Parameters"
+                Effect: "Allow"
+                Action:
+                  - "ssm:GetParameter"
+                  - "ssm:DeleteParameter"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/pixie-env/${ExecutorIdParameter.Value}/*"
+                  - !Sub "arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/pixie/sweeper/${ExecutorIdParameter.Value}/last-run"
+              - Sid: "Logs"
+                Effect: "Allow"
+                Action:
+                  - "logs:CreateLogStream"
+                  - "logs:PutLogEvents"
+                Resource: !Sub "${CleanupLog.Arn}"
+  CleanupLog:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub
+        - "/aws/lambda/pixie-env-cleanup-${Ex}"
+        - Ex: !GetAtt ExecutorIdParameter.Value
+      RetentionInDays: 30
+  CleanupFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: [CleanupLog]
+    Properties:
+      FunctionName: !Sub
+        - "pixie-env-cleanup-${Ex}"
+        - Ex: !GetAtt ExecutorIdParameter.Value
+      Description: Waits for the executor's key fingerprint at creation; removes everything the executor made at deletion
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 900
+      MemorySize: 256
+      Role: !GetAtt CleanupRole.Arn
+      Code:
+        ZipFile: |
+          # The stack's custom resource (design §13.4, §13.5).
+          # Create/Update: wait for the executor's relay key fingerprint, /pixie-env/<id>/relay-key, and return it.
+          # Delete: scale the executor to zero, then in each region it served terminate every instance tagged
+          # pixie:machine=<id> and delete its volumes, snapshots and images, the sweeper's parameter, the ECR
+          # repositories under pixie/<id>/, the Secrets Manager prefix pixie-env/<id>/ and the bucket's objects.
+          import json, time, urllib.request
+          import boto3
+
+          def answer(event, context, status, data=None, reason=""):
+              body = json.dumps({"Status": status, "Reason": (reason or "see the function's log")[:3000], "PhysicalResourceId": event.get("PhysicalResourceId") or event["LogicalResourceId"],
+                                 "StackId": event["StackId"], "RequestId": event["RequestId"], "LogicalResourceId": event["LogicalResourceId"], "Data": data or {}}).encode()
+              req = urllib.request.Request(event["ResponseURL"], data=body, method="PUT", headers={"content-type": "", "content-length": str(len(body))})
+              urllib.request.urlopen(req, timeout=30)
+
+          def fingerprint(p, context):
+              ssm = boto3.client("ssm")
+              while context.get_remaining_time_in_millis() > 30000:
+                  try:
+                      return ssm.get_parameter(Name="/pixie-env/%s/relay-key" % p["ExecutorId"])["Parameter"]["Value"]
+                  except ssm.exceptions.ParameterNotFound:
+                      time.sleep(10)
+              raise Exception("the executor didn't publish its relay key fingerprint in time; see its instance's /var/log/cloud-init-output.log and journalctl -u pixie-executor")
+
+          def tagged(ec2, ex):
+              f = [{"Name": "tag:pixie:machine", "Values": [ex]}]
+              ids = [i["InstanceId"] for r in ec2.get_paginator("describe_instances").paginate(Filters=f + [{"Name": "instance-state-name", "Values": ["pending", "running", "stopping", "stopped"]}]) for r in r["Reservations"] for i in r["Instances"]]
+              return f, ids
+
+          def cleanup(p, context):
+              ex, left = p["ExecutorId"], []
+              asg = boto3.client("autoscaling")
+              asg.update_auto_scaling_group(AutoScalingGroupName=p["ExecutorGroup"], MinSize=0, MaxSize=0, DesiredCapacity=0)
+              for _ in range(30):
+                  g = asg.describe_auto_scaling_groups(AutoScalingGroupNames=[p["ExecutorGroup"]])["AutoScalingGroups"]
+                  if not g or not g[0]["Instances"]: break
+                  time.sleep(10)
+              for region in [r for r in [p["Region"]] + [x for x in p.get("SweeperRegions", "").split(",") if x]]:
+                  ec2 = boto3.client("ec2", region_name=region)
+                  f, ids = tagged(ec2, ex)
+                  if ids:
+                      ec2.terminate_instances(InstanceIds=ids)
+                      ec2.get_waiter("instance_terminated").wait(InstanceIds=ids, WaiterConfig={"Delay": 10, "MaxAttempts": 50})
+                  for v in ec2.describe_volumes(Filters=f)["Volumes"]:
+                      for _ in range(30):
+                          try:
+                              ec2.delete_volume(VolumeId=v["VolumeId"]); break
+                          except Exception as e:
+                              if "InvalidVolume.NotFound" in str(e): break
+                              time.sleep(10)
+                  for i in ec2.describe_images(Owners=["self"], Filters=f)["Images"]:
+                      ec2.deregister_image(ImageId=i["ImageId"])
+                  for s in ec2.describe_snapshots(OwnerIds=["self"], Filters=f)["Snapshots"]:
+                      ec2.delete_snapshot(SnapshotId=s["SnapshotId"])
+                  ssm = boto3.client("ssm", region_name=region)
+                  for name in ["/pixie-env/%s/relay-key" % ex] + (["/pixie/sweeper/%s/last-run" % ex] if region != p["Region"] else []):
+                      try: ssm.delete_parameter(Name=name)
+                      except ssm.exceptions.ParameterNotFound: pass
+                  _, ids = tagged(ec2, ex)
+                  if ids: left.append("%s: instances %s" % (region, ids))
+              ecr = boto3.client("ecr")
+              for page in ecr.get_paginator("describe_repositories").paginate():
+                  for r in page["repositories"]:
+                      if r["repositoryName"].startswith("pixie/%s/" % ex):
+                          ecr.delete_repository(repositoryName=r["repositoryName"], force=True)
+              sm = boto3.client("secretsmanager")
+              for page in sm.get_paginator("list_secrets").paginate(Filters=[{"Key": "name", "Values": ["pixie-env/%s/" % ex]}]):
+                  for s in page["SecretList"]:
+                      if s["Name"].startswith("pixie-env/%s/" % ex):
+                          sm.delete_secret(SecretId=s["ARN"], ForceDeleteWithoutRecovery=True)
+              s3 = boto3.client("s3")
+              for page in s3.get_paginator("list_object_versions").paginate(Bucket=p["Bucket"]):
+                  objs = [{"Key": o["Key"], "VersionId": o["VersionId"]} for o in page.get("Versions", []) + page.get("DeleteMarkers", [])]
+                  if objs: s3.delete_objects(Bucket=p["Bucket"], Delete={"Objects": objs, "Quiet": True})
+              if left: raise Exception("left behind: " + "; ".join(left))
+
+          def handler(event, context):
+              p = event["ResourceProperties"]
+              print(json.dumps({"request": event["RequestType"], "executor": p.get("ExecutorId")}))
+              try:
+                  if event["RequestType"] == "Delete":
+                      cleanup(p, context)
+                      answer(event, context, "SUCCESS")
+                  else:
+                      answer(event, context, "SUCCESS", {"Fingerprint": fingerprint(p, context)})
+              except Exception as e:
+                  print("failed: %s" % e)
+                  answer(event, context, "FAILED", reason=str(e))
+  # The StackSet's sweepers, when SweeperRegions names any: DependsOn can't name a resource a condition may leave out,
+  # so the cleanup depends on this handle, whose metadata refers to the StackSet when it exists.
+  SweepersReady:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    Metadata:
+      Sweepers: !If [OtherRegions, !Ref RegionalSweepers, "no other regions"]
+  # Depends on everything the executor and the sweepers use, so CloudFormation deletes it, and runs the cleanup, first.
+  Executor:
+    Type: Custom::PixieExecutor
+    DependsOn: [Sweeper, SweeperSchedule, SweeperParameter, SweepersReady, BucketPolicy, Key, AuditLog, VmProfile, BuilderProfile, ExecutorProfile, SweeperRole, CleanupRole]
+    Properties:
+      ServiceToken: !GetAtt CleanupFunction.Arn
+      ExecutorId: !GetAtt ExecutorIdParameter.Value
+      ExecutorGroup: !Ref ExecutorGroup
+      Region: !Ref "AWS::Region"
+      SweeperRegions: !Join [",", !Ref SweeperRegions]
+      Bucket: !Ref Bucket
+
+  # ---- test runs only: the stack deletes itself TestSelfDeleteMinutes after its creation (nothing of it at 0) ----
+  SelfDeleteRole:
+    Type: AWS::IAM::Role
+    Condition: SelfDelete
+    # CloudFormation deletes the stack with this role's credentials; were it deleted midway, the rest would be denied.
+    # Kept, then: the suites' teardown removes it by its path.
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Path: /pixie-self-delete/
+      Description: !Sub "Test runs only: deletes the stack ${AWS::StackName} once it is TestSelfDeleteMinutes old"
+      Tags: [{ Key: "pixie:stack", Value: !Ref "AWS::StackName" }, { Key: "pixie:managed", Value: "true" }]
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: "sts:AssumeRole", Condition: { StringEquals: { "aws:SourceAccount": !Ref "AWS::AccountId" } } }
+      Policies:
+        - PolicyName: delete-this-stack
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # This stack, and no other.
+              - Sid: "ThisStack"
+                Effect: "Allow"
+                Action: ["cloudformation:DescribeStacks", "cloudformation:DeleteStack"]
+                Resource: !Ref "AWS::StackId"
+              - Sid: "OwnLog"
+                Effect: "Allow"
+                Action: ["logs:CreateLogStream", "logs:PutLogEvents"]
+                Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/pixie-env-self-delete-${AWS::StackName}:*"
+              # What the stack's deletion needs, and only as CloudFormation's calls for it: aws:CalledVia carries
+              # cloudformation.amazonaws.com on a call CloudFormation makes for this role, and on no call the role
+              # makes itself.
+              - Sid: "TheStacksDeletion"
+                Effect: "Allow"
+                Action:
+                  - "ec2:Delete*"
+                  - "ec2:Detach*"
+                  - "ec2:Disassociate*"
+                  - "ec2:Release*"
+                  - "ec2:Revoke*"
+                  - "ec2:Describe*"
+                  - "autoscaling:DeleteAutoScalingGroup"
+                  - "autoscaling:UpdateAutoScalingGroup"
+                  - "autoscaling:Describe*"
+                  - "iam:DeleteRole"
+                  - "iam:DeleteRolePolicy"
+                  - "iam:DetachRolePolicy"
+                  - "iam:RemoveRoleFromInstanceProfile"
+                  - "iam:DeleteInstanceProfile"
+                  - "iam:GetRole"
+                  - "iam:GetRolePolicy"
+                  - "iam:GetInstanceProfile"
+                  - "iam:ListRolePolicies"
+                  - "iam:ListAttachedRolePolicies"
+                  - "iam:ListInstanceProfilesForRole"
+                  - "lambda:DeleteFunction"
+                  - "lambda:RemovePermission"
+                  - "lambda:GetFunction"
+                  - "lambda:InvokeFunction"
+                  - "events:DeleteRule"
+                  - "events:RemoveTargets"
+                  - "events:DescribeRule"
+                  - "events:ListTargetsByRule"
+                  - "logs:DeleteLogGroup"
+                  - "logs:DescribeLogGroups"
+                  - "cloudwatch:DeleteAlarms"
+                  - "cloudwatch:DescribeAlarms"
+                  - "ssm:DeleteParameter"
+                  - "ssm:GetParameter"
+                  - "ssm:GetParameters"
+                  - "kms:ScheduleKeyDeletion"
+                  - "kms:DescribeKey"
+                  - "s3:DeleteBucket"
+                  - "s3:DeleteBucketPolicy"
+                  - "s3:GetBucketPolicy"
+                  - "s3:GetBucketLocation"
+                  - "s3:ListBucket"
+                  - "cloudformation:DeleteStackSet"
+                  - "cloudformation:DeleteStackInstances"
+                  - "cloudformation:DescribeStackSet"
+                  - "cloudformation:DescribeStackSetOperation"
+                  - "cloudformation:ListStackInstances"
+                Resource: "*"
+                Condition: { "ForAnyValue:StringEquals": { "aws:CalledVia": "cloudformation.amazonaws.com" } }
+  SelfDeleteLog:
+    Type: AWS::Logs::LogGroup
+    Condition: SelfDelete
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/pixie-env-self-delete-${AWS::StackName}"
+      RetentionInDays: 1
+  SelfDeleteFunction:
+    Type: AWS::Lambda::Function
+    Condition: SelfDelete
+    DependsOn: [SelfDeleteLog]
+    Properties:
+      FunctionName: !Sub "pixie-env-self-delete-${AWS::StackName}"
+      Description: Test runs only, deletes this stack once it is TestSelfDeleteMinutes old
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 30
+      MemorySize: 128
+      Role: !GetAtt SelfDeleteRole.Arn
+      Environment:
+        Variables:
+          STACK_ID: !Ref "AWS::StackId"
+          MINUTES: !Ref TestSelfDeleteMinutes
+      Code:
+        ZipFile: |
+          import datetime, os
+          import boto3
+
+          def handler(event, context):
+              cfn = boto3.client("cloudformation")
+              stack = cfn.describe_stacks(StackName=os.environ["STACK_ID"])["Stacks"][0]
+              age = datetime.datetime.now(datetime.timezone.utc) - stack["CreationTime"]
+              if age < datetime.timedelta(minutes=int(os.environ["MINUTES"])) or stack["StackStatus"].startswith("DELETE_"):
+                  return {"deleted": False, "ageMinutes": int(age.total_seconds() // 60), "status": stack["StackStatus"]}
+              print(f"deleting {stack['StackName']}, {int(age.total_seconds() // 60)} minutes old")
+              cfn.delete_stack(StackName=os.environ["STACK_ID"])
+              return {"deleted": True}
+  SelfDeleteSchedule:
+    Type: AWS::Events::Rule
+    Condition: SelfDelete
+    Properties:
+      Description: Test runs only, checks every 5 minutes whether this stack is old enough to delete
+      ScheduleExpression: rate(5 minutes)
+      State: ENABLED
+      Targets: [{ Id: self-delete, Arn: !GetAtt SelfDeleteFunction.Arn }]
+  SelfDeleteInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: SelfDelete
+    Properties:
+      FunctionName: !Ref SelfDeleteFunction
+      Action: "lambda:InvokeFunction"
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt SelfDeleteSchedule.Arn
+
+Outputs:
+  ExecutorId:
+    Description: The executor's id, which every resource it creates is tagged with (pixie:machine).
+    Value: !GetAtt ExecutorIdParameter.Value
+  ExecutorKeyFingerprint:
+    Description: "The executor's relay key: pixie-env account status --stack <this stack> reads it, to check the key a machine pinned."
+    Value: !GetAtt Executor.Fingerprint
+  ProfileBucket:
+    Description: The executor's bucket; an operator profile under profile/ may set executor.tenants beside the stack's tenant settings.
+    Value: !Ref Bucket
+  KmsKeyArn:
+    Value: !GetAtt Key.Arn
+  VmSubnetIds:
+    Value: !Join [",", !If [NewVpc, [!Ref PrivateSubnetA, !Ref PrivateSubnetB], !Ref SubnetIds]]
+  VmSecurityGroupId:
+    Value: !GetAtt VmSecurityGroup.GroupId
+  VmInstanceProfile:
+    Value: !Ref VmProfile
+  BuilderInstanceProfile:
+    Value: !Ref BuilderProfile
+  EcrRegistry:
+    Value: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com"
+  EcrPrefix:
+    Value: !Sub
+      - "pixie/${Ex}/"
+      - Ex: !GetAtt ExecutorIdParameter.Value
+  AuditLogGroup:
+    Value: !Ref AuditLog

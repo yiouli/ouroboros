@@ -1,0 +1,37 @@
+{
+  "name": "@pixie/ob-cli",
+  "version": "0.1.0",
+  "description": "The ob command for the ouroboros Claude Code plugin: the project profile, work records and hooks.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "bin": {
+    "ob": "dist/bin/ob.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "bundle": "node scripts/bundle.mjs",
+    "bundle:check": "node scripts/bundle.mjs --check",
+    "schema:baseline": "node scripts/baseline.mjs",
+    "browser-tools:update": "node scripts/update-browser-tools.mjs"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.3",
+    "esbuild": "0.28.2",
+    "@playwright/mcp": "0.0.83"
+  }
+}

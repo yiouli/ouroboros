@@ -1,0 +1,12 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 67B done
+#1 DONE 
+Dockerfile:2
+--------------------
+   1 |     FROM alpine:
+   2 | >>> RUNX nothing
+   3 |     
+--------------------
+ERROR: failed to build: failed to solve: dockerfile parse error on line 2: unknown instruction: RUNX (did you mean RUN?)
