@@ -45,12 +45,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 envd: a 45 s deadline on the local API's secret calls, with the relay client reporting its step, the failure naming that step and a warn line in envd.log. Done when vitest tests show a hung control plane and a broker answering 503 both fail at 45 s naming the step, and a healthy call still answers.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 CLI: `pixie-env secret` stops waiting for envd after 55 s and says so, naming envd.log. Done when a vitest test against a socket that never answers fails with that message.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 Verify for real and open one PR: check-envd's checks, the run-envd driver, and the throwaway-envd runs for the hung control plane and the silent socket, recorded in the PR's Proof section.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 6,
-    "tasks": 0
+    "tasks": 3
   },
-  "updated_at": "2026-12-11T19:56:04.205Z"
+  "updated_at": "2026-12-11T19:56:07.327Z"
 }
