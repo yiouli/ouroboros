@@ -45,12 +45,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 Shared runner and its case helper, with hello-bench and build-bench moved onto it and their old runners deleted. Done when hello-bench's one case finishes done through it (C3) and build-bench's case reaches its session phase (C4).",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 hello-build in the hosted environment: its folder, driver, setup, the scratch token reaching the ob service, and the session keeping its sign-in token. Done when the token can write the copy from the ob service, `--check-cases` passes there, and a full run meets C1 and C2.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 Pull request with its Proof section, then the same checks on the trunk after merge (C5, C6 and a re-run of the cheapest case).",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 6,
-    "tasks": 0
+    "tasks": 3
   },
-  "updated_at": "2026-12-11T20:29:01.686Z"
+  "updated_at": "2026-12-11T20:29:05.107Z"
 }
