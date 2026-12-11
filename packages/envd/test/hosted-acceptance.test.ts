@@ -73,10 +73,10 @@ describe("the hosted acceptance checks (design §16, checks 7 to 13)", () => {
     const ten = dry("--check", "10");
     expect([ten.status, ten.stderr]).toEqual([64, expect.stringContaining("check 10 was retired")]);
     expect(dry("--check", "9").stdout.trim().split("\n")[0]).toBe("# --config test/acceptance/vitest.hosted.config.ts");
-    const mixed = dry("--check", "6-7");
+    const mixed = dry("--check", "13,19");
     expect([mixed.status, mixed.stderr]).toEqual([64, expect.stringContaining("share one hosted session")]);
     // The self-hosted checks run as before, without it.
-    expect(dry("--check", "1-6").stdout).not.toContain("--config");
+    expect(dry("--check", "19-20").stdout).not.toContain("--config");
   });
 
   it("orders the hosted files by check number, so check 13's deletion runs last", async () => {
