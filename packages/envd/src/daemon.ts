@@ -885,7 +885,7 @@ export async function startExecutorRole(o: ExecutorRoleOptions) {
         specDigest: null };
     },
     sourceKnown: (p, c) => sources.sourceKnown(p, c), pushSource: (p, h, pack) => sources.pushSource(p, h, pack),
-    pushBuildRequest: async (h, r) => buildRequests.put(h, r),
+    pushBuildRequest: async (h, r) => buildRequests.putRelayed(h, r),
     // RLY-13: hosted, a run's files come from the stack's bucket; without one, from this executor's result directory.
     evidence: async (envId, runId) => bucketEvidence ? bucketEvidence.read(envId, runId) : readEvidence(evidenceDir, envId, runId),
     images: executor,

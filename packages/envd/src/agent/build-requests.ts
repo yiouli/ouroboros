@@ -5,7 +5,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { contentFree, requestHash, type BuildRequest } from "../protocol/images.js";
+import { contentFree, contextsOf, FULL_OBJECT_ID, requestHash, type BuildRequest } from "../protocol/images.js";
 import type { ImageRecords } from "../protocol/jobs.js";
 import type { ObjectStore } from "../profile/s3.js";
 
@@ -23,6 +23,19 @@ export class BuildRequestStore {
     writeFileSync(join(this.dir, `${hash}.json`), JSON.stringify(req), { mode: 0o600 });
     await this.bucket?.put(`build-requests/${hash}.json`, JSON.stringify(req));
     return { stored: true };
+  }
+
+  /**
+   * A request that came through the relay (design §14.5): it may name no path on the executor, since the executor
+   * derives where a build's source comes from itself, and its git trees are named by their full ids.
+   */
+  async putRelayed(hash: string, req: BuildRequest): Promise<{ stored: true }> {
+    for (const c of contextsOf(req)) {
+      if (!("git" in c)) continue;
+      if (c.git.localRepo !== undefined) throw new Error("invalid: a build request sent through the relay names no localRepo; the executor reads source only from what it holds");
+      if (!FULL_OBJECT_ID.test(c.git.tree)) throw new Error(`invalid: a git context names its tree by its full object id, not ${JSON.stringify(c.git.tree)}`);
+    }
+    return this.put(hash, req);
   }
 
   async get(hash: string): Promise<BuildRequest | null> {

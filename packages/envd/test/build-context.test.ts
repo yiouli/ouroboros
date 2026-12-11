@@ -66,6 +66,12 @@ describe("git contexts (IMG-16, IMG-17)", { timeout: 30_000 }, () => {
     expect(r.packBytes).toBeLessThan(1500);
   });
 
+  it("refuses a tree named by an abbreviated id, which could resolve to any object the mirror or localRepo holds (design §14.5)", async () => {
+    const tree = git(origin, "rev-parse", "HEAD^{tree}");
+    await expect(materialize({ git: { tree: tree.slice(0, 4), localRepo: origin } }, join(root, "short"), host())).rejects.toThrow(/full object id/);
+    await expect(materialize({ git: { tree: "HEAD", localRepo: origin } }, join(root, "short2"), host())).rejects.toThrow(/full object id/);
+  });
+
   it("archives only the request's paths", async () => {
     const dest = join(root, "paths");
     await materialize({ git: { url: `file://${origin}`, commit: head, tree: git(origin, "rev-parse", "HEAD^{tree}"), paths: ["svc"] } }, dest, host());
