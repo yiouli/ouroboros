@@ -22,7 +22,7 @@
     {
       "id": "C2",
       "text": "envd writes the same failure to envd.log as a `warn` line naming the method, the project and the step. Verified by reading the throwaway envd's envd.log after the run above.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -68,5 +68,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:39:13.580Z"
+  "updated_at": "2026-12-11T20:39:13.874Z"
 }
