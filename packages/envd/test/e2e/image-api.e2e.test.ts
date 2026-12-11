@@ -105,7 +105,7 @@ describe.skipIf(!RUN)("image API on the local builder (PIXIE_ENV_E2E_DOCKER=1)",
     delete process.env.PIXIE_E2E_UNSET_SECRET;
     await startEnvd();
     const minted = await admin.call("admin.tokenMint", { scope: {
-      principal: "tool:rbb", envs: "own", images: { prefixes: ["rbb/"] },
+      principal: "tool:rbb", envs: "own", images: { prefixes: ["rbb/"], secrets: ["NPM_TOKEN", "UNSET_TOKEN", "NOT_IN_PROFILE", "build_ssh_key", "SOMEONE_ELSES"] },
       verbs: ["image.resolve", "image.build", "image.wait", "image.status", "image.logs", "image.cancel", "image.list", "builder.status"],
     }, ttlHours: 4 });
     toolToken = minted.token;
