@@ -39,8 +39,8 @@ const TAGS = [["Ref", "Ref"], ["Sub", "Fn::Sub"], ["GetAtt", "Fn::GetAtt"], ["Jo
 const load = (text: string) => parse(text, { customTags: TAGS }) as { Parameters: Record<string, any>; Resources: Record<string, any>; Outputs: Record<string, any>; Conditions: Record<string, any> };
 const T = load(TEMPLATE);
 const R = T.Resources;
-/** The shared cluster's three switches (docs/hosted-envd-service), each off unless its parameter says otherwise. */
-const SWITCHES = { RegistryTokens: false, StopOnlySelf: false, CleanupByExecutor: false };
+/** The shared cluster's two switches (docs/hosted-envd-service), each off unless its parameter says otherwise. */
+const SWITCHES = { StopOnlySelf: false, CleanupByExecutor: false };
 /** `node` with every Fn::If on one of `on`'s conditions replaced by the branch it takes, and what a branch drops removed. */
 const resolveIfs = (node: any, on: Record<string, boolean>): any => {
   if (Array.isArray(node)) return node.map((n) => resolveIfs(n, on)).filter((n) => !(n && typeof n === "object" && n.Ref === "AWS::NoValue"));
@@ -78,11 +78,11 @@ describe("ACX-8: what the account stack creates", () => {
     expect(JSON.stringify(R.ExecutorGroup.Properties.VPCZoneIdentifier)).toContain("SubnetIds");
   });
 
-  it("the VM security group has zero ingress; the VM profile pulls only the executor's repositories and stops only its environment VMs", () => {
+  it("the VM security group has zero ingress; the VM profile only stops its environment VMs: it reaches no registry (GH-1160)", () => {
     expect(R.VmSecurityGroup.Properties.SecurityGroupIngress).toBeUndefined();
     expect(R.ExecutorSecurityGroup.Properties.SecurityGroupIngress).toBeUndefined();
     const vm = statements("VmRole");
-    expect(vm.flatMap((s) => [s.Action].flat())).toEqual(["ecr:GetAuthorizationToken", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability", "ec2:StopInstances"]);
+    expect(vm.flatMap((s) => [s.Action].flat())).toEqual(["ec2:StopInstances"]);
     // Its idle expiry's stop (decisions.md 2026-10-30): the executor's managed instances that carry pixie:env, in the stack's region.
     expect(vm.filter((s) => [s.Action].flat().some((a: string) => a.startsWith("ec2:")))).toEqual([{
       Sid: "StopSelf", Effect: "Allow", Action: "ec2:StopInstances", Resource: { "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*" },
@@ -91,7 +91,6 @@ describe("ACX-8: what the account stack creates", () => {
         Null: { "aws:ResourceTag/pixie:env": "false" },
       },
     }]);
-    expect(JSON.stringify(vm[1].Resource)).toContain("repository/pixie/${Ex}/*");
   });
 
   it("the bucket is encrypted with the stack's key, private and TLS-only; there's a log group and a builder profile", () => {
@@ -148,7 +147,7 @@ describe("ACX-8: what the account stack creates", () => {
       for (const st of (r as any).Properties.AssumeRolePolicyDocument.Statement) {
         const p = JSON.stringify(st.Principal);
         if (k === "StackSetExecutionRole") expect(st.Principal, k).toEqual({ AWS: { "Fn::GetAtt": "StackSetAdminRole.Arn" } });
-        // The registry role, made only with VmRegistryLogin token, is assumed by this stack's executor and nobody else.
+        // The registry role is assumed by this stack's executor and nobody else.
         else if (k === "RegistryRole") expect(st.Principal, k).toEqual({ AWS: { "Fn::GetAtt": "ExecutorRole.Arn" } });
         else expect(Object.keys(st.Principal), k).toEqual(["Service"]);
         expect(p, k).not.toContain(":root");
@@ -171,43 +170,43 @@ describe("ACX-8: what the account stack creates", () => {
 
 describe("the shared cluster's switches: what a VM's role may reach, and what the executor may delete (docs/hosted-envd-service)", () => {
   const actions = (ss: any[]) => ss.flatMap((x) => [x.Action].flat()) as string[];
-  const PULL = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"];
-  const PUSH = ["ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload", "ecr:PutImage"];
 
-  it("are three parameters whose defaults leave a connected account's stack as it is", () => {
-    expect(T.Parameters.VmRegistryLogin).toMatchObject({ Default: "role", AllowedValues: ["role", "token"] });
+  it("are two parameters whose defaults leave a connected account's stack as it is", () => {
+    expect(T.Parameters.VmRegistryLogin).toBeUndefined();
     expect(T.Parameters.VmStopScope).toMatchObject({ Default: "executor", AllowedValues: ["executor", "self"] });
     expect(T.Parameters.TenantCleanup).toMatchObject({ Default: "off", AllowedValues: ["off", "on"] });
     expect(T.Conditions).toMatchObject({
-      RegistryTokens: { "Fn::Equals": [{ Ref: "VmRegistryLogin" }, "token"] }, StopOnlySelf: { "Fn::Equals": [{ Ref: "VmStopScope" }, "self"] },
+      StopOnlySelf: { "Fn::Equals": [{ Ref: "VmStopScope" }, "self"] },
       CleanupByExecutor: { "Fn::Equals": [{ Ref: "TenantCleanup" }, "on"] },
     });
-    // Off, the registry role doesn't exist and the executor's role has none of the switches' statements.
-    expect(R.RegistryRole.Condition).toBe("RegistryTokens");
-    expect(statements("ExecutorRole").map((x) => x.Sid)).not.toEqual(expect.arrayContaining(["AssumeRegistryRole"]));
+    // Off, the executor's role has none of the switches' statements.
     expect(actions(statements("ExecutorRole"))).not.toEqual(expect.arrayContaining(["ec2:DeleteVolume"]));
     expect(actions(statements("ExecutorRole")).filter((a) => /^ecr:.*Delete/.test(a))).toEqual([]);
   });
 
-  it("VmRegistryLogin token: no VM's and no builder's role reaches the registry, and the executor assumes the one role that does", () => {
-    const on = { RegistryTokens: true };
-    expect(actions(statements("VmRole", on)).filter((a) => a.startsWith("ecr:"))).toEqual([]);
-    expect(actions(statements("BuilderRole", on)).filter((a) => a.startsWith("ecr:"))).toEqual([]);
-    // Both still stop themselves, and the VM role has nothing else.
-    expect(actions(statements("VmRole", on))).toEqual(["ec2:StopInstances"]);
-    expect(actions(statements("BuilderRole", on))).toEqual(["ec2:StopInstances"]);
+  it("no VM's and no builder's role reaches the registry bucket or ECR, and the executor assumes the one role that does (GH-1160)", () => {
+    for (const role of ["VmRole", "BuilderRole"]) {
+      expect(actions(statements(role)).filter((a) => /^(ecr|s3):/.test(a)), role).toEqual([]);
+      // Each still stops itself, and has nothing else.
+      expect(actions(statements(role)), role).toEqual(["ec2:StopInstances"]);
+    }
+    const bucket = R.RegistryBucket.Properties;
+    expect(bucket.BucketName).toEqual({ "Fn::Sub": ["pixie-env-registry-${Ex}-${AWS::AccountId}", { Ex: { "Fn::GetAtt": "ExecutorIdParameter.Value" } }] });
+    expect(bucket.PublicAccessBlockConfiguration).toEqual({ BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true });
+    expect(R.RegistryBucketPolicy.Properties.PolicyDocument.Statement[0]).toMatchObject({ Sid: "TlsOnly", Effect: "Deny", Condition: { Bool: { "aws:SecureTransport": "false" } } });
     const registry = R.RegistryRole.Properties;
+    expect(R.RegistryRole.Condition).toBeUndefined();
     expect(registry.RoleName).toEqual({ "Fn::Sub": ["pixie-env-registry-${Ex}", { Ex: { "Fn::GetAtt": "ExecutorIdParameter.Value" } }] });
     const rs = registry.Policies.flatMap((p: any) => p.PolicyDocument.Statement);
-    expect(actions(rs)).toEqual(["ecr:GetAuthorizationToken", ...PULL, ...PUSH]);
-    expect(JSON.stringify(rs[1].Resource)).toContain("repository/pixie/${Ex}/*");
-    // No create and no delete: a session of it can pull and push, within whatever narrower policy the executor passes.
-    expect(actions(rs).filter((a) => /Create|Delete|Put(?!Image)/.test(a))).toEqual([]);
-    const assume = statements("ExecutorRole", on).find((x) => x.Sid === "AssumeRegistryRole")!;
-    expect(assume).toMatchObject({ Effect: "Allow", Action: "sts:AssumeRole" });
-    expect(JSON.stringify(assume.Resource)).toContain("role/pixie-env-registry-${ExecutorIdParameter.Value}");
-    // The executor learns the switch from its environment file.
-    expect(JSON.stringify(R.ExecutorTemplate)).toContain("PIXIE_VM_REGISTRY_LOGIN=${VmRegistryLogin}");
+    // Objects and listing of the registry bucket and nothing else; the executor's session policy narrows it to one organization.
+    expect(rs.map((x: any) => x.Resource)).toEqual([{ "Fn::Sub": "${RegistryBucket.Arn}/*" }, { "Fn::GetAtt": "RegistryBucket.Arn" }]);
+    expect(actions(rs).every((a) => a.startsWith("s3:"))).toBe(true);
+    const ex = statements("ExecutorRole");
+    expect(ex.find((x) => x.Sid === "AssumeRegistryRole")).toMatchObject({ Effect: "Allow", Action: "sts:AssumeRole" });
+    expect(ex.find((x) => x.Sid === "RegistryObjects")).toMatchObject({ Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: { "Fn::Sub": "${RegistryBucket.Arn}/*" } });
+    expect(JSON.stringify(R.ExecutorTemplate)).toContain("PIXIE_REGISTRY_BUCKET=${RegistryBucket}");
+    // Deleting the stack empties the registry bucket too (ACX-10).
+    expect(R.Executor.Properties.RegistryBucket).toEqual({ Ref: "RegistryBucket" });
   });
 
   it("the four Tenant parameters default to empty, and each reaches the executor's environment under its own name", () => {
@@ -247,7 +246,7 @@ describe("the shared cluster's switches: what a VM's role may reach, and what th
       expect(statements(role).find((x) => x.Sid === "StopSelf"), role).toMatchObject({ Action: "ec2:StopInstances" });
     }
     // With both switches, a VM's role is the SSM agent's alone: nothing in it reaches another organization's resources.
-    expect(statements("VmRole", { StopOnlySelf: true, RegistryTokens: true })).toEqual([]);
+    expect(statements("VmRole", { StopOnlySelf: true })).toEqual([]);
   });
 
   it("TenantCleanup on: the executor may delete only volumes tagged with it, and repositories and images under its own prefix", () => {
@@ -441,7 +440,7 @@ index.urllib.request.urlopen = lambda req, timeout=0: sent.append(json.loads(req
 class Ctx:
     def get_remaining_time_in_millis(self): return 600000
 event = {"RequestType": "${request}", "ResponseURL": "https://cfn", "StackId": "s", "RequestId": "r", "LogicalResourceId": "Executor",
-         "ResourceProperties": {"ExecutorId": "ex-1a2b3c4d", "ExecutorGroup": "asg-1", "Region": "us-east-2", "SweeperRegions": "us-west-2", "Bucket": "pixie-env-b"}}
+         "ResourceProperties": {"ExecutorId": "ex-1a2b3c4d", "ExecutorGroup": "asg-1", "Region": "us-east-2", "SweeperRegions": "us-west-2", "Bucket": "pixie-env-b", "RegistryBucket": "pixie-env-registry-r"}}
 index.handler(event, Ctx())
 print(json.dumps({"calls": boto3.CALLS, "sent": sent}))
 `);
@@ -480,7 +479,9 @@ print(json.dumps({"calls": boto3.CALLS, "sent": sent}))
     expect(calls.find((c) => c[2] === "terminate_instances" && c[1] === "us-east-2")![3]).toEqual({ InstanceIds: ["i-env", "i-builder"] });
     expect(calls.filter((c) => c[2] === "delete_repository").map((c) => c[3])).toEqual([{ repositoryName: "pixie/ex-1a2b3c4d/hello-web", force: true }]);
     expect(calls.filter((c) => c[2] === "delete_secret").map((c) => c[3].SecretId)).toEqual(["arn:relay", "arn:ssh"]);
-    expect(calls.find((c) => c[2] === "delete_objects")![3]).toEqual({ Bucket: "pixie-env-b", Delete: { Objects: [{ Key: "profile/config.yaml", VersionId: "null" }], Quiet: true } });
+    // The executor's bucket and the registry bucket, whose images go with the stack (GH-1160).
+    expect(calls.filter((c) => c[2] === "delete_objects").map((c) => c[3])).toEqual(["pixie-env-b", "pixie-env-registry-r"]
+      .map((Bucket) => ({ Bucket, Delete: { Objects: [{ Key: "profile/config.yaml", VersionId: "null" }], Quiet: true } })));
     expect(calls.filter((c) => c[2] === "delete_parameter").map((c) => c[3].Name)).toContain("/pixie-env/ex-1a2b3c4d/relay-key");
     expect(sent).toEqual([expect.objectContaining({ Status: "SUCCESS" })]);
   });

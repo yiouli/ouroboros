@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { posix } from "node:path";
 import { checkRendered, renderedHostPaths, type CompiledEnv } from "@pixie/env-spec";
 import { jobError } from "../protocol/jobs.js";
+import { registryCreds, startRegistry, STOP_REGISTRY, type RegistryGrant } from "./ec2/registry-access.js";
 import type {
   ExecRequest, ExecResult, HostObservation, HostSpec, LogLine, LogsRequest, Peak, RuntimeHandle, ServiceObservation, SourceSnapshot, Upstream,
 } from "../protocol/types.js";
@@ -44,10 +45,12 @@ export function composeArgv(compiled: CompiledEnv, ...cmd: string[]): string[] {
 /**
  * The detached boot (design §7.4): compose up without building, then the exit code to the marker. On a VM of the
  * env's own, a boot that succeeded then removes, once the marker is written, every image no container uses, such as those a rebuild replaced,
- * which would otherwise fill the VM's disk (docs/hosted-envd-service/fit-size.md).
+ * which would otherwise fill the VM's disk (docs/hosted-envd-service/fit-size.md). With `registry`, the VM's registry
+ * runs for the length of the up, which pulls through it (docs/hosted-envd-service/s3-registry.md).
  */
-export function bootScript(compiled: CompiledEnv, markerPath: string, services: string[] = [], prune = false): string {
-  const up = composeArgv(compiled, "up", "-d", "--no-build", "--remove-orphans", ...services).map(shq).join(" ");
+export function bootScript(compiled: CompiledEnv, markerPath: string, services: string[] = [], prune = false, registry?: RegistryGrant): string {
+  const compose = composeArgv(compiled, "up", "-d", "--no-build", "--remove-orphans", ...services).map(shq).join(" ");
+  const up = registry ? `{ ${startRegistry(registry)}; } && ${compose}; code=$?; ${STOP_REGISTRY}; (exit $code)` : compose;
   const done = `${shq(`${markerPath}.tmp`)} && mv ${shq(`${markerPath}.tmp`)} ${shq(markerPath)}`;
   return prune ? `${up}; code=$?; echo $code > ${done}; [ $code -ne 0 ] || docker image prune -af >/dev/null 2>&1` : `${up}; echo $? > ${done}`;
 }
@@ -68,10 +71,10 @@ export class ComposeOnHostRuntime implements Runtime {
   constructor(private readonly host: HostProvider, private readonly opts: {
     pollMs?: number; now?: () => number;
     /**
-     * A file that logs the host's Docker in to its registry, written before each boot: for hosts whose own role
-     * reaches no registry and so pull with a token made for them. Null for a host that needs none.
+     * Credentials for the registry the host runs for each boot, reaching its organization's images read-only, written
+     * before the boot. Null for a host that pulls no built image.
      */
-    registryAuth?: (h: RuntimeHandle) => Promise<{ path: string; content: string } | null>;
+    registry?: (h: RuntimeHandle) => Promise<RegistryGrant | null>;
   } = {}) {
     this.kind = host.kind;
     this.caps = host.caps;
@@ -148,13 +151,13 @@ export class ComposeOnHostRuntime implements Runtime {
   async up(h: RuntimeHandle, compiled: CompiledEnv, req: { services?: string[]; generation: number }, _ctx: StepContext): Promise<BootTicket> {
     const t = await this.transport(h);
     await checkWhatRuns(t, compiled);
-    const auth = await this.opts.registryAuth?.(h);
-    if (auth) await t.writeFile(auth.path, auth.content, 0o600);
+    const registry = await this.opts.registry?.(h) ?? undefined;
+    if (registry) await t.writeFile(registryCreds(registry).path, registryCreds(registry).content, 0o600);
     const bootId = `g${req.generation}-${randomBytes(4).toString("hex")}`;
     const marker = posix.join(compiledDir(compiled), "boot", `${bootId}.done`);
     await t.writeFile(posix.join(compiledDir(compiled), "boot", ".keep"), "");
     const startedAt = this.now();
-    await t.detach(bootScript(compiled, marker, req.services, this.caps.isolation === "vm"), posix.join(compiledDir(compiled), "boot", `${bootId}.log`));
+    await t.detach(bootScript(compiled, marker, req.services, this.caps.isolation === "vm", registry), posix.join(compiledDir(compiled), "boot", `${bootId}.log`));
     this.upstreams.delete(h.id);
     return { bootId, generation: req.generation, startedAt, marker };
   }
