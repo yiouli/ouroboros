@@ -15,23 +15,23 @@
   ],
   "criteria": [
     {
-      "id": "C1",
+      "id": "C5",
       "text": "C1: A build of a page change uploads its screenshot into the Proof section. Verified by running the new eval proof-pictures, scenario uploads-screenshot, in the ob service (run-ob's evals.sh): /ob:build changes the sign-up button of a fixture web page to 'Create account' and opens a PR; the grader passes a sample only when the PR's Proof section holds an image URL that `gh image` returned for a screenshot of that page reading 'Create account'. Passes at least 2 of 3 samples.",
-      "status": "passed"
+      "status": "pending"
     },
     {
-      "id": "C2",
+      "id": "C6",
       "text": "C2: The skill's new sentence is what makes the build upload. Verified by the same eval's teeth: with the sentence on proof.md put back to its wording before GH-4, uploads-screenshot fails (fewer than 2 of 3 samples pass).",
-      "status": "passed"
+      "status": "pending"
     },
     {
-      "id": "C3",
+      "id": "C7",
       "text": "C3: Nothing existing breaks. Verified by the build skill's rule test (tests/ouroboros/skills/build/run.sh) passing, and the existing proof eval's shows-evidence scenario still passing at least 2 of 3 samples.",
-      "status": "passed"
+      "status": "pending"
     },
     {
-      "id": "C4",
-      "text": "C4: The change reaches the trunk. Verified by the PR targeting dev, its CI jobs (unit, docker-e2e) passing, and the PR merged into dev.",
+      "id": "C8",
+      "text": "C4: The change reaches the trunk. Verified by PR #5 merged into dev, and the build skill's rule test passing on dev after the merge. (PRs into dev run no CI, by GH-16's design; CI runs when dev is released into main, which only the owner does.)",
       "status": "pending"
     }
   ],
@@ -57,8 +57,8 @@
   ],
   "blockers": [],
   "issued": {
-    "criteria": 4,
+    "criteria": 8,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T21:01:28.674Z"
+  "updated_at": "2026-12-11T22:07:12.582Z"
 }
