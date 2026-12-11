@@ -107,6 +107,8 @@ export const workRecordSchema = z.looseObject({
   id: z.string(),
   sessions: z.array(z.string()),
   ticket: z.string().optional(),
+  /** "setup" for a /ob:hello setup (GH-1153); a build's record has none. */
+  kind: z.enum(["setup"]).optional(),
   stage: z.enum(STAGES),
   requirements: z.string(),
   designs: z.array(designSchema),
@@ -158,6 +160,8 @@ export const workFactsSchema = z.object({
   id: z.string(),
   projectDir: z.string(),
   ticket: z.string().nullable(),
+  /** "setup" for a /ob:hello setup (GH-1153); absent for a build. */
+  kind: z.enum(["setup"]).optional(),
   stage: z.enum(STAGES),
   requirements: z.string(),
   designs: z.array(designSchema),
@@ -504,6 +508,7 @@ export class SnapshotCollector {
           id: r.id,
           projectDir: dir,
           ticket: r.ticket ?? null,
+          ...(r.kind === undefined ? {} : { kind: r.kind }),
           stage: r.stage,
           requirements: r.requirements,
           designs: r.designs,
