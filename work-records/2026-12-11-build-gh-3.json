@@ -6,7 +6,7 @@
   ],
   "ticket": "GH-3",
   "stage": "understanding",
-  "requirements": "",
+  "requirements": "Problem: `pixie-env secret list` (and `secret set` / `secret rm`, which take the same path) can hang past a caller's 60 s limit. On 2026-12-11 it hung over 60 s in the ouroboros checkout; ten minutes later it answered \"no secrets in ouroboros\" in under 40 s.\n\nCause found in the code: the call goes CLI → envd socket → control plane (resolve the project, get a grant) → broker → executor session → answer, and nothing on that path has a time limit. envd's relay client also waits up to 60 s on purpose while the broker answers 503 (the executor has no link to it yet), with backoff up to 10 s more, so that wait alone can outlast a 60 s caller. envd's log records nothing about secret calls, so a hang leaves no trace.\n\nUsers: owners and agents (ob builds, /ob:hello) who run `pixie-env secret ...` against a hosted project.\n\nGoals:\n- Every `pixie-env secret` call answers or fails within a set time: envd gives up after 45 s, and the CLI gives up after 55 s even if envd itself never answers (an older envd, or a hang outside the secret path).\n- The failure names what envd was waiting on (the control plane, a grant, the broker linking the executor, the executor's answer), and envd writes the same line to envd.log.\n\nOut of scope: making the hosted service faster, changing the broker's 503 wait for other calls, time limits on other pixie-env commands.",
   "designs": [],
   "criteria": [],
   "tasks": [],
@@ -16,5 +16,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-11T19:53:00.728Z"
+  "updated_at": "2026-12-11T19:54:58.006Z"
 }
