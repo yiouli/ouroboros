@@ -20,7 +20,8 @@ export async function session({ repo, state, env: extra = {}, slackState, turns,
   // The branch's own ob goes ahead of any ob this machine has installed.
   env.PATH = `${extra.PATH_PREPEND ? `${extra.PATH_PREPEND}:` : ""}${join(PLUGIN, "bin")}:${process.env.PATH}`;
   delete env.PATH_PREPEND;
-  for (const k of Object.keys(env)) if (k === "CLAUDECODE" || k.startsWith("CLAUDE_CODE_")) delete env[k];
+  // The session signs in with CLAUDE_CODE_OAUTH_TOKEN where the machine gives one, as the hosted environment does.
+  for (const k of Object.keys(env)) if (k === "CLAUDECODE" || (k.startsWith("CLAUDE_CODE_") && k !== "CLAUDE_CODE_OAUTH_TOKEN")) delete env[k];
   const held = turns.map((t) => { const turn = typeof t === "string" ? { text: t } : t; return { ...turn, ready: () => (turn.ready ? turn.ready() : true) && !lanesRunning(state) }; });
   const r = await drive({ bin: claudeBin(), cwd: repo, env, turns: held, timeoutMs,
     args: ["--plugin-dir", PLUGIN, "--model", process.env.OB_E2E_MODEL ?? "sonnet", "--settings", join(state, "settings.json"), "--strict-mcp-config", "--mcp-config", join(state, `mcp-${tag}.json`), "--dangerously-skip-permissions", ...ISOLATION_ARGS, ...(asking?.args ?? [])] });
@@ -29,7 +30,7 @@ export async function session({ repo, state, env: extra = {}, slackState, turns,
 }
 
 export function checker() {
-  let ok = true;
-  const check = (name, cond, detail = "") => { console.log(`  ${cond ? "ok  " : "FAIL"}  ${name}${cond || !detail ? "" : `: ${String(detail).slice(0, 400)}`}`); if (!cond) ok = false; };
-  return { check, ok: () => ok };
+  const checks = [];
+  const check = (name, cond, detail = "") => { console.log(`  ${cond ? "ok  " : "FAIL"}  ${name}${cond || !detail ? "" : `: ${String(detail).slice(0, 400)}`}`); checks.push({ name, ok: Boolean(cond), ...(cond || !detail ? {} : { detail: String(detail).slice(0, 400) }) }); };
+  return { check, ok: () => checks.every((c) => c.ok), checks };
 }

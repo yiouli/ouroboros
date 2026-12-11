@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // One hello-bench case, run inside the hosted environment's `ob` service (compose.env.yaml), where /repo is this
-// worktree and Claude Code signs in with the CLAUDE_CODE_OAUTH_TOKEN secret. run.mjs starts it detached, one per
+// worktree and Claude Code signs in with the CLAUDE_CODE_OAUTH_TOKEN secret. hosted/run.mjs starts it detached, one per
 // case, and polls /work/<id>/status.json. It:
 //   1. checks the case's repo out at its pinned commit as a fresh clone would look, in /work/<id>/repo;
 //   2. runs plain headless Claude Code with the plugin from /repo/plugins/ouroboros, its own config folder and ob
@@ -10,10 +10,11 @@
 //   4. packs the results into /work/<id>/out.tgz and writes the final status.
 //   node driver.mjs --case <id> [--model M] [--effort E] [--max-replies 5] [--timeout-min 180] [--quiet-sec 30]
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runSession } from "../../build-bench/lib/session.mjs";
+import { hostedCase } from "../../hosted/case.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BENCH = join(HERE, "..");
@@ -24,14 +25,10 @@ for (let i = 0; i < argv.length; i++) { const k = argv[i].replace(/^--/, ""); op
 const c = JSON.parse(readFileSync(join(BENCH, "cases.json"), "utf8")).find((x) => x.id === opt.case);
 if (!c) { console.error(`no case ${opt.case}`); process.exit(64); }
 
-const work = `/work/${c.id}`, repo = join(work, "repo"), state = join(work, "ob-state"), out = join(work, "out");
-const started = Date.now();
-const status = (o) => writeFileSync(join(work, "status.json"), JSON.stringify({ id: c.id, at: new Date().toISOString(), minutes: (Date.now() - started) / 60000, ...o }) + "\n");
-const log = (m) => { const line = `[${new Date().toISOString().slice(11, 19)}] ${c.id}: ${m}`; console.log(line); writeFileSync(join(out, "runner.log"), line + "\n", { flag: "a" }); };
+const { work, out, status, log, finish } = hostedCase(c.id, ["repo", "ob-state", "claude"]);
+const repo = join(work, "repo"), state = join(work, "ob-state");
 const git = (...a) => execFileSync("git", a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 << 20 });
 
-rmSync(work, { recursive: true, force: true });
-for (const d of [repo, state, out, join(work, "claude")]) mkdirSync(d, { recursive: true });
 status({ phase: "checkout" });
 
 const { lanesRunning } = await import(join(PLUGIN, "bin/ob-engine"));
@@ -100,6 +97,4 @@ try {
   result = { id: c.id, repo: c.repo, status: "error", error: String(e.stack ?? e) };
   log(`error: ${e.stack ?? e}`);
 }
-writeFileSync(join(out, "result.json"), JSON.stringify(result, null, 1) + "\n");
-spawnSync("tar", ["-czf", join(work, "out.tgz"), "-C", work, "out"]);
-status({ phase: "finished", status: result.status });
+finish(result);
