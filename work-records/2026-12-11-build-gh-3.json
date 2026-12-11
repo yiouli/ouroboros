@@ -17,7 +17,7 @@
     {
       "id": "C1",
       "text": "When the hosted control plane accepts connections but never answers, `pixie-env secret list` in a checkout fails within 50 s with exit 1, printing `busy: ...didn't answer within 45 s...` and naming the step envd was waiting on (asking the control plane where the project runs). Verified on the real CLI and a real envd built from the branch, run in a throwaway state directory with a fake sign-in, against a local server that accepts TCP and never replies; the command is timed with `time`.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -68,5 +68,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:19:48.785Z"
+  "updated_at": "2026-12-11T20:39:13.580Z"
 }
