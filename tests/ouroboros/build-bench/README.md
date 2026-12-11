@@ -93,7 +93,7 @@ the evals' shared remote runner. It needs an environment of at least 8 vCPUs (`p
 large`), and each case's limits come from its PR-count band (`lib/limits.mjs`):
 
 ```sh
-node tests/ouroboros/hosted/run.mjs build-bench --envs bb --case chartdb-606   # one case
+node tests/ouroboros/hosted/run.mjs build-bench --envs bb --case fastmcp-4626  # one case
 node tests/ouroboros/hosted/run.mjs build-bench --envs bb --ob                 # all 20 under /ob:build
 ```
 
