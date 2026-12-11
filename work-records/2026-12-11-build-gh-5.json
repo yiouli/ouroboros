@@ -5,7 +5,7 @@
     "cli"
   ],
   "ticket": "GH-5",
-  "stage": "understanding",
+  "stage": "abandoned",
   "requirements": "",
   "designs": [],
   "criteria": [],
@@ -16,5 +16,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-11T19:37:21.917Z"
+  "updated_at": "2026-12-11T19:37:22.896Z"
 }
