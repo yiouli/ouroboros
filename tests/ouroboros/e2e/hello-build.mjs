@@ -67,9 +67,12 @@ async function runCase(name, c) {
   if (!ok()) return { ok: false, repo, state };
 
   console.log(`  ${name}: /ob:build in ${repo}`);
+  const started = new Date();
   const build = await session({ repo, state, env, turns: [`/ob:build ${c.request}`, GO_ON, GO_ON, GO_ON], answers: c.answers, timeoutMs: 8 * HOUR });
   check("/ob:build's session ends", !build.error, build.error);
-  const prs = JSON.parse(run("gh", ["pr", "list", "-R", c.copy, "--state", "all", "--json", "url,body"]));
+  // Pull requests from earlier runs stay on the copy, closed, so only the ones this build opened count.
+  const prs = JSON.parse(run("gh", ["pr", "list", "-R", c.copy, "--state", "all", "--json", "url,body,createdAt"]))
+    .filter((p) => new Date(p.createdAt) >= started);
   check("/ob:build opens a pull request on the copy", prs.length > 0);
   const proof = prs.find((p) => /^#+\s*Proof\b/im.test(p.body) && /!\[|\.(png|gif|jpe?g|webp)\b/i.test(p.body.split(/^#+\s*Proof\b/im)[1] ?? ""));
   check("its Proof section carries a picture", Boolean(proof), prs.map((p) => p.url).join(", "));
