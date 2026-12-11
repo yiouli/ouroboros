@@ -52,11 +52,13 @@
       "state": "building"
     }
   ],
-  "prs": [],
+  "prs": [
+    "https://github.com/yiouli/ouroboros/pull/5"
+  ],
   "blockers": [],
   "issued": {
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:58:39.908Z"
+  "updated_at": "2026-12-11T21:01:28.674Z"
 }
