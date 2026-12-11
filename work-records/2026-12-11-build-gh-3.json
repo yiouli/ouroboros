@@ -54,7 +54,7 @@
     {
       "id": "T2",
       "title": "T2 CLI: `pixie-env secret` stops waiting for envd after 55 s and says so, naming envd.log. Done when a vitest test against a socket that never answers fails with that message.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -68,5 +68,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:11:57.200Z"
+  "updated_at": "2026-12-11T20:19:40.886Z"
 }
