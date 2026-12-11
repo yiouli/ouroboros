@@ -22,7 +22,7 @@
     {
       "id": "C2",
       "text": "C2: The skill's new sentence is what makes the build upload. Verified by the same eval's teeth: with the sentence on proof.md put back to its wording before GH-4, uploads-screenshot fails (fewer than 2 of 3 samples pass).",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -58,5 +58,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:54:02.229Z"
+  "updated_at": "2026-12-11T20:54:02.309Z"
 }
