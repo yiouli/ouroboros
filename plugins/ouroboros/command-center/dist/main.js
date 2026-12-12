@@ -149663,10 +149663,20 @@ var LayerImpl5 = Effect_exports.gen(function* () {
       db.select({ folder: keptFolders.folder }).from(keptFolders).all().map((row) => row.folder)
     )
   );
+  const workingFolderOf = (row, list2) => {
+    const name2 = path.basename(path.dirname(row.filePath));
+    return row.cwd ?? db.select({ path: projects.path }).from(projects).where(eq(projects.id, row.folder)).get()?.path ?? list2.find((project3) => encodeFolder(project3.dir) === name2)?.dir ?? null;
+  };
   const projectOfCwd = (cwd) => Effect_exports.flatMap(Ref_exports.get(configured), (list2) => matchProject(cwd, list2, repoResolver));
   const syncConfiguredProjects = () => Effect_exports.gen(function* () {
     const list2 = yield* Ref_exports.get(configured);
-    const rows = db.select({ id: sessions.id, cwd: sessions.cwd, was: sessions.configuredProjectId }).from(sessions).all();
+    const rows = db.select({
+      id: sessions.id,
+      cwd: sessions.cwd,
+      folder: sessions.projectId,
+      filePath: sessions.filePath,
+      was: sessions.configuredProjectId
+    }).from(sessions).all().map((row) => ({ ...row, cwd: workingFolderOf(row, list2) }));
     const projectByCwd = /* @__PURE__ */ new Map();
     for (const row of rows) {
       if (row.cwd === null || projectByCwd.has(row.cwd)) continue;
@@ -149699,9 +149709,15 @@ var LayerImpl5 = Effect_exports.gen(function* () {
     if (lostProject.length > 0) yield* forgetRecords(lostProject);
   });
   const assignProject = (sessionId) => Effect_exports.gen(function* () {
-    const row = db.select({ cwd: sessions.cwd, was: sessions.configuredProjectId }).from(sessions).where(eq(sessions.id, sessionId)).get();
+    const row = db.select({
+      cwd: sessions.cwd,
+      folder: sessions.projectId,
+      filePath: sessions.filePath,
+      was: sessions.configuredProjectId
+    }).from(sessions).where(eq(sessions.id, sessionId)).get();
     if (row === void 0) return;
-    const id3 = row.cwd === null ? null : yield* projectOfCwd(row.cwd);
+    const cwd = workingFolderOf(row, yield* Ref_exports.get(configured));
+    const id3 = cwd === null ? null : yield* projectOfCwd(cwd);
     if (id3 === null) db.delete(sessions).where(eq(sessions.id, sessionId)).run();
     else if (id3 !== row.was)
       db.update(sessions).set({ configuredProjectId: id3 }).where(eq(sessions.id, sessionId)).run();
