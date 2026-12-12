@@ -150630,6 +150630,7 @@ var memorySettings = () => {
 
 // src/server/core/runner/SessionRunner.ts
 var NEW_SESSION_MODE = "auto";
+var TAKEN_OVER_MODE = "auto";
 var NEW_SESSION_EFFORT = "medium";
 var RECHECK_IDLE_MS = 1e4;
 var TAKE_OVER_TIMINGS = { pollMs: 500, killAfterMs: 1e4, giveUpAfterMs: 15e3 };
@@ -150870,7 +150871,8 @@ var SessionRunner = class {
    * Stops the process another program runs the session in (design §13.2): `claude stop <shortId>`
    * for a background session, SIGTERM to a terminal's pid and SIGKILL when `claude agents` still
    * lists it after 10 seconds. Resolves once the listing no longer shows the session, or fails with
-   * `takeover_failed` after 15 seconds. The session then resumes like any session nothing runs.
+   * `takeover_failed` after 15 seconds. The session then resumes in auto mode, like any session
+   * nothing runs.
    */
   async takeOver(sessionId) {
     const t = this.config.takeOverTimings ?? TAKE_OVER_TIMINGS;
@@ -150888,7 +150890,10 @@ var SessionRunner = class {
     for (let waited = 0; waited < t.giveUpAfterMs; waited += t.pollMs) {
       await new Promise((r) => setTimeout(r, t.pollMs));
       const still = await this.otherProcess(sessionId, own2());
-      if (still === null) return;
+      if (still === null) {
+        this.recordOptions(sessionId, { permissionMode: TAKEN_OVER_MODE });
+        return;
+      }
       if (!killed && still.kind === "interactive" && still.pid !== null && waited + t.pollMs >= t.killAfterMs) {
         killed = true;
         try {
@@ -154134,6 +154139,8 @@ var workRecordSchema = external_exports.looseObject({
   id: external_exports.string(),
   sessions: external_exports.array(external_exports.string()),
   ticket: external_exports.string().optional(),
+  /** "setup" for a /ob:hello setup (GH-1153); a build's record has none. */
+  kind: external_exports.enum(["setup"]).optional(),
   stage: external_exports.enum(STAGES),
   requirements: external_exports.string(),
   designs: external_exports.array(designSchema),
@@ -154177,6 +154184,8 @@ var workFactsSchema = external_exports.object({
   id: external_exports.string(),
   projectDir: external_exports.string(),
   ticket: external_exports.string().nullable(),
+  /** "setup" for a /ob:hello setup (GH-1153); absent for a build. */
+  kind: external_exports.enum(["setup"]).optional(),
   stage: external_exports.enum(STAGES),
   requirements: external_exports.string(),
   designs: external_exports.array(designSchema),
@@ -154399,6 +154408,7 @@ var SnapshotCollector = class {
           id: r.id,
           projectDir: dir3,
           ticket: r.ticket ?? null,
+          ...r.kind === void 0 ? {} : { kind: r.kind },
           stage: r.stage,
           requirements: r.requirements,
           designs: r.designs,
@@ -155106,6 +155116,8 @@ var prSchema = external_exports.object({
   reviewDecision: external_exports.enum(["approved", "changes_requested", "review_required"]).nullable()
 });
 var writerWorkSchema = external_exports.object({
+  /** "setup" for a /ob:hello setup of the project rather than a build (GH-1153); absent for a build. */
+  kind: external_exports.enum(["setup"]).optional(),
   ticket: external_exports.string().nullable(),
   /** The ticket's title, else the session's. */
   title: external_exports.string(),
@@ -155444,6 +155456,15 @@ var OVERVIEW_RANK = {
 };
 var byOverviewOrder = (a, b) => OVERVIEW_RANK[a.state] - OVERVIEW_RANK[b.state] || b.movedAt - a.movedAt;
 var OB_NOTICE_EVERY_MS = 24 * 60 * 6e4;
+var SETUP_MILESTONE_NAMES = {
+  1: "Setup started",
+  2: "Picks recorded",
+  3: "What to set up recorded",
+  5: "Units started",
+  8: "Setup progress",
+  9: "Set up"
+};
+var milestoneName = (n, kind) => (kind === "setup" ? SETUP_MILESTONE_NAMES[n] : void 0) ?? MILESTONE_NAMES[n] ?? `Milestone ${n}`;
 var MILESTONE_NAMES = {
   1: "Build started",
   2: "Requirements understood",
@@ -155499,12 +155520,14 @@ var parseRow = (json5, schema) => {
   }
 };
 var pieceAt = (all9, key) => isWorkKey(key) ? all9.get(key) : void 0;
+var setupName = (projectDir) => `Setting up ${projectDir.split("/").findLast((p) => p !== "") ?? projectDir}`;
 var workOf = (piece, session) => {
   const s = session ?? [...piece.sessions].sort((a, b) => lastActive(b) - lastActive(a))[0];
   const w = piece.work;
   return {
+    ...w?.kind === void 0 ? {} : { kind: w.kind },
     ticket: w?.ticket ?? null,
-    title: w?.ticketView?.title ?? s?.title ?? "Untitled session",
+    title: w?.ticketView?.title ?? (w?.kind === "setup" ? setupName(w.projectDir) : s?.title ?? "Untitled session"),
     stage: w?.stage ?? null,
     tasks: w?.tasks ?? [],
     criteria: w?.criteria ?? [],
@@ -155937,7 +155960,7 @@ var Reports = class {
       workKey: key,
       state: workStateOf(key, piece, db),
       ...namesOf(piece),
-      stage: STAGE_WORDS[w.stage],
+      stage: w.kind === "setup" && w.stage === "building" ? "Setting up" : STAGE_WORDS[w.stage],
       progress: progressOf(w),
       actions: await this.actionsOf(key, piece),
       pullRequests: w.pullRequests.map((p) => ({
@@ -155945,7 +155968,7 @@ var Reports = class {
         url: p.url,
         state: prState(p)
       })),
-      latest: milestone === null || n === null ? null : { text: MILESTONE_NAMES[n] ?? `Milestone ${n}`, at: milestone.at },
+      latest: milestone === null || n === null ? null : { text: milestoneName(n, w.kind), at: milestone.at },
       dive: this.diveOf(piece)
     };
   }
@@ -156332,7 +156355,7 @@ var Reports = class {
       const link3 = m[2] ?? pieceAt(all9, r.work_key)?.work?.ticketView?.url ?? null;
       reached2.set(r.work_key, [
         ...reached2.get(r.work_key) ?? [],
-        { name: MILESTONE_NAMES[n] ?? `Milestone ${n}`, link: link3 }
+        { name: milestoneName(n, pieceAt(all9, r.work_key)?.work?.kind), link: link3 }
       ]);
     }
     const entry = (key, piece, work = workOf(piece)) => ({

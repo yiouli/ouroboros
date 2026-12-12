@@ -10982,6 +10982,7 @@ var STAGES2 = ["understanding", "setting_criteria", "designing", "planning_tasks
 var AGENT_STAGES = STAGES2.filter((s) => s !== "abandoned");
 var CRITERION_RESULTS = ["passed", "failed", "skipped_by_owner"];
 var TASK_STATES = ["building", "verifying", "done"];
+var KINDS = ["build", "setup"];
 var ENDED = /* @__PURE__ */ new Set(["delivered", "abandoned"]);
 function repoStateDir(cwd = process.env.OB_PROFILE_ROOT || process.cwd()) {
   const home3 = process.env.OB_STATE_HOME ?? join10(homedir2(), ".ouroboros");
@@ -11046,7 +11047,7 @@ var isQuestion = (v) => isObj(v) && isText(v.text) && Array.isArray(v.options) &
 var listOf = (v, item) => Array.isArray(v) && v.every((x) => isObj(x) && item(x));
 var PR_URL = /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+$/;
 function isRecord(v) {
-  return isObj(v) && isText(v.id) && (v.machine === void 0 || isText(v.machine)) && isText(v.updated_at) && typeof v.requirements === "string" && isTexts(v.sessions) && isTexts(v.prs) && (!("ticket" in v) || isText(v.ticket)) && oneOf(STAGES2, v.stage) && isObj(v.issued) && typeof v.issued.criteria === "number" && typeof v.issued.tasks === "number" && listOf(v.designs, (d) => isText(d.title) && isText(d.url)) && listOf(v.criteria, (c) => isText(c.id) && isText(c.text) && typeof c.status === "string") && listOf(v.tasks, (t) => isText(t.id) && isText(t.title) && typeof t.state === "string") && listOf(v.blockers, (b) => isText(b.id) && isText(b.needs) && (b.why === void 0 || isText(b.why)) && (b.question === void 0 || isQuestion(b.question)) && isText(b.opened_at) && (b.cleared_at === null || isText(b.cleared_at)));
+  return isObj(v) && isText(v.id) && (v.machine === void 0 || isText(v.machine)) && isText(v.updated_at) && typeof v.requirements === "string" && isTexts(v.sessions) && isTexts(v.prs) && (!("ticket" in v) || isText(v.ticket)) && (v.kind === void 0 || v.kind === "setup") && oneOf(STAGES2, v.stage) && isObj(v.issued) && typeof v.issued.criteria === "number" && typeof v.issued.tasks === "number" && listOf(v.designs, (d) => isText(d.title) && isText(d.url)) && listOf(v.criteria, (c) => isText(c.id) && isText(c.text) && typeof c.status === "string") && listOf(v.tasks, (t) => isText(t.id) && isText(t.title) && typeof t.state === "string") && listOf(v.blockers, (b) => isText(b.id) && isText(b.needs) && (b.why === void 0 || isText(b.why)) && (b.question === void 0 || isQuestion(b.question)) && isText(b.opened_at) && (b.cleared_at === null || isText(b.cleared_at)));
 }
 function readRecord(p) {
   try {
@@ -11071,11 +11072,12 @@ function workForSession(session, state = workState()) {
   if (!session) return void 0;
   return listWork(state).find((r) => r.sessions.includes(session));
 }
-function startWork(ticket, state = workState(), now = /* @__PURE__ */ new Date(), session = process.env.CLAUDE_CODE_SESSION_ID) {
+function startWork(ticket, state = workState(), now = /* @__PURE__ */ new Date(), session = process.env.CLAUDE_CODE_SESSION_ID, kindGiven = "build") {
+  const kind = needOneOf(KINDS, kindGiven, "kind");
   const held = workForSession(session, state);
   if (held) return held;
   sync(state, true);
-  const base = `${now.toISOString().slice(0, 10)}-build${ticket ? `-${ticket.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}`;
+  const base = `${now.toISOString().slice(0, 10)}-${kind}${ticket ? `-${ticket.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}`;
   let id = base;
   for (let n = 2; existsSync11(pathOf(state, id)); n++) id = `${base}-${n}`;
   const rec = {
@@ -11083,6 +11085,7 @@ function startWork(ticket, state = workState(), now = /* @__PURE__ */ new Date()
     machine: thisMachine(),
     sessions: withSession([], session),
     ...ticket ? { ticket } : {},
+    ...kind === "setup" ? { kind } : {},
     stage: "understanding",
     requirements: "",
     designs: [],
@@ -11468,7 +11471,7 @@ var MAX_READS = 3;
 var MAX_VERDICT_READS = 5;
 var READ_MS = 12e4;
 var LOCK_WAIT_MS2 = 3e5;
-var KINDS = ["word", "pointer", "phrase", "who", "meaning", "packed"];
+var KINDS2 = ["word", "pointer", "phrase", "who", "meaning", "packed"];
 var KEY_KINDS = ["word", "pointer", "phrase"];
 var SPARES = ["twice", "empty", "explains", "deep", "outside", "wordy"];
 var BUILT_IN_JOB = "A message from an agent to the person it works with. The reader acts on it: they approve, answer or correct.";
@@ -11694,7 +11697,7 @@ function proseRead(o) {
     for (const u of follow.units) {
       const v = str3(u.v) === "shorthand" ? "phrase" : str3(u.v);
       const unit = byId.get(Number(u.id));
-      if (!unit || v === "ok" || !KINDS.includes(v)) continue;
+      if (!unit || v === "ok" || !KINDS2.includes(v)) continue;
       findings2.push({ id: unit.id, line: unit.line, kind: v, quote: str3(u.q), why: str3(u.why), unit: unit.text });
     }
     const spare2 = [];
@@ -15355,13 +15358,17 @@ var TOOLS = [
   {
     name: "work_start",
     description: "Start this build's work record, which the supervisor reads to tell the owner how the build goes. When this session already has a build in flight, returns that one instead, with the ids of its criteria, tasks and open blockers.",
-    inputSchema: input({ ticket: STR("The build's ticket, such as GH-912, when it has one") }, []),
+    inputSchema: input({
+      ticket: STR("The build's ticket, such as GH-912, when it has one"),
+      kind: ENUM(KINDS, "setup for a /ob:hello setup; build, the default, for anything else")
+    }, []),
     run: (a) => {
-      const rec = startWork(typeof a.ticket === "string" && a.ticket ? a.ticket : void 0);
+      const rec = startWork(typeof a.ticket === "string" && a.ticket ? a.ticket : void 0, void 0, void 0, void 0, a.kind ?? "build");
       return {
         id: rec.id,
         stage: rec.stage,
         ticket: rec.ticket ?? null,
+        ...rec.kind ? { kind: rec.kind } : {},
         criteria: rec.criteria.map(({ id, text: text3, status }) => ({ id, text: text3, status })),
         tasks: rec.tasks.map(({ id, title, state }) => ({ id, text: title, state })),
         blockers: rec.blockers.filter((b) => b.cleared_at === null).map(({ id, needs }) => ({ id, text: needs }))
