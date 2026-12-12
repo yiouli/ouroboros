@@ -1121,3 +1121,65 @@ describe("the live work overview (GH-1116)", () => {
     expect(logged).toEqual([]);
   });
 });
+
+describe("a /ob:hello setup's status message and summary (GH-1153)", () => {
+  const question = {
+    text: "Which Stripe key?",
+    options: ["Use the one in ~/.acme/stripe.env", "Skip"],
+  };
+  const parked: Blocker = {
+    needs: "The api's Stripe key",
+    why: "The api's checks call Stripe",
+    question,
+    opened_at: new Date(T0 - MINUTE).toISOString(),
+    cleared_at: null,
+  };
+  const setupWork = (over: Partial<WorkFacts> = {}) =>
+    work({
+      kind: "setup",
+      ticket: null,
+      ticketView: null,
+      tasks: [
+        { title: "api", state: "done" },
+        { title: "web", state: "building" },
+      ],
+      ...over,
+    });
+
+  it("names the work after the project and says Setting up where a build says Building, with setup words for its latest step", async () => {
+    const w = setup();
+    w.db.addMilestone("work:w1", "m1", T0 - 20 * MINUTE);
+    await w.reports.handle(
+      [{ kind: "root", key: "work:w1" }],
+      snap(T0, [session()], [setupWork()]),
+    );
+    expect(cardOf(w)).toMatchObject({
+      name: "Setting up app",
+      title: null,
+      stage: "Setting up",
+      latest: { text: "Setup started", at: T0 - 20 * MINUTE },
+    });
+  });
+
+  it("tells the morning summary's writer the work is a setup, and lists its open question as a blocker to clear", async () => {
+    const w = setup();
+    const blocked = setupWork({ blockers: [parked] });
+    await w.reports.handle(
+      [{ kind: "need", key: "work:w1", blocker: parked }],
+      snap(T0, [session({ status: "waiting_for_input" })], [blocked]),
+    );
+    await w.reports.handle([{ kind: "morning" }], snap(T0, [session()], [blocked]));
+    const input = w.inputs.find((i) => i.kind === "summary");
+    const asks = input?.kind === "summary" ? input.asks : [];
+    expect(asks.map((a) => [a.work.kind, a.work.title])).toEqual([["setup", "Setting up app"]]);
+    expect(asks[0]?.needs.map((n) => [n.action, n.question])).toEqual([
+      ["Blocker to clear", question],
+    ]);
+  });
+
+  it("keeps a build's card as it was: no kind, its ticket's name and Building", async () => {
+    const w = setup();
+    await w.reports.handle([{ kind: "root", key: "work:w1" }], snap(T0, [session()], [work()]));
+    expect(cardOf(w)).toMatchObject({ name: "GH-717", stage: "Building" });
+  });
+});

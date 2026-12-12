@@ -50,7 +50,7 @@ describe.skipIf(!HOSTED)("check 7: one stack connects the account; connect, logi
     expect(roles.length).toBeGreaterThanOrEqual(5);
     const admin = roleList.find((r) => r.LogicalResourceId === "StackSetAdminRole");
     const adminArn = admin ? awsJson(SANDBOX, "iam", "get-role", "--role-name", admin.PhysicalResourceId).Role.Arn as string : undefined;
-    // The registry role (with VmRegistryLogin=token) may trust the stack's own executor role, and nothing else.
+    // The registry role may trust the stack's own executor role, and nothing else.
     const executor = roleList.find((r) => r.LogicalResourceId === "ExecutorRole");
     const executorArn = executor ? awsJson(SANDBOX, "iam", "get-role", "--role-name", executor.PhysicalResourceId).Role.Arn as string : undefined;
     const mayTrust = (logical: string): string[] =>

@@ -132,6 +132,8 @@ export type RunningAgent = {
  * calls instead of an owner, and no machine has to be set up for it.
  */
 const NEW_SESSION_MODE = "auto";
+/** The mode a session resumes in once the command center takes it over (owner, GH-1153). */
+const TAKEN_OVER_MODE = "auto";
 const NEW_SESSION_EFFORT = "medium";
 
 export type RunnerConfig = {
@@ -574,7 +576,8 @@ export class SessionRunner {
    * Stops the process another program runs the session in (design §13.2): `claude stop <shortId>`
    * for a background session, SIGTERM to a terminal's pid and SIGKILL when `claude agents` still
    * lists it after 10 seconds. Resolves once the listing no longer shows the session, or fails with
-   * `takeover_failed` after 15 seconds. The session then resumes like any session nothing runs.
+   * `takeover_failed` after 15 seconds. The session then resumes in auto mode, like any session
+   * nothing runs.
    */
   async takeOver(sessionId: string): Promise<void> {
     const t = this.config.takeOverTimings ?? TAKE_OVER_TIMINGS;
@@ -592,7 +595,10 @@ export class SessionRunner {
     for (let waited = 0; waited < t.giveUpAfterMs; waited += t.pollMs) {
       await new Promise((r) => setTimeout(r, t.pollMs));
       const still = await this.otherProcess(sessionId, own());
-      if (still === null) return;
+      if (still === null) {
+        this.recordOptions(sessionId, { permissionMode: TAKEN_OVER_MODE });
+        return;
+      }
       if (
         !killed &&
         still.kind === "interactive" &&

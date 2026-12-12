@@ -5,7 +5,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { ImageApiBuilder } from "./agent/build.js";
 import { LocalImageBuilder } from "./agent/build/local-builder.js";
-import { VmImageBuilder } from "./agent/build/vm-builder.js";
+import { CACHE_KEEP_DAYS, VmImageBuilder } from "./agent/build/vm-builder.js";
 import { Executor } from "./agent/executor.js";
 import { gatewayProbe } from "./agent/probe.js";
 import { gatewayFetch } from "./agent/verify-target.js";
@@ -78,7 +78,8 @@ import { executorProfile, stackEc2, type StackSettings } from "./profile/stack.j
 import { ExecutorPins } from "./local/pins.js";
 import { TenantSecrets } from "./agent/tenant-secrets.js";
 import { executorHostSettings, secretsKey, TenantProjects, tenantImagePrefix, tenantKey, tenantOfKey, type ExecutorOwned } from "./agent/tenants.js";
-import { RegistryTokens, dockerAuthFile, sdkRegistryApis, type RegistryTokenApis } from "./runtime/ec2/registry-tokens.js";
+import { RegistryAccess, sdkRegistryApis, type RegistryAccessApis } from "./runtime/ec2/registry-access.js";
+import { S3Images, SWEEP_GAP_MS } from "./runtime/ec2/s3-images.js";
 import type { StreamContext } from "./relay/session.js";
 import { ExecutorAudit, type LogSink } from "./relay/audit.js";
 import { CloudWatchLogSink } from "./runtime/ec2/cloudwatch-logs.js";
@@ -573,7 +574,7 @@ export interface ExecutorRoleOptions {
   /** The I4 protocol this executor speaks; this release's by default, an older one for an executor behind (tests). */
   protocol?: number;
   /** Stand-ins for the stack's AWS services, in tests: its bucket, Secrets Manager and log group. */
-  aws?: { bucket?: ObjectStore; secrets?: SecretsApi; audit?: LogSink; registry?: RegistryTokenApis; ecr?: Pick<EcrApi, "deleteRepositories"> };
+  aws?: { bucket?: ObjectStore; secrets?: SecretsApi; audit?: LogSink; registry?: RegistryAccessApis; registryBucket?: ObjectStore; ecr?: Pick<EcrApi, "deleteRepositories"> };
   /** How often the bucket's profile is checked for changes, and how long to wait for a first one. */
   profilePollMs?: number;
   /** The installer self-update hands a version to; by default /opt/pixie-executor/install-release.sh. */
@@ -667,20 +668,24 @@ export async function startExecutorRole(o: ExecutorRoleOptions) {
     return apis.get(r)!;
   };
   const sweeper = { probe: new SsmSweeperProbe(undefined, stack?.sweeperParameter), skipRegions: profile.sweeper.skipRegions };
-  // With the stack's VmRegistryLogin token, no VM's role reaches the registry: each host gets a token that reaches
-  // its own organization's repositories, from a session of the stack's registry role.
-  const registryTokens = stack?.registryLogin === "token" && profile.registries.ecr.registry
-    ? new RegistryTokens({
+  // Images live in the stack's registry bucket, each organization's in its own folder, behind a registry each VM runs
+  // on its loopback. No VM's role reaches the bucket: each VM's registry gets credentials for its own organization's
+  // folder, from a session of the stack's registry role (docs/hosted-envd-service/s3-registry.md).
+  const registryAccess = stack?.registryBucket
+    ? new RegistryAccess({
       apis: o.aws?.registry ?? sdkRegistryApis(region), roleArn: `arn:aws:iam::${stack.accountId}:role/pixie-env-registry-${o.executorId}`,
-      registry: profile.registries.ecr.registry, prefix: profile.registries.ecr.envPrefix, now: () => clock.now(),
+      bucket: stack.registryBucket, region: stack.region, now: () => clock.now(),
     }) : null;
-  const pullAuth = registryTokens
-    ? async (h: RuntimeHandle) => { const t = (h as { tenant?: unknown }).tenant; return typeof t === "string" ? dockerAuthFile(await registryTokens.for(t, "pull")) : null; }
+  const images = stack?.registryBucket
+    ? new S3Images({ store: o.aws?.registryBucket ?? new SdkS3({ bucket: stack.registryBucket, region: stack.region }), prefix: profile.registries.ecr.envPrefix })
+    : null;
+  const pullGrant = registryAccess
+    ? async (h: RuntimeHandle) => { const t = (h as { tenant?: unknown }).tenant; return typeof t === "string" ? registryAccess.for(t, "pull") : null; }
     : undefined;
   // Each env's SSH key and pinned host key, on disk and, with a stack, in Secrets Manager (ACX-4).
   const envsDir = join(keys, "envs");
   const runtimes: Record<string, Runtime> = o.runtimes ?? {
-    ec2: new ComposeOnHostRuntime(new Ec2Host({ envsDir, api: ec2Api, local: new LocalTransport(), sweeper, ...(keyFiles ? { keyFiles } : {}) }), pullAuth ? { registryAuth: pullAuth } : {}),
+    ec2: new ComposeOnHostRuntime(new Ec2Host({ envsDir, api: ec2Api, local: new LocalTransport(), sweeper, ...(keyFiles ? { keyFiles } : {}) }), pullGrant ? { registry: pullGrant } : {}),
   };
   const workspace = new GitWorkspace();
   const sources = new ObjectCache({
@@ -782,14 +787,14 @@ export async function startExecutorRole(o: ExecutorRoleOptions) {
   /** The builder each organization last asked for, so a call outside a job reaches the same one. */
   const askedBuilders = new Map<string, NonNullable<JobPayloads["image_build"]["builderParams"]>>();
   // One pool of stopped builder VMs for every organization: a pool VM belongs to none until a build takes it (GH-983).
-  const pool = profile.registries.ecr.registry ? new BuilderPool(new BuilderVm({
-    buildersDir: join(keys, "builders", "pool"), machineId: o.executorId, api: ec2Api, local: new LocalTransport(), registry: profile.registries.ecr.registry, sweeper,
-    ...(keyFiles ? { keyFiles } : {}), keysAs: "pool", ...(registryTokens ? { registryLogin: "token" as const } : {}),
+  const pool = registryAccess ? new BuilderPool(new BuilderVm({
+    buildersDir: join(keys, "builders", "pool"), machineId: o.executorId, api: ec2Api, local: new LocalTransport(), sweeper,
+    ...(keyFiles ? { keyFiles } : {}), keysAs: "pool",
   })) : undefined;
   const vmBuilder = (r: string, tenant?: string, asked?: JobPayloads["image_build"]["builderParams"]): VmImageBuilder | null => {
     const base = profile.builders[r];
     const registry = profile.registries.ecr.registry;
-    if (!base || !registry) return null;
+    if (!base || !registry || !registryAccess || !images) return null;
     // Each organization has a builder VM, keys and build records of its own, so a build id from another finds nothing
     // here and no organization's Dockerfile runs beside another's. A build that names no organization has no builder.
     if (!tenant) return null;
@@ -802,12 +807,11 @@ export async function startExecutorRole(o: ExecutorRoleOptions) {
       const params = tenants.builderParams(base, askedBuilders.get(k));
       vmBuilders.set(k, new VmImageBuilder({
         vm: new BuilderVm({
-          buildersDir: join(keys, "builders", tenant), machineId: o.executorId, api: ec2Api, local: new LocalTransport(), registry, sweeper,
-          ...(keyFiles ? { keyFiles } : {}), tenant, ...(registryTokens ? { registryLogin: "token" as const } : {}), ...(pool ? { pool } : {}),
+          buildersDir: join(keys, "builders", tenant), machineId: o.executorId, api: ec2Api, local: new LocalTransport(), sweeper,
+          ...(keyFiles ? { keyFiles } : {}), tenant, ...(pool ? { pool } : {}),
         }),
-        params, recordsDir: join(stateDir, "builds", tenant), secrets, registry,
-        ecr: new SdkEcrApi({ region: ecrRegistry(registry)!.region, imageDays: profile.registries.ecr.imageDays }),
-        ...(registryTokens ? { registryAuth: async () => dockerAuthFile(await registryTokens.for(tenant, "push")) } : {}),
+        params, recordsDir: join(stateDir, "builds", tenant), secrets, registry, images,
+        registryGrant: () => registryAccess.for(tenant, "push"),
       }));
     }
     return vmBuilders.get(k)!;
@@ -838,10 +842,11 @@ export async function startExecutorRole(o: ExecutorRoleOptions) {
         builderVms += removed?.vms ?? 0;
         builderDisks += removed?.disks ?? 0;
       }
-      const registry = profile.registries.ecr.registry;
-      const ecr = o.aws?.ecr ?? (registry ? new SdkEcrApi({ region: ecrRegistry(registry)!.region, imageDays: profile.registries.ecr.imageDays }) : null);
+      // Its images: its registry folder, and the ECR repositories builds pushed to before GH-1160 until they expire.
+      const ecr = o.aws?.ecr ?? (stack?.ecrRegistry ? new SdkEcrApi({ region: ecrRegistry(stack.ecrRegistry)!.region, imageDays: profile.registries.ecr.imageDays }) : null);
       const secrets = tenantSecrets ? await tenantSecrets.purge(tenant) : 0;
       const repositories = (await ecr?.deleteRepositories?.(tenantImagePrefix(profile.registries.ecr.envPrefix, tenant))) ?? 0;
+      const imageObjects = (await images?.deleteFolder(tenant)) ?? 0;
       const source = sources.purge(`${tenant}.`);
       // Its builder's SSH keys, kept as a secret per region and on this disk, which removing its builder VM leaves.
       let builderKeys = 0;
@@ -851,7 +856,7 @@ export async function startExecutorRole(o: ExecutorRoleOptions) {
         askedBuilders.delete(`${tenant}:${region}`);
       }
       rmSync(join(keys, "builders", tenant), { recursive: true, force: true });
-      return { secrets, repositories, source, builderVms, builderDisks, builderKeys, projects: tenants.forget(tenant) };
+      return { secrets, repositories, imageObjects, source, builderVms, builderDisks, builderKeys, projects: tenants.forget(tenant) };
     },
     pushGuard: (tenant: string | undefined, repo: string) => {
       if (!tenant) throw new StepError({ code: "policy", message: "this executor serves several organizations, and the build names none", retryable: false });
@@ -956,11 +961,21 @@ export async function startExecutorRole(o: ExecutorRoleOptions) {
   update?.start();
   const prune = setInterval(() => void sources.prune().catch((err) => log.warn("pruning trees failed", { err })), 86_400_000);
   prune.unref();
+  // Each organization's images past their days go, and blobs nothing has referenced across two runs (s3-registry.md).
+  const expireImages = setInterval(() => void (async () => {
+    if (!images) return;
+    for (const tenant of await images.folders()) {
+      const r = await images.expire(tenant, { imageDays: profile.registries.ecr.imageDays, cacheDays: CACHE_KEEP_DAYS, now: clock.now() });
+      if (r.tags || r.revisions || r.blobs) log.info("expired images", { tenant, ...r });
+    }
+  })().catch((err) => log.warn("expiring images failed", { err })), SWEEP_GAP_MS);
+  expireImages.unref();
   log.info("envd started in the executor role", { executorId: o.executorId, control: o.control, region, version: executorVersion(), ...(stack ? { bucket: stack.bucket } : {}) });
   return {
     executor, sources, buildRequests, enrolled: e, profile: () => profile, update,
     async stop() {
       clearInterval(prune);
+      clearInterval(expireImages);
       s3profile?.stop();
       update?.stop();
       link.stop();

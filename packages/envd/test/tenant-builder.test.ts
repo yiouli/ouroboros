@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { TenantProjects, tenantImagePrefix, tenantOfKey } from "../src/agent/tenants.js";
 import { parseConfig } from "../src/config.js";
 import { BUILDER_DEFAULTS, type BuilderParams } from "../src/runtime/ec2/builder-params.js";
-import { RegistryTokens, dockerAuthFile, type RegistryTokenApis } from "../src/runtime/ec2/registry-tokens.js";
+import { REFRESH_MS, REGISTRY_CREDS, REGISTRY_IMAGE, RegistryAccess, registryCreds, startRegistry, STOP_REGISTRY, type RegistryAccessApis } from "../src/runtime/ec2/registry-access.js";
 
 const A = "org_aaaaaaaaaaaa", B = "org_bbbbbbbbbbbb";
 const tenants = () => new TenantProjects({
@@ -50,62 +50,81 @@ describe("an organization's builder", () => {
   });
 });
 
-describe("registry tokens", () => {
-  const REGISTRY = "111122223333.dkr.ecr.us-east-2.amazonaws.com";
+describe("registry access (GH-1160)", () => {
+  const BUCKET = "pixie-env-registry-ex-12345678-111122223333";
   const ROLE = "arn:aws:iam::111122223333:role/pixie-env-registry-ex-12345678";
   function fakes(now: { t: number }) {
     const assumed: { RoleArn: string; RoleSessionName: string; Policy: string; DurationSeconds: number }[] = [];
-    const apis: RegistryTokenApis = {
+    const apis: RegistryAccessApis = {
       assumeRole: async (r) => { assumed.push(r); return { accessKeyId: `AKIA-${assumed.length}`, secretAccessKey: "s", sessionToken: "t", expiresAt: now.t + r.DurationSeconds * 1000 }; },
-      // ECR's token is base64 of `AWS:<password>`, valid as long as the session that asked for it.
-      authorizationToken: async (creds) => ({ token: Buffer.from(`AWS:pw-for-${creds.accessKeyId}`).toString("base64"), expiresAt: creds.expiresAt }),
     };
-    const tokens = new RegistryTokens({ apis, roleArn: ROLE, registry: REGISTRY, prefix: "pixie/ex-12345678/", now: () => now.t });
-    return { tokens, assumed };
+    const access = new RegistryAccess({ apis, roleArn: ROLE, bucket: BUCKET, region: "us-east-2", now: () => now.t });
+    return { access, assumed };
   }
+  const policyOf = (p: string) => JSON.parse(p) as { Statement: { Action: string[]; Resource: string; Condition?: unknown }[] };
 
-  it("come from a session of the registry role whose policy reaches one organization's repositories, to pull or to pull and push", async () => {
-    const { tokens, assumed } = fakes({ t: 1_800_000_000_000 });
-    const pull = await tokens.for(A, "pull");
-    expect(pull).toEqual({ registry: REGISTRY, username: "AWS", password: "pw-for-AKIA-1" });
+  it("comes from a session of the registry role whose policy reaches one organization's folder: read to pull, read and write to push", async () => {
+    const { access, assumed } = fakes({ t: 1_800_000_000_000 });
+    const pull = await access.for(A, "pull");
+    expect(pull).toMatchObject({ bucket: BUCKET, region: "us-east-2", folder: A, creds: { accessKeyId: "AKIA-1" } });
     expect(assumed[0]).toMatchObject({ RoleArn: ROLE, DurationSeconds: 3600 });
     expect(assumed[0]!.RoleSessionName).toMatch(/^[\w+=,.@-]{2,64}$/);
-    const policy = JSON.parse(assumed[0]!.Policy) as { Statement: { Action: string | string[]; Resource: string }[] };
-    expect(policy.Statement).toEqual([
-      { Effect: "Allow", Action: "ecr:GetAuthorizationToken", Resource: "*" },
-      { Effect: "Allow", Action: ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:BatchCheckLayerAvailability"],
-        Resource: `arn:aws:ecr:us-east-2:111122223333:repository/pixie/ex-12345678/${A}/*` },
+    expect(policyOf(assumed[0]!.Policy).Statement).toEqual([
+      { Effect: "Allow", Action: ["s3:GetObject"], Resource: `arn:aws:s3:::${BUCKET}/${A}/*` },
+      { Effect: "Allow", Action: ["s3:ListBucket"], Resource: `arn:aws:s3:::${BUCKET}`, Condition: { StringLike: { "s3:prefix": [`${A}/*`, `${A}/`] } } },
     ]);
-    await tokens.for(A, "push");
-    const push = JSON.parse(assumed[1]!.Policy) as { Statement: { Action: string | string[] }[] };
-    expect(push.Statement[1]!.Action).toEqual(expect.arrayContaining(["ecr:PutImage", "ecr:InitiateLayerUpload", "ecr:BatchGetImage"]));
-    expect(JSON.stringify(push)).not.toMatch(/Delete|CreateRepository/);
+    await access.for(A, "push");
+    const push = policyOf(assumed[1]!.Policy).Statement;
+    expect(push[0]!.Action).toEqual(["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]);
+    expect(push[0]!.Resource).toBe(`arn:aws:s3:::${BUCKET}/${A}/*`);
+    expect(push[1]).toEqual({ Effect: "Allow", Action: ["s3:ListBucket"], Resource: `arn:aws:s3:::${BUCKET}`, Condition: { StringLike: { "s3:prefix": [`${A}/*`, `${A}/`] } } });
+    // S3 sends no s3:prefix with ListMultipartUploads, so a condition on it would refuse the registry every push.
+    expect(push[2]).toEqual({ Effect: "Allow", Action: ["s3:ListBucketMultipartUploads"], Resource: `arn:aws:s3:::${BUCKET}` });
   });
 
-  it("are one organization's alone, kept until ten minutes before they end, then asked for again", async () => {
+  it("is one organization's alone, kept while it has 40 minutes left, then asked for again", async () => {
     const now = { t: 1_800_000_000_000 };
-    const { tokens, assumed } = fakes(now);
-    const a1 = await tokens.for(A, "pull");
-    expect(await tokens.for(A, "pull")).toEqual(a1);
+    const { access, assumed } = fakes(now);
+    const a1 = await access.for(A, "pull");
+    expect(await access.for(A, "pull")).toEqual(a1);
     expect(assumed).toHaveLength(1);
-    const b = await tokens.for(B, "pull");
-    expect(b.password).not.toBe(a1.password);
+    await access.for(B, "pull");
     expect(assumed[1]!.Policy).toContain(`/${B}/*`);
     expect(assumed[1]!.Policy).not.toContain(A);
-    now.t += 51 * 60_000;
-    expect((await tokens.for(A, "pull")).password).not.toBe(a1.password);
+    now.t += 19 * 60_000;
+    expect(await access.for(A, "pull")).toEqual(a1);
+    now.t += 2 * 60_000;
+    expect((await access.for(A, "pull")).creds.accessKeyId).not.toBe(a1.creds.accessKeyId);
     expect(assumed).toHaveLength(3);
   });
 
   it("refuses an organization id that could widen the policy", async () => {
-    const { tokens } = fakes({ t: 1_800_000_000_000 });
-    await expect(tokens.for("org_a/*", "pull")).rejects.toThrow(/not an organization id/);
-    await expect(tokens.for("", "pull")).rejects.toThrow(/not an organization id/);
+    const { access } = fakes({ t: 1_800_000_000_000 });
+    await expect(access.for("org_a/*", "pull")).rejects.toThrow(/not an organization id/);
+    await expect(access.for("", "pull")).rejects.toThrow(/not an organization id/);
   });
 
-  it("reach Docker as a config file for the host's user, holding the token for that registry only", () => {
-    const f = dockerAuthFile({ registry: REGISTRY, username: "AWS", password: "pw" });
-    expect(f.path).toBe("/home/ubuntu/.docker/config.json");
-    expect(JSON.parse(f.content)).toEqual({ auths: { [REGISTRY]: { auth: Buffer.from("AWS:pw").toString("base64") } } });
+  it("reaches the machine's registry as a credentials file it reads again ten minutes before they end, after the executor wrote new ones", async () => {
+    const now = { t: 1_800_000_000_000 };
+    const { access } = fakes(now);
+    const g = await access.for(A, "push");
+    const f = registryCreds(g);
+    expect(f.path).toBe(REGISTRY_CREDS);
+    expect(JSON.parse(f.content)).toEqual({ Version: 1, AccessKeyId: "AKIA-1", SecretAccessKey: "s", SessionToken: "t", Expiration: new Date(now.t + 50 * 60_000).toISOString() });
+    // Credentials handed out have at least 40 minutes left, so a registry refreshed every REFRESH_MS always holds ones it may use.
+    now.t += REFRESH_MS;
+    expect(JSON.parse(registryCreds(await access.for(A, "push")).content).Expiration > new Date(now.t + REFRESH_MS).toISOString()).toBe(true);
+  });
+
+  it("starts the pinned registry on loopback, storing in the organization's folder, with no credential in its settings", async () => {
+    const g = await fakes({ t: 1_800_000_000_000 }).access.for(A, "push");
+    const start = startRegistry(g);
+    expect(start).toContain(`--network host -v /home/ubuntu/.pixie-registry:/creds:ro -e AWS_CONFIG_FILE=/creds/config -e AWS_SDK_LOAD_CONFIG=1 `
+      + `-e REGISTRY_HTTP_ADDR=127.0.0.1:5000 -e REGISTRY_STORAGE=s3 -e REGISTRY_STORAGE_S3_BUCKET=${BUCKET} -e REGISTRY_STORAGE_S3_REGION=us-east-2 `
+      + `-e REGISTRY_STORAGE_S3_ROOTDIRECTORY=/${A} -e REGISTRY_STORAGE_REDIRECT_DISABLE=true ${REGISTRY_IMAGE}`);
+    expect(start).toContain("credential_process = cat /creds/creds.json");
+    expect(start).not.toMatch(/AKIA|AWS_SECRET|AWS_SESSION_TOKEN/);
+    expect(STOP_REGISTRY).toContain(`rm -f ${REGISTRY_CREDS}`);
+    expect(REGISTRY_IMAGE).toMatch(/^public\.ecr\.aws\/docker\/library\/registry:3@sha256:[0-9a-f]{64}$/);
   });
 });

@@ -9,8 +9,8 @@ import { dirname, join, sep } from "node:path";
 
 /** The bucket calls envd makes; a fake in tests. */
 export interface ObjectStore {
-  /** Every object under the prefix, with its ETag, which changes with its content. */
-  list(prefix: string): Promise<{ key: string; etag: string }[]>;
+  /** Every object under the prefix, with its ETag, which changes with its content, and when it was last written. */
+  list(prefix: string): Promise<{ key: string; etag: string; modified?: number }[]>;
   /** An object's bytes, or null when it doesn't exist. */
   get(key: string): Promise<Buffer | null>;
   /** Writes an object, encrypted with the stack's KMS key when one is named. */
@@ -109,13 +109,13 @@ export class SdkS3 implements ObjectStore {
     return { m, c: this.client as { send(c: unknown): Promise<any> } };
   }
 
-  async list(prefix: string): Promise<{ key: string; etag: string }[]> {
+  async list(prefix: string): Promise<{ key: string; etag: string; modified?: number }[]> {
     const { m, c } = await this.sdk();
-    const out: { key: string; etag: string }[] = [];
+    const out: { key: string; etag: string; modified?: number }[] = [];
     let token: string | undefined;
     do {
       const r = await c.send(new m.ListObjectsV2Command({ Bucket: this.o.bucket, Prefix: prefix, ...(token ? { ContinuationToken: token } : {}) }));
-      for (const x of r.Contents ?? []) if (x.Key) out.push({ key: x.Key, etag: String(x.ETag ?? "") });
+      for (const x of r.Contents ?? []) if (x.Key) out.push({ key: x.Key, etag: String(x.ETag ?? ""), ...(x.LastModified ? { modified: x.LastModified.getTime() } : {}) });
       token = r.IsTruncated ? r.NextContinuationToken : undefined;
     } while (token);
     return out;

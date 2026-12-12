@@ -8,6 +8,8 @@ The input on stdin is JSON with a `kind` and the facts for it. Write from those 
 
 Name each piece of work in the ticket's words: `*<ticket> · <title>*`, the title as the facts give it, shortened only by dropping words at its end, never reworded. A piece of work with no ticket is named by its `title` alone, in bold. The status update names the work its own way (see `summary`).
 
+A piece of work whose `kind` is `setup` is a setup of the project by /ob:hello, not a build: call it the setup, as in "The setup of acme is stopped, because ...", and never a build.
+
 ## The stage, in plain words
 
 `stage` is where the build is, as an id such as `setting_criteria`. Say it in plain words, never as the id: "understanding the requirements", "setting its completion criteria", "designing", "planning its tasks", "building", "delivering", "delivered", "abandoned". While it builds, `tasks` says which tasks are being built or verified and how many are done ("building, 2 of 4 tasks done, verifying the receipt layout"). When `stage` is null, say what the session is doing instead. Name a pull request by its number linked to its `url` (`<url|#731>`).

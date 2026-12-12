@@ -421,4 +421,6 @@ evidence, such as "pnpm --filter api build exited 0 in 41 s" or "drive.sh exited
 
 After round two the main session sends `{"answers": [{"id", "picked", "typed"}]}`, one for each of your
 parked items. Go on where you stopped: run what each answer unblocks, park nothing new, and return again.
+A brief that already holds `answers` starts you after the main session moved to a new process: read your
+earlier return from `<run>/<lane>.json` first, then go on the same way.
 Whatever still fails or waits on the engineer goes in `open`, for the close.
