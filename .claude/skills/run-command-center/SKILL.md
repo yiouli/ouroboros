@@ -89,8 +89,6 @@ a `lines` array.
   Socket Mode connection share its events.
 - **The copy is the test user's command center.** It posts in the test user's direct messages with the bot, so
   that conversation collects status cards and the supervisor's messages across runs.
-- **Dive in clicked the moment a session starts opens nothing**: the session's transcript isn't found yet. The
-  driver clicks again and prints a WARN line when it took more than one click.
 - **One copy at a time on the test Slack app.** Slack hands each event to whichever copy is connected, so the driver
   holds the turn for its whole run and switches off any other copy connected to the same app. A copy built before `env/cc-slack` existed
   stays connected and fails the run: rebuild it with `pixie-env up` from its worktree, or `pixie-env sleep <env>`.

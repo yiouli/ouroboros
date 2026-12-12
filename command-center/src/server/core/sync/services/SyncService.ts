@@ -306,6 +306,25 @@ const LayerImpl = Effect.gen(function* () {
     ),
   );
 
+  /**
+   * A session's working folder. Before its transcript names one (GH-1124: a new transcript's first
+   * lines carry no `cwd`), the folder Claude Code launched it in, which names its transcript folder:
+   * as read from the folder's other transcripts, or else the configured project's folder of that name.
+   */
+  const workingFolderOf = (
+    row: { cwd: string | null; folder: string; filePath: string },
+    list: readonly ConfiguredProject[],
+  ): string | null => {
+    const name = path.basename(path.dirname(row.filePath));
+    return (
+      row.cwd ??
+      db.select({ path: projects.path }).from(projects).where(eq(projects.id, row.folder)).get()
+        ?.path ??
+      list.find((project) => encodeFolder(project.dir) === name)?.dir ??
+      null
+    );
+  };
+
   const projectOfCwd = (cwd: string): Effect.Effect<string | null> =>
     Effect.flatMap(Ref.get(configured), (list) => matchProject(cwd, list, repoResolver));
 
@@ -314,9 +333,16 @@ const LayerImpl = Effect.gen(function* () {
     Effect.gen(function* () {
       const list = yield* Ref.get(configured);
       const rows = db
-        .select({ id: sessions.id, cwd: sessions.cwd, was: sessions.configuredProjectId })
+        .select({
+          id: sessions.id,
+          cwd: sessions.cwd,
+          folder: sessions.projectId,
+          filePath: sessions.filePath,
+          was: sessions.configuredProjectId,
+        })
         .from(sessions)
-        .all();
+        .all()
+        .map((row) => ({ ...row, cwd: workingFolderOf(row, list) }));
       const projectByCwd = new Map<string, string | null>();
       for (const row of rows) {
         if (row.cwd === null || projectByCwd.has(row.cwd)) continue;
@@ -360,12 +386,18 @@ const LayerImpl = Effect.gen(function* () {
   const assignProject = (sessionId: string): Effect.Effect<void> =>
     Effect.gen(function* () {
       const row = db
-        .select({ cwd: sessions.cwd, was: sessions.configuredProjectId })
+        .select({
+          cwd: sessions.cwd,
+          folder: sessions.projectId,
+          filePath: sessions.filePath,
+          was: sessions.configuredProjectId,
+        })
         .from(sessions)
         .where(eq(sessions.id, sessionId))
         .get();
       if (row === undefined) return;
-      const id = row.cwd === null ? null : yield* projectOfCwd(row.cwd);
+      const cwd = workingFolderOf(row, yield* Ref.get(configured));
+      const id = cwd === null ? null : yield* projectOfCwd(cwd);
       // A session in no project is not tracked; its read record stays, so asking again reads on.
       if (id === null) db.delete(sessions).where(eq(sessions.id, sessionId)).run();
       else if (id !== row.was)
