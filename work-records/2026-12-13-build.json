@@ -16,7 +16,7 @@
     {
       "id": "C1",
       "text": "Picking an option on a blocker reaches the session as the option's text alone. Verified live: the run-command-center driver blocks a build on a question with the options Staging and A copy of production, the test user clicks Staging on the blocker message, and the session's transcript shows a user message exactly 'Staging', with no 'From the command center's supervisor' and no 'Call work_unblock'.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T00:39:48.691Z"
+  "updated_at": "2026-12-13T01:22:12.680Z"
 }
