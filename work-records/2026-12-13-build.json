@@ -73,7 +73,7 @@
     {
       "id": "T1",
       "title": "Answer state: add the blocker_answers table to SupervisorDb, draw answered blockers on the status card, the blockers reply and the dialog (BlockerItem.answered in the relay), keep them out of 'waiting on you', and redraw all of them on every change. Done when SupervisorDb.test.ts and Reports.test.ts cover round-trip, restart, clearing, drawing and redrawing, and pass.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T00:17:11.026Z"
+  "updated_at": "2026-12-13T00:17:11.131Z"
 }
