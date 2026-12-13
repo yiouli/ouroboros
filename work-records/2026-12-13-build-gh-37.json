@@ -5,7 +5,7 @@
     "179d5a9b-3d9b-4029-8df8-e1d11d0cdeef"
   ],
   "ticket": "GH-37",
-  "stage": "building",
+  "stage": "delivering",
   "requirements": "Problem: the supervisor's conversation agent starts plain Claude Code sessions with the owner's text as their first message and no work record; whether one becomes a build depends on the worker, and an unrecorded session is only asked to record its work after about 10 minutes. Users: the owner, talking with the supervisor in Slack direct messages. Goals: start_session starts only builds, through /ob:build so the work record exists from the first turn (SV-R59); the post that a session started says it is a build (SV-R71); the agent handles every other request itself, answering from code, docs, tickets and transcripts (SV-R72); it says plainly when a build can't do what is asked and starts nothing (SV-R73). Defaults confirmed on GH-37: bug fixes and design requests start a build; changes outside a project's files can't be done by a build; the supervisor still changes nothing itself. Out of scope: /ob:fix and other session kinds; the web app's New session button, which still starts a plain session.",
   "designs": [
     {
@@ -60,5 +60,5 @@
     "criteria": 5,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T01:08:00.022Z"
+  "updated_at": "2026-12-13T01:08:24.659Z"
 }
