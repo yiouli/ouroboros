@@ -74,7 +74,7 @@
     {
       "id": "T4",
       "title": "T4 verify in the run-command-center copy: the driver seeds records for working-with-blocker, blocked, two records for one ticket, and a supervisor blocker, and screenshots the Slack card, Slack overview, web overview and dive card (C1-C4), then check-command-center passes and PR 2 opens with the proof. Depends on T2 and T3.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T5",
@@ -91,5 +91,5 @@
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:09:10.629Z"
+  "updated_at": "2026-12-13T01:09:10.744Z"
 }
