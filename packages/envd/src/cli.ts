@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defaultStateDir, loadConfig, parseClientConfig } from "./config.js";
 import { statePaths } from "./paths.js";
-import { EnvdClient, IpcError, UP_WAIT_MAX_S, WAIT_MAX_S, type Method, type Params } from "./protocol/ipc.js";
+import { EnvdClient, IpcError, SECRET_CALL_MS, UP_WAIT_MAX_S, WAIT_MAX_S, within, type Method, type Params } from "./protocol/ipc.js";
 import type { EnvStatus } from "./protocol/types.js";
 import type { Footprint, PolicyFeature } from "@pixie/env-spec";
 import { bundledVersion } from "./version.js";
@@ -405,6 +405,12 @@ export function secretCall(p: Parsed, cwd: string, value: Buffer | null): { meth
   throw new Error(`secret takes set, list or rm\n\n${USAGE}`);
 }
 
+/**
+ * How long `pixie-env secret` waits on envd: past envd's own limit on the hosted service, so envd's answer, which
+ * says what it was waiting on, comes first, and an envd that never answers still can't hang the command (GH-3).
+ */
+export const ENVD_WAIT_MS = SECRET_CALL_MS + 10_000;
+
 async function secretCommand(p: Parsed, io: CliIo): Promise<number> {
   // Everything that can fail before the call is checked before a value is asked for, so nobody types a secret
   // only to see it refused: the arguments, the token and reaching envd.
@@ -421,7 +427,8 @@ async function secretCommand(p: Parsed, io: CliIo): Promise<number> {
     io.err(`no token: set PIXIE_ENV_TOKEN or start envd once to create ${paths.cliToken}`);
     return 2;
   }
-  const client = await connect(paths.socket, token, io);
+  const late = () => new Error(`envd didn't answer within ${ENVD_WAIT_MS / 1000} s; its log is ${paths.log}`);
+  const client = await within(connect(paths.socket, token, io), ENVD_WAIT_MS, late).catch((e: Error) => (io.err(e.message), null));
   if (!client) return 1;
   if (call.method === "secret.set") {
     try {
@@ -433,7 +440,7 @@ async function secretCommand(p: Parsed, io: CliIo): Promise<number> {
     }
   }
   try {
-    const res = (await callWaiting(client, call, () => {})) as { project: string; name?: string; names?: string[]; removed?: boolean };
+    const res = (await within(callWaiting(client, call, () => {}), ENVD_WAIT_MS, late)) as { project: string; name?: string; names?: string[]; removed?: boolean };
     if (call.method === "secret.list") io.out(res.names!.length ? res.names!.join("\n") : `no secrets in ${res.project}`);
     else if (call.method === "secret.remove") io.out(res.removed ? `removed ${res.name} from ${res.project}` : `${res.project} has no secret ${res.name}`);
     else io.out(`set ${res.name} in ${res.project}; environments get it from their next pixie-env up`);
