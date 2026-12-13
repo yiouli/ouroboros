@@ -26,7 +26,7 @@
     {
       "id": "C3",
       "text": "A typed reply in a build's thread goes to the session without passing through the supervisor agent. Verified live: the test user replies 'go with staging' in the build's thread; the session's transcript shows exactly 'go with staging', and no supervisor agent session is started for that thread.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:22:13.213Z"
+  "updated_at": "2026-12-13T01:35:59.590Z"
 }
