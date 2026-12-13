@@ -17,7 +17,7 @@
     {
       "id": "C1",
       "text": "In the test Slack workspace, after the test user asks for a status update from the /ob menu in the bot's direct messages, the work overview posted after the summary ends with a button labelled \"Open status dashboard\". Verified by driving Slack as the test user against this branch's copy and screenshotting the message.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -53,5 +53,5 @@
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T00:46:36.850Z"
+  "updated_at": "2026-12-13T00:46:39.283Z"
 }
