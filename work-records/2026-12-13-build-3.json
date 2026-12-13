@@ -41,7 +41,7 @@
     {
       "id": "C6",
       "text": "The skills tell the truth: build SKILL.md, the source-control, check-ob and deploy-ob skills say ob makes the worktree, the guard refuses other bases, and bundles are rebuilt on dev; `grep -rn 'commits them to main\\|pushes its rebuilt bundles to main'` finds nothing.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -77,5 +77,5 @@
     "criteria": 6,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T08:25:47.304Z"
+  "updated_at": "2026-12-13T08:25:47.382Z"
 }
