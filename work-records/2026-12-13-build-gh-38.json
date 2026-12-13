@@ -69,7 +69,7 @@
     {
       "id": "T3",
       "title": "T3 command center: failed nudges write the supervisor's blocker through `ob work block`, every flag check reads the record's blocker, `resumed` clears it only when a session works, Resume unblocks, and open flags migrate once. Done when tests for the blocker write, Error headline, no flapping across start-stop snapshots and the upgrade fail before and pass after (C4, C5, C7). Depends on T1 and T2.",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T4",
@@ -91,5 +91,5 @@
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:09:10.483Z"
+  "updated_at": "2026-12-13T01:09:10.629Z"
 }
