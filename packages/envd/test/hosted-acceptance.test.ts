@@ -102,8 +102,11 @@ describe("the hosted acceptance checks (design §16, checks 7 to 13)", () => {
 
   it("check 7: every role the stack creates trusts only AWS services in the customer's account; the StackSet execution role only the stack's StackSet administration role", () => {
     const roles = templateRoles(CUSTOMER, false);
-    expect(Object.keys(roles).sort()).toEqual(["BuilderRole", "CleanupRole", "ExecutorRole", "SweeperRole", "VmRole"]);
-    expect(Object.entries(roles).flatMap(([name, doc]) => trustFindings(name, doc, CUSTOMER))).toEqual([]);
+    expect(Object.keys(roles).sort()).toEqual(["BuilderRole", "CleanupRole", "ExecutorRole", "RegistryRole", "SweeperRole", "VmRole"]);
+    // The registry role, which every stack has since GH-1160, may trust the stack's own executor role and nothing else.
+    const executorArn = `arn:aws:iam::${CUSTOMER}:role/ExecutorRole`;
+    expect(roles.RegistryRole!.Statement.map((x) => x.Principal)).toEqual([{ AWS: executorArn }]);
+    expect(Object.entries(roles).flatMap(([name, doc]) => trustFindings(name, doc, CUSTOMER, name === "RegistryRole" ? [executorArn] : []))).toEqual([]);
     // What it fails: another account, an account principal, a wildcard, a principal that isn't an AWS service.
     const svc = { Effect: "Allow", Principal: { Service: "ec2.amazonaws.com" } };
     expect(trustFindings("r", { Statement: [{ ...svc, Condition: { StringEquals: { "aws:SourceAccount": "203814181515" } } } as never] }, CUSTOMER)).toEqual(["r: names account 203814181515"]);
@@ -116,9 +119,9 @@ describe("the hosted acceptance checks (design §16, checks 7 to 13)", () => {
     // nothing else; not the account's root (any principal the account's policies allow) as it once did.
     const withRegions = templateRoles(CUSTOMER, true);
     const adminArn = `arn:aws:iam::${CUSTOMER}:role/StackSetAdminRole`;
-    expect(Object.keys(withRegions).sort()).toEqual(["BuilderRole", "CleanupRole", "ExecutorRole", "StackSetAdminRole", "StackSetExecutionRole", "SweeperRole", "VmRole"]);
+    expect(Object.keys(withRegions).sort()).toEqual(["BuilderRole", "CleanupRole", "ExecutorRole", "RegistryRole", "StackSetAdminRole", "StackSetExecutionRole", "SweeperRole", "VmRole"]);
     expect(withRegions.StackSetExecutionRole!.Statement.map((x) => x.Principal)).toEqual([{ AWS: adminArn }]);
-    expect(Object.entries(withRegions).flatMap(([name, doc]) => trustFindings(name, doc, CUSTOMER, name === "StackSetExecutionRole" ? [adminArn] : []))).toEqual([]);
+    expect(Object.entries(withRegions).flatMap(([name, doc]) => trustFindings(name, doc, CUSTOMER, name === "StackSetExecutionRole" ? [adminArn] : name === "RegistryRole" ? [executorArn] : []))).toEqual([]);
     // The exception is that one role, and that one ARN: the root, another role, or the same trust on another role, are findings.
     expect(trustFindings("StackSetExecutionRole", { Statement: [{ Effect: "Allow", Principal: { AWS: `arn:aws:iam::${CUSTOMER}:root` } }] }, CUSTOMER, [adminArn]))
       .toEqual([`StackSetExecutionRole: AWS principal "arn:aws:iam::${CUSTOMER}:root"`]);
@@ -127,7 +130,7 @@ describe("the hosted acceptance checks (design §16, checks 7 to 13)", () => {
     // A test stack's self-delete role (TestSelfDeleteMinutes above 0) trusts Lambda in the account, like the others.
     const test = templateRoles(CUSTOMER, false, true);
     expect(Object.keys(test)).toContain("SelfDeleteRole");
-    expect(Object.entries(test).flatMap(([name, doc]) => trustFindings(name, doc, CUSTOMER))).toEqual([]);
+    expect(Object.entries(test).flatMap(([name, doc]) => trustFindings(name, doc, CUSTOMER, name === "RegistryRole" ? [executorArn] : []))).toEqual([]);
   });
 
   it("check 13: finds an ingress rule on a group and a public address on an interface", () => {

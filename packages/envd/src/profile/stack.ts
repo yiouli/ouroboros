@@ -5,6 +5,7 @@
  * the release it updates from (ACX-7).
  */
 import { BUILDER_AMI, BUILDER_DEFAULTS, type BuilderParams } from "../runtime/ec2/builder-params.js";
+import { REGISTRY_HOST } from "../runtime/ec2/registry-access.js";
 import { parseConfig, type OperatorConfig } from "../config.js";
 
 export interface StackSettings {
@@ -28,8 +29,8 @@ export interface StackSettings {
   /** Regions the stack runs a sweeper in besides its own (the SweeperRegions parameter). */
   sweeperRegions: string[];
   release?: { url: string; version: string; identity: string };
-  /** The stack's VmRegistryLogin: with `token`, no VM's role reaches the registry and the executor hands out tokens. */
-  registryLogin?: "role" | "token";
+  /** The stack's registry bucket, where each organization's images live (docs/hosted-envd-service/s3-registry.md). */
+  registryBucket?: string;
   /**
    * What tenants' environments and builders may be (the Tenant… parameters). With it the executor serves tenants:
    * the organizations its control plane sends it work for.
@@ -71,7 +72,7 @@ export function stackFromEnv(env: NodeJS.ProcessEnv): StackSettings | null {
     ...opt("builderInstanceProfile", env.PIXIE_BUILDER_INSTANCE_PROFILE), ...opt("builderInstanceType", env.PIXIE_BUILDER_INSTANCE_TYPE),
     ...opt("ecrRegistry", env.PIXIE_ECR_REGISTRY), ...opt("ecrPrefix", env.PIXIE_ECR_PREFIX), ...opt("sweeperParameter", env.PIXIE_SWEEPER_PARAMETER),
     sweeperRegions: list(env.PIXIE_SWEEPER_REGIONS),
-    ...(env.PIXIE_VM_REGISTRY_LOGIN === "token" ? { registryLogin: "token" as const } : {}),
+    ...opt("registryBucket", env.PIXIE_REGISTRY_BUCKET),
     ...(env.PIXIE_RELEASE_URL ? { release: { url: env.PIXIE_RELEASE_URL, version: env.PIXIE_RELEASE_VERSION || "latest", identity: env.PIXIE_RELEASE_IDENTITY ?? "" } } : {}),
     ...(tenants ? { tenants } : {}),
   };
@@ -92,8 +93,6 @@ export function stackEc2(stack: StackSettings): Record<string, unknown> {
     region: stack.region, subnet_ids: stack.vmSubnetIds, security_group_id: stack.vmSecurityGroupId, instance_profile: stack.vmInstanceProfile,
     // A tenant names no image: every environment VM runs the one the builder and a self-hosted profile use.
     ami: BUILDER_AMI,
-    // With tokens, the VM sets up no credential helper for its role: the executor writes its Docker a token.
-    ...(stack.ecrRegistry && stack.registryLogin !== "token" ? { ecr_registries: [stack.ecrRegistry] } : {}),
   };
 }
 
@@ -117,9 +116,11 @@ export function withStack(cfg: OperatorConfig, stack: StackSettings): OperatorCo
       ...(stack.tenants.maxRootGb ? { maxRootGb: stack.tenants.maxRootGb } : {}) };
     if (stack.tenants.maxEnvs) out.limits.maxActiveEnvs = stack.tenants.maxEnvs;
   }
-  if (stack.ecrRegistry) {
+  // Images go through the registry each VM runs on its loopback, storing in the stack's registry bucket
+  // (docs/hosted-envd-service/s3-registry.md); a stack without that bucket builds nothing.
+  if (stack.registryBucket) {
     const prefix = stack.ecrPrefix ?? "pixie/";
-    out.registries = { ecr: { registry: stack.ecrRegistry, prefixes: [prefix], envPrefix: prefix, imageDays: cfg.registries.ecr.imageDays } };
+    out.registries = { ecr: { registry: REGISTRY_HOST, prefixes: [prefix], envPrefix: prefix, imageDays: cfg.registries.ecr.imageDays } };
   }
   const mine = cfg.builders[stack.region];
   const builder: BuilderParams = {

@@ -34,8 +34,6 @@ export interface BuilderVmOptions {
   machineId: string;
   api: (region: string) => Ec2BuilderApi;
   local: LocalRunner;
-  /** The registry builds push to; the builder logs in to it with its instance role. */
-  registry: string;
   now?: () => number;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   pollMs?: number;
@@ -50,8 +48,6 @@ export interface BuilderVmOptions {
    * and is found by it, so no organization's build is found on another's VM.
    */
   tenant?: string;
-  /** How the builder reaches the registry: its own role (the default), or a token the executor writes before each build. */
-  registryLogin?: "role" | "token";
   /** The executor's pool of stopped builder VMs, which builds take from before launching one (GH-983). */
   pool?: BuilderPool;
   /** The pool's own VMs, which belong to no organization, have the executor's keys, kept as `builders/pool/<region>/ssh`. */
@@ -137,7 +133,6 @@ export class BuilderVm {
     const imageId = typeof p.ami === "string" ? p.ami : await guard(() => api.latestImage((p.ami as { owner: string }).owner, (p.ami as { name: string }).name));
     const userData = builderUserData({
       hostKey: keys.hostKey, hostKeyPub: keys.hostKeyPub, clientKeyPub: keys.clientKeyPub, idleMinutes: IDLE_MINUTES, shutdownMinutes,
-      registry: this.opts.registry, ...(this.opts.registryLogin ? { registryLogin: this.opts.registryLogin } : {}),
     });
     // One suffix per launch: its retries stay idempotent, and a later attempt gets a VM of its own.
     const attempt = randomBytes(6).toString("hex");

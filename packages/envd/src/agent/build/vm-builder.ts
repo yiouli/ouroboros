@@ -14,12 +14,13 @@ import type { JobPayloads } from "../../protocol/jobs.js";
 import { BUILDER_ROOT, BUILDER_SH, STAGE_DIR } from "../../runtime/ec2/builder-bootstrap.js";
 import { quiet, type BuilderVm } from "../../runtime/ec2/builder.js";
 import type { BuilderParams } from "../../runtime/ec2/builder-params.js";
-import { ImmutableCacheRepositoryError, MutableRepositoryError, type EcrApi } from "../../runtime/ec2/ecr.js";
+import { REFRESH_MS, REPLACE_CREDS, registryCreds, startRegistry, type RegistryGrant } from "../../runtime/ec2/registry-access.js";
+import type { S3Images } from "../../runtime/ec2/s3-images.js";
 import type { HostTransport, StepContext } from "../../runtime/types.js";
 import type { SecretResolver } from "../executor.js";
 import type { ContextHost } from "./context.js";
-import { ImageBuilder, type BuilderHost, type ImageBuilderDeps, type ImageCheck, type StagedSecrets } from "./image-builder.js";
-import { runnerScript, shq, type RunPlan } from "./runner.js";
+import { conflictDetail, ImageBuilder, type BuilderHost, type ImageBuilderDeps, type ImageCheck, type StagedSecrets } from "./image-builder.js";
+import { runnerScript, type RunPlan } from "./runner.js";
 import { BuildServices } from "./service.js";
 
 type Transport = HostTransport & { pipeCommand(argv: string[]): string[] };
@@ -53,9 +54,9 @@ systemctl set-property --runtime "$slice" MemoryMax="$mem" MemorySwapMax=0 || { 
 /** At this share of its VM's disk used, a build is refused as disk_full instead of failing on its first write (GH-978). */
 export const DISK_REFUSE_PCT = 95;
 
-/** A build cache nobody pushed is kept this long when the job names no plan (GH-983). */
+/** A build cache nobody pushed to is kept this long when the job names no plan (GH-983). */
 export const CACHE_KEEP_DAYS = 7;
-/** The tag each image repository's build cache is kept under, in the repository beside it named `<repo>-cache`. */
+/** The tag each image repository's build cache is kept under, in the repository beside it named `<repo>-cache`, in the same storage. */
 export const CACHE_TAG = "buildcache";
 
 /** Whether the builder's Docker uses the containerd image store, without which its build driver can't export a registry cache. */
@@ -69,8 +70,9 @@ export class VmBuilderHost implements BuilderHost {
   readonly root = BUILDER_ROOT;
   readonly pollMs: number;
   private lastContact = 0;
+  private credsWritten = 0;
 
-  constructor(private readonly t: Transport, private readonly ecr: EcrApi, opts: { pollMs?: number } = {}) {
+  constructor(private readonly t: Transport, private readonly images: S3Images, private readonly opts: { pollMs?: number; registry?: () => Promise<RegistryGrant> } = {}) {
     this.pollMs = opts.pollMs ?? 2_000;
   }
 
@@ -185,11 +187,31 @@ export class VmBuilderHost implements BuilderHost {
     await this.t.run(["sh", "-c", `sudo systemctl stop "$1" 2>/dev/null; sudo systemctl reset-failed "$1" 2>/dev/null; rm -rf "$2"`, "sh", unit, posix.join(STAGE_DIR, buildId)]);
   }
 
-  /** Touches last-contact at most once a minute: a builder that stops hearing from envd stops itself after 30 minutes. */
+  /**
+   * Touches last-contact at most once a minute: a builder that stops hearing from envd stops itself after 30 minutes.
+   * Every REFRESH_MS it also gives the VM's registry fresh credentials, since a build may outlast a session.
+   */
   async waiting(): Promise<void> {
+    if (this.credsWritten && Date.now() - this.credsWritten >= REFRESH_MS) await this.writeCreds().catch(() => {});
     if (Date.now() - this.lastContact < CONTACT_EVERY_MS) return;
     this.lastContact = Date.now();
     await this.t.run(["touch", posix.join(this.root, "last-contact")]);
+  }
+
+  /** Writes the registry's credentials and starts it on the VM; why it couldn't, or null. */
+  async startRegistry(): Promise<string | null> {
+    const g = await this.writeCreds();
+    const r = await this.t.run(["sh", "-c", startRegistry(g)]);
+    return r.code === 0 ? null : r.stderr.trim() || `exit ${r.code}`;
+  }
+
+  /** Writes the registry fresh credentials, which it reads before its current ones end. */
+  async writeCreds(): Promise<RegistryGrant> {
+    const g = await this.opts.registry!();
+    const r = await this.t.run(["sh", "-c", REPLACE_CREDS], { stdin: registryCreds(g).content });
+    if (r.code !== 0) throw new Error(`writing the registry's credentials failed: ${r.stderr.trim()}`);
+    this.credsWritten = Date.now();
+    return g;
   }
 
   /** How full the VM's disk is, in percent; null when the VM couldn't say. */
@@ -205,7 +227,7 @@ export class VmBuilderHost implements BuilderHost {
   }
 
   pushedDigest(_registry: string, repo: string, tag: string): Promise<string | null> {
-    return this.ecr.tagDigest(repo, tag);
+    return this.images.tagDigest(repo, tag);
   }
 }
 
@@ -215,11 +237,11 @@ export interface VmBuilderDeps {
   recordsDir: string;
   secrets: SecretResolver;
   registry: string;
-  /** envd's own role: creates the IMMUTABLE repositories and reads tags. */
-  ecr: EcrApi;
+  /** The registry bucket, with envd's own role: reads tags and records how long caches are kept. */
+  images: S3Images;
   pollMs?: number;
-  /** A file that logs the builder's Docker in to the registry, written before each build, when its own role reaches none. */
-  registryAuth?: () => Promise<{ path: string; content: string }>;
+  /** Credentials for the registry the builder runs, reaching its organization's folder to pull and push. */
+  registryGrant: () => Promise<RegistryGrant>;
 }
 
 /** A context for calls outside a job, which have no job to log to or heartbeat. */
@@ -282,7 +304,7 @@ export class VmImageBuilder {
   }
 
   private async host(h: BuilderHandle): Promise<VmBuilderHost> {
-    return new VmBuilderHost(await this.d.vm.transport(h), this.d.ecr, this.d.pollMs ? { pollMs: this.d.pollMs } : {});
+    return new VmBuilderHost(await this.d.vm.transport(h), this.d.images, { registry: this.d.registryGrant, ...(this.d.pollMs ? { pollMs: this.d.pollMs } : {}) });
   }
 
   /** Removes the organization's builder VMs for good, and any cache disk a kept builder left (#625). */
@@ -317,31 +339,24 @@ export class VmImageBuilder {
     // back to after a restart already has its disk.
     const disk = fresh ? await host.diskUsedPct() : null;
     if (disk !== null && disk >= DISK_REFUSE_PCT) return refuse("disk_full", `the builder's disk is ${disk}% full`);
-    if (this.d.registryAuth) {
-      const auth = await this.d.registryAuth();
-      const dir = auth.path.slice(0, auth.path.lastIndexOf("/"));
-      const wrote = await host.run(["sh", "-c", `umask 077 && mkdir -p ${shq(dir)} && cat > ${shq(auth.path)}`], { stdin: auth.content });
-      if (wrote.code !== 0) return refuse("builder_unavailable", `writing the builder's registry token failed: ${wrote.stderr.trim()}`);
+    // A build envd goes back to has its registry running, and may have pushed its tag: its registry gets fresh credentials.
+    if (fresh) {
+      const started = await host.startRegistry();
+      if (started) return refuse("builder_unavailable", `starting the builder's registry failed: ${started}`);
+    } else {
+      await host.writeCreds();
     }
     let cacheRef: string | null = null;
     if ("push" in p.request.output) {
-      const repo = p.request.output.push.repo;
-      try {
-        await this.d.ecr.ensureRepository(repo);
-      } catch (e) {
-        if (e instanceof MutableRepositoryError) return refuse("push_failed", e.message);
-        throw e;
-      }
-      // The cache sits beside the image, under the same organization's prefix, so the build's token reaches it and no other's.
-      if (this.d.registry && (await hasContainerdStore(host))) {
-        try {
-          const keepHours = p.builderParams?.keep_hours;
-          await this.d.ecr.ensureCacheRepository(`${repo}-cache`, keepHours ? Math.max(1, Math.ceil(keepHours / 24)) : CACHE_KEEP_DAYS);
-          cacheRef = `${this.d.registry}/${repo}-cache:${CACHE_TAG}`;
-        } catch (e) {
-          if (!(e instanceof ImmutableCacheRepositoryError)) throw e;
-          ctx.log({ level: "warn", msg: `${e.message}; building without the registry cache` });
-        }
+      const { repo, tag } = p.request.output.push;
+      // Distribution lets a push replace a tag, so a build is refused before it runs when the tag holds an image (BLD-16).
+      const held = fresh ? await this.d.images.tagDigest(repo, tag) : null;
+      if (held) return refuse("push_failed", conflictDetail(repo, tag, held));
+      // The cache sits beside the image, in the same organization's folder, so the build's credentials reach it and no other's.
+      if (await hasContainerdStore(host)) {
+        const keepHours = p.builderParams?.keep_hours;
+        await this.d.images.keepCache(repo, keepHours ? Math.max(1, Math.ceil(keepHours / 24)) : CACHE_KEEP_DAYS);
+        cacheRef = `${this.d.registry}/${repo}-cache:${CACHE_TAG}`;
       }
     }
     const b = new VmBuild(this.deps(), host, cacheRef);
@@ -369,7 +384,7 @@ export class VmImageBuilder {
     return this.running.get(buildId)?.log(buildId, req) ?? { data: "", nextByte: req.fromByte ?? 0, done: false };
   }
 
-  /** A pushed tag is checked in ECR, so resolving launches no builder; only files not cached yet need one, for the read. */
+  /** A pushed tag is checked in the registry bucket, so resolving launches no builder; only files not cached yet need one, for the read. */
   async check(images: ImageCheck[], readFiles?: ReadFile[]): Promise<{ present: boolean; files?: Record<string, string | null> }[]> {
     const out: { present: boolean; files?: Record<string, string | null> }[] = [];
     for (const i of images) {
@@ -377,7 +392,7 @@ export class VmImageBuilder {
         out.push({ present: false });
         continue;
       }
-      const digest = await this.d.ecr.tagDigest(i.output.push.repo, i.output.push.tag);
+      const digest = await this.d.images.tagDigest(i.output.push.repo, i.output.push.tag);
       const present = digest === i.manifestDigest;
       if (present && readFiles?.length) out.push({ present, files: await this.readFrom(`${this.d.registry}/${i.output.push.repo}@${digest}`, readFiles) });
       else out.push({ present });
@@ -390,10 +405,8 @@ export class VmImageBuilder {
     const h = await this.d.vm.launch(this.d.params, { id: `read-${randomBytes(6).toString("hex")}`, deadlineSeconds: READ_DEADLINE_SECONDS }, quiet);
     try {
       const host = await this.host(h);
-      if (this.d.registryAuth) {
-        const auth = await this.d.registryAuth();
-        await host.run(["sh", "-c", `umask 077 && mkdir -p "$(dirname "$1")" && cat > "$1"`, "sh", auth.path], { stdin: auth.content });
-      }
+      const started = await host.startRegistry();
+      if (started) throw new Error(`starting the registry to read files failed: ${started}`);
       return await new VmBuild(this.deps(), host, null).readFiles(ref, files);
     } finally {
       await this.d.vm.terminate(h).catch(() => {});

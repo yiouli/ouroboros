@@ -3,7 +3,7 @@
  * the firewall build steps can't change, and `builder.sh` with its `idle`, `floor` and `gc` timers.
  * Pure: the scripts are TypeScript constants installed into /opt/pixie/ by user-data.
  */
-import { CLOUD_DIR, ecrLogin, heredoc, HOST_SCRIPT, HOST_SH, HOST_USER, PEAK_UNIT, scrubEveryBoot, sshKeys, STATE_DIR } from "./bootstrap.js";
+import { CLOUD_DIR, heredoc, HOST_SCRIPT, HOST_SH, HOST_USER, PEAK_UNIT, scrubEveryBoot, sshKeys, STATE_DIR } from "./bootstrap.js";
 
 export const BUILDER_SH = "/opt/pixie/builder.sh";
 /** git/, files/, builds/<id>/, last-queued and last-contact, on the VM's root disk, which ends with it (GH-983). */
@@ -163,10 +163,6 @@ export interface BuilderBootstrapInput {
   idleMinutes: number;
   /** Minutes after boot at which the VM shuts down, and so terminates, whatever runs: its build's deadline and a margin. */
   shutdownMinutes: number;
-  /** The registry builds push to, through the instance role and the ECR credential helper. */
-  registry: string;
-  /** With `token`, the builder's role reaches no registry: the executor writes a token before each build, and no helper is set up. */
-  registryLogin?: "role" | "token";
 }
 
 /**
@@ -221,7 +217,6 @@ export DEBIAN_FRONTEND=noninteractive
 curl -fsSL https://get.docker.com | sh
 usermod -aG docker ${HOST_USER}
 apt-get install -y -q jq
-${b.registryLogin === "token" ? "" : ecrLogin([b.registry])}
 # 5. Drop cloud-init's copies of this script: they hold the host key (design §13).
 ${scrubEveryBoot()}
 # The instance that bootstrapped, which the per-boot scrub compares with the running one.

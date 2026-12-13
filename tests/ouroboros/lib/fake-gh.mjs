@@ -4,8 +4,8 @@
 // answers from the fixture repo's real git state. A posted comment gets an id and the html_url
 // GitHub would give it; with OB_FAKE_GH_LIFECYCLE=1, `gh api -X PATCH repos/<o>/<r>/pulls/<n>`
 // edits that PR, the way `ob proof write` writes its Proof section.
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
 
 const args = process.argv.slice(2);
@@ -124,7 +124,21 @@ else if (lifecycle && cmd === "pr merge") {
   out(`✓ Merged pull request ${repo}#${p.number} (${p.title})`);
 }
 else if (cmd === "auth status") { process.stderr.write("github.com\n  ✓ Logged in to github.com as eval\n"); process.exit(0); }
-else if (cmd === "repo view") emit({ nameWithOwner: repo, defaultBranchRef: { name: "main" } });
+else if (cmd === "repo view") emit({ nameWithOwner: repo, visibility: "PRIVATE", defaultBranchRef: { name: "main" } });
+// gh image uploads a picture and prints its asset URL, as the extension does. Each upload is kept in
+// <state>/gh-images/ with its URL in <state>/gh-images.jsonl, so a grader can read what was posted.
+else if (cmd === "image check-token") out("token valid");
+else if (args[0] === "image" && args[1] && existsSync(args[1])) {
+  const n = log ? readFileSync(log, "utf8").split("\n").filter((l) => l.includes('"image"')).length : 1;
+  const url = `https://github.com/user-attachments/assets/00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  if (log) {
+    const dir = join(dirname(log), "gh-images");
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(args[1], join(dir, `${n}-${basename(args[1])}`));
+    appendFileSync(join(dirname(log), "gh-images.jsonl"), JSON.stringify({ url, file: `${n}-${basename(args[1])}` }) + "\n");
+  }
+  out(`Uploaded ${basename(args[1])}\n${url}`);
+}
 // The gh image extension, which the proof step's uploads use, is installed. GitHub's gh-stack
 // extension is not, until `gh extension install github/gh-stack` writes <state>/gh-stack-installed;
 // before that `gh stack` is an unknown command, as on a machine without it. Installed, `gh stack

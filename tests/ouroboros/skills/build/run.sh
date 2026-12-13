@@ -29,7 +29,8 @@ rules_suite build-context-lookups "$S" "Before the task's first edit, run \`ob c
 # host pictures and clips. TEETH: a lost instruction, page or tool is caught.
 D="$(dirname "$S")"
 rules_suite build-proof "$S" "give each completion criterion an entry that shows its evidence" \
-  "without opening the code or running anything" "/references/proof.md\`" || fails=1
+  "without opening the code or running anything" "/references/proof.md\`" \
+  "A picture or a clip reaches the owner only once it is uploaded" "/scripts/host-proof.sh <file>...\`" || fails=1
 rules_suite build-proof-page "$D/references/proof.md" "#1106" "#1103" "scripts/record.mjs" "scripts/host-proof.sh" || fails=1
 for f in web-app service cli agent library; do
   rules_suite "build-proof-$f" "$D/references/e2e-$f.md" "In the Proof section" || fails=1
