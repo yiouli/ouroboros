@@ -8,13 +8,34 @@
   "stage": "setting_criteria",
   "requirements": "Problem: the work overview the morning summary posts in the owner's direct messages is never edited after it is posted, so an older summary shows stale status; editing every old overview is not wanted. Users: the command center's owner in Slack. Goal: the morning summary's work overview carries an \"Open status dashboard\" button at its bottom (SV-R69); clicking it opens the same live dashboard modal /ob-status opens, built from the latest snapshot, however old the message is (SV-R70). A click before the first snapshot or by a non-owner gets the same note /ob-status gives, shown to the clicker alone. Out of scope: the overview the supervisor posts on request (it is kept current and gets no button), editing old overview messages, and any change to the dashboard's content.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "In the test Slack workspace, after the test user asks for a status update from the /ob menu in the bot's direct messages, the work overview posted after the summary ends with a button labelled \"Open status dashboard\". Verified by driving Slack as the test user against this branch's copy and screenshotting the message.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Clicking that \"Open status dashboard\" button opens a modal titled \"Work overview\" with the latest snapshot's counts and rows, the same view /ob-status opens. Verified by clicking it in Slack as the test user and screenshotting the modal.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "The work overview the supervisor posts when the test user asks \"How is the work going?\" shows no \"Open status dashboard\" button. Verified by screenshotting that overview in the same Slack run.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "A click on the button when /ob-status would answer with a note (before the first snapshot, or from someone who isn't the owner) opens no modal and shows that note to the clicker alone. Verified by the relay's messenger test, which clicks as a non-owner and checks that the note went as an ephemeral message and that no modal opened.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 4,
     "tasks": 0
   },
-  "updated_at": "2026-12-13T00:14:58.904Z"
+  "updated_at": "2026-12-13T00:15:15.520Z"
 }
