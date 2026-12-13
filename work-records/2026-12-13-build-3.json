@@ -4,7 +4,7 @@
   "sessions": [
     "a64d65be-9f5f-4ec7-92aa-5320892a0100"
   ],
-  "stage": "setting_criteria",
+  "stage": "designing",
   "requirements": "Problem: dev (the trunk) and main (the release branch users install from) drift apart. The bundles workflow commits rebuilt bundles straight to main after each merge, release pull requests were squash-merged (#26), and build agents cut branches from main and opened pull requests against main (#32, #34, #39 to #45), because ob only tells the agent which trunk to use.\nUsers: the owner, who merges dev into main to release; ob build agents, which branch and open pull requests; plugin users, who install from main.\nGoals: (1) after each release, main is merged back into dev automatically, so dev contains everything on main; (2) nothing commits to main outside a release: bundles are rebuilt and committed on dev, and CI on the release pull request fails when the bundles don't match the sources, so what the owner merges is exactly what users get; (3) ob enforces the trunk in code: work_start creates the build's worktree and branch from origin/<source_control.trunk>, and an ob hook refuses a pull request (gh pr create, gh pr edit --base, gh api pulls, a GitHub MCP tool) whose base is not the trunk or the head branch of an open pull request that stacks on the trunk; a release pull request from the trunk itself is allowed.\nAlso: report the local main checkout (48 behind) and recommend how to bring dev and main back together.\nOut of scope: changing main's ruleset or merge settings (the owner's settings; recommended, not done), doing the reconciliation merge of main into dev itself.",
   "designs": [],
   "criteria": [
@@ -46,5 +46,5 @@
     "criteria": 6,
     "tasks": 0
   },
-  "updated_at": "2026-12-13T07:56:04.056Z"
+  "updated_at": "2026-12-13T07:56:04.134Z"
 }
