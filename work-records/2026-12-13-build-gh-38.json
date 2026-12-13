@@ -32,7 +32,7 @@
     {
       "id": "C12",
       "text": "Failed nudges become a blocker: when the nudges do not get a stopped session going, the supervisor runs `ob work block` for the build's record, retries until a snapshot shows the blocker, and the card shows Error while it is the only one; until then the card shows In Progress. Verified by supervisor tests that fail on today's code, and in the copy by a record holding the supervisor's blocker.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C13",
@@ -90,5 +90,5 @@
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:06:12.160Z"
+  "updated_at": "2026-12-13T01:06:12.277Z"
 }
