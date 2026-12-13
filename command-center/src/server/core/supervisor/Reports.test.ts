@@ -659,6 +659,18 @@ describe("a reply only when the build stops on blockers (quiet-slack design)", (
     expect(reply?.kind === "blockers" ? reply.blockers[0]?.question?.options : []).toHaveLength(2);
   });
 
+  it("lists a blocker the session opens next in the blockers reply, in place of the one it cleared", async () => {
+    const w = setup();
+    await w.reports.handle([halted], stopped({ blockers: [asked] }));
+    const next = { ...asked, needs: "Keep the old table?", opened_at: ISO(T0 + 1000) };
+    const cleared = { ...asked, cleared_at: next.opened_at };
+    await w.reports.handle([], stopped({ blockers: [cleared, next] }));
+    const reply = w.messenger.posts[1]?.message;
+    expect(reply?.kind === "blockers" ? reply.blockers.map((b) => b.actions) : []).toEqual([
+      "Keep the old table?",
+    ]);
+  });
+
   it("forgets an answer once the session clears its blocker", async () => {
     const w = setup();
     w.db.setAnswer("work:w1", asked.opened_at, "Staging", "delivered", T0);

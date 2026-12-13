@@ -453,29 +453,31 @@ export class Reports {
   async answerChanged(key: WorkKey): Promise<void> {
     const all = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
     await this.refreshCards(all, this.now());
-    await this.refreshReply(key, all);
+    await this.refreshReplies(all, key);
     await this.refreshOverview();
   }
 
-  /** Edits the build's open blockers reply when what it lists changed. */
-  private async refreshReply(key: WorkKey, all: Map<WorkKey, Piece>): Promise<void> {
+  /** Edits each halted build's open blockers reply, or only `only`'s, when what it lists changed. */
+  private async refreshReplies(all: Map<WorkKey, Piece>, only?: WorkKey): Promise<void> {
     const { db } = this.deps;
-    const row = db.openSent("action").find((r) => r.work_key === key && isHaltCause(r.cause));
-    const piece = all.get(key);
-    const shown =
-      row === undefined || row.text === null ? null : parseRow(row.text, blockersMessageSchema);
-    if (row === undefined || piece === undefined || shown === null) return;
-    const message: ChatMessage = {
-      ...shown,
-      blockers: (await this.actionsOf(key, piece)).map((a) => a.item),
-    };
-    const json = JSON.stringify(message);
-    if (json === row.text) return;
-    try {
-      await this.deps.messenger.update({ channel: row.channel, id: row.ts }, message);
-      db.setSentText(row.id, json);
-    } catch (error) {
-      this.deps.log(`[Supervisor] couldn't edit a blockers reply: ${errorText(error)}`);
+    for (const row of db.openSent("action")) {
+      if (!isHaltCause(row.cause) || (only !== undefined && row.work_key !== only)) continue;
+      const key = row.work_key;
+      if (!isWorkKey(key)) continue;
+      const piece = all.get(key);
+      const shown = row.text === null ? null : parseRow(row.text, blockersMessageSchema);
+      if (piece === undefined || shown === null) continue;
+      const blockers = (await this.actionsOf(key, piece)).map((a) => a.item);
+      if (blockers.length === 0) continue;
+      const message: ChatMessage = { ...shown, blockers };
+      const json = JSON.stringify(message);
+      if (json === row.text) continue;
+      try {
+        await this.deps.messenger.update({ channel: row.channel, id: row.ts }, message);
+        db.setSentText(row.id, json);
+      } catch (error) {
+        this.deps.log(`[Supervisor] couldn't edit a blockers reply: ${errorText(error)}`);
+      }
     }
   }
 
@@ -713,6 +715,7 @@ export class Reports {
     await this.sendRoots(all, now);
     for (const h of halts) await this.halt(h.key, h.at, all, now);
     await this.refreshCards(all, now);
+    await this.refreshReplies(all);
     await this.refreshOverview();
     await this.sendWritten(all, now);
     await this.sendCheckFailures(all, now);

@@ -51,7 +51,10 @@ apps=$(pixie-env exec "$ENV" command-center -- sh -c 'b=$(curl -s -H "Authorizat
 read -r bot_app socket_app <<< "$apps"
 [ -n "$bot_app" ] && [ "$bot_app" = "$socket_app" ] || fail "the stored Slack tokens belong to different apps (bot token: ${bot_app:-unknown}, SLACK_APP_TOKEN: ${socket_app:-unknown}): store the app-level token of the bot token's app with \`pixie-env secret set SLACK_APP_TOKEN\`"
 echo "test Slack app: $bot_app, both tokens"
-envs=$(pixie-env ls --json 2>&1) || fail "pixie-env ls --json failed, so other copies on the test Slack app can't be checked: $envs"
+# pixie-env cuts what it writes to a pipe at 64 KB, so the list goes through a file.
+envs_file=$(mktemp)
+pixie-env ls --json > "$envs_file" 2>&1 || fail "pixie-env ls --json failed, so other copies on the test Slack app can't be checked: $(head -c 300 "$envs_file")"
+envs=$(cat "$envs_file")
 others=$(printf '%s' "$envs" | node -e 'const e=JSON.parse(require("fs").readFileSync(0,"utf8")); for (const x of e) if (x.slug!==process.argv[1] && x.services?.some(s=>s.name==="command-center"&&s.state==="running")) console.log(x.slug+" "+(x.urls?.["command-center"]??""))' "$ENV") ||
   fail "pixie-env ls --json printed no environment list, so other copies on the test Slack app can't be checked: ${envs:0:200}"
 while read -r other other_url; do
@@ -79,15 +82,22 @@ fi
 echo "GET /api/chat/status: $slack"
 config=$(pixie-env exec "$ENV" command-center -- cat /tmp/ccv/home/.pixie-relay/config.yaml)
 TEAM=$(printf '%s\n' "$config" | awk '$1=="team_id:"{print $2; exit}')
-OWNER=$(printf '%s\n' "$config" | sed -n 's/^owners: \[\(.*\)\]/\1/p')
-case "$OWNER" in U0E2E|"") fail "the copy's owner is $OWNER, not the test Slack user: is SLACK_TEST_USER_ID stored, and was the environment brought up after? pixie-env up --wait 1800" ;; esac
+# pixie-env redacts a secret's value in what exec prints, so the copy's owner, the secret SLACK_TEST_USER_ID, is
+# checked inside the container, against the owner the copy's settings name and this machine's own owners.
 # This machine's own owners, from its settings' `owners:` line or list, in either YAML form.
 real=$(node -e 'try { const t=require("fs").readFileSync(process.argv[1],"utf8"); console.log((t.match(/U[A-Z0-9]{6,}/g) ?? []).join(" ")); } catch { console.log(""); }' "$HOME/.pixie-relay/config.yaml")
-case " $real " in *" $OWNER "*) fail "the copy's owner $OWNER is an owner of this machine's own command center: SLACK_TEST_USER_ID must be the test Slack user, never the owner" ;; esac
+owner=$(pixie-env exec "$ENV" command-center -- sh -c 'u=$SLACK_TEST_USER_ID; case "$u" in U0E2E|"") echo unset; exit 0 ;; esac; grep -q "^owners: \[$u\]" /tmp/ccv/home/.pixie-relay/config.yaml || { echo other; exit 0; }; for r in $1; do [ "$r" = "$u" ] && { echo real; exit 0; }; done; echo test' _ "$real" 2>/dev/null | tail -1)
+case "$owner" in
+  test) ;;
+  unset) fail "SLACK_TEST_USER_ID is not set in the copy: is it stored, and was the environment brought up after? pixie-env up --wait 1800" ;;
+  other) fail "the copy's owner is not the test Slack user (SLACK_TEST_USER_ID): was the environment brought up after it was stored? pixie-env up --wait 1800" ;;
+  real) fail "the copy's owner is an owner of this machine's own command center: SLACK_TEST_USER_ID must be the test Slack user, never the owner" ;;
+  *) fail "couldn't check the copy's owner in $ENV: $owner" ;;
+esac
 # The bot's direct messages with the test user, where the copy's messages are.
-DM=$(pixie-env exec "$ENV" command-center -- sh -c 'curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" -d "users=$1" https://slack.com/api/conversations.open' _ "$OWNER" 2>/dev/null | grep -oE '"id":"D[A-Z0-9]+"' | head -1 | cut -d'"' -f4)
-[ -n "$DM" ] || fail "Slack gave no direct-message channel between the test app's bot and $OWNER"
-echo "test copy owner: $OWNER (test Slack user, not this machine's owner), team $TEAM, direct messages $DM"
+DM=$(pixie-env exec "$ENV" command-center -- sh -c 'curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" -d "users=$SLACK_TEST_USER_ID" https://slack.com/api/conversations.open' 2>/dev/null | grep -oE '"id":"D[A-Z0-9]+"' | head -1 | cut -d'"' -f4) || true
+[ -n "$DM" ] || fail "Slack gave no direct-message channel between the test app's bot and the test Slack user"
+echo "test copy owner: the test Slack user, not this machine's owner; team $TEAM, direct messages $DM"
 image_cc=$(pixie-env exec "$ENV" command-center -- claude --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 here_cc=$(claude --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
 echo "Claude Code in the image: $image_cc; on this machine: ${here_cc:-not installed}"

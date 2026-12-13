@@ -20,8 +20,16 @@ try {
   if (await gotIt.waitFor({ timeout: 10_000 }).then(() => true, () => false)) await gotIt.click();
   // The status message shows the blocker's question once the supervisor's next snapshot read it, within a minute.
   const card = page.locator('[data-qa="message_container"]', { hasText: question }).last();
+  // Slack's web client may keep showing a message as it was before an edit, so the page is reloaded while waiting.
+  const shown = async () => {
+    for (let i = 0; i < 6; i++) {
+      if (await card.waitFor({ timeout: 30_000 }).then(() => true, () => false)) return;
+      await page.reload();
+    }
+    throw new Error("not shown");
+  };
   try {
-    await card.waitFor({ timeout: 180_000 });
+    await shown();
   } catch {
     await page.screenshot({ path: `${out}/slack-${name}.png` });
     throw new Error(`slack ${name}: no status message with "${question}" within 180 s; see ${out}/slack-${name}.png`);
