@@ -27,7 +27,7 @@
     {
       "id": "C3",
       "text": "C3 A question starts nothing: in the test copy's Slack direct messages, the test user asks a question about the demo project. The supervisor answers it in the thread, no \"I started\" post appears, and the runner starts no new session. Verified with a Slack screenshot and the runner's session list before and after.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -58,5 +58,5 @@
     "criteria": 5,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T01:05:21.416Z"
+  "updated_at": "2026-12-13T01:05:21.514Z"
 }
