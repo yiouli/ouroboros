@@ -40,12 +40,23 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 Start every supervisor session as a build: startIn sends \"/ob:build <task>\" and posts \"I started a build in *<project>* with:\"; start_session's description says it starts a build; the agent's prompt starts builds only and handles the rest itself. Done when the updated unit tests pass (C5), and C1 to C4 pass in a real run.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 Prove the record exists from the first turn: run a session the runner's way with \"/ob:build <task>\" in a scratch repository and list its work records (C2).",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 5,
-    "tasks": 0
+    "tasks": 2
   },
-  "updated_at": "2026-12-13T00:16:25.640Z"
+  "updated_at": "2026-12-13T00:16:28.659Z"
 }
