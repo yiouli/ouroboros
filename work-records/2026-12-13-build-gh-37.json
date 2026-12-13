@@ -22,7 +22,7 @@
     {
       "id": "C2",
       "text": "C2 The build's work record exists from its first turn: a Claude Code session started the way the command center's runner starts one (claude -p with stream-json input), with ob loaded and \"/ob:build <task>\" as its first message, in a scratch git repository, has an ob work record for that session once its first turn ends. Verified on this machine by running it and listing the repository's work records.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -58,5 +58,5 @@
     "criteria": 5,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T00:16:31.585Z"
+  "updated_at": "2026-12-13T00:17:31.255Z"
 }
