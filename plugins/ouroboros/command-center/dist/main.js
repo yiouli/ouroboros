@@ -154132,6 +154132,8 @@ var blockerSchema = external_exports.object({
   why: external_exports.string().optional(),
   /** A question only the owner can answer, its recommended option first. */
   question: external_exports.object({ text: external_exports.string(), options: external_exports.array(external_exports.string()) }).optional(),
+  /** "supervisor" on the manual-dive blocker the supervisor records when its nudges fail (GH-38). */
+  by: external_exports.literal("supervisor").optional(),
   opened_at: external_exports.string(),
   cleared_at: external_exports.string().nullable()
 });
@@ -154607,26 +154609,38 @@ var sessionOf = (piece) => {
   const byActivity = [...piece.sessions].sort((a, b) => lastActive(b) - lastActive(a));
   return byActivity.find((s) => s.origin !== "work_record") ?? byActivity[0];
 };
-var stopsOf = (key, piece, db) => [
-  ...openBlockers(piece.work).map((blocker) => ({ kind: "need", blocker })),
-  ...piece.sessions.filter((s) => s.status === "needs_approval").map((session) => ({ kind: "request", session })),
-  ...db.hasOpenCause(key, "blocker:cannot_resume") ? [{ kind: "cannot_resume" }] : []
+var isManualDive = (b) => b.by === "supervisor";
+var stopsOf = (piece) => [
+  ...openBlockers(piece.work).map(
+    (blocker) => isManualDive(blocker) ? { kind: "cannot_resume" } : { kind: "need", blocker }
+  ),
+  ...piece.sessions.filter(
+    (s) => s.status === "needs_approval" || s.status === "usage_limit" || s.status === "waiting_for_input" && (s.waitingOn ?? null) !== null
+  ).map((session) => ({ kind: "request", session }))
 ];
-var isHalted = (key, piece, db) => piece.work !== null && inProgress(piece.work) && !piece.sessions.some((s) => s.status === "working") && stopsOf(key, piece, db).length > 0;
+var buildSessions = (key, all9) => {
+  const piece = all9.get(key);
+  const w = piece?.work ?? null;
+  if (piece === void 0 || w === null || w.ticket === null) return piece?.sessions ?? [];
+  return [...all9.values()].filter(
+    (p) => p === piece || p.work !== null && p.work.ticket === w.ticket && p.work.projectDir === w.projectDir && inProgress(p.work)
+  ).flatMap((p) => p.sessions);
+};
+var isHalted = (key, all9) => {
+  const piece = all9.get(key);
+  return piece !== void 0 && piece.work !== null && inProgress(piece.work) && !buildSessions(key, all9).some((s) => s.status === "working") && stopsOf(piece).length > 0;
+};
 var isHaltCause = (cause3) => cause3?.startsWith("halted:") === true;
 var halts = ({ now, db, all: all9 }) => {
   const open4 = new Map(
     db.openSent("action").filter((r) => isHaltCause(r.cause)).map((r) => [r.work_key, r.cause ?? ""])
   );
   const out = [];
-  for (const [key, piece] of all9)
-    if (key.startsWith("work:") && !open4.has(key) && isHalted(key, piece, db))
+  for (const key of all9.keys())
+    if (key.startsWith("work:") && !open4.has(key) && isHalted(key, all9))
       out.push({ kind: "halted", key, at: now });
-  for (const [key, cause3] of open4) {
-    const piece = isWorkKey(key) ? all9.get(key) : void 0;
-    if (isWorkKey(key) && (piece === void 0 || !isHalted(key, piece, db)))
-      out.push({ kind: "closed", key, cause: cause3 });
-  }
+  for (const [key, cause3] of open4)
+    if (isWorkKey(key) && !isHalted(key, all9)) out.push({ kind: "closed", key, cause: cause3 });
   return out;
 };
 var blockersOf = (piece) => {
@@ -154708,13 +154722,19 @@ var cannotResume = (key) => ({
   cause: "cannot_resume",
   lastMessage: ""
 });
-var resumed = ({ db, all: all9 }) => db.openSent("action").flatMap((row) => {
-  if (!isWorkKey(row.work_key)) return [];
-  const piece = all9.get(row.work_key);
-  if (row.cause !== "blocker:cannot_resume") return [];
-  const moved = piece === void 0 || workMovedAt(piece) > row.sent_at || piece.sessions.some((s) => s.status === "working" && s.process !== null);
-  return moved ? [{ kind: "closed", key: row.work_key, cause: row.cause }] : [];
-});
+var resumed = ({ db, all: all9 }) => {
+  const open4 = new Set(
+    db.openSent("action").filter((r) => r.cause === "blocker:cannot_resume").map((r) => r.work_key)
+  );
+  for (const [key, piece] of all9)
+    if (openBlockers(piece.work).some(isManualDive)) open4.add(key);
+  return [...open4].flatMap((key) => {
+    if (!isWorkKey(key)) return [];
+    const piece = all9.get(key);
+    const moved = piece === void 0 || buildSessions(key, all9).some((s) => s.status === "working" && s.process !== null);
+    return moved ? [{ kind: "closed", key, cause: "blocker:cannot_resume" }] : [];
+  });
+};
 var stageAt = (stage) => STAGES.indexOf(stage);
 var passed = (was, now, stage) => stageAt(was) <= stageAt(stage) && stageAt(now) > stageAt(stage);
 var CRITERION_WORDS = {
@@ -155431,12 +155451,13 @@ var prState = (p) => {
   return p.checks === "none" ? "open" : `open, checks ${p.checks}`;
 };
 var movedAt = (piece) => Math.max(workMovedAt(piece), ...piece.sessions.map((s) => s.lastEntryAt ?? 0));
-var workStateOf = (key, piece, db) => {
-  const stage = piece.work?.stage;
+var workStateOf = (key, all9) => {
+  const piece = all9.get(key);
+  const stage = piece?.work?.stage;
   if (stage === "delivered") return "delivered";
   if (stage === "abandoned") return "abandoned";
-  if (!isHalted(key, piece, db)) return "in_progress";
-  return stopsOf(key, piece, db).every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
+  if (piece === void 0 || !isHalted(key, all9)) return "in_progress";
+  return stopsOf(piece).every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
 };
 var namesOf = (piece) => {
   const title = workOf(piece).title;
@@ -155633,6 +155654,22 @@ var Reports = class {
   answered = /* @__PURE__ */ new Set();
   constructor(deps) {
     this.deps = deps;
+    for (const row of deps.db.openSent("action"))
+      if (row.cause === "blocker:cannot_resume" && isWorkKey(row.work_key))
+        this.stuck.add(row.work_key);
+  }
+  /** Builds whose session the nudges didn't get going, until their record holds the supervisor's blocker. */
+  stuck = /* @__PURE__ */ new Set();
+  /** Writes the supervisor's blocker into each stuck build's record that doesn't hold it yet, a failed write included. */
+  async recordStuck(all9) {
+    for (const key of this.stuck) {
+      const w = all9.get(key)?.work ?? null;
+      if (w === null || !inProgress(w) || openBlockers(w).some(isManualDive)) {
+        this.stuck.delete(key);
+        continue;
+      }
+      await this.deps.records?.block(w).catch((error64) => this.deps.log(`manual-dive blocker for ${key} not recorded: ${String(error64)}`));
+    }
   }
   /** Leaves a blocker the owner answered off its build's status message, or puts it back, and redraws the status messages now. */
   async answer(key, openedAt, on) {
@@ -155696,11 +155733,12 @@ var Reports = class {
     if (snapshot === null) return null;
     const now = this.now();
     const rows = [];
-    for (const [key, piece] of pieces(snapshot)) {
+    const all9 = pieces(snapshot);
+    for (const [key, piece] of all9) {
       const w = piece.work;
       if (w === null || !inProgress(w)) continue;
       rows.push({
-        ...this.rowOf(key, piece, w),
+        ...this.rowOf(key, piece, w, all9),
         project: piece.sessions.find((s) => s.projectName !== null)?.projectName ?? w.projectDir.split("/").findLast((p) => p !== "") ?? w.projectDir
       });
     }
@@ -155736,11 +155774,12 @@ var Reports = class {
     if (snapshot === null) return null;
     const builds = [];
     const sessions2 = [];
-    for (const [key, piece] of pieces(snapshot)) {
+    const all9 = pieces(snapshot);
+    for (const [key, piece] of all9) {
       const w = piece.work;
       if (w !== null) {
         if (w.projectDir === projectDir && inProgress(w))
-          builds.push({ ...this.rowOf(key, piece, w), sessionId: sessionOf(piece)?.id ?? null });
+          builds.push({ ...this.rowOf(key, piece, w, all9), sessionId: sessionOf(piece)?.id ?? null });
         continue;
       }
       for (const s of piece.sessions)
@@ -155752,12 +155791,12 @@ var Reports = class {
     return { builds, sessions: sessions2 };
   }
   /** A build's row in the overview. */
-  rowOf(key, piece, w) {
+  rowOf(key, piece, w, all9) {
     const done12 = w.tasks.filter((t) => t.state === "done").length;
     const root = this.deps.db.roots().find((r) => r.work_key === key);
     return {
       ...namesOf(piece),
-      state: workStateOf(key, piece, this.deps.db),
+      state: workStateOf(key, all9),
       progress: `${STAGE_WORDS[w.stage]}${w.tasks.length === 0 ? "" : ` ${done12}/${w.tasks.length} tasks`}`,
       movedAt: movedAt(piece),
       thread: root === void 0 ? null : { channel: root.channel, id: root.ts }
@@ -155813,7 +155852,8 @@ var Reports = class {
       const activity = "key" in e ? activityOf(e, all9.get(e.key)) : null;
       if (activity !== null && "key" in e)
         db.addActivity({ work_key: e.key, at: now, ...activity });
-      else if (e.kind === "blocker")
+      else if (e.kind === "blocker") {
+        if (e.cause === "cannot_resume") this.stuck.add(e.key);
         db.addOutbox(
           "action",
           JSON.stringify({
@@ -155823,16 +155863,18 @@ var Reports = class {
           }),
           now
         );
-      else if (e.kind === "halted") halts2.push(e);
+      } else if (e.kind === "halted") halts2.push(e);
       else if (e.kind === "closed") {
         if (isHaltCause(e.cause)) await this.unhalt(e.key, e.cause);
         else db.closeCause(e.key, e.cause);
+        if (e.cause === "blocker:cannot_resume") await this.clearStuck(e.key, all9);
       } else if (e.kind === "root") db.addOutbox("root", JSON.stringify({ key: e.key }), now);
       else if (e.kind === "milestone") {
         const perLink = PER_LINK.has(e.milestone) && e.link !== null;
         db.addMilestone(e.key, perLink ? `m${e.milestone}:${e.link}` : `m${e.milestone}`, now);
       } else if (e.kind === "morning") morning2 = true;
     }
+    await this.recordStuck(all9);
     this.closeEnded(all9);
     this.recordAsks(all9, now);
     if (morning2)
@@ -155844,6 +155886,13 @@ var Reports = class {
     await this.sendWritten(all9, now);
     await this.sendCheckFailures(all9, now);
     await this.sendSummaries(now);
+  }
+  /** A session of the stuck build works again: the supervisor's blocker leaves its record. */
+  async clearStuck(key, all9) {
+    this.stuck.delete(key);
+    const w = all9.get(key)?.work ?? null;
+    if (w === null || !openBlockers(w).some(isManualDive)) return;
+    await this.deps.records?.unblock(w).catch((error64) => this.deps.log(`manual-dive blocker for ${key} not cleared: ${String(error64)}`));
   }
   /** A nudge the runner couldn't deliver is reported as is. */
   checkFailed(n, all9, snapshot, now) {
@@ -155946,11 +155995,12 @@ var Reports = class {
   }
   /** The status message of the build the latest snapshot holds under `key`, for a supervisor agent (GH-1099). */
   async cardFor(key) {
-    const piece = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT).get(key);
-    return piece === void 0 ? null : this.cardOf(key, piece);
+    const all9 = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
+    const piece = all9.get(key);
+    return piece === void 0 ? null : this.cardOf(key, piece, all9);
   }
   /** A build's status message (status-card design); null for a piece without a work record. */
-  async cardOf(key, piece) {
+  async cardOf(key, piece, all9) {
     const w = piece.work;
     if (w === null) return null;
     const { db } = this.deps;
@@ -155958,7 +156008,7 @@ var Reports = class {
     const n = milestone === null ? null : Number(/^m(\d)/.exec(milestone.cause)?.[1]);
     return {
       workKey: key,
-      state: workStateOf(key, piece, db),
+      state: workStateOf(key, all9),
       ...namesOf(piece),
       stage: w.kind === "setup" && w.stage === "building" ? "Setting up" : STAGE_WORDS[w.stage],
       progress: progressOf(w),
@@ -155986,7 +156036,7 @@ var Reports = class {
       const w = piece?.work ?? null;
       if (piece === void 0 || w === null) continue;
       if (!inProgress(w) && !(row.text ?? "").startsWith("{")) continue;
-      const card = await this.cardOf(key, piece);
+      const card = await this.cardOf(key, piece, all9);
       const json5 = JSON.stringify(card);
       if (card === null || json5 === row.text) continue;
       try {
@@ -156046,12 +156096,12 @@ var Reports = class {
       const existing = db.rootOf(k);
       if (existing !== null) return existing;
     }
-    return this.postRoot(key, piece, now);
+    return this.postRoot(key, piece, all9, now);
   }
   /** Posts a build's status message at the top level, its card kept to tell a change. */
-  async postRoot(key, piece, now) {
+  async postRoot(key, piece, all9, now) {
     const { db } = this.deps;
-    const card = isWorkKey(key) ? await this.cardOf(key, piece) : null;
+    const card = isWorkKey(key) ? await this.cardOf(key, piece, all9) : null;
     if (card === null) return null;
     const at = await this.send({ kind: "workCard", card });
     if (at === null) return null;
@@ -156080,7 +156130,7 @@ var Reports = class {
   async actionsOf(key, piece) {
     const actions = [];
     const push = (kind, title, item) => actions.push({ kind, title, item });
-    for (const stop3 of stopsOf(key, piece, this.deps.db)) {
+    for (const stop3 of stopsOf(piece)) {
       if (stop3.kind === "need") {
         const b = stop3.blocker;
         if (this.answered.has(`${key} ${b.opened_at}`)) continue;
@@ -156101,8 +156151,9 @@ var Reports = class {
         });
       } else if (stop3.kind === "request") {
         const name2 = escapeMrkdwn(stop3.session.title);
-        push("request", `Answer the permission prompt or question of ${name2}`, {
-          actions: `Answer the permission prompt or question of the session ${name2}, posted below.`,
+        const limited = stop3.session.status === "usage_limit";
+        push("request", limited ? `${name2} reached its usage limit` : `Answer the permission prompt or question of ${name2}`, {
+          actions: limited ? `The session ${name2} stopped at the account's usage limit. Dive in and send "continue" once it resets.` : `Answer the permission prompt or question of the session ${name2}, posted below.`,
           why: null,
           question: null
         });
@@ -159893,7 +159944,12 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
         log: supervisorLog.warn,
         lastReply: (sessionId) => checks.lastReply(sessionId),
         obCommand: supervisorOb,
-        machine
+        machine,
+        // The manual-dive blocker is the one edit the supervisor makes to a work record (SV-R40).
+        records: {
+          block: async (w) => void await runOb(supervisorOb(), ["work", "block", w.id], w.projectDir, obEnv),
+          unblock: async (w) => void await runOb(supervisorOb(), ["work", "unblock", w.id], w.projectDir, obEnv)
+        }
       });
       buildThreadOf = (sessionId) => Promise.resolve(supervisorSettings().enabled ? reports.buildThreadOf(sessionId) : null);
       summaries.activity = (workKey) => reports.activity(workKey);
