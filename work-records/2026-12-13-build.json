@@ -93,7 +93,7 @@
     {
       "id": "T5",
       "title": "Live verification: extend the run-command-center driver to answer blockers by option, dialog text and thread reply, check the session transcripts and every surface, then open the PR with proof.",
-      "state": "building"
+      "state": "done"
     }
   ],
   "prs": [
@@ -147,5 +147,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T06:35:57.611Z"
+  "updated_at": "2026-12-13T06:49:48.680Z"
 }
