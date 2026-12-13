@@ -282,18 +282,18 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     ]);
   });
 
-  it("starts a session in a named project with the task as its first message", async () => {
+  it("starts a build in a named project, with /ob:build and the task as its first message", async () => {
     const { call, started, dms } = setup();
     const { text } = await call("start_session", {
       project: "ouroboros",
       task: "Fix the flaky login test",
     });
-    expect(started).toEqual([{ dir: "/work/ouroboros", firstMessage: "Fix the flaky login test" }]);
+    expect(started).toEqual([
+      { dir: "/work/ouroboros", firstMessage: "/ob:build Fix the flaky login test" },
+    ]);
     expect(text).toContain("new-session");
     expect(
-      dms().some(
-        (d) => d.thread === ROOT && d.text.startsWith("I started a session in *ouroboros*"),
-      ),
+      dms().some((d) => d.thread === ROOT && d.text.startsWith("I started a build in *ouroboros*")),
     ).toBe(true);
   });
 

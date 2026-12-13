@@ -936,6 +936,8 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
     const note = await transport.send("slash_commands", { command: "/ob-status", text: "", user_id: "UBOB", channel_id: CHANNEL, trigger_id: "TS2" });
     expect(note).toEqual({ response_type: "ephemeral", text: "Only the owner of this command center can use `/ob-status`." });
     expect(api.opened).toHaveLength(1);
+    await transport.send("slash_commands", { command: "/ob-status-magicbox", text: "", user_id: ALICE, channel_id: CHANNEL, trigger_id: "TS3" });
+    expect(status.asked).toEqual([ALICE, "UBOB", ALICE]);
   });
 
   it("puts Open status dashboard at the bottom of the morning summary's overview only", () => {

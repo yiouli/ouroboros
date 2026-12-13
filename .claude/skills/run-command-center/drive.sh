@@ -51,11 +51,12 @@ apps=$(pixie-env exec "$ENV" command-center -- sh -c 'b=$(curl -s -H "Authorizat
 read -r bot_app socket_app <<< "$apps"
 [ -n "$bot_app" ] && [ "$bot_app" = "$socket_app" ] || fail "the stored Slack tokens belong to different apps (bot token: ${bot_app:-unknown}, SLACK_APP_TOKEN: ${socket_app:-unknown}): store the app-level token of the bot token's app with \`pixie-env secret set SLACK_APP_TOKEN\`"
 echo "test Slack app: $bot_app, both tokens"
-# pixie-env exits before a pipe takes more than its first 64 KiB, so the list goes through a file.
-envs=$(mktemp)
-pixie-env ls --json > "$envs" 2> "$envs.err" || fail "pixie-env ls --json failed, so other copies on the test Slack app can't be checked: $(head -c 300 "$envs.err")"
-others=$(node -e 'const e=JSON.parse(require("fs").readFileSync(process.argv[2],"utf8")); for (const x of e) if (x.slug!==process.argv[1] && x.services?.some(s=>s.name==="command-center"&&s.state==="running")) console.log(x.slug+" "+(x.urls?.["command-center"]??""))' "$ENV" "$envs") ||
-  fail "pixie-env ls --json printed no environment list, so other copies on the test Slack app can't be checked: $(head -c 200 "$envs")"
+# Through a file: pixie-env writes only its first 64 KB of the list into a pipe.
+envs_file=$(mktemp)
+pixie-env ls --json > "$envs_file" 2>/dev/null || fail "pixie-env ls --json failed, so other copies on the test Slack app can't be checked; run it to see why"
+envs=$(cat "$envs_file"); rm -f "$envs_file"
+others=$(printf '%s' "$envs" | node -e 'const e=JSON.parse(require("fs").readFileSync(0,"utf8")); for (const x of e) if (x.slug!==process.argv[1] && x.services?.some(s=>s.name==="command-center"&&s.state==="running")) console.log(x.slug+" "+(x.urls?.["command-center"]??""))' "$ENV") ||
+  fail "pixie-env ls --json printed no environment list, so other copies on the test Slack app can't be checked: ${envs:0:200}"
 while read -r other other_url; do
   [ -n "$other" ] || continue
   # Only a copy connected as this run's bot shares its app; one on another app's tokens is left alone.
@@ -81,15 +82,22 @@ fi
 echo "GET /api/chat/status: $slack"
 config=$(pixie-env exec "$ENV" command-center -- cat /tmp/ccv/home/.pixie-relay/config.yaml)
 TEAM=$(printf '%s\n' "$config" | awk '$1=="team_id:"{print $2; exit}')
-OWNER=$(printf '%s\n' "$config" | sed -n 's/^owners: \[\(.*\)\]/\1/p')
-case "$OWNER" in U0E2E|"") fail "the copy's owner is $OWNER, not the test Slack user: is SLACK_TEST_USER_ID stored, and was the environment brought up after? pixie-env up --wait 1800" ;; esac
+# The copy's owner is the SLACK_TEST_USER_ID secret, and pixie-env exec hides secret values in what it prints, so
+# the owner is read and used inside the copy. In the copy's settings: owners: [<id>].
+OWNER_IN_COPY='o=$(sed -n "s/^owners: \[\(.*\)\]/\1/p" /tmp/ccv/home/.pixie-relay/config.yaml)'
 # This machine's own owners, from its settings' `owners:` line or list, in either YAML form.
 real=$(node -e 'try { const t=require("fs").readFileSync(process.argv[1],"utf8"); console.log((t.match(/U[A-Z0-9]{6,}/g) ?? []).join(" ")); } catch { console.log(""); }' "$HOME/.pixie-relay/config.yaml")
-case " $real " in *" $OWNER "*) fail "the copy's owner $OWNER is an owner of this machine's own command center: SLACK_TEST_USER_ID must be the test Slack user, never the owner" ;; esac
+owner=$(pixie-env exec "$ENV" command-center -- sh -c "$OWNER_IN_COPY"'; case "$o" in U0E2E|"") echo unset ;; *) case " $1 " in *" $o "*) echo mine ;; *) echo test ;; esac ;; esac' _ "$real" 2>/dev/null | tail -1)
+case "$owner" in
+  test) ;;
+  unset) fail "the copy's owner is not the test Slack user: is SLACK_TEST_USER_ID stored, and was the environment brought up after? pixie-env up --wait 1800" ;;
+  mine) fail "the copy's owner is an owner of this machine's own command center: SLACK_TEST_USER_ID must be the test Slack user, never the owner" ;;
+  *) fail "could not read the copy's owner from its settings" ;;
+esac
 # The bot's direct messages with the test user, where the copy's messages are.
-DM=$(pixie-env exec "$ENV" command-center -- sh -c 'curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" -d "users=$1" https://slack.com/api/conversations.open' _ "$OWNER" 2>/dev/null | grep -oE '"id":"D[A-Z0-9]+"' | head -1 | cut -d'"' -f4)
-[ -n "$DM" ] || fail "Slack gave no direct-message channel between the test app's bot and $OWNER"
-echo "test copy owner: $OWNER (test Slack user, not this machine's owner), team $TEAM, direct messages $DM"
+DM=$(pixie-env exec "$ENV" command-center -- sh -c "$OWNER_IN_COPY"'; curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" -d "users=$o" https://slack.com/api/conversations.open' 2>/dev/null | grep -oE '"id":"D[A-Z0-9]+"' | head -1 | cut -d'"' -f4 || true)
+[ -n "$DM" ] || fail "Slack gave no direct-message channel between the test app's bot and the copy's owner"
+echo "test copy owner: the test Slack user (not this machine's owner), team $TEAM, direct messages $DM"
 image_cc=$(pixie-env exec "$ENV" command-center -- claude --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 here_cc=$(claude --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
 echo "Claude Code in the image: $image_cc; on this machine: ${here_cc:-not installed}"

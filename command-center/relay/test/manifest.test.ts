@@ -29,9 +29,9 @@ describe("the manifest's assistant experience (GH-717)", () => {
   });
 });
 
-// The /ob command is retired; /ob-status stays.
+// The /ob command is retired; /ob-status stays, named after the machine, since Slack gives a command name to one app.
 describe("the manifest's slash commands", () => {
-  it("registers /ob-status alone, with the commands scope", () => {
+  it("registers /ob-status alone for the plain app name, with the commands scope", () => {
     const m = renderManifest();
     expect(m.oauth_config.scopes.bot).toContain("commands");
     expect(m.features.slash_commands.map((c) => c.command)).toEqual(["/ob-status"]);
@@ -39,5 +39,14 @@ describe("the manifest's slash commands", () => {
       expect(c.should_escape).toBe(false);
       expect(c.description.length).toBeGreaterThan(0);
     }
+  });
+
+  it("names each machine's command after it, so each bot answers its own", () => {
+    const command = (appName: string) => renderManifest({ appName }).features.slash_commands.map((c) => c.command);
+    expect(command("Ouroboros magicbox")).toEqual(["/ob-status-magicbox"]);
+    expect(command("Ouroboros alienware")).toEqual(["/ob-status-alienware"]);
+    expect(command("My Work Laptop")).toEqual(["/ob-status-my-work-laptop"]);
+    // Slack's limit on a command's length.
+    expect(command("Ouroboros a-very-long-machine-name-01")[0]).toBe("/ob-status-a-very-long-machine-n");
   });
 });

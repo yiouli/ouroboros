@@ -11047,7 +11047,7 @@ var isQuestion = (v) => isObj(v) && isText(v.text) && Array.isArray(v.options) &
 var listOf = (v, item) => Array.isArray(v) && v.every((x) => isObj(x) && item(x));
 var PR_URL = /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+$/;
 function isRecord(v) {
-  return isObj(v) && isText(v.id) && (v.machine === void 0 || isText(v.machine)) && isText(v.updated_at) && typeof v.requirements === "string" && isTexts(v.sessions) && isTexts(v.prs) && (!("ticket" in v) || isText(v.ticket)) && (v.kind === void 0 || v.kind === "setup") && oneOf(STAGES2, v.stage) && isObj(v.issued) && typeof v.issued.criteria === "number" && typeof v.issued.tasks === "number" && listOf(v.designs, (d) => isText(d.title) && isText(d.url)) && listOf(v.criteria, (c) => isText(c.id) && isText(c.text) && typeof c.status === "string") && listOf(v.tasks, (t) => isText(t.id) && isText(t.title) && typeof t.state === "string") && listOf(v.blockers, (b) => isText(b.id) && isText(b.needs) && (b.why === void 0 || isText(b.why)) && (b.question === void 0 || isQuestion(b.question)) && isText(b.opened_at) && (b.cleared_at === null || isText(b.cleared_at)));
+  return isObj(v) && isText(v.id) && (v.machine === void 0 || isText(v.machine)) && isText(v.updated_at) && typeof v.requirements === "string" && isTexts(v.sessions) && isTexts(v.prs) && (!("ticket" in v) || isText(v.ticket)) && (v.kind === void 0 || v.kind === "setup") && oneOf(STAGES2, v.stage) && isObj(v.issued) && typeof v.issued.criteria === "number" && typeof v.issued.tasks === "number" && listOf(v.designs, (d) => isText(d.title) && isText(d.url)) && listOf(v.criteria, (c) => isText(c.id) && isText(c.text) && typeof c.status === "string") && listOf(v.tasks, (t) => isText(t.id) && isText(t.title) && typeof t.state === "string") && listOf(v.blockers, (b) => isText(b.id) && isText(b.needs) && (b.why === void 0 || isText(b.why)) && (b.question === void 0 || isQuestion(b.question)) && (b.by === void 0 || b.by === "supervisor") && isText(b.opened_at) && (b.cleared_at === null || isText(b.cleared_at)));
 }
 function readRecord(p) {
   try {
@@ -11207,6 +11207,31 @@ function unblock(id, m = {}) {
     b.cleared_at = stamp;
     return { id: b.id, text: b.needs };
   });
+}
+var MANUAL_DIVE = {
+  needs: 'Press Resume, or Dive in and send "continue", to get the session going; Abandon drops the build.',
+  why: "The session stopped with its work unfinished and didn't move after the supervisor's nudges."
+};
+function supervisorBlock(id, state = workState(), now = /* @__PURE__ */ new Date()) {
+  const rec = getWork(id, state);
+  const open2 = rec.blockers.find((b2) => b2.by === "supervisor" && b2.cleared_at === null);
+  if (open2) return open2;
+  const before = structuredClone(rec);
+  const b = { id: `B${rec.blockers.length + 1}`, ...MANUAL_DIVE, by: "supervisor", opened_at: now.toISOString(), cleared_at: null };
+  rec.blockers.push(b);
+  rec.updated_at = now.toISOString();
+  save(state, before, rec);
+  return b;
+}
+function supervisorUnblock(id, state = workState(), now = /* @__PURE__ */ new Date()) {
+  const rec = getWork(id, state);
+  const b = rec.blockers.find((x) => x.by === "supervisor" && x.cleared_at === null);
+  if (!b) return void 0;
+  const before = structuredClone(rec);
+  b.cleared_at = now.toISOString();
+  rec.updated_at = b.cleared_at;
+  save(state, before, rec);
+  return b;
 }
 function abandonWork(id, state = workState(), now = /* @__PURE__ */ new Date()) {
   const rec = getWork(id, state);
@@ -14581,6 +14606,8 @@ ob work <command>             the /ob:build record the supervisor reads (the age
   get <id>                    one record as JSON
   session <session-id>        the build in flight that Claude Code session belongs to, as JSON; exit 1 when none
   abandon <id>                the owner drops a build: it leaves the builds in flight and the supervisor stops watching it
+  block <id>                  the supervisor records "manual dive in needed" when its nudges don't get the build's session going
+  unblock <id>                the supervisor clears that blocker once the session works again
   dir                         this repo's state directory, where its records and run state live
 
 
@@ -15165,6 +15192,23 @@ function workCommand(cmd, rest, io) {
         return 64;
       }
       io.out(`${abandonWork(rest[0]).id}: abandoned`);
+      return 0;
+    }
+    case "block": {
+      if (!rest[0]) {
+        io.err(USAGE);
+        return 64;
+      }
+      io.out(`${rest[0]}: ${supervisorBlock(rest[0]).id} manual dive in needed`);
+      return 0;
+    }
+    case "unblock": {
+      if (!rest[0]) {
+        io.err(USAGE);
+        return 64;
+      }
+      const b = supervisorUnblock(rest[0]);
+      io.out(`${rest[0]}: ${b ? `${b.id} cleared` : "no supervisor blocker open"}`);
       return 0;
     }
     default:

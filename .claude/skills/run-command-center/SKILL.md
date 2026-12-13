@@ -71,9 +71,6 @@ a `lines` array.
 
 ## Gotchas
 
-- **`pixie-env ls --json` piped to another program stops at 64 KiB.** Once the account has about 28 environments, the
-  list is longer than that, and a pipe gets cut JSON ("Unterminated string in JSON at position 65536"). The driver
-  writes the list to a file and reads it from there.
 - **Without Claude Code in the image, every project page breaks.** The web app's `/api/feature-flags` answers 500
   with `ClaudeCodePathNotFoundError: Claude Code CLI not found in any location`, and a project page shows
   "Something went wrong". The workspace's `@anthropic-ai/claude-code` dependency doesn't help, since the

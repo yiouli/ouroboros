@@ -929,7 +929,7 @@ export class SlackMessenger implements Messenger {
     this.handlers?.onLiveClosed?.({ sessionId: live.sessionId, thread: { channel: LIVE, root } });
   }
 
-  /** `/ob-status`: the overview in a modal, opened before the acknowledgement since Slack takes it only within 3 seconds; else the note. */
+  /** `/ob-status` or this machine's `/ob-status-<machine>`: the overview in a modal, opened before the acknowledgement since Slack takes it only within 3 seconds; else the note. */
   private async onStatusCommand(handlers: MessengerHandlers, body: any): Promise<unknown> {
     const reply: StatusReply = handlers.onStatusAsked({ person: { id: String(body.user_id ?? "") } });
     if ("note" in reply) return { response_type: "ephemeral", text: reply.note };
@@ -1116,7 +1116,7 @@ export class SlackMessenger implements Messenger {
   private async onEnvelope(type: string, body: any): Promise<unknown> {
     const handlers = this.handlers;
     if (!handlers) return;
-    if (type === "slash_commands" && body?.command === STATUS_COMMAND) return this.onStatusCommand(handlers, body);
+    if (type === "slash_commands" && String(body?.command ?? "").startsWith(STATUS_COMMAND)) return this.onStatusCommand(handlers, body);
     if (type === "interactive" && body?.view?.callback_id === LIVE_VIEW && body?.type === "view_submission") return this.onLiveSent(handlers, body);
     if (type === "interactive" && body?.view?.callback_id === LIVE_VIEW && body?.type === "view_closed") {
       this.closeLive(String(body.view.id ?? ""));
