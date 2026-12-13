@@ -71,12 +71,12 @@
       "needs": "Review and merge https://github.com/yiouli/ouroboros/pull/25, or comment on it with what to change.",
       "why": "Every criterion is verified on the branch. After the merge, the build reruns envd's checks and the real hang runs on main and closes out. Merging is the owner's call, not the build's.",
       "opened_at": "2026-12-11T20:39:28.139Z",
-      "cleared_at": null
+      "cleared_at": "2026-12-13T03:03:50.990Z"
     }
   ],
   "issued": {
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-11T20:39:28.139Z"
+  "updated_at": "2026-12-13T03:03:50.990Z"
 }
