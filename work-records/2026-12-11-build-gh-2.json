@@ -59,7 +59,7 @@
     {
       "id": "T3",
       "title": "T3 Pull request with its Proof section, then the same checks on the trunk after merge (C5, C6 and a re-run of the cheapest case).",
-      "state": "pending"
+      "state": "verifying"
     }
   ],
   "prs": [
@@ -92,5 +92,5 @@
     "criteria": 12,
     "tasks": 3
   },
-  "updated_at": "2026-12-13T03:47:29.525Z"
+  "updated_at": "2026-12-13T03:47:29.601Z"
 }
