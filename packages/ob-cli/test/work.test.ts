@@ -206,6 +206,24 @@ describe("ob work", () => {
     expect(run("work", "session", "cli").code).toBe(1);
   });
 
+  it("opens and clears the supervisor's one blocker, leaving the build's own blockers alone (GH-38)", () => {
+    const { id } = JSON.parse(run("work", "start").out) as { id: string };
+    block("Merge #4", { state: repoStateDir(), session: "cli" });
+    expect(run("work", "block", id)).toMatchObject({ code: 0, out: `${id}: B2 manual dive in needed` });
+    expect(run("work", "block", id)).toMatchObject({ code: 0, out: `${id}: B2 manual dive in needed` });
+    const open = getWork(id, repoStateDir()).blockers;
+    expect(open.map((b) => [b.id, b.by, b.cleared_at])).toEqual([["B1", undefined, null], ["B2", "supervisor", null]]);
+    expect(open[1]?.needs).toContain("Dive in");
+    expect(run("work", "unblock", id)).toMatchObject({ code: 0, out: `${id}: B2 cleared` });
+    expect(run("work", "unblock", id)).toMatchObject({ code: 0, out: `${id}: no supervisor blocker open` });
+    const after = getWork(id, repoStateDir()).blockers;
+    expect(after[0]?.cleared_at).toBeNull();
+    expect(after[1]?.cleared_at).not.toBeNull();
+    expect(run("work", "block", id)).toMatchObject({ code: 0, out: `${id}: B3 manual dive in needed` });
+    expect(run("work", "block").code).toBe(64);
+    expect(run("work", "unblock", "nope").code).toBe(1);
+  });
+
   it("refuses the commands it no longer has", () => {
     const { id } = JSON.parse(run("work", "start").out) as { id: string };
     expect(run("work", "set", id, "stage", '"building"').code).toBe(64);
