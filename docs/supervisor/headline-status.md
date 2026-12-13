@@ -20,8 +20,9 @@ GH-38-D2 to GH-38-D8.
 
 ## The rule
 
-`headlineOf(key, all, db)` in `Reports.ts` replaces `workStateOf` and `isHalted`, and every caller uses it: the
-card, both overviews, the dive's card and the `halts` rule that posts a stopped build's message.
+`workStateOf(key, all)` in `Reports.ts` computes the headline from `isHalted(key, all)` and `stopsOf(piece)` in
+`events.ts`, and every place uses them: the card, both overviews, the dive's card and the `halts` rule that posts a
+stopped build's message. Neither reads the supervisor's database any more.
 
 1. Delivered and abandoned are the record's stage, as today.
 2. The build's sessions are those of every in-progress work record with the same ticket and project, the card's own
@@ -46,21 +47,22 @@ The display keeps its five states and their marks.
   already. `unblock` clears only that blocker. Neither touches any other blocker, so the build's agent still owns
   the rest of its record (SV-R40).
 - The `Blocker` type in ob and the snapshot's `blockerSchema` carry the optional `by` field.
-- Where the rules today raise the failed-nudge flag (`stopped`, `turnEnded`, `noMovement`, `noAnswer`), the
-  supervisor runs `ob work block <id>` in the record's project, the way `ob work abandon` already runs from
-  `ChatBridge`. The owner still gets the one Session can't be got going message.
-- Every check that read the flag (`db.hasOpenCause(key, "blocker:cannot_resume")`) reads the record's open
-  supervisor blocker instead. The record's own blocker also makes `nothingBlocks` false, so no nudge goes out
-  while it is open.
-- The blocker clears only when a session of the build works with a process running it: the `resumed` rule runs
-  `ob work unblock <id>`. A change to the record, ticket or pull requests no longer clears it, since writing the
-  blocker itself changes the record. This ends the flapping.
-- Resume from the owner's thread unblocks it the same way before it sends "continue".
+- The rules still raise Session can't be got going where they did (`stopped`, `turnEnded`, `noMovement`,
+  `noAnswer`), and the owner still gets that one message. On that event `Reports` runs `ob work block <id>` in the
+  record's project, the way `ob work abandon` already runs from `ChatBridge`.
+- `Reports` keeps each such build until a snapshot shows the blocker in its record, and runs `ob work block` again
+  at each snapshot until then, so a failed write is retried.
+- The message's row in the supervisor's database still keeps the rules from raising it twice. While the blocker is
+  open, `nothingBlocks` is false, so no nudge goes out.
+- The blocker and the message end only when a session of the build works with a process running it: the `resumed`
+  rule closes the message and `Reports` runs `ob work unblock <id>`. A change to the record, ticket or pull
+  requests no longer ends it, since writing the blocker itself changes the record. This ends the flapping.
+- Resume from the owner's thread sends "continue" as before; the blocker clears once the session works.
 
 ## Upgrade
 
-At its first snapshot, the new supervisor turns each failed-nudge flag still open into the manual-dive blocker on
-that build's record, and closes the flag. A build that has since ended is only closed.
+At its first snapshot, the new supervisor writes the manual-dive blocker into the record of each build whose
+Session can't be got going message is still open. A build that has since ended gets none.
 
 ## Timing
 
