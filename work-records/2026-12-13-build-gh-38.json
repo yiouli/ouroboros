@@ -55,12 +55,38 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 ob: `ob work block <id>` and `ob work unblock <id>` open and clear one blocker marked by: supervisor, idempotent, leaving other blockers alone. Done when ob-cli tests cover add, repeat, unblock and other blockers untouched, check-ob passes, and both commands run on a real record print the expected `ob work get` (C6). PR 1, merged and shipped first.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 command center: headlineOf replaces workStateOf and isHalted, gathering sessions across a ticket's in-progress records; card, overviews, dive card and halts use it. Done when supervisor tests for working-with-blocker, the GH-1124 two-record shape, idle-no-blocker and blocked fail before and pass after (C1-C3 logic). Depends on nothing.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 command center: failed nudges write the supervisor's blocker through `ob work block`, every flag check reads the record's blocker, `resumed` clears it only when a session works, Resume unblocks, and open flags migrate once. Done when tests for the blocker write, Error headline, no flapping across start-stop snapshots and the upgrade fail before and pass after (C4, C5, C7). Depends on T1 and T2.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "T4 verify in the run-command-center copy: the driver seeds records for working-with-blocker, blocked, two records for one ticket, and a supervisor blocker, and screenshots the Slack card, Slack overview, web overview and dive card (C1-C4), then check-command-center passes and PR 2 opens with the proof. Depends on T2 and T3.",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "T5 after both merge, rerun check-ob and check-command-center on main and verify the criteria on main (C8).",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 8,
-    "tasks": 0
+    "tasks": 5
   },
-  "updated_at": "2026-12-13T00:16:54.471Z"
+  "updated_at": "2026-12-13T00:17:03.849Z"
 }
