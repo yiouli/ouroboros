@@ -64,7 +64,7 @@
     {
       "id": "T2",
       "title": "T2 command center: headlineOf replaces workStateOf and isHalted, gathering sessions across a ticket's in-progress records; card, overviews, dive card and halts use it. Done when supervisor tests for working-with-blocker, the GH-1124 two-record shape, idle-no-blocker and blocked fail before and pass after (C1-C3 logic). Depends on nothing.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T3",
@@ -88,5 +88,5 @@
     "criteria": 8,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T00:17:11.397Z"
+  "updated_at": "2026-12-13T00:17:57.349Z"
 }
