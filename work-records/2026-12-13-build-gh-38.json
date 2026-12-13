@@ -17,7 +17,7 @@
     {
       "id": "C9",
       "text": "Working beats blocker: in the run-command-center copy, a build whose work record holds an open blocker while one of its sessions is working shows In Progress on its Slack status card, in the Slack overview and in the web app's project overview. Verified by seeding such a record in the copy and screenshotting all three.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C10",
@@ -90,5 +90,5 @@
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T00:53:29.335Z"
+  "updated_at": "2026-12-13T01:06:11.983Z"
 }
