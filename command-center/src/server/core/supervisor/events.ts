@@ -180,32 +180,58 @@ export type Stop =
   | { kind: "request"; session: SessionFacts }
   | { kind: "cannot_resume" };
 
+/** Whether a blocker is the one the supervisor records when its nudges don't get the session going (GH-38). */
+export const isManualDive = (b: Blocker): boolean => b.by === "supervisor";
+
 /**
- * What stops a build on the owner now: each open blocker its record holds, each session waiting on
- * a permission prompt or a question, and a session the supervisor couldn't get going.
+ * What stops a build on the owner now: each open blocker its record holds, the supervisor's own as
+ * can't be got going, and each session waiting on a permission prompt or a question, or at its usage limit.
  */
-export const stopsOf = (
-  key: WorkKey,
-  piece: Piece,
-  db: Pick<SupervisorRecords, "hasOpenCause">,
-): Stop[] => [
-  ...openBlockers(piece.work).map((blocker): Stop => ({ kind: "need", blocker })),
+export const stopsOf = (piece: Piece): Stop[] => [
+  ...openBlockers(piece.work).map(
+    (blocker): Stop => (isManualDive(blocker) ? { kind: "cannot_resume" } : { kind: "need", blocker }),
+  ),
   ...piece.sessions
-    .filter((s) => s.status === "needs_approval")
+    .filter(
+      (s) =>
+        s.status === "needs_approval" ||
+        s.status === "usage_limit" ||
+        (s.status === "waiting_for_input" && (s.waitingOn ?? null) !== null),
+    )
     .map((session): Stop => ({ kind: "request", session })),
-  ...(db.hasOpenCause(key, "blocker:cannot_resume") ? [{ kind: "cannot_resume" } as const] : []),
 ];
 
-/** Whether a build in progress stopped on blockers: none of its sessions works, and something stops it. */
-export const isHalted = (
-  key: WorkKey,
-  piece: Piece,
-  db: Pick<SupervisorRecords, "hasOpenCause">,
-): boolean =>
-  piece.work !== null &&
-  inProgress(piece.work) &&
-  !piece.sessions.some((s) => s.status === "working") &&
-  stopsOf(key, piece, db).length > 0;
+/**
+ * The sessions of the build a piece of work is (GH-38): those of every work record in progress of the
+ * same ticket and project, its own included, since a ticket's build can run under more than one record.
+ */
+export const buildSessions = (key: WorkKey, all: Map<WorkKey, Piece>): SessionFacts[] => {
+  const piece = all.get(key);
+  const w = piece?.work ?? null;
+  if (piece === undefined || w === null || w.ticket === null) return piece?.sessions ?? [];
+  return [...all.values()]
+    .filter(
+      (p) =>
+        p === piece ||
+        (p.work !== null &&
+          p.work.ticket === w.ticket &&
+          p.work.projectDir === w.projectDir &&
+          inProgress(p.work)),
+    )
+    .flatMap((p) => p.sessions);
+};
+
+/** Whether a build in progress stopped on the owner: none of its sessions works, and something stops it. */
+export const isHalted = (key: WorkKey, all: Map<WorkKey, Piece>): boolean => {
+  const piece = all.get(key);
+  return (
+    piece !== undefined &&
+    piece.work !== null &&
+    inProgress(piece.work) &&
+    !buildSessions(key, all).some((s) => s.status === "working") &&
+    stopsOf(piece).length > 0
+  );
+};
 
 /** The cause of a stop's reply. */
 export const isHaltCause = (cause: string | null): boolean => cause?.startsWith("halted:") === true;
@@ -222,14 +248,11 @@ export const halts = ({ now, db, all }: Rule): SupervisorEvent[] => {
       .map((r) => [r.work_key, r.cause ?? ""]),
   );
   const out: SupervisorEvent[] = [];
-  for (const [key, piece] of all)
-    if (key.startsWith("work:") && !open.has(key) && isHalted(key, piece, db))
+  for (const key of all.keys())
+    if (key.startsWith("work:") && !open.has(key) && isHalted(key, all))
       out.push({ kind: "halted", key, at: now });
-  for (const [key, cause] of open) {
-    const piece = isWorkKey(key) ? all.get(key) : undefined;
-    if (isWorkKey(key) && (piece === undefined || !isHalted(key, piece, db)))
-      out.push({ kind: "closed", key, cause });
-  }
+  for (const [key, cause] of open)
+    if (isWorkKey(key) && !isHalted(key, all)) out.push({ kind: "closed", key, cause });
   return out;
 };
 
@@ -368,20 +391,28 @@ const cannotResume = (key: WorkKey): SupervisorEvent => ({
 });
 
 /**
- * Can't be got going ends once the work moves after its message: its record, ticket or pull
- * requests change, or a session of it works again.
+ * Can't be got going ends once a session of the build works with a process running it (GH-38): its
+ * message closes, and the supervisor's blocker in the record is cleared. A change to the record alone
+ * never ends it, since recording the blocker changes the record.
  */
-export const resumed = ({ db, all }: Rule): SupervisorEvent[] =>
-  db.openSent("action").flatMap((row): SupervisorEvent[] => {
-    if (!isWorkKey(row.work_key)) return [];
-    const piece = all.get(row.work_key);
-    if (row.cause !== "blocker:cannot_resume") return [];
+export const resumed = ({ db, all }: Rule): SupervisorEvent[] => {
+  const open = new Set(
+    db
+      .openSent("action")
+      .filter((r) => r.cause === "blocker:cannot_resume")
+      .map((r) => r.work_key),
+  );
+  for (const [key, piece] of all)
+    if (openBlockers(piece.work).some(isManualDive)) open.add(key);
+  return [...open].flatMap((key): SupervisorEvent[] => {
+    if (!isWorkKey(key)) return [];
+    const piece = all.get(key);
     const moved =
       piece === undefined ||
-      workMovedAt(piece) > row.sent_at ||
-      piece.sessions.some((s) => s.status === "working" && s.process !== null);
-    return moved ? [{ kind: "closed", key: row.work_key, cause: row.cause }] : [];
+      buildSessions(key, all).some((s) => s.status === "working" && s.process !== null);
+    return moved ? [{ kind: "closed", key, cause: "blocker:cannot_resume" }] : [];
   });
+};
 
 const stageAt = (stage: Stage): number => STAGES.indexOf(stage);
 /**
