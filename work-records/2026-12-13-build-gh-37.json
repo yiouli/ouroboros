@@ -32,7 +32,7 @@
     {
       "id": "C4",
       "text": "C4 A request a build can't do starts nothing: the test user asks the supervisor to change this machine's time zone to UTC. The supervisor replies plainly that a build session can't do that, and starts no session. Verified with a Slack screenshot and the runner's session list before and after.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -58,5 +58,5 @@
     "criteria": 5,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T01:05:21.514Z"
+  "updated_at": "2026-12-13T01:05:21.617Z"
 }
