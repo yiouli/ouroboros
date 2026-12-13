@@ -5,7 +5,7 @@
     "9b658d12-8823-48b9-a243-66a90203fe00"
   ],
   "ticket": "GH-38",
-  "stage": "understanding",
+  "stage": "setting_criteria",
   "requirements": "Problem: the supervisor's headline status for a build (status card, overview, dive header) says \"in progress\" for any build that is not delivered or abandoned. An idle session with no blocker therefore shows in progress, and a working session can show blocked when its ticket has two work records (the card reads one record's sessions; seen on GH-1124). The failed-nudge state is only a flag in the supervisor's own database, shown as Error, which flaps open and closed every 2 minutes for hours.\nUsers: the project owner reading the supervisor in Slack and the command center's web app.\nGoals (SV-R74..SV-R77, SV-R40 changed): in progress only while a session of the build is working; blocked when none is working and the build has an open blocker (also usage limit or a prompt waiting on the owner); when nudges fail the supervisor records a \"manual dive in needed\" blocker on the work record and removes it once a session works again; card, overview and dive header share one headline; display unchanged. Defaults GH-38-D2..D8 (in progress while still nudging; any session of any record of the ticket counts; Error mark when the manual-dive blocker is the only one; within a minute).\nOut of scope: changing the display, the nudge timings, or the morning summary's sections.",
   "designs": [],
   "criteria": [],
@@ -16,5 +16,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-13T00:15:06.295Z"
+  "updated_at": "2026-12-13T00:15:06.444Z"
 }
