@@ -78,7 +78,7 @@
     {
       "id": "T2",
       "title": "Plain delivery: replace decision/passOn and the wrappers with OwnerThreads.toSession, which uses Approvals for an open request and otherwise sends the exact words with the chat sender, adding the code-written blocker line only with several blockers open, and writes the answer state (failed delivery reopens). Resume and Abandon use it. Done when OwnerThreads.test.ts covers every path and passes.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T00:39:47.382Z"
+  "updated_at": "2026-12-13T00:39:47.571Z"
 }
