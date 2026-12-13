@@ -156734,14 +156734,15 @@ ${text3}
     this.postedIn.add(root);
   }
   /**
-   * Starts a session in the project named `picked` with `firstMessage`, and posts under `root` that
-   * it started, with Dive in; asks which project when none is named so. The new session's id, or null.
+   * Starts a build in the project named `picked`, a session whose first message is `/ob:build <task>`
+   * (GH-37), and posts under `root` that it started, with Dive in; asks which project when none is
+   * named so. The new session's id, or null.
    */
-  async startIn(picked, firstMessage, root) {
+  async startIn(picked, task, root) {
     const projects2 = this.deps.projects?.() ?? [];
     const startSession = this.deps.startSession;
     if (startSession === void 0 || projects2.length === 0) {
-      await this.post("No project is set up on this machine, so I can't start a session.", root);
+      await this.post("No project is set up on this machine, so I can't start a build.", root);
       return null;
     }
     const project3 = projects2.find((p) => p.name === picked || p.dir === picked);
@@ -156754,18 +156755,16 @@ ${text3}
     }
     let sessionId;
     try {
-      ({ sessionId } = await startSession({ dir: project3.dir, firstMessage }));
+      ({ sessionId } = await startSession({ dir: project3.dir, firstMessage: `/ob:build ${task}` }));
     } catch (error64) {
-      await this.post(`I couldn't start the session: ${errorText(error64)}.`, root);
+      await this.post(`I couldn't start the build: ${errorText(error64)}.`, root);
       return null;
     }
-    const quoted2 = escapeMrkdwn(firstMessage).split("\n").map((l) => `> ${l}`).join("\n");
-    await this.post(
-      `I started a session in *${escapeMrkdwn(project3.name)}* with:
-${quoted2}`,
-      root,
-      [{ action: "dive", label: "Dive in", value: sessionId, dive: true }]
-    );
+    const quoted2 = escapeMrkdwn(task).split("\n").map((l) => `> ${l}`).join("\n");
+    await this.post(`I started a build in *${escapeMrkdwn(project3.name)}* with:
+${quoted2}`, root, [
+      { action: "dive", label: "Dive in", value: sessionId, dive: true }
+    ]);
     return sessionId;
   }
   /** Posts under `root` a Dive in button that opens the live conversation of the session working on `piece`. */
@@ -157208,19 +157207,19 @@ var TOOLS = [
   },
   {
     name: "start_session",
-    description: "Start a new Claude Code session in a project, with the owner's task as its first message, and post that it started with Dive in. Ask which project with ask_choice when the owner named none.",
+    description: "Start a build in a project: a new Claude Code session that runs /ob:build with the owner's task, and post that it started with Dive in. Only for building or changing something in a project's files, such as a feature, a fix or a design. Ask which project with ask_choice when the owner named none.",
     args: external_exports.object({
       project: external_exports.string().describe("The project's name from list_projects"),
-      task: external_exports.string().describe("The session's first message: the owner's task, in their words")
+      task: external_exports.string().describe("What to build: the owner's task, in their words")
     }),
     run: async (deps, root, a) => {
       const project3 = String(a["project"]);
       if (!deps.projects().some((p) => p.name === project3 || p.dir === project3))
         return refused(`No project named ${project3}. Call list_projects for the names.`);
       const id3 = await deps.owner.startIn(project3, String(a["task"]), root);
-      return id3 === null ? refused("The session didn't start. The thread already tells the owner why.") : ok({
+      return id3 === null ? refused("The build didn't start. The thread already tells the owner why.") : ok({
         sessionId: id3,
-        told: "The thread already tells the owner the session started, with a button to go to it."
+        told: "The thread already tells the owner the build started, with a button to go to it."
       });
     }
   },
