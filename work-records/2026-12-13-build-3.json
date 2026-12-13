@@ -71,11 +71,13 @@
       "state": "pending"
     }
   ],
-  "prs": [],
+  "prs": [
+    "https://github.com/yiouli/ouroboros/pull/49"
+  ],
   "blockers": [],
   "issued": {
     "criteria": 6,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T08:25:47.382Z"
+  "updated_at": "2026-12-13T08:28:48.303Z"
 }
