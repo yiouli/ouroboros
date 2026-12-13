@@ -44,7 +44,7 @@
     {
       "id": "T2",
       "title": "Verify in the test Slack workspace as the test user: the morning summary's overview shows the button, the click opens the Work overview modal, and the overview posted on request has no button; then open the pull request with the screenshots as proof.",
-      "state": "pending"
+      "state": "verifying"
     }
   ],
   "prs": [],
@@ -53,5 +53,5 @@
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T00:27:08.897Z"
+  "updated_at": "2026-12-13T00:27:35.715Z"
 }
