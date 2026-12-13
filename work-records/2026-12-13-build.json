@@ -46,7 +46,7 @@
     {
       "id": "C7",
       "text": "A reply in the direct messages that doesn't name a build goes to the supervisor agent. Verified live: the test user sends 'how is it going?' at the top level of the direct messages, and the supervisor answers with the overview.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C8",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:46:06.886Z"
+  "updated_at": "2026-12-13T01:54:09.631Z"
 }
