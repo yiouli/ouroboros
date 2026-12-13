@@ -127,11 +127,18 @@
       },
       "opened_at": "2026-12-13T03:15:47.758Z",
       "cleared_at": "2026-12-13T06:10:15.133Z"
+    },
+    {
+      "id": "B3",
+      "needs": "1. On this machine, open github.com in your usual browser and sign in. gh image reads its session from that browser's GitHub cookie.\n2. In a terminal, run `gh image check-token`. It should print your GitHub username.\n3. Reply \"signed in\".",
+      "why": "You chose to post pull request #45's four test Slack screenshots publicly. gh image finds no GitHub sign-in in any browser on this machine (\"session token is empty\"), both inside and outside this session's sandbox, so it can't upload. Only you can sign in. The pull request already shows every live result as a table. Only the screenshots are waiting.",
+      "opened_at": "2026-12-13T06:10:15.703Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T06:10:15.133Z"
+  "updated_at": "2026-12-13T06:10:15.703Z"
 }
