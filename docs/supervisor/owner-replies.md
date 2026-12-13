@@ -93,8 +93,10 @@ attempt and the JSON schema
 
 In a build's thread, the prompt picks `supervisor` only when the owner asks for something that needs
 information from outside the session: other builds, the overall status, starting a session or setting a watch.
-`blocker` names the blocker the reply answers when more than one is open; when it is null, no blocker's answer
-state changes. In a direct message, it picks `session` only when the message names a build in progress and is
+`blocker` names the open blocker the reply plainly answers, such as by picking one of its options. It is null
+for a question, a go-ahead or an instruction that settles no blocker, even with one blocker open, and then no
+blocker's answer state changes. The router's first eval found that marking a lone open blocker answered by any
+thread reply marked it answered by a question about the build. In a direct message, it picks `session` only when the message names a build in progress and is
 clearly an answer or instruction for it, with `work` naming that build.
 
 When the call fails, times out, or returns a build or blocker that isn't open, the route is the place's default:
