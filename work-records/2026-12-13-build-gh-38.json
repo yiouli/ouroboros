@@ -83,12 +83,13 @@
     }
   ],
   "prs": [
-    "https://github.com/yiouli/ouroboros/pull/41"
+    "https://github.com/yiouli/ouroboros/pull/41",
+    "https://github.com/yiouli/ouroboros/pull/44"
   ],
   "blockers": [],
   "issued": {
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:06:12.277Z"
+  "updated_at": "2026-12-13T01:09:05.205Z"
 }
