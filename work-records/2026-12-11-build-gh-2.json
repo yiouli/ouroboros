@@ -17,7 +17,7 @@
     {
       "id": "C7",
       "text": "hello-build runs end to end in the hosted environment. From this machine, `node tests/ouroboros/hosted/run.mjs hello-build` ends with the libredb-studio case finished, and its copied-out result.json shows these checks passing: /ob:hello's session ends, it writes .ouroboros/profile.yaml, it writes a run skill and a check skill, /ob:build's session ends, and /ob:build opens a pull request on yiouli/ob-eval-libredb-studio. The picture check is reported but may fail; that failure belongs to ticket #4.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C8",
@@ -78,5 +78,5 @@
     "criteria": 12,
     "tasks": 3
   },
-  "updated_at": "2026-12-13T03:07:38.184Z"
+  "updated_at": "2026-12-13T03:46:22.794Z"
 }
