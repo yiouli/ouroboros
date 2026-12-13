@@ -28,7 +28,7 @@
     {
       "id": "T1",
       "title": "Name the status command after the machine in the manifest, and have the messenger answer its own command; tests first",
-      "state": "pending"
+      "state": "done"
     }
   ],
   "prs": [
@@ -39,5 +39,5 @@
     "criteria": 3,
     "tasks": 1
   },
-  "updated_at": "2026-12-13T00:39:48.466Z"
+  "updated_at": "2026-12-13T00:39:49.228Z"
 }
