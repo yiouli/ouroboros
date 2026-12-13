@@ -17,7 +17,7 @@
     {
       "id": "C1",
       "text": "C1 A build request starts a build: in the test copy's Slack direct messages, the test user writes \"Build a page in demo that says hello\". The supervisor's thread post reads \"I started a build in *demo* with:\", quotes those words, and has a Dive in button. The started session's transcript in the container shows its first message as \"/ob:build\" followed by those words. Verified with run-command-center's environment, a Slack screenshot and the transcript's first user line.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -58,5 +58,5 @@
     "criteria": 5,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T00:32:15.201Z"
+  "updated_at": "2026-12-13T01:05:21.416Z"
 }
