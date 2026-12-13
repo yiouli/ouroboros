@@ -5,7 +5,7 @@
 //   1. resets the case's private copy to the pinned tree, so /ob:build's branch and pull request land there and
 //      never upstream, and clones it into /work/<id>;
 //   2. runs /ob:hello in a headless Claude Code session with this worktree's plugin; every question takes the
-//      case's answer, else its recommended option;
+//      case's answer, else its recommended option, and a sitting that stops before it is done is told to finish;
 //   3. runs /ob:build with the case's request, telling a build that stops to ask to go on with its recommendation;
 //   4. packs the checks, the sessions' transcripts, ob's state and what /ob:hello wrote into /work/<id>/out.tgz.
 // A case passes when /ob:hello writes the profile with a run and a check skill, and /ob:build opens a pull request
@@ -25,6 +25,9 @@ import { copyState, hostedCase } from "../../hosted/case.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOUR = 60 * 60_000;
 const GO_ON = "Carry on with your recommendation. If the build is delivered, say so in one line and stop.";
+// A session that ends its turn with a check still running in the background exits once its input closes, so each
+// session gets turns that let it finish what it started.
+const FINISH_HELLO = "If something you started is still running, wait for it, then finish the setup with your recommendation. If the setup is done, say so in one line and stop.";
 const cases = JSON.parse(readFileSync(join(HERE, "../cases.json"), "utf8"));
 
 /** What is wrong with one case, without running a session. */
@@ -93,7 +96,7 @@ try {
   repo = freshCopy();
   log(`/ob:hello in ${repo}`);
   status({ phase: "hello" });
-  const hello = await session({ repo, state, env, turns: ["/ob:hello"], answers: c.answers, timeoutMs: 3 * HOUR });
+  const hello = await session({ repo, state, env, turns: ["/ob:hello", FINISH_HELLO, FINISH_HELLO], answers: c.answers, timeoutMs: 3 * HOUR });
   check("/ob:hello's session ends", !hello.error, hello.error);
   check("/ob:hello writes .ouroboros/profile.yaml", existsSync(join(repo, ".ouroboros/profile.yaml")));
   const skills = existsSync(join(repo, ".claude/skills")) ? readdirSync(join(repo, ".claude/skills")) : [];

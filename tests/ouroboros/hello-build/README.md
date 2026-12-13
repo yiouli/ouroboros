@@ -13,7 +13,8 @@ with "On this machine". For each case, `hosted/driver.mjs` runs inside the servi
 1. resets the case's private copy (`copy`, such as `yiouli/ob-eval-libredb-studio`) to the pinned tree, alone on
    `main`, with every other branch deleted and every open pull request closed, and clones it;
 2. runs /ob:hello in headless Claude Code with this worktree's plugin. Each question takes the case's answer, or
-   else its recommended option;
+   else its recommended option. A sitting that stops with work still running is told to wait for it and finish, up
+   to twice;
 3. runs `/ob:build <the case's request>`, and tells a build that stops to ask to carry on with its recommendation,
    up to three times.
 
