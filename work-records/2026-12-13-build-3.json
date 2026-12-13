@@ -48,7 +48,7 @@
     {
       "id": "T1",
       "title": "T1 work_start creates the build's worktree and branch from origin/<trunk> (work.ts, work-mcp.ts) with unit tests",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -77,5 +77,5 @@
     "criteria": 6,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T07:56:28.558Z"
+  "updated_at": "2026-12-13T08:14:12.899Z"
 }
