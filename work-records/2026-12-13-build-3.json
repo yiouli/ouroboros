@@ -16,7 +16,7 @@
     {
       "id": "C1",
       "text": "work_start creates the build's worktree: in a repo whose profile says trunk dev and whose origin has main ahead of dev, a real Claude Code session with the plugin calls work_start and gets back a worktree path and branch whose HEAD equals origin/dev; a second call returns the same worktree. Verified in the ob environment's headless session and by ob-cli unit tests.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -77,5 +77,5 @@
     "criteria": 6,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T08:18:49.209Z"
+  "updated_at": "2026-12-13T08:25:14.528Z"
 }
