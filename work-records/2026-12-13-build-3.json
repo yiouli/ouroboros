@@ -58,7 +58,7 @@
     {
       "id": "T3",
       "title": "T3 Workflows: bundles on dev only, CI bundle check, back-merge workflow and scripts/back-merge.sh with a fixture test",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T4",
@@ -79,5 +79,5 @@
     "criteria": 6,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T08:28:48.388Z"
+  "updated_at": "2026-12-13T08:28:48.467Z"
 }
