@@ -68,7 +68,7 @@
     {
       "id": "T5",
       "title": "T5 Verify end to end (env session, real workflow runs), open the PR against dev with Proof",
-      "state": "pending"
+      "state": "done"
     }
   ],
   "prs": [
@@ -79,5 +79,5 @@
     "criteria": 6,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T08:28:48.467Z"
+  "updated_at": "2026-12-13T08:28:48.566Z"
 }
