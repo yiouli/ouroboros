@@ -31,7 +31,7 @@
     {
       "id": "C4",
       "text": "A thread reply that asks for information from outside the session goes to the supervisor, which says so. Verified live: the test user replies 'what else is running on this machine?' in the build's thread; nothing reaches the build's session, and the supervisor's answer in the thread says it answered itself rather than passing it on.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:54:09.744Z"
+  "updated_at": "2026-12-13T02:12:50.284Z"
 }
