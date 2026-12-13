@@ -12452,6 +12452,11 @@ var BOT_SCOPES = [
 var BOT_EVENTS = ["message.im", "message.groups", "group_archive", "member_left_channel", "group_deleted", "app_home_opened"];
 var SUGGESTED_PROMPTS = ["What needs me?", "What moved today?", "What's stuck?"].map((p) => ({ title: p, message: p }));
 var STATUS_COMMAND = "/ob-status";
+var MAX_COMMAND = 32;
+function statusCommand(appName) {
+  const machine = appName.replace(new RegExp(`^${DEFAULT_APP_NAME}\\b`, "i"), "").toLowerCase().replace(/[^a-z0-9_]+/g, "-").replace(/^-+|-+$/g, "");
+  return machine === "" ? STATUS_COMMAND : `${STATUS_COMMAND}-${machine}`.slice(0, MAX_COMMAND).replace(/-+$/, "");
+}
 var AGENT_DESCRIPTION = "This machine's command center supervisor: it reports on the work of your Claude Code sessions and answers your questions about it.";
 function renderManifest(opts = {}) {
   const name = opts.appName ?? DEFAULT_APP_NAME;
@@ -12464,7 +12469,7 @@ function renderManifest(opts = {}) {
       agent_view: { agent_description: AGENT_DESCRIPTION, suggested_prompts: SUGGESTED_PROMPTS.map((p) => ({ ...p })) },
       // Socket Mode delivers the command, so it needs no request URL.
       slash_commands: [
-        { command: STATUS_COMMAND, description: "Show the overview of all work", should_escape: false }
+        { command: statusCommand(name), description: "Show the overview of all work", should_escape: false }
       ]
     },
     oauth_config: { scopes: { bot: [...BOT_SCOPES] } },

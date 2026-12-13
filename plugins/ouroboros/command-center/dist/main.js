@@ -117114,7 +117114,7 @@ var SlackMessenger = class {
     this.lives.delete(root);
     this.handlers?.onLiveClosed?.({ sessionId: live.sessionId, thread: { channel: LIVE, root } });
   }
-  /** `/ob-status`: the overview in a modal, opened before the acknowledgement since Slack takes it only within 3 seconds; else the note. */
+  /** `/ob-status` or this machine's `/ob-status-<machine>`: the overview in a modal, opened before the acknowledgement since Slack takes it only within 3 seconds; else the note. */
   async onStatusCommand(handlers, body) {
     const reply = handlers.onStatusAsked({ person: { id: String(body.user_id ?? "") } });
     if ("note" in reply) return { response_type: "ephemeral", text: reply.note };
@@ -117264,7 +117264,7 @@ var SlackMessenger = class {
   async onEnvelope(type, body) {
     const handlers = this.handlers;
     if (!handlers) return;
-    if (type === "slash_commands" && body?.command === STATUS_COMMAND) return this.onStatusCommand(handlers, body);
+    if (type === "slash_commands" && String(body?.command ?? "").startsWith(STATUS_COMMAND)) return this.onStatusCommand(handlers, body);
     if (type === "interactive" && body?.view?.callback_id === LIVE_VIEW && body?.type === "view_submission") return this.onLiveSent(handlers, body);
     if (type === "interactive" && body?.view?.callback_id === LIVE_VIEW && body?.type === "view_closed") {
       this.closeLive(String(body.view.id ?? ""));
