@@ -134,15 +134,18 @@ const movedAt = (piece: Piece): number =>
 export const workStateOf = (
   key: WorkKey,
   piece: Piece,
-  db: Pick<SupervisorDb, "hasOpenCause">,
+  db: Pick<SupervisorDb, "hasOpenCause" | "answerOf">,
 ): WorkState => {
   const stage = piece.work?.stage;
   if (stage === "delivered") return "delivered";
   if (stage === "abandoned") return "abandoned";
   if (!isHalted(key, piece, db)) return "in_progress";
-  return stopsOf(key, piece, db).every((s) => s.kind === "cannot_resume")
-    ? "error"
-    : "waiting_on_you";
+  // A blocker the owner answered waits on the session, not on the owner.
+  const waiting = stopsOf(key, piece, db).filter(
+    (s) => s.kind !== "need" || db.answerOf(key, s.blocker.opened_at) === null,
+  );
+  if (waiting.length === 0) return "in_progress";
+  return waiting.every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
 };
 
 /** The work's name as the status message shows it: its ticket, else its title, and the title beside a ticket. */
@@ -379,6 +382,7 @@ const blockersMessageSchema = z.object({
           ),
         })
         .nullable(),
+      answered: z.object({ words: z.string(), delivered: z.boolean() }).optional(),
     }),
   ),
 });
@@ -438,18 +442,41 @@ export class Reports {
   } | null = null;
   private draining: Promise<void> | null = null;
 
-  /** Blockers the owner picked an option of, as `<work key> <opened_at>`, left off their status message while the pick is passed on (GH-1135). */
-  private readonly answered = new Set<string>();
-
   constructor(deps: ReportsDeps) {
     this.deps = deps;
   }
 
-  /** Leaves a blocker the owner answered off its build's status message, or puts it back, and redraws the status messages now. */
-  async answer(key: WorkKey, openedAt: string, on: boolean): Promise<void> {
-    if (on) this.answered.add(`${key} ${openedAt}`);
-    else this.answered.delete(`${key} ${openedAt}`);
-    await this.refreshCards(pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT), this.now());
+  /**
+   * The owner's answer to one of the build's blockers changed: redraws every place that shows its
+   * blockers now, its status message, its blockers reply and the overview.
+   */
+  async answerChanged(key: WorkKey): Promise<void> {
+    const all = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
+    await this.refreshCards(all, this.now());
+    await this.refreshReply(key, all);
+    await this.refreshOverview();
+  }
+
+  /** Edits the build's open blockers reply when what it lists changed. */
+  private async refreshReply(key: WorkKey, all: Map<WorkKey, Piece>): Promise<void> {
+    const { db } = this.deps;
+    const row = db.openSent("action").find((r) => r.work_key === key && isHaltCause(r.cause));
+    const piece = all.get(key);
+    const shown =
+      row === undefined || row.text === null ? null : parseRow(row.text, blockersMessageSchema);
+    if (row === undefined || piece === undefined || shown === null) return;
+    const message: ChatMessage = {
+      ...shown,
+      blockers: (await this.actionsOf(key, piece)).map((a) => a.item),
+    };
+    const json = JSON.stringify(message);
+    if (json === row.text) return;
+    try {
+      await this.deps.messenger.update({ channel: row.channel, id: row.ts }, message);
+      db.setSentText(row.id, json);
+    } catch (error) {
+      this.deps.log(`[Supervisor] couldn't edit a blockers reply: ${errorText(error)}`);
+    }
   }
 
   private now(): number {
@@ -675,6 +702,11 @@ export class Reports {
       } else if (e.kind === "morning") morning = true;
     }
     this.closeEnded(all);
+    db.keepAnswers(
+      new Set(
+        [...all].flatMap(([key, p]) => openBlockers(p.work).map((b) => `${key} ${b.opened_at}`)),
+      ),
+    );
     this.recordAsks(all, now);
     if (morning)
       db.addOutbox("summary_sdlc", JSON.stringify({ input: await this.summary(all, now) }), now);
@@ -957,30 +989,38 @@ export class Reports {
   /** What each thing stopping a build asks of the owner, for its status message and its blockers reply. */
   private async actionsOf(key: WorkKey, piece: Piece): Promise<CardAction[]> {
     const actions: CardAction[] = [];
-    const push = (kind: CardAction["kind"], title: string, item: BlockerItem) =>
-      actions.push({ kind, title, item });
+    const push = (kind: CardAction["kind"], title: string, item: BlockerItem, openedAt?: string) =>
+      actions.push({ kind, title, item, ...(openedAt === undefined ? {} : { openedAt }) });
     for (const stop of stopsOf(key, piece, this.deps.db)) {
       if (stop.kind === "need") {
         const b = stop.blocker;
-        if (this.answered.has(`${key} ${b.opened_at}`)) continue;
+        const answer = this.deps.db.answerOf(key, b.opened_at);
         const first = (b.question?.text ?? b.needs).split("\n").find((l) => l.trim() !== "") ?? "";
-        push("need", markdownToMrkdwn(first.trim().slice(0, ACTION_TITLE_CHARS)), {
-          actions: markdownToMrkdwn(b.needs),
-          why: b.why === undefined ? null : markdownToMrkdwn(b.why),
-          question:
-            b.question === undefined
-              ? null
-              : {
-                  text: markdownToMrkdwn(b.question.text),
-                  // The value names the blocker, so a click finds it among the reply's others.
-                  options: b.question.options.map((label, i) => ({
-                    action: `answer_${i}`,
-                    label,
-                    value: `${key} ${b.opened_at}`,
-                    ...(i === 0 ? { style: "primary" as const } : {}),
-                  })),
-                },
-        });
+        push(
+          "need",
+          markdownToMrkdwn(first.trim().slice(0, ACTION_TITLE_CHARS)),
+          {
+            actions: markdownToMrkdwn(b.needs),
+            why: b.why === undefined ? null : markdownToMrkdwn(b.why),
+            question:
+              b.question === undefined
+                ? null
+                : {
+                    text: markdownToMrkdwn(b.question.text),
+                    // The value names the blocker, so a click finds it among the reply's others.
+                    options: (answer === null ? b.question.options : []).map((label, i) => ({
+                      action: `answer_${i}`,
+                      label,
+                      value: `${key} ${b.opened_at}`,
+                      ...(i === 0 ? { style: "primary" as const } : {}),
+                    })),
+                  },
+            ...(answer === null
+              ? {}
+              : { answered: { words: answer.words, delivered: answer.state === "delivered" } }),
+          },
+          b.opened_at,
+        );
       } else if (stop.kind === "request") {
         const name = escapeMrkdwn(stop.session.title);
         push("request", `Answer the permission prompt or question of ${name}`, {

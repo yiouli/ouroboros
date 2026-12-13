@@ -6,7 +6,7 @@ import { FakeMessenger } from "@pixie/command-center-relay/testing";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { agentRoutes, type AgentToolsDeps } from "./AgentTools.ts";
-import { OwnerThreads, PASSING_ON } from "./OwnerThreads.ts";
+import { ABANDON_WORDS, OwnerThreads, SUPERVISOR_ASKS } from "./OwnerThreads.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import type { SessionFacts, Snapshot, WorkFacts } from "./Snapshot.ts";
 import { SupervisorDb } from "./SupervisorDb.ts";
@@ -209,7 +209,7 @@ describe("the supervisor agent's tools (GH-1099)", () => {
         "list_watches",
         "list_work",
         "reply",
-        "send_to_session",
+        "ask_session",
         "show_overview",
         "show_status",
         "start_session",
@@ -315,25 +315,26 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     });
   });
 
-  it("passes the owner's words to the build's session unchanged, asking for an answer, and says it was delivered", async () => {
-    const { call, sent, dms } = setup();
-    await call("send_to_session", { work: "GH-717", words: "use us-west-2" });
+  it("asks the build's session the agent's own question, as the supervisor's, and takes no owner's words", async () => {
+    const { call, sent } = setup();
+    const asked = await call("ask_session", { work: "GH-717", question: "Why SQLite?" });
+    expect(asked.isError).toBe(false);
     expect(sent).toEqual([
       {
         sessionId: "s1",
-        text: `${PASSING_ON}:\n\nuse us-west-2\n\nAnswer in one short paragraph, which the supervisor passes back to the owner. Then carry on.`,
+        text: `${SUPERVISOR_ASKS}:\n\nWhy SQLite?\n\nAnswer in one short paragraph, which the supervisor reads. Then carry on.`,
       },
     ]);
-    expect(
-      dms().some((d) => d.thread === ROOT && d.text.startsWith("Delivered to the session")),
-    ).toBe(true);
+    expect((await call("ask_session", { work: "GH-717", words: "use us-west-2" })).isError).toBe(
+      true,
+    );
   });
 
   it("abandons a build with ob and tells its session to stop", async () => {
     const { call, abandoned, sent } = setup();
     await call("abandon", { work: "GH-717" });
     expect(abandoned).toEqual(["w1"]);
-    expect(sent[0]?.text).toContain("The owner abandoned this work.");
+    expect(sent[0]?.text).toBe(ABANDON_WORDS);
   });
 
   it("watches a build for a point in its thread, lists it, and cancels only its own thread's watches", async () => {

@@ -19,7 +19,7 @@ export type AgentToolsDeps = {
     | "listWork"
     | "pieceOf"
     | "details"
-    | "passOn"
+    | "askSession"
     | "abandonWork"
     | "startIn"
     | "postOverview"
@@ -206,19 +206,19 @@ const TOOLS: Tool[] = [
     },
   },
   {
-    name: "send_to_session",
+    name: "ask_session",
     description:
-      "Pass the owner's words, unchanged, to the session working on a piece of work: an instruction, an answer or feedback. The thread says whether it was delivered.",
+      "Ask the session working on a piece of work a question of your own, when neither the work's details nor its transcript answer what the owner asked. The question goes as yours, never as the owner's words, and the session's answer comes back in this thread. Never use it to tell a session what the owner wants: the owner tells it themselves, in the build's thread or its dive.",
     args: z.object({
       work: WORK,
-      words: z.string().describe("The owner's words, as they wrote them"),
+      question: z.string().describe("Your question for the session"),
     }),
     run: async (deps, root, a) => {
       const f = found(deps, a["work"]);
       if (!("piece" in f)) return f;
-      return (await deps.owner.passOn(String(a["words"]), root, f.piece))
-        ? ok("Delivered. The thread already tells the owner it was delivered.")
-        : refused("Not delivered. The thread already tells the owner why.");
+      return (await deps.owner.askSession(String(a["question"]), root, f.piece))
+        ? ok("Asked. Its answer comes back in this thread.")
+        : refused("Not asked. The thread already tells the owner why.");
     },
   },
   {

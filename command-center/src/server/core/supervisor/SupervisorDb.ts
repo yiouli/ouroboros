@@ -98,6 +98,16 @@ const toSent = (row: Record<string, unknown>): SentRow => ({
 /** An update a supervisor agent's thread waits for: the build `work_key` reaching `point` (GH-1099). */
 export type WatchRow = { id: number; root: string; work_key: string; point: string };
 
+/** The owner's answer to one blocker: `sent` while it goes to the session, `delivered` once the session has it. */
+export type AnswerState = "sent" | "delivered";
+export type BlockerAnswer = {
+  work_key: string;
+  opened_at: string;
+  words: string;
+  state: AnswerState;
+  at: number;
+};
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS snapshot (key TEXT PRIMARY KEY, json TEXT NOT NULL, moved_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS checks (id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, work_id TEXT, reason TEXT NOT NULL,
@@ -112,6 +122,8 @@ CREATE TABLE IF NOT EXISTS milestones (id INTEGER PRIMARY KEY, work_key TEXT NOT
 CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, work_key TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, link TEXT);
 CREATE TABLE IF NOT EXISTS agent_threads (root TEXT PRIMARY KEY, session_id TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS watches (id INTEGER PRIMARY KEY, root TEXT NOT NULL, work_key TEXT NOT NULL, point TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS blocker_answers (work_key TEXT NOT NULL, opened_at TEXT NOT NULL, words TEXT NOT NULL,
+  state TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (work_key, opened_at));
 `;
 
 /** The snapshot table's row holding the snapshot's own time and ob's failures. */
@@ -599,6 +611,53 @@ export class SupervisorDb {
     return (
       this.db.prepare("DELETE FROM watches WHERE id = ? AND root = ?").run(id, root).changes > 0
     );
+  }
+
+  /** Records the owner's answer to the blocker of `workKey` opened at `openedAt`, replacing an earlier one. */
+  setAnswer(
+    workKey: string,
+    openedAt: string,
+    words: string,
+    state: AnswerState,
+    at: number,
+  ): void {
+    this.db
+      .prepare(
+        "INSERT OR REPLACE INTO blocker_answers (work_key, opened_at, words, state, at) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(workKey, openedAt, words, state, at);
+  }
+
+  /** The owner's answer to a blocker; null while the blocker is open. */
+  answerOf(workKey: string, openedAt: string): BlockerAnswer | null {
+    const row = this.db
+      .prepare("SELECT * FROM blocker_answers WHERE work_key = ? AND opened_at = ?")
+      .get(workKey, openedAt);
+    if (row === undefined) return null;
+    return {
+      work_key: String(row["work_key"]),
+      opened_at: String(row["opened_at"]),
+      words: String(row["words"]),
+      state: row["state"] === "delivered" ? "delivered" : "sent",
+      at: Number(row["at"]),
+    };
+  }
+
+  /** Opens the blocker again: its answer didn't reach the session. */
+  removeAnswer(workKey: string, openedAt: string): void {
+    this.db
+      .prepare("DELETE FROM blocker_answers WHERE work_key = ? AND opened_at = ?")
+      .run(workKey, openedAt);
+  }
+
+  /** Forgets every answer but those of the blockers `open` names, as `<work key> <opened_at>`. */
+  keepAnswers(open: ReadonlySet<string>): void {
+    const rows = this.db.prepare("SELECT work_key, opened_at FROM blocker_answers").all();
+    for (const row of rows) {
+      const key = String(row["work_key"]);
+      const openedAt = String(row["opened_at"]);
+      if (!open.has(`${key} ${openedAt}`)) this.removeAnswer(key, openedAt);
+    }
   }
 
   close(): void {

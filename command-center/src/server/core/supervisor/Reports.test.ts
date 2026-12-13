@@ -484,6 +484,7 @@ describe("a build's status message: four states, actions and progress (status-ca
         kind: "need",
         title: access.needs,
         item: { actions: access.needs, why: null, question: null },
+        openedAt: access.opened_at,
       },
       dive: { sessionId: "s1" },
     });
@@ -622,6 +623,50 @@ describe("a reply only when the build stops on blockers (quiet-slack design)", (
     await w.reports.handle([halted], stopped());
     down.on = false;
     expect(w.db.sentRows().some((r) => r.cause === `halted:${T0}`)).toBe(false);
+  });
+
+  it("shows an answered blocker as answered on the status message, the blockers reply and the dialog at once, and as asked again once its answer is gone", async () => {
+    const w = setup();
+    const record = stopped({ blockers: [asked] });
+    w.db.saveSnapshot(record, () => T0);
+    await w.reports.handle([halted], record);
+    const at = w.messenger.posts[0]?.at ?? { channel: "", id: "" };
+    const shown = () => {
+      const reply = w.messenger.posts[1]?.message;
+      return {
+        state: cardOf(w)?.state,
+        card: cardOf(w)?.actions[0]?.item.answered,
+        reply: reply?.kind === "blockers" ? reply.blockers[0]?.answered : null,
+        dialog: w.reports.actionView(at, 0)?.action.item.answered,
+      };
+    };
+    w.db.setAnswer("work:w1", asked.opened_at, "Staging", "sent", T0);
+    await w.reports.answerChanged("work:w1");
+    const sent = { words: "Staging", delivered: false };
+    expect(shown()).toEqual({ state: "in_progress", card: sent, reply: sent, dialog: sent });
+    w.db.setAnswer("work:w1", asked.opened_at, "Staging", "delivered", T0);
+    await w.reports.answerChanged("work:w1");
+    expect(shown().reply).toEqual({ words: "Staging", delivered: true });
+    w.db.removeAnswer("work:w1", asked.opened_at);
+    await w.reports.answerChanged("work:w1");
+    expect(shown()).toEqual({
+      state: "waiting_on_you",
+      card: undefined,
+      reply: undefined,
+      dialog: undefined,
+    });
+    const reply = w.messenger.posts[1]?.message;
+    expect(reply?.kind === "blockers" ? reply.blockers[0]?.question?.options : []).toHaveLength(2);
+  });
+
+  it("forgets an answer once the session clears its blocker", async () => {
+    const w = setup();
+    w.db.setAnswer("work:w1", asked.opened_at, "Staging", "delivered", T0);
+    await w.reports.handle([halted], stopped({ blockers: [asked] }));
+    expect(w.db.answerOf("work:w1", asked.opened_at)).not.toBeNull();
+    const cleared = { ...asked, cleared_at: ISO(T0) };
+    await w.reports.handle([], snap(T0, [session()], [sdlcWork({ blockers: [cleared] })]));
+    expect(w.db.answerOf("work:w1", asked.opened_at)).toBeNull();
   });
 });
 
