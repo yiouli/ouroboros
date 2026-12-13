@@ -44,12 +44,38 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 work_start creates the build's worktree and branch from origin/<trunk> (work.ts, work-mcp.ts) with unit tests",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 The pr-base hook refuses a pull request whose base is not the trunk, a stack on it or a release (hooks.ts, hooks.json) with unit tests",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 Workflows: bundles on dev only, CI bundle check, back-merge workflow and scripts/back-merge.sh with a fixture test",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "T4 Skills and guidance: build SKILL.md, practices, source-control, check-ob, deploy-ob, bundle banners",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "T5 Verify end to end (env session, real workflow runs), open the PR against dev with Proof",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 6,
-    "tasks": 0
+    "tasks": 5
   },
-  "updated_at": "2026-12-13T07:56:28.218Z"
+  "updated_at": "2026-12-13T07:56:28.418Z"
 }
