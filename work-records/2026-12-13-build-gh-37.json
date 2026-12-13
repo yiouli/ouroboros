@@ -44,7 +44,7 @@
     {
       "id": "T1",
       "title": "T1 Start every supervisor session as a build: startIn sends \"/ob:build <task>\" and posts \"I started a build in *<project>* with:\"; start_session's description says it starts a build; the agent's prompt starts builds only and handles the rest itself. Done when the updated unit tests pass (C5), and C1 to C4 pass in a real run.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -60,5 +60,5 @@
     "criteria": 5,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T01:07:56.571Z"
+  "updated_at": "2026-12-13T01:07:59.859Z"
 }
