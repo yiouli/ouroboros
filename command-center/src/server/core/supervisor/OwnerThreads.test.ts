@@ -792,6 +792,15 @@ describe("OwnerThreads: where the owner's message goes (owner-replies design, Ro
     expect(w.routed[0]?.builds.map((b) => b.key)).toEqual(["work:w1"]);
   });
 
+  it("keeps a build's thread the build's after the agent asked a question there", async () => {
+    const w = setup({ route: () => toSession });
+    const root = await reportThread(w);
+    expect(await w.owner.ask("Which one?", ["A", "B"], root)).toBe(true);
+    await w.owner.message(ownerSays(w, "go with staging", root));
+    expect(w.routed[0]?.place).toBe("build_thread");
+    expect(w.sent.map((m) => m.text)).toEqual(["go with staging"]);
+  });
+
   it("gives a reply in a build's thread to its session when the router fails, or the supervisor is off", async () => {
     for (const w of [setup({ route: () => null }), setup({ enabled: { on: false } })]) {
       const root = await reportThread(w);

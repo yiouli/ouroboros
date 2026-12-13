@@ -264,8 +264,9 @@ export class OwnerThreads {
     root: string,
   ): Promise<"session" | "from_build" | "supervisor"> {
     const all = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
-    const there = m.thread.root === undefined ? null : this.deps.db.latestInThread(m.thread.root);
-    const key = there !== null && isWorkKey(there.work_key) ? there.work_key : null;
+    // A build's thread is under its status message, or its blockers reply; later messages there may be about all the work.
+    const under = this.deps.db.sentRows().find((r) => r.ts === m.thread.root);
+    const key = under !== undefined && isWorkKey(under.work_key) ? under.work_key : null;
     const build = key === null ? undefined : all.get(key);
     const on = this.deps.agent !== undefined && this.settings().enabled;
     const route = on ? this.deps.route : undefined;
