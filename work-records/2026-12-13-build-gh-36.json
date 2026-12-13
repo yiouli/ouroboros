@@ -32,7 +32,7 @@
     {
       "id": "C4",
       "text": "A click on the button when /ob-status would answer with a note (before the first snapshot, or from someone who isn't the owner) opens no modal and shows that note to the clicker alone. Verified by the relay's messenger test, which clicks as a non-owner and checks that the note went as an ephemeral message and that no modal opened.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -53,5 +53,5 @@
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T00:46:36.214Z"
+  "updated_at": "2026-12-13T00:46:36.850Z"
 }
