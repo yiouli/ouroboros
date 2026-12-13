@@ -54,7 +54,7 @@
     {
       "id": "T2",
       "title": "T2 hello-build in the hosted environment: its folder, driver, setup, the scratch token reaching the ob service, and the session keeping its sign-in token. Done when the token can write the copy from the ob service, `--check-cases` passes there, and a full run meets C1 and C2.",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -92,5 +92,5 @@
     "criteria": 12,
     "tasks": 3
   },
-  "updated_at": "2026-12-13T03:47:25.974Z"
+  "updated_at": "2026-12-13T03:47:29.525Z"
 }
