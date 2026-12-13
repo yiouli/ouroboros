@@ -22,7 +22,7 @@
     {
       "id": "C10",
       "text": "Blocked: in the copy, a build with no working session and an open blocker in its work record shows Waiting on You on its status card and in both overviews. Verified by screenshots.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C11",
@@ -90,5 +90,5 @@
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:06:11.983Z"
+  "updated_at": "2026-12-13T01:06:12.076Z"
 }
