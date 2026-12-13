@@ -59,7 +59,7 @@
     {
       "id": "T3",
       "title": "T3 Verify for real and open one PR: check-envd's checks, the run-envd driver, and the throwaway-envd runs for the hung control plane and the silent socket, recorded in the PR's Proof section.",
-      "state": "verifying"
+      "state": "done"
     }
   ],
   "prs": [
@@ -78,5 +78,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-13T03:03:50.990Z"
+  "updated_at": "2026-12-13T03:03:54.132Z"
 }
