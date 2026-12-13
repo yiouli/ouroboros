@@ -1242,7 +1242,7 @@ export class Reports {
         return;
       // The dashboard follows at the bottom, below the summary's In progress section.
       const overview = this.overview();
-      if (overview !== null) await this.send({ kind: "overview", overview });
+      if (overview !== null) await this.send({ kind: "overview", overview, dashboard: true });
     }
   }
 

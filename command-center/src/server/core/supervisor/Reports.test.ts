@@ -867,7 +867,7 @@ describe("the dashboard at the bottom of the morning summary", () => {
     await w.reports.handle([{ kind: "morning" }], stored);
     expect(w.texts()).toEqual(["WRITTEN", "overview"]);
     const last = w.messenger.posts.at(-1)?.message;
-    expect(last).toEqual({ kind: "overview", overview: w.reports.overview() });
+    expect(last).toEqual({ kind: "overview", overview: w.reports.overview(), dashboard: true });
   });
 
   it("posts no overview when the summary's post fails", async () => {

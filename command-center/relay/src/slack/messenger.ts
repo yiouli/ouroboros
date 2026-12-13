@@ -67,6 +67,7 @@ export const ACTION = {
   activity: "cc_activity",
   action: "cc_action_open",
   actionReply: "cc_action_reply",
+  dashboard: "cc_dashboard",
 } as const;
 
 /** The take-over question's warning (design "Session channels", Another process runs it). */
@@ -349,7 +350,7 @@ export function renderMessage(message: ChatMessage, workspace = SLACK_HOME): Ren
     case "blockers":
       return [blockersMessage(message)];
     case "overview":
-      return [overviewMessage(message.overview, workspace)];
+      return [overviewMessage(message.overview, workspace, message.dashboard === true)];
   }
 }
 
@@ -578,15 +579,15 @@ const threadButton = (at: MessageRef, workspace: string): Record<string, unknown
   url: `${workspace}archives/${at.channel}/p${at.id.replace(".", "")}?thread_ts=${at.id}&cid=${at.channel}`,
 });
 
-function overviewMessage(o: Overview, workspace: string): Rendered {
+function overviewMessage(o: Overview, workspace: string, dashboard = false): Rendered {
   const counts = `${WORK_STATE.waiting_on_you.mark} *${o.counts.needsYou}* need you     ${WORK_STATE.in_progress.mark} *${o.counts.inProgress}* in progress     ${WORK_STATE.delivered.mark} *${o.counts.delivered}* delivered in the last 24 hours`;
   const blocks: unknown[] = [
     { type: "header", text: { type: "plain_text", text: "Work overview" } },
     { type: "context", elements: [{ type: "mrkdwn", text: when(o.at) }] },
     { type: "section", text: { type: "mrkdwn", text: counts } },
   ];
-  // Header, time, counts and the "more" line leave the rest of Slack's 50 blocks for groups and rows.
-  let room = MAX_BLOCKS - 4;
+  // Header, time, counts, the "more" line and the dashboard button leave the rest of Slack's 50 blocks for groups and rows.
+  let room = MAX_BLOCKS - (dashboard ? 5 : 4);
   let shown = 0;
   let rows = 0;
   for (const g of o.groups) rows += g.rows.length;
@@ -605,6 +606,7 @@ function overviewMessage(o: Overview, workspace: string): Rendered {
   }
   const more = o.more + rows - shown;
   if (more > 0) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `and ${more} more` }] });
+  if (dashboard) blocks.push({ type: "actions", elements: [{ type: "button", action_id: ACTION.dashboard, text: { type: "plain_text", text: "Open status dashboard" } }] });
   return { text: `Work overview: ${o.counts.needsYou} need you, ${o.counts.inProgress} in progress, ${o.counts.delivered} delivered`, blocks };
 }
 
@@ -931,10 +933,21 @@ export class SlackMessenger implements Messenger {
   private async onStatusCommand(handlers: MessengerHandlers, body: any): Promise<unknown> {
     const reply: StatusReply = handlers.onStatusAsked({ person: { id: String(body.user_id ?? "") } });
     if ("note" in reply) return { response_type: "ephemeral", text: reply.note };
-    // The modal's title names it, so the message's header is left out.
-    const blocks = (overviewMessage(reply.overview, this.workspaceUrl).blocks ?? []).slice(1);
-    await this.api.viewsOpen(String(body.trigger_id ?? ""), { type: "modal", title: { type: "plain_text", text: "Work overview" }, close: { type: "plain_text", text: "Close" }, blocks });
+    await this.openOverview(reply.overview, String(body.trigger_id ?? ""));
     return undefined;
+  }
+
+  /** Open status dashboard on the morning summary's overview: what `/ob-status` shows, with its note sent to the clicker alone. */
+  private async onDashboardClicked(handlers: MessengerHandlers, person: PersonRef, channel: ChannelRef, triggerId: string): Promise<void> {
+    const reply: StatusReply = handlers.onStatusAsked({ person });
+    if ("note" in reply) await this.tellOnly(person, channel, reply.note);
+    else await this.openOverview(reply.overview, triggerId);
+  }
+
+  /** The overview in a modal; its title names it, so the message's header is left out. */
+  private async openOverview(overview: Overview, triggerId: string): Promise<void> {
+    const blocks = (overviewMessage(overview, this.workspaceUrl).blocks ?? []).slice(1);
+    await this.api.viewsOpen(triggerId, { type: "modal", title: { type: "plain_text", text: "Work overview" }, close: { type: "plain_text", text: "Close" }, blocks });
   }
 
   /** Send in a live conversation: the owner's message shows at once with a new, empty box, and goes on once Slack has the acknowledgement. */
@@ -1172,6 +1185,9 @@ export class SlackMessenger implements Messenger {
         case ACTION.takeoverConfirm:
         case ACTION.takeoverCancel:
           handlers.onTakeOverAnswered({ person, sessionId: value, at: clickedMessage(body), confirm: id === ACTION.takeoverConfirm });
+          break;
+        case ACTION.dashboard:
+          void this.onDashboardClicked(handlers, person, channel, String(body.trigger_id ?? "")).catch((error) => this.options.log?.(`couldn't open the status dashboard: ${error instanceof Error ? error.message : String(error)}`));
           break;
         case ACTION.clarify:
           this.picked.delete(value);
