@@ -26,13 +26,13 @@ opens a pull request on the copy whose Proof section carries a picture.
 - Google Chrome, for ob's test browser.
 
 The driver's `gh` and `git push` sign in with the project's `GH_SCRATCH_TOKEN` secret, which must be able to write
-the copy's contents and pull requests.
+the copy's contents, pull requests and issues.
 
 ## Running
 
 ```sh
 pixie-env secret list                                  # names CLAUDE_CODE_OAUTH_TOKEN and GH_SCRATCH_TOKEN
-node tests/ouroboros/hosted/run.mjs hello-build        # every case; about 1 to 4 hours
+node tests/ouroboros/hosted/run.mjs hello-build        # every case; libredb-studio took 36 minutes
 pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" ob -- node tests/ouroboros/hello-build/hosted/driver.mjs --check-cases
 ```
 

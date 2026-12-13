@@ -3,8 +3,9 @@
 // worktree and Claude Code signs in with the CLAUDE_CODE_OAUTH_TOKEN secret. hosted/run.mjs starts it detached, one
 // per case, after hosted/setup.sh, and polls /work/<id>/status.json. It:
 //   1. checks the repo out at the case's base in /work/<id>/repo (no remote, no reflog), as the local runner does;
-//   2. starts this case's own mitmproxy on its own port (18000 plus the case's place in cases.json) with sandbox/proxy's addons (the case's repo refused, its own
-//      packages held at the base), and points the session at it through the proxy variables;
+//   2. starts this case's own mitmproxy on its own port (18000 plus the case's place in cases.json) with
+//      sandbox/proxy's addons (the case's repo refused, its own packages held at the base), and points the session at
+//      it through the proxy variables;
 //   3. runs plain headless Claude Code with the issue text as its task, its own HOME, every question answered
 //      "your recommendation"; when it stops, the Sonnet judge says done, blocked or asking (reply and go on);
 //   4. packs the change (every branch and worktree, lib/capture.mjs), last message, stream, transcripts and proxy logs into /work/<id>/out.tgz.
