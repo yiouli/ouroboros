@@ -104,9 +104,10 @@ the session in a build's thread, and the supervisor in a direct message.
 
 ### Going to the supervisor
 
-A message routed to the supervisor goes to the thread's agent as today. When it came from a build's thread, it
-starts with this line: `The command center sent this reply to you, not to the build's session, because it asks
-for more than that session knows. Say so in one short clause at the start of your reply.`
+A message routed to the supervisor goes to the thread's agent as today. When it came from a build's thread, the
+command center first posts, in code, `I'm answering this myself, not the build's session, because it asks about
+more than that session knows.` The agent is not asked to say it: in the live run it answered with the overview
+alone and skipped such an instruction.
 
 ## The supervisor agent
 
