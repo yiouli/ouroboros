@@ -349,7 +349,7 @@ describe("events for sessions the supervisor can't nudge", () => {
     ).toEqual([]);
   });
 
-  it("raises a waiting blocker for a terminal session that waits on a question", () => {
+  it("raises a waiting blocker for a terminal session that waits on a question, and its build stops on the owner (GH-38)", () => {
     const db = openDb();
     const was = session({ lastEntryAt: T0 - MINUTE });
     const asking = session({
@@ -371,6 +371,7 @@ describe("events for sessions the supervisor can't nudge", () => {
         cause: "waiting",
         lastMessage: "Ship it? (Yes / No)",
       },
+      { kind: "halted", key: "work:w1", at: T0 },
     ]);
   });
 

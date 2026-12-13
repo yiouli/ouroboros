@@ -96,6 +96,8 @@ const blockerSchema = z.object({
   why: z.string().optional(),
   /** A question only the owner can answer, its recommended option first. */
   question: z.object({ text: z.string(), options: z.array(z.string()) }).optional(),
+  /** "supervisor" on the manual-dive blocker the supervisor records when its nudges fail (GH-38). */
+  by: z.literal("supervisor").optional(),
   opened_at: z.string(),
   cleared_at: z.string().nullable(),
 });
