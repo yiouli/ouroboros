@@ -51,9 +51,11 @@ apps=$(pixie-env exec "$ENV" command-center -- sh -c 'b=$(curl -s -H "Authorizat
 read -r bot_app socket_app <<< "$apps"
 [ -n "$bot_app" ] && [ "$bot_app" = "$socket_app" ] || fail "the stored Slack tokens belong to different apps (bot token: ${bot_app:-unknown}, SLACK_APP_TOKEN: ${socket_app:-unknown}): store the app-level token of the bot token's app with \`pixie-env secret set SLACK_APP_TOKEN\`"
 echo "test Slack app: $bot_app, both tokens"
-envs=$(pixie-env ls --json 2>&1) || fail "pixie-env ls --json failed, so other copies on the test Slack app can't be checked: $envs"
-others=$(printf '%s' "$envs" | node -e 'const e=JSON.parse(require("fs").readFileSync(0,"utf8")); for (const x of e) if (x.slug!==process.argv[1] && x.services?.some(s=>s.name==="command-center"&&s.state==="running")) console.log(x.slug+" "+(x.urls?.["command-center"]??""))' "$ENV") ||
-  fail "pixie-env ls --json printed no environment list, so other copies on the test Slack app can't be checked: ${envs:0:200}"
+# pixie-env exits before a pipe takes more than its first 64 KiB, so the list goes through a file.
+envs=$(mktemp)
+pixie-env ls --json > "$envs" 2> "$envs.err" || fail "pixie-env ls --json failed, so other copies on the test Slack app can't be checked: $(head -c 300 "$envs.err")"
+others=$(node -e 'const e=JSON.parse(require("fs").readFileSync(process.argv[2],"utf8")); for (const x of e) if (x.slug!==process.argv[1] && x.services?.some(s=>s.name==="command-center"&&s.state==="running")) console.log(x.slug+" "+(x.urls?.["command-center"]??""))' "$ENV" "$envs") ||
+  fail "pixie-env ls --json printed no environment list, so other copies on the test Slack app can't be checked: $(head -c 200 "$envs")"
 while read -r other other_url; do
   [ -n "$other" ] || continue
   # Only a copy connected as this run's bot shares its app; one on another app's tokens is left alone.
