@@ -21,7 +21,7 @@
     {
       "id": "C2",
       "text": "The pull-request base guard: in a real Claude Code session with the plugin, `gh pr create --base main` from a build branch is refused with a message naming the trunk dev. Unit tests with a stand-in gh show `--base dev` allowed, a base that is the head of an open pull request into dev allowed, a missing --base resolved from origin/HEAD, `--head dev --base main` (a release) allowed, `gh pr edit --base main` and `gh api .../pulls -f base=main` refused.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -77,5 +77,5 @@
     "criteria": 6,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T08:25:14.528Z"
+  "updated_at": "2026-12-13T08:25:14.628Z"
 }
