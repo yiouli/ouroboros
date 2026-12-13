@@ -116459,7 +116459,8 @@ var ACTION = {
   liveText: "cc_live_text",
   activity: "cc_activity",
   action: "cc_action_open",
-  actionReply: "cc_action_reply"
+  actionReply: "cc_action_reply",
+  dashboard: "cc_dashboard"
 };
 var takeOverText = (where) => `This session is running ${where === "terminal" ? "in a terminal" : "in the background"}. Sending your message here stops the work in progress there and resumes the session in the command center. Some work might be lost.`;
 var TAKE_OVER_OUTCOME = {
@@ -116625,7 +116626,7 @@ ${text3}` } }]
     case "blockers":
       return [blockersMessage(message)];
     case "overview":
-      return [overviewMessage(message.overview, workspace)];
+      return [overviewMessage(message.overview, workspace, message.dashboard === true)];
   }
 }
 var LIVE_VIEW = "cc_live";
@@ -116809,14 +116810,14 @@ var threadButton = (at, workspace) => ({
   text: { type: "plain_text", text: "Open thread" },
   url: `${workspace}archives/${at.channel}/p${at.id.replace(".", "")}?thread_ts=${at.id}&cid=${at.channel}`
 });
-function overviewMessage(o, workspace) {
+function overviewMessage(o, workspace, dashboard = false) {
   const counts = `${WORK_STATE.waiting_on_you.mark} *${o.counts.needsYou}* need you     ${WORK_STATE.in_progress.mark} *${o.counts.inProgress}* in progress     ${WORK_STATE.delivered.mark} *${o.counts.delivered}* delivered in the last 24 hours`;
   const blocks = [
     { type: "header", text: { type: "plain_text", text: "Work overview" } },
     { type: "context", elements: [{ type: "mrkdwn", text: when5(o.at) }] },
     { type: "section", text: { type: "mrkdwn", text: counts } }
   ];
-  let room = MAX_BLOCKS - 4;
+  let room = MAX_BLOCKS - (dashboard ? 5 : 4);
   let shown = 0;
   let rows = 0;
   for (const g of o.groups) rows += g.rows.length;
@@ -116836,6 +116837,7 @@ ${escapeMrkdwn(r.progress)} \xB7 moved ${ago(r.movedAt)}` } };
   }
   const more = o.more + rows - shown;
   if (more > 0) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `and ${more} more` }] });
+  if (dashboard) blocks.push({ type: "actions", elements: [{ type: "button", action_id: ACTION.dashboard, text: { type: "plain_text", text: "Open status dashboard" } }] });
   return { text: `Work overview: ${o.counts.needsYou} need you, ${o.counts.inProgress} in progress, ${o.counts.delivered} delivered`, blocks };
 }
 var CATCH_UP_CHARS = 36e3;
@@ -117118,9 +117120,19 @@ var SlackMessenger = class {
   async onStatusCommand(handlers, body) {
     const reply = handlers.onStatusAsked({ person: { id: String(body.user_id ?? "") } });
     if ("note" in reply) return { response_type: "ephemeral", text: reply.note };
-    const blocks = (overviewMessage(reply.overview, this.workspaceUrl).blocks ?? []).slice(1);
-    await this.api.viewsOpen(String(body.trigger_id ?? ""), { type: "modal", title: { type: "plain_text", text: "Work overview" }, close: { type: "plain_text", text: "Close" }, blocks });
+    await this.openOverview(reply.overview, String(body.trigger_id ?? ""));
     return void 0;
+  }
+  /** Open status dashboard on the morning summary's overview: what `/ob-status` shows, with its note sent to the clicker alone. */
+  async onDashboardClicked(handlers, person, channel, triggerId) {
+    const reply = handlers.onStatusAsked({ person });
+    if ("note" in reply) await this.tellOnly(person, channel, reply.note);
+    else await this.openOverview(reply.overview, triggerId);
+  }
+  /** The overview in a modal; its title names it, so the message's header is left out. */
+  async openOverview(overview, triggerId) {
+    const blocks = (overviewMessage(overview, this.workspaceUrl).blocks ?? []).slice(1);
+    await this.api.viewsOpen(triggerId, { type: "modal", title: { type: "plain_text", text: "Work overview" }, close: { type: "plain_text", text: "Close" }, blocks });
   }
   /** Send in a live conversation: the owner's message shows at once with a new, empty box, and goes on once Slack has the acknowledgement. */
   onLiveSent(handlers, body) {
@@ -117329,6 +117341,9 @@ var SlackMessenger = class {
         case ACTION.takeoverConfirm:
         case ACTION.takeoverCancel:
           handlers.onTakeOverAnswered({ person, sessionId: value, at: clickedMessage(body), confirm: id3 === ACTION.takeoverConfirm });
+          break;
+        case ACTION.dashboard:
+          void this.onDashboardClicked(handlers, person, channel, String(body.trigger_id ?? "")).catch((error64) => this.options.log?.(`couldn't open the status dashboard: ${error64 instanceof Error ? error64.message : String(error64)}`));
           break;
         case ACTION.clarify:
           this.picked.delete(value);
@@ -156367,7 +156382,7 @@ var Reports = class {
       if (!await this.deliver(text3, [{ workKey: MACHINE_KEY, kind: "summary" }], [row.id], now))
         return;
       const overview = this.overview();
-      if (overview !== null) await this.send({ kind: "overview", overview });
+      if (overview !== null) await this.send({ kind: "overview", overview, dashboard: true });
     }
   }
   /**
