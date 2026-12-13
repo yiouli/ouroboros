@@ -34,10 +34,26 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/40"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Read pull request 40 on yiouli/ouroboros and reply \"merge\" to have me merge it, or say which command name you want instead.",
+      "why": "The fix changes the command you type in each bot's DM from /ob-status to /ob-status-<machine>, which you should agree to before it ships. Tests and the printed Slack app settings already pass. Merging and checking on main wait on this.",
+      "question": {
+        "text": "Ship the fix with each bot's command named after its machine, such as /ob-status-magicbox and /ob-status-alienware?",
+        "options": [
+          "Yes, merge pull request 40 as it is",
+          "Keep /ob-status on one machine and rename only the others",
+          "Use a different naming scheme"
+        ]
+      },
+      "opened_at": "2026-12-13T00:39:55.810Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 3,
     "tasks": 1
   },
-  "updated_at": "2026-12-13T00:39:49.596Z"
+  "updated_at": "2026-12-13T00:39:55.810Z"
 }
