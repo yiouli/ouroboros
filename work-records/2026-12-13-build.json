@@ -66,7 +66,7 @@
     {
       "id": "C11",
       "text": "The classifier routes thread replies as designed. Verified with an eval of at least 12 labelled replies (answers, instructions, and questions about other builds, overall status, starting a session or setting a watch): every answer and instruction goes to the session, every question about other work goes to the supervisor, and a forced classifier failure goes to the session.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:22:13.080Z"
+  "updated_at": "2026-12-13T01:22:13.213Z"
 }
