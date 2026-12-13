@@ -940,6 +940,41 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
     expect(status.asked).toEqual([ALICE, "UBOB", ALICE]);
   });
 
+  it("puts Open status dashboard at the bottom of the morning summary's overview only", () => {
+    const overview: Overview = { at: 1_800_000_000_000, counts: { needsYou: 0, inProgress: 1, delivered: 0 }, groups: [{ project: "pixie-swe", rows: [{ state: "in_progress", name: "GH-1", title: null, link: null, progress: "Designing", movedAt: 1_800_000_000_000, thread: null }] }], more: 0 };
+    const morning = renderMessage({ kind: "overview", overview, dashboard: true }, "https://acme.slack.com/")[0]?.blocks as any[];
+    expect(morning.at(-1)).toEqual({ type: "actions", elements: [{ type: "button", action_id: ACTION.dashboard, text: { type: "plain_text", text: "Open status dashboard" } }] });
+    const asked = renderMessage({ kind: "overview", overview }, "https://acme.slack.com/")[0]?.blocks as any[];
+    expect(asked.some((b) => b.type === "actions")).toBe(false);
+  });
+
+  it("keeps the morning summary's overview within Slack's blocks with its button", () => {
+    const rows = Array.from({ length: 60 }, (_, i) => ({ state: "in_progress" as const, name: `GH-${i}`, title: null, link: null, progress: "Designing", movedAt: 1_800_000_000_000, thread: null }));
+    const overview: Overview = { at: 1_800_000_000_000, counts: { needsYou: 0, inProgress: 60, delivered: 0 }, groups: [{ project: "pixie-swe", rows }], more: 0 };
+    const blocks = renderMessage({ kind: "overview", overview, dashboard: true }, "https://acme.slack.com/")[0]?.blocks as any[];
+    expect(blocks.length).toBeLessThanOrEqual(MAX_BLOCKS);
+    expect(blocks.at(-1)?.type).toBe("actions");
+  });
+
+  it("opens the live overview for Open status dashboard, as /ob-status does, and tells the clicker alone the note otherwise", async () => {
+    const { api, transport, status } = await setup();
+    const overview: Overview = { at: 1_800_000_000_000, counts: { needsYou: 0, inProgress: 1, delivered: 0 }, groups: [], more: 0 };
+    const click = (user: string, trigger_id: string) => transport.send("interactive", { type: "block_actions", trigger_id, user: { id: user }, channel: { id: DM }, message: { ts: "1800000000.000500" }, actions: [{ action_id: ACTION.dashboard }] });
+    status.reply = { overview };
+    await click(ALICE, "TD");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(status.asked).toEqual([ALICE]);
+    expect(api.opened).toHaveLength(1);
+    expect(api.opened[0]?.triggerId).toBe("TD");
+    expect(api.opened[0]?.view).toMatchObject({ type: "modal", title: { text: "Work overview" } });
+    expect(textOf(api.opened[0]?.view.blocks)).toContain("*1* in progress");
+    status.reply = { note: "The overview isn't ready yet. Try again in a minute." };
+    await click("UBOB", "TD2");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.opened).toHaveLength(1);
+    expect(api.calls).toContain(`ephemeral ${DM} UBOB The overview isn't ready yet. Try again in a minute.`);
+  });
+
   it("maps a Dive in click to its handler", async () => {
     const { transport, seen } = await setup();
     const click = (action_id: string, value: string) => transport.send("interactive", { type: "block_actions", trigger_id: "T9", response_url: "https://hooks.slack.test/menu1", user: { id: ALICE }, channel: { id: DM }, message: { ts: "1800000000.000500" }, actions: [{ action_id, value }] });
