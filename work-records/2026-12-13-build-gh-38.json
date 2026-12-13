@@ -79,7 +79,7 @@
     {
       "id": "T5",
       "title": "T5 after both merge, rerun check-ob and check-command-center on main and verify the criteria on main (C8).",
-      "state": "pending"
+      "state": "building"
     }
   ],
   "prs": [
@@ -99,5 +99,5 @@
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T03:15:14.423Z"
+  "updated_at": "2026-12-13T03:15:54.838Z"
 }
