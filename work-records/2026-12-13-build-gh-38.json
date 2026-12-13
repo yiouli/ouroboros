@@ -59,7 +59,7 @@
     {
       "id": "T1",
       "title": "T1 ob: `ob work block <id>` and `ob work unblock <id>` open and clear one blocker marked by: supervisor, idempotent, leaving other blockers alone. Done when ob-cli tests cover add, repeat, unblock and other blockers untouched, check-ob passes, and both commands run on a real record print the expected `ob work get` (C6). PR 1, merged and shipped first.",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -90,5 +90,5 @@
     "criteria": 8,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T00:48:08.663Z"
+  "updated_at": "2026-12-13T00:48:11.260Z"
 }
