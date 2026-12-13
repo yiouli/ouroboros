@@ -36,7 +36,7 @@
     {
       "id": "C5",
       "text": "Back-merge after a release: scripts/back-merge.sh, which the new workflow runs on each push to main, leaves origin/main an ancestor of origin/dev in a fixture repo after a release merge, and on a conflict exits non-zero and pushes nothing. Verified by a local test on fixture repos; its first real run is the next release.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C6",
@@ -77,5 +77,5 @@
     "criteria": 6,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T08:25:14.628Z"
+  "updated_at": "2026-12-13T08:25:14.738Z"
 }
