@@ -60,7 +60,19 @@ Slack step started, and the second in a session nobody has. `blocker.mjs` waits 
 dialog. It screenshots the dialog right after the click, and one and ten seconds after it, and the status message after the dialog closes
 (`slack-blocker-1-now`, `slack-blocker-1-1s`, `slack-blocker-1-10s`, `slack-blocker-1-card`, and the same for `blocker-2`). The driver
 then reads each status message's thread with the bot's token, finding the message by its build's id: the first must say "Delivered to the session", the
-second that the pick couldn't reach its session. It removes both records when it ends.
+second that the pick couldn't reach its session. The first build's session must then have got exactly `Staging` as
+its latest input, read from its transcript, and its status message must show the blocker as `Answered: “Staging”`.
+The second build's blocker must show no answer.
+
+Then the driver answers the first build's next blockers the other two ways. It rewrites the build's record to
+clear the blocker the session was answered and open a new one. `replies.mjs` then sends words from the blocker's
+dialog, and replies in the status message's thread, screenshotting each (`slack-blocker-1-dialog`,
+`slack-blocker-1-thread`). After each, the session's latest input must be exactly those words, and the status
+message must show them as the answer. The dialog's words must be recorded in `chat.db` as the owner's, which is how
+the dive labels them. A last thread reply, "what else is running on this machine?", must get the supervisor's
+answer in the thread and leave the session's input unchanged (`slack-blocker-1-ask`). Last, the driver restarts
+the copy with `env/cc-slack on` and waits for a snapshot. The status message must still show the last answer. It
+removes both records when it ends.
 
 The password is the spec's `CCV_PASSWORD`, a fixed test value: the environment's routes are reached only
 through this machine's gateway (`http://command-center.<env>.localhost:7480`). The new chat runs a real Claude
@@ -89,8 +101,6 @@ a `lines` array.
   Socket Mode connection share its events.
 - **The copy is the test user's command center.** It posts in the test user's direct messages with the bot, so
   that conversation collects status cards and the supervisor's messages across runs.
-- **Dive in clicked the moment a session starts opens nothing**: the session's transcript isn't found yet. The
-  driver clicks again and prints a WARN line when it took more than one click.
 - **One copy at a time on the test Slack app.** Slack hands each event to whichever copy is connected, so the driver
   holds the turn for its whole run and switches off any other copy connected to the same app. A copy built before `env/cc-slack` existed
   stays connected and fails the run: rebuild it with `pixie-env up` from its worktree, or `pixie-env sleep <env>`.

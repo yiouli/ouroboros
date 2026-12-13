@@ -1,0 +1,543 @@
+{
+  "cases": [
+    {
+      "id": "thread-option",
+      "input": {
+        "place": "build_thread",
+        "message": "Staging",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "session",
+        "work": null,
+        "blocker": 1
+      }
+    },
+    {
+      "id": "thread-option-words",
+      "input": {
+        "place": "build_thread",
+        "message": "go with staging",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "session",
+        "work": null,
+        "blocker": 1
+      }
+    },
+    {
+      "id": "thread-instruction",
+      "input": {
+        "place": "build_thread",
+        "message": "use the copy of prod, but strip the emails first",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "session",
+        "work": null,
+        "blocker": 1
+      }
+    },
+    {
+      "id": "thread-own-question",
+      "input": {
+        "place": "build_thread",
+        "message": "why did you pick SQLite over Postgres?",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "session",
+        "work": null,
+        "blocker": null
+      }
+    },
+    {
+      "id": "thread-stop",
+      "input": {
+        "place": "build_thread",
+        "message": "stop, don't merge anything yet",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "session",
+        "work": null,
+        "blocker": null
+      }
+    },
+    {
+      "id": "thread-go-ahead",
+      "input": {
+        "place": "build_thread",
+        "message": "looks good, carry on",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "session",
+        "work": null,
+        "blocker": null
+      }
+    },
+    {
+      "id": "thread-machine",
+      "input": {
+        "place": "build_thread",
+        "message": "what else is running on this machine?",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "supervisor",
+        "work": null,
+        "blocker": null
+      }
+    },
+    {
+      "id": "thread-other-builds",
+      "input": {
+        "place": "build_thread",
+        "message": "how are my other builds doing?",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "supervisor",
+        "work": null,
+        "blocker": null
+      }
+    },
+    {
+      "id": "thread-watch",
+      "input": {
+        "place": "build_thread",
+        "message": "tell me when the PR for this is up",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "supervisor",
+        "work": null,
+        "blocker": null
+      }
+    },
+    {
+      "id": "thread-start",
+      "input": {
+        "place": "build_thread",
+        "message": "start a new session in pixie-swe to fix the login redirect",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "supervisor",
+        "work": null,
+        "blocker": null
+      }
+    },
+    {
+      "id": "thread-overall",
+      "input": {
+        "place": "build_thread",
+        "message": "what needs me today?",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "supervisor",
+        "work": null,
+        "blocker": null
+      }
+    },
+    {
+      "id": "thread-two-second",
+      "input": {
+        "place": "build_thread",
+        "message": "Saturday night is fine for the deploy",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              },
+              {
+                "number": 2,
+                "text": "Approve the deploy window for the migration",
+                "options": []
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "session",
+        "work": null,
+        "blocker": 2
+      }
+    },
+    {
+      "id": "thread-two-first",
+      "input": {
+        "place": "build_thread",
+        "message": "staging",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              },
+              {
+                "number": 2,
+                "text": "Approve the deploy window for the migration",
+                "options": []
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "to": "session",
+        "work": null,
+        "blocker": 1
+      }
+    },
+    {
+      "id": "dm-status",
+      "input": {
+        "place": "direct_message",
+        "message": "how is it going?",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "work:w2",
+            "name": "GH-801",
+            "blockers": []
+          }
+        ]
+      },
+      "expect": {
+        "to": "supervisor",
+        "work": null,
+        "blocker": null
+      }
+    },
+    {
+      "id": "dm-answer",
+      "input": {
+        "place": "direct_message",
+        "message": "GH-717: use staging",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "work:w2",
+            "name": "GH-801",
+            "blockers": []
+          }
+        ]
+      },
+      "expect": {
+        "to": "session",
+        "work": "work:w1",
+        "blocker": 1
+      }
+    },
+    {
+      "id": "dm-instruction",
+      "input": {
+        "place": "direct_message",
+        "message": "tell GH-801 to hold off merging until Monday",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "work:w2",
+            "name": "GH-801",
+            "blockers": []
+          }
+        ]
+      },
+      "expect": {
+        "to": "session",
+        "work": "work:w2",
+        "blocker": null
+      }
+    },
+    {
+      "id": "dm-start",
+      "input": {
+        "place": "direct_message",
+        "message": "start a build for GH-900 in ouroboros",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "work:w2",
+            "name": "GH-801",
+            "blockers": []
+          }
+        ]
+      },
+      "expect": {
+        "to": "supervisor",
+        "work": null,
+        "blocker": null
+      }
+    },
+    {
+      "id": "dm-waiting",
+      "input": {
+        "place": "direct_message",
+        "message": "what is GH-801 waiting on?",
+        "builds": [
+          {
+            "key": "work:w1",
+            "name": "GH-717",
+            "blockers": [
+              {
+                "number": 1,
+                "text": "Which database should the totals check run against?",
+                "options": [
+                  "Staging",
+                  "A copy of production"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "work:w2",
+            "name": "GH-801",
+            "blockers": []
+          }
+        ]
+      },
+      "expect": {
+        "to": "supervisor",
+        "work": null,
+        "blocker": null
+      }
+    }
+  ]
+}

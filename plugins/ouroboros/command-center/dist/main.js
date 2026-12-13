@@ -116459,7 +116459,8 @@ var ACTION = {
   liveText: "cc_live_text",
   activity: "cc_activity",
   action: "cc_action_open",
-  actionReply: "cc_action_reply"
+  actionReply: "cc_action_reply",
+  dashboard: "cc_dashboard"
 };
 var takeOverText = (where) => `This session is running ${where === "terminal" ? "in a terminal" : "in the background"}. Sending your message here stops the work in progress there and resumes the session in the command center. Some work might be lost.`;
 var TAKE_OVER_OUTCOME = {
@@ -116625,7 +116626,7 @@ ${text3}` } }]
     case "blockers":
       return [blockersMessage(message)];
     case "overview":
-      return [overviewMessage(message.overview, workspace)];
+      return [overviewMessage(message.overview, workspace, message.dashboard === true)];
   }
 }
 var LIVE_VIEW = "cc_live";
@@ -116809,14 +116810,14 @@ var threadButton = (at, workspace) => ({
   text: { type: "plain_text", text: "Open thread" },
   url: `${workspace}archives/${at.channel}/p${at.id.replace(".", "")}?thread_ts=${at.id}&cid=${at.channel}`
 });
-function overviewMessage(o, workspace) {
+function overviewMessage(o, workspace, dashboard = false) {
   const counts = `${WORK_STATE.waiting_on_you.mark} *${o.counts.needsYou}* need you     ${WORK_STATE.in_progress.mark} *${o.counts.inProgress}* in progress     ${WORK_STATE.delivered.mark} *${o.counts.delivered}* delivered in the last 24 hours`;
   const blocks = [
     { type: "header", text: { type: "plain_text", text: "Work overview" } },
     { type: "context", elements: [{ type: "mrkdwn", text: when5(o.at) }] },
     { type: "section", text: { type: "mrkdwn", text: counts } }
   ];
-  let room = MAX_BLOCKS - 4;
+  let room = MAX_BLOCKS - (dashboard ? 5 : 4);
   let shown = 0;
   let rows = 0;
   for (const g of o.groups) rows += g.rows.length;
@@ -116836,6 +116837,7 @@ ${escapeMrkdwn(r.progress)} \xB7 moved ${ago(r.movedAt)}` } };
   }
   const more = o.more + rows - shown;
   if (more > 0) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `and ${more} more` }] });
+  if (dashboard) blocks.push({ type: "actions", elements: [{ type: "button", action_id: ACTION.dashboard, text: { type: "plain_text", text: "Open status dashboard" } }] });
   return { text: `Work overview: ${o.counts.needsYou} need you, ${o.counts.inProgress} in progress, ${o.counts.delivered} delivered`, blocks };
 }
 var CATCH_UP_CHARS = 36e3;
@@ -117114,13 +117116,23 @@ var SlackMessenger = class {
     this.lives.delete(root);
     this.handlers?.onLiveClosed?.({ sessionId: live.sessionId, thread: { channel: LIVE, root } });
   }
-  /** `/ob-status`: the overview in a modal, opened before the acknowledgement since Slack takes it only within 3 seconds; else the note. */
+  /** `/ob-status` or this machine's `/ob-status-<machine>`: the overview in a modal, opened before the acknowledgement since Slack takes it only within 3 seconds; else the note. */
   async onStatusCommand(handlers, body) {
     const reply = handlers.onStatusAsked({ person: { id: String(body.user_id ?? "") } });
     if ("note" in reply) return { response_type: "ephemeral", text: reply.note };
-    const blocks = (overviewMessage(reply.overview, this.workspaceUrl).blocks ?? []).slice(1);
-    await this.api.viewsOpen(String(body.trigger_id ?? ""), { type: "modal", title: { type: "plain_text", text: "Work overview" }, close: { type: "plain_text", text: "Close" }, blocks });
+    await this.openOverview(reply.overview, String(body.trigger_id ?? ""));
     return void 0;
+  }
+  /** Open status dashboard on the morning summary's overview: what `/ob-status` shows, with its note sent to the clicker alone. */
+  async onDashboardClicked(handlers, person, channel, triggerId) {
+    const reply = handlers.onStatusAsked({ person });
+    if ("note" in reply) await this.tellOnly(person, channel, reply.note);
+    else await this.openOverview(reply.overview, triggerId);
+  }
+  /** The overview in a modal; its title names it, so the message's header is left out. */
+  async openOverview(overview, triggerId) {
+    const blocks = (overviewMessage(overview, this.workspaceUrl).blocks ?? []).slice(1);
+    await this.api.viewsOpen(triggerId, { type: "modal", title: { type: "plain_text", text: "Work overview" }, close: { type: "plain_text", text: "Close" }, blocks });
   }
   /** Send in a live conversation: the owner's message shows at once with a new, empty box, and goes on once Slack has the acknowledgement. */
   onLiveSent(handlers, body) {
@@ -117264,7 +117276,7 @@ var SlackMessenger = class {
   async onEnvelope(type, body) {
     const handlers = this.handlers;
     if (!handlers) return;
-    if (type === "slash_commands" && body?.command === STATUS_COMMAND) return this.onStatusCommand(handlers, body);
+    if (type === "slash_commands" && String(body?.command ?? "").startsWith(STATUS_COMMAND)) return this.onStatusCommand(handlers, body);
     if (type === "interactive" && body?.view?.callback_id === LIVE_VIEW && body?.type === "view_submission") return this.onLiveSent(handlers, body);
     if (type === "interactive" && body?.view?.callback_id === LIVE_VIEW && body?.type === "view_closed") {
       this.closeLive(String(body.view.id ?? ""));
@@ -117329,6 +117341,9 @@ var SlackMessenger = class {
         case ACTION.takeoverConfirm:
         case ACTION.takeoverCancel:
           handlers.onTakeOverAnswered({ person, sessionId: value, at: clickedMessage(body), confirm: id3 === ACTION.takeoverConfirm });
+          break;
+        case ACTION.dashboard:
+          void this.onDashboardClicked(handlers, person, channel, String(body.trigger_id ?? "")).catch((error64) => this.options.log?.(`couldn't open the status dashboard: ${error64 instanceof Error ? error64.message : String(error64)}`));
           break;
         case ACTION.clarify:
           this.picked.delete(value);
@@ -149663,10 +149678,20 @@ var LayerImpl5 = Effect_exports.gen(function* () {
       db.select({ folder: keptFolders.folder }).from(keptFolders).all().map((row) => row.folder)
     )
   );
+  const workingFolderOf = (row, list2) => {
+    const name2 = path.basename(path.dirname(row.filePath));
+    return row.cwd ?? db.select({ path: projects.path }).from(projects).where(eq(projects.id, row.folder)).get()?.path ?? list2.find((project3) => encodeFolder(project3.dir) === name2)?.dir ?? null;
+  };
   const projectOfCwd = (cwd) => Effect_exports.flatMap(Ref_exports.get(configured), (list2) => matchProject(cwd, list2, repoResolver));
   const syncConfiguredProjects = () => Effect_exports.gen(function* () {
     const list2 = yield* Ref_exports.get(configured);
-    const rows = db.select({ id: sessions.id, cwd: sessions.cwd, was: sessions.configuredProjectId }).from(sessions).all();
+    const rows = db.select({
+      id: sessions.id,
+      cwd: sessions.cwd,
+      folder: sessions.projectId,
+      filePath: sessions.filePath,
+      was: sessions.configuredProjectId
+    }).from(sessions).all().map((row) => ({ ...row, cwd: workingFolderOf(row, list2) }));
     const projectByCwd = /* @__PURE__ */ new Map();
     for (const row of rows) {
       if (row.cwd === null || projectByCwd.has(row.cwd)) continue;
@@ -149699,9 +149724,15 @@ var LayerImpl5 = Effect_exports.gen(function* () {
     if (lostProject.length > 0) yield* forgetRecords(lostProject);
   });
   const assignProject = (sessionId) => Effect_exports.gen(function* () {
-    const row = db.select({ cwd: sessions.cwd, was: sessions.configuredProjectId }).from(sessions).where(eq(sessions.id, sessionId)).get();
+    const row = db.select({
+      cwd: sessions.cwd,
+      folder: sessions.projectId,
+      filePath: sessions.filePath,
+      was: sessions.configuredProjectId
+    }).from(sessions).where(eq(sessions.id, sessionId)).get();
     if (row === void 0) return;
-    const id3 = row.cwd === null ? null : yield* projectOfCwd(row.cwd);
+    const cwd = workingFolderOf(row, yield* Ref_exports.get(configured));
+    const id3 = cwd === null ? null : yield* projectOfCwd(cwd);
     if (id3 === null) db.delete(sessions).where(eq(sessions.id, sessionId)).run();
     else if (id3 !== row.was)
       db.update(sessions).set({ configuredProjectId: id3 }).where(eq(sessions.id, sessionId)).run();
@@ -150614,6 +150645,7 @@ var memorySettings = () => {
 
 // src/server/core/runner/SessionRunner.ts
 var NEW_SESSION_MODE = "auto";
+var TAKEN_OVER_MODE = "auto";
 var NEW_SESSION_EFFORT = "medium";
 var RECHECK_IDLE_MS = 1e4;
 var TAKE_OVER_TIMINGS = { pollMs: 500, killAfterMs: 1e4, giveUpAfterMs: 15e3 };
@@ -150854,7 +150886,8 @@ var SessionRunner = class {
    * Stops the process another program runs the session in (design §13.2): `claude stop <shortId>`
    * for a background session, SIGTERM to a terminal's pid and SIGKILL when `claude agents` still
    * lists it after 10 seconds. Resolves once the listing no longer shows the session, or fails with
-   * `takeover_failed` after 15 seconds. The session then resumes like any session nothing runs.
+   * `takeover_failed` after 15 seconds. The session then resumes in auto mode, like any session
+   * nothing runs.
    */
   async takeOver(sessionId) {
     const t = this.config.takeOverTimings ?? TAKE_OVER_TIMINGS;
@@ -150872,7 +150905,10 @@ var SessionRunner = class {
     for (let waited = 0; waited < t.giveUpAfterMs; waited += t.pollMs) {
       await new Promise((r) => setTimeout(r, t.pollMs));
       const still = await this.otherProcess(sessionId, own2());
-      if (still === null) return;
+      if (still === null) {
+        this.recordOptions(sessionId, { permissionMode: TAKEN_OVER_MODE });
+        return;
+      }
       if (!killed && still.kind === "interactive" && still.pid !== null && waited + t.pollMs >= t.killAfterMs) {
         killed = true;
         try {
@@ -154111,6 +154147,8 @@ var blockerSchema = external_exports.object({
   why: external_exports.string().optional(),
   /** A question only the owner can answer, its recommended option first. */
   question: external_exports.object({ text: external_exports.string(), options: external_exports.array(external_exports.string()) }).optional(),
+  /** "supervisor" on the manual-dive blocker the supervisor records when its nudges fail (GH-38). */
+  by: external_exports.literal("supervisor").optional(),
   opened_at: external_exports.string(),
   cleared_at: external_exports.string().nullable()
 });
@@ -154118,6 +154156,8 @@ var workRecordSchema = external_exports.looseObject({
   id: external_exports.string(),
   sessions: external_exports.array(external_exports.string()),
   ticket: external_exports.string().optional(),
+  /** "setup" for a /ob:hello setup (GH-1153); a build's record has none. */
+  kind: external_exports.enum(["setup"]).optional(),
   stage: external_exports.enum(STAGES),
   requirements: external_exports.string(),
   designs: external_exports.array(designSchema),
@@ -154161,6 +154201,8 @@ var workFactsSchema = external_exports.object({
   id: external_exports.string(),
   projectDir: external_exports.string(),
   ticket: external_exports.string().nullable(),
+  /** "setup" for a /ob:hello setup (GH-1153); absent for a build. */
+  kind: external_exports.enum(["setup"]).optional(),
   stage: external_exports.enum(STAGES),
   requirements: external_exports.string(),
   designs: external_exports.array(designSchema),
@@ -154383,6 +154425,7 @@ var SnapshotCollector = class {
           id: r.id,
           projectDir: dir3,
           ticket: r.ticket ?? null,
+          ...r.kind === void 0 ? {} : { kind: r.kind },
           stage: r.stage,
           requirements: r.requirements,
           designs: r.designs,
@@ -154581,26 +154624,38 @@ var sessionOf = (piece) => {
   const byActivity = [...piece.sessions].sort((a, b) => lastActive(b) - lastActive(a));
   return byActivity.find((s) => s.origin !== "work_record") ?? byActivity[0];
 };
-var stopsOf = (key, piece, db) => [
-  ...openBlockers(piece.work).map((blocker) => ({ kind: "need", blocker })),
-  ...piece.sessions.filter((s) => s.status === "needs_approval").map((session) => ({ kind: "request", session })),
-  ...db.hasOpenCause(key, "blocker:cannot_resume") ? [{ kind: "cannot_resume" }] : []
+var isManualDive = (b) => b.by === "supervisor";
+var stopsOf = (piece) => [
+  ...openBlockers(piece.work).map(
+    (blocker) => isManualDive(blocker) ? { kind: "cannot_resume" } : { kind: "need", blocker }
+  ),
+  ...piece.sessions.filter(
+    (s) => s.status === "needs_approval" || s.status === "usage_limit" || s.status === "waiting_for_input" && (s.waitingOn ?? null) !== null
+  ).map((session) => ({ kind: "request", session }))
 ];
-var isHalted = (key, piece, db) => piece.work !== null && inProgress(piece.work) && !piece.sessions.some((s) => s.status === "working") && stopsOf(key, piece, db).length > 0;
+var buildSessions = (key, all9) => {
+  const piece = all9.get(key);
+  const w = piece?.work ?? null;
+  if (piece === void 0 || w === null || w.ticket === null) return piece?.sessions ?? [];
+  return [...all9.values()].filter(
+    (p) => p === piece || p.work !== null && p.work.ticket === w.ticket && p.work.projectDir === w.projectDir && inProgress(p.work)
+  ).flatMap((p) => p.sessions);
+};
+var isHalted = (key, all9) => {
+  const piece = all9.get(key);
+  return piece !== void 0 && piece.work !== null && inProgress(piece.work) && !buildSessions(key, all9).some((s) => s.status === "working") && stopsOf(piece).length > 0;
+};
 var isHaltCause = (cause3) => cause3?.startsWith("halted:") === true;
 var halts = ({ now, db, all: all9 }) => {
   const open4 = new Map(
     db.openSent("action").filter((r) => isHaltCause(r.cause)).map((r) => [r.work_key, r.cause ?? ""])
   );
   const out = [];
-  for (const [key, piece] of all9)
-    if (key.startsWith("work:") && !open4.has(key) && isHalted(key, piece, db))
+  for (const key of all9.keys())
+    if (key.startsWith("work:") && !open4.has(key) && isHalted(key, all9))
       out.push({ kind: "halted", key, at: now });
-  for (const [key, cause3] of open4) {
-    const piece = isWorkKey(key) ? all9.get(key) : void 0;
-    if (isWorkKey(key) && (piece === void 0 || !isHalted(key, piece, db)))
-      out.push({ kind: "closed", key, cause: cause3 });
-  }
+  for (const [key, cause3] of open4)
+    if (isWorkKey(key) && !isHalted(key, all9)) out.push({ kind: "closed", key, cause: cause3 });
   return out;
 };
 var blockersOf = (piece) => {
@@ -154682,13 +154737,19 @@ var cannotResume = (key) => ({
   cause: "cannot_resume",
   lastMessage: ""
 });
-var resumed = ({ db, all: all9 }) => db.openSent("action").flatMap((row) => {
-  if (!isWorkKey(row.work_key)) return [];
-  const piece = all9.get(row.work_key);
-  if (row.cause !== "blocker:cannot_resume") return [];
-  const moved = piece === void 0 || workMovedAt(piece) > row.sent_at || piece.sessions.some((s) => s.status === "working" && s.process !== null);
-  return moved ? [{ kind: "closed", key: row.work_key, cause: row.cause }] : [];
-});
+var resumed = ({ db, all: all9 }) => {
+  const open4 = new Set(
+    db.openSent("action").filter((r) => r.cause === "blocker:cannot_resume").map((r) => r.work_key)
+  );
+  for (const [key, piece] of all9)
+    if (openBlockers(piece.work).some(isManualDive)) open4.add(key);
+  return [...open4].flatMap((key) => {
+    if (!isWorkKey(key)) return [];
+    const piece = all9.get(key);
+    const moved = piece === void 0 || buildSessions(key, all9).some((s) => s.status === "working" && s.process !== null);
+    return moved ? [{ kind: "closed", key, cause: "blocker:cannot_resume" }] : [];
+  });
+};
 var stageAt = (stage) => STAGES.indexOf(stage);
 var passed = (was, now, stage) => stageAt(was) <= stageAt(stage) && stageAt(now) > stageAt(stage);
 var CRITERION_WORDS = {
@@ -155090,6 +155151,8 @@ var prSchema = external_exports.object({
   reviewDecision: external_exports.enum(["approved", "changes_requested", "review_required"]).nullable()
 });
 var writerWorkSchema = external_exports.object({
+  /** "setup" for a /ob:hello setup of the project rather than a build (GH-1153); absent for a build. */
+  kind: external_exports.enum(["setup"]).optional(),
   ticket: external_exports.string().nullable(),
   /** The ticket's title, else the session's. */
   title: external_exports.string(),
@@ -155403,12 +155466,13 @@ var prState = (p) => {
   return p.checks === "none" ? "open" : `open, checks ${p.checks}`;
 };
 var movedAt = (piece) => Math.max(workMovedAt(piece), ...piece.sessions.map((s) => s.lastEntryAt ?? 0));
-var workStateOf = (key, piece, db) => {
-  const stage = piece.work?.stage;
+var workStateOf = (key, all9) => {
+  const piece = all9.get(key);
+  const stage = piece?.work?.stage;
   if (stage === "delivered") return "delivered";
   if (stage === "abandoned") return "abandoned";
-  if (!isHalted(key, piece, db)) return "in_progress";
-  return stopsOf(key, piece, db).every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
+  if (piece === void 0 || !isHalted(key, all9)) return "in_progress";
+  return stopsOf(piece).every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
 };
 var namesOf = (piece) => {
   const title = workOf(piece).title;
@@ -155428,6 +155492,15 @@ var OVERVIEW_RANK = {
 };
 var byOverviewOrder = (a, b) => OVERVIEW_RANK[a.state] - OVERVIEW_RANK[b.state] || b.movedAt - a.movedAt;
 var OB_NOTICE_EVERY_MS = 24 * 60 * 6e4;
+var SETUP_MILESTONE_NAMES = {
+  1: "Setup started",
+  2: "Picks recorded",
+  3: "What to set up recorded",
+  5: "Units started",
+  8: "Setup progress",
+  9: "Set up"
+};
+var milestoneName = (n, kind) => (kind === "setup" ? SETUP_MILESTONE_NAMES[n] : void 0) ?? MILESTONE_NAMES[n] ?? `Milestone ${n}`;
 var MILESTONE_NAMES = {
   1: "Build started",
   2: "Requirements understood",
@@ -155483,12 +155556,14 @@ var parseRow = (json5, schema) => {
   }
 };
 var pieceAt = (all9, key) => isWorkKey(key) ? all9.get(key) : void 0;
+var setupName = (projectDir) => `Setting up ${projectDir.split("/").findLast((p) => p !== "") ?? projectDir}`;
 var workOf = (piece, session) => {
   const s = session ?? [...piece.sessions].sort((a, b) => lastActive(b) - lastActive(a))[0];
   const w = piece.work;
   return {
+    ...w?.kind === void 0 ? {} : { kind: w.kind },
     ticket: w?.ticket ?? null,
-    title: w?.ticketView?.title ?? s?.title ?? "Untitled session",
+    title: w?.ticketView?.title ?? (w?.kind === "setup" ? setupName(w.projectDir) : s?.title ?? "Untitled session"),
     stage: w?.stage ?? null,
     tasks: w?.tasks ?? [],
     criteria: w?.criteria ?? [],
@@ -155594,6 +155669,22 @@ var Reports = class {
   answered = /* @__PURE__ */ new Set();
   constructor(deps) {
     this.deps = deps;
+    for (const row of deps.db.openSent("action"))
+      if (row.cause === "blocker:cannot_resume" && isWorkKey(row.work_key))
+        this.stuck.add(row.work_key);
+  }
+  /** Builds whose session the nudges didn't get going, until their record holds the supervisor's blocker. */
+  stuck = /* @__PURE__ */ new Set();
+  /** Writes the supervisor's blocker into each stuck build's record that doesn't hold it yet, a failed write included. */
+  async recordStuck(all9) {
+    for (const key of this.stuck) {
+      const w = all9.get(key)?.work ?? null;
+      if (w === null || !inProgress(w) || openBlockers(w).some(isManualDive)) {
+        this.stuck.delete(key);
+        continue;
+      }
+      await this.deps.records?.block(w).catch((error64) => this.deps.log(`manual-dive blocker for ${key} not recorded: ${String(error64)}`));
+    }
   }
   /** Leaves a blocker the owner answered off its build's status message, or puts it back, and redraws the status messages now. */
   async answer(key, openedAt, on) {
@@ -155657,11 +155748,12 @@ var Reports = class {
     if (snapshot === null) return null;
     const now = this.now();
     const rows = [];
-    for (const [key, piece] of pieces(snapshot)) {
+    const all9 = pieces(snapshot);
+    for (const [key, piece] of all9) {
       const w = piece.work;
       if (w === null || !inProgress(w)) continue;
       rows.push({
-        ...this.rowOf(key, piece, w),
+        ...this.rowOf(key, piece, w, all9),
         project: piece.sessions.find((s) => s.projectName !== null)?.projectName ?? w.projectDir.split("/").findLast((p) => p !== "") ?? w.projectDir
       });
     }
@@ -155697,11 +155789,12 @@ var Reports = class {
     if (snapshot === null) return null;
     const builds = [];
     const sessions2 = [];
-    for (const [key, piece] of pieces(snapshot)) {
+    const all9 = pieces(snapshot);
+    for (const [key, piece] of all9) {
       const w = piece.work;
       if (w !== null) {
         if (w.projectDir === projectDir && inProgress(w))
-          builds.push({ ...this.rowOf(key, piece, w), sessionId: sessionOf(piece)?.id ?? null });
+          builds.push({ ...this.rowOf(key, piece, w, all9), sessionId: sessionOf(piece)?.id ?? null });
         continue;
       }
       for (const s of piece.sessions)
@@ -155713,12 +155806,12 @@ var Reports = class {
     return { builds, sessions: sessions2 };
   }
   /** A build's row in the overview. */
-  rowOf(key, piece, w) {
+  rowOf(key, piece, w, all9) {
     const done12 = w.tasks.filter((t) => t.state === "done").length;
     const root = this.deps.db.roots().find((r) => r.work_key === key);
     return {
       ...namesOf(piece),
-      state: workStateOf(key, piece, this.deps.db),
+      state: workStateOf(key, all9),
       progress: `${STAGE_WORDS[w.stage]}${w.tasks.length === 0 ? "" : ` ${done12}/${w.tasks.length} tasks`}`,
       movedAt: movedAt(piece),
       thread: root === void 0 ? null : { channel: root.channel, id: root.ts }
@@ -155774,7 +155867,8 @@ var Reports = class {
       const activity = "key" in e ? activityOf(e, all9.get(e.key)) : null;
       if (activity !== null && "key" in e)
         db.addActivity({ work_key: e.key, at: now, ...activity });
-      else if (e.kind === "blocker")
+      else if (e.kind === "blocker") {
+        if (e.cause === "cannot_resume") this.stuck.add(e.key);
         db.addOutbox(
           "action",
           JSON.stringify({
@@ -155784,16 +155878,18 @@ var Reports = class {
           }),
           now
         );
-      else if (e.kind === "halted") halts2.push(e);
+      } else if (e.kind === "halted") halts2.push(e);
       else if (e.kind === "closed") {
         if (isHaltCause(e.cause)) await this.unhalt(e.key, e.cause);
         else db.closeCause(e.key, e.cause);
+        if (e.cause === "blocker:cannot_resume") await this.clearStuck(e.key, all9);
       } else if (e.kind === "root") db.addOutbox("root", JSON.stringify({ key: e.key }), now);
       else if (e.kind === "milestone") {
         const perLink = PER_LINK.has(e.milestone) && e.link !== null;
         db.addMilestone(e.key, perLink ? `m${e.milestone}:${e.link}` : `m${e.milestone}`, now);
       } else if (e.kind === "morning") morning2 = true;
     }
+    await this.recordStuck(all9);
     this.closeEnded(all9);
     this.recordAsks(all9, now);
     if (morning2)
@@ -155805,6 +155901,13 @@ var Reports = class {
     await this.sendWritten(all9, now);
     await this.sendCheckFailures(all9, now);
     await this.sendSummaries(now);
+  }
+  /** A session of the stuck build works again: the supervisor's blocker leaves its record. */
+  async clearStuck(key, all9) {
+    this.stuck.delete(key);
+    const w = all9.get(key)?.work ?? null;
+    if (w === null || !openBlockers(w).some(isManualDive)) return;
+    await this.deps.records?.unblock(w).catch((error64) => this.deps.log(`manual-dive blocker for ${key} not cleared: ${String(error64)}`));
   }
   /** A nudge the runner couldn't deliver is reported as is. */
   checkFailed(n, all9, snapshot, now) {
@@ -155907,11 +156010,12 @@ var Reports = class {
   }
   /** The status message of the build the latest snapshot holds under `key`, for a supervisor agent (GH-1099). */
   async cardFor(key) {
-    const piece = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT).get(key);
-    return piece === void 0 ? null : this.cardOf(key, piece);
+    const all9 = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
+    const piece = all9.get(key);
+    return piece === void 0 ? null : this.cardOf(key, piece, all9);
   }
   /** A build's status message (status-card design); null for a piece without a work record. */
-  async cardOf(key, piece) {
+  async cardOf(key, piece, all9) {
     const w = piece.work;
     if (w === null) return null;
     const { db } = this.deps;
@@ -155919,9 +156023,9 @@ var Reports = class {
     const n = milestone === null ? null : Number(/^m(\d)/.exec(milestone.cause)?.[1]);
     return {
       workKey: key,
-      state: workStateOf(key, piece, db),
+      state: workStateOf(key, all9),
       ...namesOf(piece),
-      stage: STAGE_WORDS[w.stage],
+      stage: w.kind === "setup" && w.stage === "building" ? "Setting up" : STAGE_WORDS[w.stage],
       progress: progressOf(w),
       actions: await this.actionsOf(key, piece),
       pullRequests: w.pullRequests.map((p) => ({
@@ -155929,7 +156033,7 @@ var Reports = class {
         url: p.url,
         state: prState(p)
       })),
-      latest: milestone === null || n === null ? null : { text: MILESTONE_NAMES[n] ?? `Milestone ${n}`, at: milestone.at },
+      latest: milestone === null || n === null ? null : { text: milestoneName(n, w.kind), at: milestone.at },
       dive: this.diveOf(piece)
     };
   }
@@ -155947,7 +156051,7 @@ var Reports = class {
       const w = piece?.work ?? null;
       if (piece === void 0 || w === null) continue;
       if (!inProgress(w) && !(row.text ?? "").startsWith("{")) continue;
-      const card = await this.cardOf(key, piece);
+      const card = await this.cardOf(key, piece, all9);
       const json5 = JSON.stringify(card);
       if (card === null || json5 === row.text) continue;
       try {
@@ -156007,12 +156111,12 @@ var Reports = class {
       const existing = db.rootOf(k);
       if (existing !== null) return existing;
     }
-    return this.postRoot(key, piece, now);
+    return this.postRoot(key, piece, all9, now);
   }
   /** Posts a build's status message at the top level, its card kept to tell a change. */
-  async postRoot(key, piece, now) {
+  async postRoot(key, piece, all9, now) {
     const { db } = this.deps;
-    const card = isWorkKey(key) ? await this.cardOf(key, piece) : null;
+    const card = isWorkKey(key) ? await this.cardOf(key, piece, all9) : null;
     if (card === null) return null;
     const at = await this.send({ kind: "workCard", card });
     if (at === null) return null;
@@ -156041,7 +156145,7 @@ var Reports = class {
   async actionsOf(key, piece) {
     const actions = [];
     const push = (kind, title, item) => actions.push({ kind, title, item });
-    for (const stop3 of stopsOf(key, piece, this.deps.db)) {
+    for (const stop3 of stopsOf(piece)) {
       if (stop3.kind === "need") {
         const b = stop3.blocker;
         if (this.answered.has(`${key} ${b.opened_at}`)) continue;
@@ -156062,8 +156166,9 @@ var Reports = class {
         });
       } else if (stop3.kind === "request") {
         const name2 = escapeMrkdwn(stop3.session.title);
-        push("request", `Answer the permission prompt or question of ${name2}`, {
-          actions: `Answer the permission prompt or question of the session ${name2}, posted below.`,
+        const limited = stop3.session.status === "usage_limit";
+        push("request", limited ? `${name2} reached its usage limit` : `Answer the permission prompt or question of ${name2}`, {
+          actions: limited ? `The session ${name2} stopped at the account's usage limit. Dive in and send "continue" once it resets.` : `Answer the permission prompt or question of the session ${name2}, posted below.`,
           why: null,
           question: null
         });
@@ -156277,7 +156382,7 @@ var Reports = class {
       if (!await this.deliver(text3, [{ workKey: MACHINE_KEY, kind: "summary" }], [row.id], now))
         return;
       const overview = this.overview();
-      if (overview !== null) await this.send({ kind: "overview", overview });
+      if (overview !== null) await this.send({ kind: "overview", overview, dashboard: true });
     }
   }
   /**
@@ -156316,7 +156421,7 @@ var Reports = class {
       const link3 = m[2] ?? pieceAt(all9, r.work_key)?.work?.ticketView?.url ?? null;
       reached2.set(r.work_key, [
         ...reached2.get(r.work_key) ?? [],
-        { name: MILESTONE_NAMES[n] ?? `Milestone ${n}`, link: link3 }
+        { name: milestoneName(n, pieceAt(all9, r.work_key)?.work?.kind), link: link3 }
       ]);
     }
     const entry = (key, piece, work = workOf(piece)) => ({
@@ -156644,14 +156749,15 @@ ${text3}
     this.postedIn.add(root);
   }
   /**
-   * Starts a session in the project named `picked` with `firstMessage`, and posts under `root` that
-   * it started, with Dive in; asks which project when none is named so. The new session's id, or null.
+   * Starts a build in the project named `picked`, a session whose first message is `/ob:build <task>`
+   * (GH-37), and posts under `root` that it started, with Dive in; asks which project when none is
+   * named so. The new session's id, or null.
    */
-  async startIn(picked, firstMessage, root) {
+  async startIn(picked, task, root) {
     const projects2 = this.deps.projects?.() ?? [];
     const startSession = this.deps.startSession;
     if (startSession === void 0 || projects2.length === 0) {
-      await this.post("No project is set up on this machine, so I can't start a session.", root);
+      await this.post("No project is set up on this machine, so I can't start a build.", root);
       return null;
     }
     const project3 = projects2.find((p) => p.name === picked || p.dir === picked);
@@ -156664,18 +156770,16 @@ ${text3}
     }
     let sessionId;
     try {
-      ({ sessionId } = await startSession({ dir: project3.dir, firstMessage }));
+      ({ sessionId } = await startSession({ dir: project3.dir, firstMessage: `/ob:build ${task}` }));
     } catch (error64) {
-      await this.post(`I couldn't start the session: ${errorText(error64)}.`, root);
+      await this.post(`I couldn't start the build: ${errorText(error64)}.`, root);
       return null;
     }
-    const quoted2 = escapeMrkdwn(firstMessage).split("\n").map((l) => `> ${l}`).join("\n");
-    await this.post(
-      `I started a session in *${escapeMrkdwn(project3.name)}* with:
-${quoted2}`,
-      root,
-      [{ action: "dive", label: "Dive in", value: sessionId, dive: true }]
-    );
+    const quoted2 = escapeMrkdwn(task).split("\n").map((l) => `> ${l}`).join("\n");
+    await this.post(`I started a build in *${escapeMrkdwn(project3.name)}* with:
+${quoted2}`, root, [
+      { action: "dive", label: "Dive in", value: sessionId, dive: true }
+    ]);
     return sessionId;
   }
   /** Posts under `root` a Dive in button that opens the live conversation of the session working on `piece`. */
@@ -157118,19 +157222,19 @@ var TOOLS = [
   },
   {
     name: "start_session",
-    description: "Start a new Claude Code session in a project, with the owner's task as its first message, and post that it started with Dive in. Ask which project with ask_choice when the owner named none.",
+    description: "Start a build in a project: a new Claude Code session that runs /ob:build with the owner's task, and post that it started with Dive in. Only for building or changing something in a project's files, such as a feature, a fix or a design. Ask which project with ask_choice when the owner named none.",
     args: external_exports.object({
       project: external_exports.string().describe("The project's name from list_projects"),
-      task: external_exports.string().describe("The session's first message: the owner's task, in their words")
+      task: external_exports.string().describe("What to build: the owner's task, in their words")
     }),
     run: async (deps, root, a) => {
       const project3 = String(a["project"]);
       if (!deps.projects().some((p) => p.name === project3 || p.dir === project3))
         return refused(`No project named ${project3}. Call list_projects for the names.`);
       const id3 = await deps.owner.startIn(project3, String(a["task"]), root);
-      return id3 === null ? refused("The session didn't start. The thread already tells the owner why.") : ok({
+      return id3 === null ? refused("The build didn't start. The thread already tells the owner why.") : ok({
         sessionId: id3,
-        told: "The thread already tells the owner the session started, with a button to go to it."
+        told: "The thread already tells the owner the build started, with a button to go to it."
       });
     }
   },
@@ -159854,7 +159958,12 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
         log: supervisorLog.warn,
         lastReply: (sessionId) => checks.lastReply(sessionId),
         obCommand: supervisorOb,
-        machine
+        machine,
+        // The manual-dive blocker is the one edit the supervisor makes to a work record (SV-R40).
+        records: {
+          block: async (w) => void await runOb(supervisorOb(), ["work", "block", w.id], w.projectDir, obEnv),
+          unblock: async (w) => void await runOb(supervisorOb(), ["work", "unblock", w.id], w.projectDir, obEnv)
+        }
       });
       buildThreadOf = (sessionId) => Promise.resolve(supervisorSettings().enabled ? reports.buildThreadOf(sessionId) : null);
       summaries.activity = (workKey) => reports.activity(workKey);

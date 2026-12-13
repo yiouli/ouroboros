@@ -38,14 +38,18 @@ export const postableOf = (
     const by = threads.deliveredBy(row.session_id, entry.text, now);
     // The supervisor's delivery is shown as its message.
     if (by === "chat" && !fresh) return [];
-    // A message written mid-turn is posted only when the supervisor sent it, as before (GH-717).
-    if (entry.kind === "queued" && by !== "supervisor") return [];
+    // A message written mid-turn is posted only when the supervisor or the owner in Slack sent it (GH-717).
+    if (entry.kind === "queued" && by !== "supervisor" && by !== "owner") return [];
     const text =
       entry.text.length > ELSEWHERE_CHARS
         ? `${entry.text.slice(0, ELSEWHERE_CHARS - 1)}…`
         : entry.text;
     const from =
-      by === "supervisor" ? "supervisor" : by === "chat" ? "you" : originOf(row.session_id);
+      by === "supervisor"
+        ? "supervisor"
+        : by === "chat" || by === "owner"
+          ? "you"
+          : originOf(row.session_id);
     return [{ message: { kind: "elsewhere", text, from }, at: entry.at }];
   });
 

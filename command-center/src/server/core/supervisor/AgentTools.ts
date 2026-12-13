@@ -19,7 +19,7 @@ export type AgentToolsDeps = {
     | "listWork"
     | "pieceOf"
     | "details"
-    | "passOn"
+    | "askSession"
     | "abandonWork"
     | "startIn"
     | "postOverview"
@@ -173,10 +173,10 @@ const TOOLS: Tool[] = [
   {
     name: "start_session",
     description:
-      "Start a new Claude Code session in a project, with the owner's task as its first message, and post that it started with Dive in. Ask which project with ask_choice when the owner named none.",
+      "Start a build in a project: a new Claude Code session that runs /ob:build with the owner's task, and post that it started with Dive in. Only for building or changing something in a project's files, such as a feature, a fix or a design. Ask which project with ask_choice when the owner named none.",
     args: z.object({
       project: z.string().describe("The project's name from list_projects"),
-      task: z.string().describe("The session's first message: the owner's task, in their words"),
+      task: z.string().describe("What to build: the owner's task, in their words"),
     }),
     run: async (deps, root, a) => {
       const project = String(a["project"]);
@@ -184,10 +184,10 @@ const TOOLS: Tool[] = [
         return refused(`No project named ${project}. Call list_projects for the names.`);
       const id = await deps.owner.startIn(project, String(a["task"]), root);
       return id === null
-        ? refused("The session didn't start. The thread already tells the owner why.")
+        ? refused("The build didn't start. The thread already tells the owner why.")
         : ok({
             sessionId: id,
-            told: "The thread already tells the owner the session started, with a button to go to it.",
+            told: "The thread already tells the owner the build started, with a button to go to it.",
           });
     },
   },
@@ -206,19 +206,19 @@ const TOOLS: Tool[] = [
     },
   },
   {
-    name: "send_to_session",
+    name: "ask_session",
     description:
-      "Pass the owner's words, unchanged, to the session working on a piece of work: an instruction, an answer or feedback. The thread says whether it was delivered.",
+      "Ask the session working on a piece of work a question of your own, when neither the work's details nor its transcript answer what the owner asked. The question goes as yours, never as the owner's words, and the session's answer comes back in this thread. Never use it to tell a session what the owner wants: the owner tells it themselves, in the build's thread or its dive.",
     args: z.object({
       work: WORK,
-      words: z.string().describe("The owner's words, as they wrote them"),
+      question: z.string().describe("Your question for the session"),
     }),
     run: async (deps, root, a) => {
       const f = found(deps, a["work"]);
       if (!("piece" in f)) return f;
-      return (await deps.owner.passOn(String(a["words"]), root, f.piece))
-        ? ok("Delivered. The thread already tells the owner it was delivered.")
-        : refused("Not delivered. The thread already tells the owner why.");
+      return (await deps.owner.askSession(String(a["question"]), root, f.piece))
+        ? ok("Asked. Its answer comes back in this thread.")
+        : refused("Not asked. The thread already tells the owner why.");
     },
   },
   {

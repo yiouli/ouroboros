@@ -102,6 +102,9 @@ const blocker = (over: Partial<Blocker> = {}): Blocker => ({
   cleared_at: null,
   ...over,
 });
+/** The blocker the supervisor records when its nudges don't get a session going (GH-38). */
+const manualDive = (over: Partial<Blocker> = {}): Blocker =>
+  blocker({ needs: "Dive in and send continue", by: "supervisor", ...over });
 const PR = "https://github.com/acme/app/pull/731";
 const pr = (over: Partial<PullRequest> = {}): PullRequest => ({
   url: PR,
@@ -708,6 +711,55 @@ describe("nudges nobody answers (supervisor design, Events)", () => {
   });
 });
 
+describe("the manual-dive blocker (GH-38)", () => {
+  const sent = (db: SupervisorDb, at: number) =>
+    db.addSent({
+      workKey: "work:w1",
+      kind: "action",
+      channel: "D1",
+      ts: "1.1",
+      cause: "blocker:cannot_resume",
+      sentAt: at,
+    });
+  const idle = session({ status: "idle", process: null, processStartedAt: null });
+  const cannotResume = (events: SupervisorEvent[]) =>
+    events.filter(
+      (e) =>
+        (e.kind === "blocker" && e.cause === "cannot_resume") ||
+        (e.kind === "closed" && e.cause === "blocker:cannot_resume"),
+    );
+
+  it("keeps Session can't be got going open while the record changes and nothing works, so it never flaps", () => {
+    const db = openDb();
+    sent(db, T0 - 10 * MINUTE);
+    // Writing the blocker moved the record after the message went out.
+    const stuck = work({ updatedAt: T0 - 9 * MINUTE, blockers: [manualDive()] });
+    let prev = snap(T0 - 2 * MINUTE, [idle], [stuck]);
+    for (let i = 0; i < 10; i++) {
+      const at = T0 + i * 2 * MINUTE;
+      const next = snap(at, [idle], [{ ...stuck, updatedAt: at - MINUTE }]);
+      expect(cannotResume(diff(prev, next, at, settings(), db))).toEqual([]);
+      prev = next;
+    }
+  });
+
+  it("closes it once a session of the build works with a process", () => {
+    const db = openDb();
+    sent(db, T0 - 10 * MINUTE);
+    const stuck = work({ blockers: [manualDive()] });
+    const events = diff(
+      snap(T0 - MINUTE, [idle], [stuck]),
+      snap(T0, [session()], [stuck]),
+      T0,
+      settings(),
+      db,
+    );
+    expect(cannotResume(events)).toEqual([
+      { kind: "closed", key: "work:w1", cause: "blocker:cannot_resume" },
+    ]);
+  });
+});
+
 describe("a build's root (supervisor design, Updates and Events)", () => {
   const roots = (prevW: WorkFacts[], nextW: WorkFacts[], prevAt = T0 - MINUTE) =>
     only(
@@ -1310,15 +1362,24 @@ describe("stopped on blockers (quiet-slack design)", () => {
     ).toEqual(["halted"]);
     const idle = snap(T0, [session({ status: "idle" })], [work()]);
     expect(halted(db, prev, idle)).toEqual([]);
-    db.addSent({
-      workKey: "work:w1",
-      kind: "action",
-      channel: "",
-      ts: "",
-      cause: "blocker:cannot_resume",
-      sentAt: T0,
-    });
-    expect(kinds(halted(db, prev, idle))).toEqual(["halted"]);
+    const stuck = snap(T0, [session({ status: "idle" })], [work({ blockers: [manualDive()] })]);
+    expect(kinds(halted(db, prev, stuck))).toEqual(["halted"]);
+    expect(
+      kinds(halted(db, prev, snap(T0, [session({ status: "usage_limit" })], [work()]))),
+    ).toEqual(["halted"]);
+  });
+
+  it("does not raise halted while a session of another record of the same ticket works (GH-38)", () => {
+    const db = openDb();
+    const prev = snap(T0 - MINUTE, [session()], [work()]);
+    const two = (status: SessionFacts["status"]) =>
+      snap(
+        T0,
+        [session({ status }), session({ id: "s2", workId: "w2", status: "idle" })],
+        [work(), work({ id: "w2", sessions: ["s2"], blockers: [blocker()] })],
+      );
+    expect(halted(db, prev, two("working"))).toEqual([]);
+    expect(halted(db, prev, two("idle"))).toEqual([{ kind: "halted", key: "work:w2", at: T0 }]);
   });
 
   it("closes the stop when the session works again or the build ends, and a later stop raises a new one", () => {

@@ -51,7 +51,10 @@ apps=$(pixie-env exec "$ENV" command-center -- sh -c 'b=$(curl -s -H "Authorizat
 read -r bot_app socket_app <<< "$apps"
 [ -n "$bot_app" ] && [ "$bot_app" = "$socket_app" ] || fail "the stored Slack tokens belong to different apps (bot token: ${bot_app:-unknown}, SLACK_APP_TOKEN: ${socket_app:-unknown}): store the app-level token of the bot token's app with \`pixie-env secret set SLACK_APP_TOKEN\`"
 echo "test Slack app: $bot_app, both tokens"
-envs=$(pixie-env ls --json 2>&1) || fail "pixie-env ls --json failed, so other copies on the test Slack app can't be checked: $envs"
+# Through a file: pixie-env writes only its first 64 KB of the list into a pipe.
+envs_file=$(mktemp)
+pixie-env ls --json > "$envs_file" 2>/dev/null || fail "pixie-env ls --json failed, so other copies on the test Slack app can't be checked; run it to see why"
+envs=$(cat "$envs_file"); rm -f "$envs_file"
 others=$(printf '%s' "$envs" | node -e 'const e=JSON.parse(require("fs").readFileSync(0,"utf8")); for (const x of e) if (x.slug!==process.argv[1] && x.services?.some(s=>s.name==="command-center"&&s.state==="running")) console.log(x.slug+" "+(x.urls?.["command-center"]??""))' "$ENV") ||
   fail "pixie-env ls --json printed no environment list, so other copies on the test Slack app can't be checked: ${envs:0:200}"
 while read -r other other_url; do
@@ -79,15 +82,22 @@ fi
 echo "GET /api/chat/status: $slack"
 config=$(pixie-env exec "$ENV" command-center -- cat /tmp/ccv/home/.pixie-relay/config.yaml)
 TEAM=$(printf '%s\n' "$config" | awk '$1=="team_id:"{print $2; exit}')
-OWNER=$(printf '%s\n' "$config" | sed -n 's/^owners: \[\(.*\)\]/\1/p')
-case "$OWNER" in U0E2E|"") fail "the copy's owner is $OWNER, not the test Slack user: is SLACK_TEST_USER_ID stored, and was the environment brought up after? pixie-env up --wait 1800" ;; esac
+# The copy's owner is the SLACK_TEST_USER_ID secret, and pixie-env exec hides secret values in what it prints, so
+# the owner is read and used inside the copy. In the copy's settings: owners: [<id>].
+OWNER_IN_COPY='o=$(sed -n "s/^owners: \[\(.*\)\]/\1/p" /tmp/ccv/home/.pixie-relay/config.yaml)'
 # This machine's own owners, from its settings' `owners:` line or list, in either YAML form.
 real=$(node -e 'try { const t=require("fs").readFileSync(process.argv[1],"utf8"); console.log((t.match(/U[A-Z0-9]{6,}/g) ?? []).join(" ")); } catch { console.log(""); }' "$HOME/.pixie-relay/config.yaml")
-case " $real " in *" $OWNER "*) fail "the copy's owner $OWNER is an owner of this machine's own command center: SLACK_TEST_USER_ID must be the test Slack user, never the owner" ;; esac
+owner=$(pixie-env exec "$ENV" command-center -- sh -c "$OWNER_IN_COPY"'; case "$o" in U0E2E|"") echo unset ;; *) case " $1 " in *" $o "*) echo mine ;; *) echo test ;; esac ;; esac' _ "$real" 2>/dev/null | tail -1)
+case "$owner" in
+  test) ;;
+  unset) fail "the copy's owner is not the test Slack user: is SLACK_TEST_USER_ID stored, and was the environment brought up after? pixie-env up --wait 1800" ;;
+  mine) fail "the copy's owner is an owner of this machine's own command center: SLACK_TEST_USER_ID must be the test Slack user, never the owner" ;;
+  *) fail "could not read the copy's owner from its settings" ;;
+esac
 # The bot's direct messages with the test user, where the copy's messages are.
-DM=$(pixie-env exec "$ENV" command-center -- sh -c 'curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" -d "users=$1" https://slack.com/api/conversations.open' _ "$OWNER" 2>/dev/null | grep -oE '"id":"D[A-Z0-9]+"' | head -1 | cut -d'"' -f4)
-[ -n "$DM" ] || fail "Slack gave no direct-message channel between the test app's bot and $OWNER"
-echo "test copy owner: $OWNER (test Slack user, not this machine's owner), team $TEAM, direct messages $DM"
+DM=$(pixie-env exec "$ENV" command-center -- sh -c "$OWNER_IN_COPY"'; curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" -d "users=$o" https://slack.com/api/conversations.open' 2>/dev/null | grep -oE '"id":"D[A-Z0-9]+"' | head -1 | cut -d'"' -f4 || true)
+[ -n "$DM" ] || fail "Slack gave no direct-message channel between the test app's bot and the copy's owner"
+echo "test copy owner: the test Slack user (not this machine's owner), team $TEAM, direct messages $DM"
 image_cc=$(pixie-env exec "$ENV" command-center -- claude --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 here_cc=$(claude --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
 echo "Claude Code in the image: $image_cc; on this machine: ${here_cc:-not installed}"
@@ -116,8 +126,12 @@ RECORDS=$(cc sh -c 'cd "$1" && d=$(HOME=/tmp/ccv/home /repo/plugins/ouroboros/bi
   || fail "the copy's ob printed no state folder for $PROJECT"
 NONCE=$(date +%s)
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-record() {  # <id> <session> <question>
-  printf '{"id":"%s","sessions":["%s"],"stage":"building","requirements":"An e2e build blocked on the owner.","designs":[],"criteria":[],"tasks":[],"prs":[],"blockers":[{"id":"b1","needs":"%s","question":{"text":"%s","options":["Staging","A copy of production"]},"opened_at":"%s","cleared_at":null}],"issued":{"criteria":0,"tasks":0},"updated_at":"%s"}' "$1" "$2" "$3" "$3" "$now" "$now"
+blocker() {  # <id> <question> <option 1> <option 2> <opened at> <cleared at or null>
+  printf '{"id":"%s","needs":"%s","question":{"text":"%s","options":["%s","%s"]},"opened_at":"%s","cleared_at":%s}' "$1" "$2" "$2" "$3" "$4" "$5" "$6"
+}
+record() {  # <id> <session> <question>, or <id> <session> - <blockers JSON>
+  local blockers=${4:-[$(blocker b1 "$3" Staging "A copy of production" "$now" null)]}
+  printf '{"id":"%s","sessions":["%s"],"stage":"building","requirements":"An e2e build blocked on the owner.","designs":[],"criteria":[],"tasks":[],"prs":[],"blockers":%s,"issued":{"criteria":0,"tasks":0},"updated_at":"%s"}' "$1" "$2" "$blockers" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 Q1="Which database does e2e build $NONCE-1 read?"
 Q2="Which database does e2e build $NONCE-2 read?"
@@ -140,6 +154,77 @@ r1=$(reply "e2e-blocker-$NONCE-1" "Delivered to the session") || fail "no \"Deli
 echo "build $NONCE-1's thread: $r1"
 r2=$(reply "e2e-blocker-$NONCE-2" "couldn't pass it on\|No session") || fail "no reply saying the pick didn't reach build $NONCE-2's session"
 echo "build $NONCE-2's thread: $r2"
+
+# Every way the owner answers a blocker reaches the session as their own words (owner-replies design): the latest
+# input the build's session got, read from its transcript, must be exactly what the owner picked or typed.
+said() {
+  cc sh -c 'cat /tmp/ccv/home/.claude/projects/*/"$1".jsonl | jq -r "select(.type==\"user\" and .isMeta != true) | .message.content | if type==\"string\" then . else ([.[] | select(.type==\"text\") | .text] | join(\" \")) end | select(. != \"\")" | tail -n 1' _ "$SESSION" 2>/dev/null
+}
+said_is() {  # <text>, within 90 s
+  for _ in $(seq 1 45); do [ "$(said)" = "$1" ] && return 0; sleep 2; done
+  echo "the session's latest input: $(said)"; return 1
+}
+# A build's status message as "card <blocks>", then each reply under it as "reply <text and blocks>", one a line.
+slack_of() {  # <build id>
+  cc sh -c 'h=$(curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" "https://slack.com/api/conversations.history?channel=$1&limit=50"); m=$(printf %s "$h" | jq -c --arg q "$2" "[.messages[] | select((.blocks // []) | tostring | contains(\$q))][0] // empty"); [ -n "$m" ] || exit 0; echo "card $(printf %s "$m" | jq -c .blocks)"; ts=$(printf %s "$m" | jq -r .ts); curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" "https://slack.com/api/conversations.replies?channel=$1&ts=$ts" | jq -c ".messages[1:][] | {text, blocks}" | sed "s/^/reply /"' _ "$DM" "$1" 2>/dev/null
+}
+shows() {  # <build id> <card|reply> <text>, within 90 s
+  for _ in $(seq 1 45); do slack_of "$1" | grep "^$2 " | grep -qF "$3" && return 0; sleep 2; done; return 1
+}
+B1="e2e-blocker-$NONCE-1"; B2="e2e-blocker-$NONCE-2"
+said_is "Staging" || fail "the pick reached build $NONCE-1's session as something other than \"Staging\""
+echo "build $NONCE-1's session got exactly: Staging"
+shows "$B1" card "Answered: “Staging”" || fail "build $NONCE-1's status message doesn't show the blocker answered with Staging"
+if slack_of "$B1" | grep "^reply " | grep -qF "stopped and needs you"; then
+  shows "$B1" reply "Answered: “Staging”" || fail "build $NONCE-1's blockers reply doesn't show the blocker answered with Staging"
+  echo "build $NONCE-1's blockers reply: answered with Staging"
+fi
+echo "build $NONCE-1's status message: answered with Staging"
+slack_of "$B2" | grep -F "Answered:" && fail "build $NONCE-2's blocker shows answered though the pick didn't reach a session"
+echo "build $NONCE-2: the blocker shows open again"
+# The session clears the blocker it was answered; the build then asks another, answered in its dialog's words.
+write1() { cc sh -c 'printf %s "$2" > "$1/e2e-blocker-$3-1.json"' _ "$RECORDS" "$(record "$B1" "$SESSION" - "$1")" "$NONCE"; }
+Q3="Which region does e2e build $NONCE-1 deploy to?"
+at3=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+write1 "[$(blocker b1 "$Q1" Staging "A copy of production" "$now" "\"$at3\""),$(blocker b2 "$Q3" us-west-2 eu-west-1 "$at3" null)]"
+replies() { node .claude/skills/run-command-center/replies.mjs "$TEAM" "$DM" "$STATE" "$CHANNEL_KIND" "$SHOTS" "$@"; }
+replies dialog blocker-1-dialog "$Q3" "Deploy it to us-west-2 only" || fail "the dialog step failed (above)"
+said_is "Deploy it to us-west-2 only" || fail "the dialog's words reached build $NONCE-1's session changed"
+echo "build $NONCE-1's session got exactly: Deploy it to us-west-2 only"
+shows "$B1" card "Answered: “Deploy it to us-west-2 only”" || fail "build $NONCE-1's status message doesn't show the dialog's answer"
+by=$(cc node -e 'const {DatabaseSync}=require("node:sqlite"); const r=new DatabaseSync("/tmp/ccv/home/.pixie-relay/chat.db").prepare("SELECT origin FROM deliveries WHERE session_id = ? ORDER BY delivered_at DESC LIMIT 1").get(process.argv[1]); console.log(r?.origin ?? "none")' "$SESSION" 2>/dev/null)
+[ "$by" = owner ] || fail "the dive records the dialog's words as $by's, not the owner's"
+echo "the dive shows the dialog's words as the owner's"
+# The next blocker is answered by a reply in the build's thread, which the router gives the session.
+Q4="Should e2e build $NONCE-1 keep the old table?"
+at4=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+write1 "[$(blocker b2 "$Q3" us-west-2 eu-west-1 "$at3" "\"$at4\""),$(blocker b3 "$Q4" "Keep it" "Drop it" "$at4" null)]"
+replies thread blocker-1-thread "$Q4" "drop the old table" || fail "the thread step failed (above)"
+said_is "drop the old table" || fail "the thread reply reached build $NONCE-1's session changed, or not at all"
+echo "build $NONCE-1's session got exactly: drop the old table"
+shows "$B1" card "Answered: “drop the old table”" || fail "build $NONCE-1's status message doesn't show the thread reply's answer"
+# A reply asking about the whole machine goes to the supervisor, which says it answered itself.
+replies thread blocker-1-ask "$Q4" "what else is running on this machine?" || fail "the second thread step failed (above)"
+# The command center says in the thread that the supervisor answers, and the supervisor's answer follows that line.
+ANSWERING="I'm answering this myself, not the build's session"
+answer=""
+for _ in $(seq 1 60); do
+  thread=$(slack_of "$B1" | grep "^reply " | sed 's/^reply //' | jq -r '.text // "" | gsub("\n"; " ")') || thread=""
+  # The build's session may still be answering an earlier reply, so its answers are skipped.
+  answer=$(printf '%s\n' "$thread" | sed -n "/^$ANSWERING/,\$p" | sed 1d | grep -v '^The session working on' | head -1) || answer=""
+  [ -n "$answer" ] && break
+  sleep 3
+done
+[ -n "$answer" ] || fail "build $NONCE-1's thread has no \"$ANSWERING\" line followed by the supervisor's answer within 3 minutes; the thread: $thread"
+echo "build $NONCE-1's thread says: $ANSWERING, because it asks about more than that session knows."
+echo "the supervisor answered in build $NONCE-1's thread: $answer"
+[ "$(said)" = "drop the old table" ] || fail "the question about the machine reached build $NONCE-1's session"
+# A restart keeps the answer: the next snapshot redraws the status message from what the supervisor stored.
+cc_slack "$ENV" on > /dev/null
+for _ in $(seq 1 45); do curl -sf -H "Authorization: Bearer $PASSWORD" "$URL/api/chat/status" | grep -q '"connected":true' && break; sleep 2; done
+sleep 90
+shows "$B1" card "Answered: “drop the old table”" || fail "after a restart, build $NONCE-1's status message lost the answer"
+echo "after a restart, build $NONCE-1's status message still shows: Answered: drop the old table"
 
 echo "server log, last lines:"
 pixie-env logs "$ENV" --service command-center --tail 5 | node -e 'for (const x of JSON.parse(require("fs").readFileSync(0,"utf8")).lines ?? []) console.log("  " + x.line)' \

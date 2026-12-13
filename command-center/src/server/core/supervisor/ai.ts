@@ -295,8 +295,47 @@ export type AiDeps = {
   env?: NodeJS.ProcessEnv;
   spawn?: Spawn;
   prompt?: () => string;
+  /** The router's prompt, in place of prompts/router.md, for the router eval's teeth. */
+  routerPrompt?: () => string;
   log?: (msg: string) => void;
 };
+
+/** The router's model: one label, so the smallest model, answering within seconds. */
+export const ROUTER_MODEL = "haiku";
+export const ROUTE_TIMEOUT_MS = 20_000;
+
+/** What the router reads of an owner's reply (owner-replies design, "The classifier"). */
+export type RouteInput = {
+  place: "build_thread" | "direct_message";
+  message: string;
+  /** The build whose thread it is, or every build in progress for a direct message. */
+  builds: {
+    key: string;
+    name: string;
+    blockers: { number: number; text: string; options: string[] }[];
+  }[];
+};
+
+const routeSchema = z.object({
+  to: z.enum(["session", "supervisor"]),
+  work: z.string().nullable(),
+  blocker: z.number().int().nullable(),
+});
+export type Route = z.infer<typeof routeSchema>;
+
+export const ROUTE_SCHEMA = {
+  type: "object",
+  properties: {
+    to: { type: "string", enum: ["session", "supervisor"] },
+    work: { type: ["string", "null"] },
+    blocker: { type: ["integer", "null"] },
+  },
+  required: ["to", "work", "blocker"],
+  additionalProperties: false,
+};
+
+export const loadRouterPrompt = (): string =>
+  readFileSync(new URL("./prompts/router.md", import.meta.url), "utf8");
 
 /**
  * The writer: one-shot `claude -p` calls the supervisor spawns itself, one at a time, each tried
@@ -318,6 +357,44 @@ export class Ai {
     this.queue = run.catch(() => {});
     const out = await run;
     return out !== null && "text" in out ? { text: unwrapped(out.text) } : out;
+  }
+
+  /**
+   * Where an owner's reply goes, as a label and never words (owner-replies design, "The
+   * classifier"): one call, not queued behind the writer, since the owner waits on it. Null when it
+   * fails, so the caller takes the place's default.
+   */
+  async route(input: RouteInput): Promise<Route | null> {
+    const log = this.deps.log ?? (() => {});
+    let prompt: string;
+    try {
+      prompt = (this.deps.routerPrompt ?? loadRouterPrompt)();
+      mkdirSync(this.deps.cwd, { recursive: true });
+    } catch (error) {
+      log(
+        `[Supervisor] the router can't run: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+    const result = await (this.deps.spawn ?? spawnClaude)(
+      this.deps.claudeCommand(),
+      aiArgs(ROUTER_MODEL, prompt, ROUTE_SCHEMA),
+      {
+        cwd: this.deps.cwd,
+        input: JSON.stringify(input),
+        timeoutMs: ROUTE_TIMEOUT_MS,
+        ...(this.deps.env === undefined ? {} : { env: this.deps.env }),
+      },
+    );
+    const why = result.timedOut
+      ? "timed out"
+      : result.code !== 0
+        ? `exited ${result.code}: ${result.stderr.trim().slice(0, 300)}`
+        : null;
+    const parsed = why === null ? parseOutput(result.stdout, routeSchema) : null;
+    if (parsed?.ok === true) return parsed.value;
+    log(`[Supervisor] the router's call failed: ${why ?? parsed?.error}`);
+    return null;
   }
 
   private async attempt(input: WriterInput, timeoutMs: number): Promise<WriterOutput | null> {

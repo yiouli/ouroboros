@@ -9,7 +9,7 @@ import { migrateFromPixieSwe } from "./migrate-pixie.js";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { abandonWork, getWork, listWork, renderWorkList, repoStateDir, startWork, takeSyncFailures, workForSession } from "./work.js";
+import { abandonWork, getWork, listWork, renderWorkList, repoStateDir, startWork, supervisorBlock, supervisorUnblock, takeSyncFailures, workForSession } from "./work.js";
 import { runHook } from "./hooks.js";
 import { mcpConfig, pluginRoot } from "./mcpconfig.js";
 import { unknownProsePaths } from "./discipline.js";
@@ -69,6 +69,8 @@ ob work <command>             the /ob:build record the supervisor reads (the age
   get <id>                    one record as JSON
   session <session-id>        the build in flight that Claude Code session belongs to, as JSON; exit 1 when none
   abandon <id>                the owner drops a build: it leaves the builds in flight and the supervisor stops watching it
+  block <id>                  the supervisor records "manual dive in needed" when its nudges don't get the build's session going
+  unblock <id>                the supervisor clears that blocker once the session works again
   dir                         this repo's state directory, where its records and run state live
 
 
@@ -531,6 +533,17 @@ function workCommand(cmd: string | undefined, rest: string[], io: Io): number {
     case "abandon": {
       if (!rest[0]) { io.err(USAGE); return 64; }
       io.out(`${abandonWork(rest[0]).id}: abandoned`);
+      return 0;
+    }
+    case "block": {
+      if (!rest[0]) { io.err(USAGE); return 64; }
+      io.out(`${rest[0]}: ${supervisorBlock(rest[0]).id} manual dive in needed`);
+      return 0;
+    }
+    case "unblock": {
+      if (!rest[0]) { io.err(USAGE); return 64; }
+      const b = supervisorUnblock(rest[0]);
+      io.out(`${rest[0]}: ${b ? `${b.id} cleared` : "no supervisor blocker open"}`);
       return 0;
     }
     default: io.err(USAGE); return 64;

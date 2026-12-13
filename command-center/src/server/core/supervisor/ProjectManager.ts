@@ -1,11 +1,12 @@
 import type { MirrorEntry } from "../chat/threads/transcriptEntries.ts";
 import { errorText } from "./common.ts";
-import { PASSING_ON } from "./OwnerThreads.ts";
 import type { Snapshot, WorkFacts } from "./Snapshot.ts";
 import type { SupervisorDb } from "./SupervisorDb.ts";
 
 /** What the supervisor sends a session as itself, such as a nudge: not the owner's words. */
 const SUPERVISOR = "From the command center's supervisor";
+/** How earlier releases opened the owner's words they passed on, still read in older transcripts. */
+export const PASSING_ON = "From the command center's supervisor, passing on the owner's words";
 
 /** One message of a build's conversation, as the z-project-manager skill reads it. */
 export type ConversationMessage = {

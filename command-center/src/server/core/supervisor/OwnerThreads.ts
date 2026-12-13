@@ -9,10 +9,10 @@ import {
   type WorkCard,
 } from "@pixie/command-center-relay";
 import type { MirrorEntry } from "../chat/threads/transcriptEntries.ts";
-import type { WriterWork } from "./ai.ts";
+import type { Route, RouteInput, WriterWork } from "./ai.ts";
 import type { CheckNotice } from "./Checks.ts";
 import { errorText, isWorkKey, lastActive, localTime } from "./common.ts";
-import { deliver, type DeliverDeps } from "./deliver.ts";
+import { type Delivery, deliver, type DeliverDeps } from "./deliver.ts";
 import { needCause, type Piece, pieces, sessionOf, type SupervisorEvent } from "./events.ts";
 import { shownOverview, workOf } from "./Reports.ts";
 import { DEFAULT_SETTINGS, type SupervisorSettings } from "./settings.ts";
@@ -21,7 +21,6 @@ import {
   EMPTY_SNAPSHOT,
   inProgress,
   openBlockers,
-  type SessionFacts,
   type WorkKey,
 } from "./Snapshot.ts";
 import type { SupervisorDb } from "./SupervisorDb.ts";
@@ -39,20 +38,43 @@ const RECENT_MESSAGE_CHARS = 2000;
 /** The `sent` row's work key for an answer about all the work. */
 const MACHINE_KEY = "machine";
 
-/** Every question or decision the supervisor passes to a session opens with this (implementation, "Messages to sessions"). */
-export const PASSING_ON = "From the command center's supervisor, passing on the owner's words";
-const ASK_TAIL =
-  "Answer in one short paragraph, which the supervisor passes back to the owner. Then carry on.";
+/** The supervisor's own question to a session opens with this, so the session knows who asks. */
+export const SUPERVISOR_ASKS = "From the command center's supervisor, asking for itself";
+const ASK_TAIL = "Answer in one short paragraph, which the supervisor reads. Then carry on.";
 
 /**
- * Whether the session waits for an approval only the owner can give, in its channel (supervisor
- * design, "Owner's questions and decisions"): a permission prompt or a question with buttons.
+ * The owner's words as a session gets them: unchanged, after one line naming the blocker they
+ * answer when the build has more than one open (owner-replies design, "Delivery to the session").
  */
-const waitsForOwnerApproval = (session: SessionFacts): boolean =>
-  session.status === "needs_approval";
+export const ownerText = (words: string, blocker: Blocker | undefined, open: number): string => {
+  if (blocker === undefined || open < 2) return words;
+  const first =
+    (blocker.question?.text ?? blocker.needs).split("\n").find((l) => l.trim() !== "") ?? "";
+  return `Re: your blocker "${first.trim()}":\n\n${words}`;
+};
 
-/** A decision as the session gets it: the owner's words unchanged. */
-export const decisionText = (words: string): string => `${PASSING_ON}:\n\n${words}`;
+/** Why a delivery didn't reach the session, as the thread says it. */
+const whyNot = (outcome: Exclude<Delivery, "sent" | "queued">): string =>
+  outcome === "not_running"
+    ? "no process runs it"
+    : "failed" in outcome
+      ? outcome.failed
+      : outcome.held_elsewhere;
+
+/** What the command center posts in a build's thread before the supervisor answers a reply the router sent it. */
+export const FROM_BUILD =
+  "I'm answering this myself, not the build's session, because it asks about more than that session knows.";
+
+/** A build as the router reads it: its key, its name and its open blockers, numbered from 1. */
+const routeBuild = (key: WorkKey, piece: Piece): RouteInput["builds"][number] => ({
+  key,
+  name: nameOf(piece),
+  blockers: openBlockers(piece.work).map((b, i) => ({
+    number: i + 1,
+    text: b.question?.text ?? b.needs,
+    options: b.question?.options ?? [],
+  })),
+});
 
 /** A Slack ts for a time in milliseconds. */
 const tsOf = (ms: number): string => `${Math.floor(ms / 1000)}.000000`;
@@ -83,15 +105,18 @@ export type OwnerThreadsDeps = {
     send: (sessionId: string, text: string, first: boolean) => Promise<void>;
     stop: (sessionId: string) => void;
   };
-  /** The runner, which takes the owner's words to a session as the supervisor's, resuming it when no process runs it. */
+  /** The runner, which takes the owner's words to a session as typed input, resuming it when no process runs it. */
   runner?: DeliverDeps["runner"] & { inTurn: (sessionId: string) => boolean };
+  /** Records the owner's words delivered to a session, so its dive shows them as the owner's. */
+  recordDelivery?: (sessionId: string, text: string) => void;
   /** Sends text to a session another program runs, such as a terminal, as a message between Claude Code sessions. */
   peers: DeliverDeps["peers"];
   /**
-   * The owner's words typed under a session's open request (GH-1017): an open question takes them as
+   * The owner's words for a session with an open request (GH-1017): an open question takes them as
    * its answer, an open permission is denied.
    */
   requests?: {
+    open: (sessionId: string) => boolean;
     typed: (
       sessionId: string,
       text: string,
@@ -112,8 +137,10 @@ export type OwnerThreadsDeps = {
   startSession?: (s: { dir: string; firstMessage: string }) => Promise<{ sessionId: string }>;
   /** The overview of all work from the latest snapshot; null before the first. */
   overview?: () => Overview | null;
-  /** Leaves a blocker the owner answered off its build's status message, or puts it back (GH-1135). */
-  answered?: (key: WorkKey, openedAt: string, on: boolean) => Promise<void>;
+  /** The router: where an owner's reply goes, as a label; null when it fails (owner-replies design). */
+  route?: (input: RouteInput) => Promise<Route | null>;
+  /** Redraws every place that shows the build's blockers, after its answer state changed. */
+  answerChanged?: (key: WorkKey) => Promise<void>;
 };
 
 /** The points a supervisor agent can watch a build reach (GH-1099), as the owner reads them. */
@@ -158,8 +185,7 @@ const reached = (
 export const RESUME_WORDS =
   "Please carry on with this work now. If something only I can do or approve stops you, or a question only I can answer, call work_block with what I do and why. Any other question is yours to decide: take the best option and carry on.";
 /** What Abandon passes on to the session, as the owner's words. */
-export const ABANDON_WORDS =
-  "The owner abandoned this work. Stop working on it, and end your turn.";
+export const ABANDON_WORDS = "I abandoned this work. Stop working on it, and end your turn.";
 
 /**
  * The owner's direct messages with the bot. Each thread has its own supervisor agent (GH-1099),
@@ -188,15 +214,19 @@ export class OwnerThreads {
   }
 
   /**
-   * Hands an owner's direct message to its thread's supervisor agent (GH-1099), unless it was
-   * already handled or it answers a build's open question. A thread's first message starts the
-   * agent; a later one resumes it when its process has ended.
+   * Routes an owner's direct message (owner-replies design, "Routing"), unless it was already
+   * handled: a reply to a build's open request, and one the router sends to a build's session, go
+   * to that session as the owner's words. Any other goes to its thread's supervisor agent
+   * (GH-1099): a thread's first message starts the agent; a later one resumes it when its process
+   * has ended.
    */
   async message(m: IncomingMessage): Promise<void> {
     const { db, agent } = this.deps;
     const root = m.thread.root ?? m.at.id;
     if (!db.markHandled(m.at.id, m.thread.root ?? null, this.now())) return;
     if (await this.answeredRequest(m, root)) return;
+    const routed = await this.routed(m, root);
+    if (routed === "session") return;
     // `enabled` is read at every message, so turning the supervisor on in supervisor.yaml applies at once.
     if (agent === undefined || !this.settings().enabled) {
       await this.post(
@@ -209,6 +239,7 @@ export class OwnerThreads {
     const sessionId = known ?? agent.newSessionId();
     if (known === null) db.addAgentThread(root, sessionId, this.now());
     const under = known === null && m.thread.root !== undefined ? this.under(m.thread.root) : "";
+    if (routed === "from_build") await this.post(FROM_BUILD, root);
     await this.status({ channel: m.thread.channel, root }, "is thinking…");
     try {
       await agent.send(sessionId, `${under}The owner wrote:\n\n${m.text}`, known === null);
@@ -219,6 +250,71 @@ export class OwnerThreads {
         root,
       );
     }
+  }
+
+  /**
+   * Where the router sends the owner's message (owner-replies design, "Routing"). In a build's
+   * thread it goes to the build's session unless the router plainly picks the supervisor, and
+   * there when the router fails or the supervisor is off. Elsewhere it goes to the supervisor
+   * unless the router names a build in progress it answers. `session` once delivered or refused
+   * there; `from_build` for a reply in a build's thread the supervisor takes.
+   */
+  private async routed(
+    m: IncomingMessage,
+    root: string,
+  ): Promise<"session" | "from_build" | "supervisor"> {
+    const all = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
+    // A build's thread is under its status message, or its blockers reply; later messages there may be about all the work.
+    const under = this.deps.db.sentRows().find((r) => r.ts === m.thread.root);
+    const key = under !== undefined && isWorkKey(under.work_key) ? under.work_key : null;
+    const build = key === null ? undefined : all.get(key);
+    const on = this.deps.agent !== undefined && this.settings().enabled;
+    const route = on ? this.deps.route : undefined;
+    if (key !== null && build !== undefined) {
+      const r =
+        route === undefined
+          ? null
+          : await route({
+              place: "build_thread",
+              message: m.text,
+              builds: [routeBuild(key, build)],
+            });
+      if (r?.to === "supervisor") return "from_build";
+      await this.answerInThread(m, root, key, build, r?.blocker ?? null);
+      return "session";
+    }
+    if (route === undefined) return "supervisor";
+    const builds = [...all].filter(([, p]) => p.work !== null && this.inProgress(p));
+    const r = await route({
+      place: "direct_message",
+      message: m.text,
+      builds: builds.map(([k, p]) => routeBuild(k, p)),
+    });
+    const named = builds.find(([k]) => k === r?.work);
+    if (r?.to !== "session" || named === undefined) return "supervisor";
+    await this.answerInThread(m, root, named[0], named[1], r.blocker);
+    return "session";
+  }
+
+  /**
+   * The owner's reply for the build `key`, as their words to its session: it answers the open
+   * blocker the router numbered, and none when the router named none or failed.
+   */
+  private async answerInThread(
+    m: IncomingMessage,
+    root: string,
+    key: WorkKey,
+    piece: Piece,
+    number: number | null,
+  ): Promise<void> {
+    const open = openBlockers(piece.work);
+    const blocker = number === null ? undefined : open[number - 1];
+    const reached = await this.toSession(m.text, root, piece, {
+      person: m.person,
+      relay: true,
+      ...(blocker === undefined ? {} : { answers: { key, blocker } }),
+    });
+    if (reached) await this.received(m);
   }
 
   /**
@@ -329,11 +425,40 @@ export class OwnerThreads {
   }
 
   /**
-   * Passes the owner's words, unchanged, to the session working on `piece`, saying under `root`
-   * how it went; the session's answer comes back under `root` too.
+   * The supervisor agent's own question to the session working on `piece` (owner-replies design,
+   * "The supervisor agent"): sent as the supervisor's, never as the owner's words, and the
+   * session's answer comes back under `root`. Says under `root` why not when it can't.
    */
-  passOn(words: string, root: string, piece: Piece): Promise<boolean> {
-    return this.decision(words, root, piece, false, true);
+  async askSession(question: string, root: string, piece: Piece): Promise<boolean> {
+    const name = dmNameOf(piece);
+    const session = sessionOf(piece);
+    const runner = this.deps.runner;
+    if (session === undefined || runner === undefined) {
+      await this.post(`No session works on ${name}, so I couldn't ask it.`, root);
+      return false;
+    }
+    const text = `${SUPERVISOR_ASKS}:\n\n${question}\n\n${ASK_TAIL}`;
+    const check = this.deps.db.addCheck({
+      sessionId: session.id,
+      workId: piece.work?.id ?? null,
+      reason: "owner_question",
+      text,
+      dueAt: this.now(),
+      thread: root,
+    });
+    const outcome = await deliver(
+      { runner, peers: this.deps.peers, log: this.deps.log },
+      session.id,
+      text,
+      true,
+    );
+    if (outcome === "sent" || outcome === "queued") {
+      this.deps.db.markSent(check, this.now(), "delivered");
+      return true;
+    }
+    this.deps.db.removeCheck(check);
+    await this.post(`I couldn't ask the session working on ${name}: ${whyNot(outcome)}.`, root);
+    return false;
   }
 
   /** Watches the build `key` reach `point` for the agent of the thread `root`; the watch's id. */
@@ -357,7 +482,7 @@ export class OwnerThreads {
   /** Abandon's path (GH-1017) for a supervisor agent: ob drops the build, and its session is told to stop. */
   async abandonWork(piece: Piece, root: string): Promise<boolean> {
     if (!(await this.dropBuild(piece, root))) return false;
-    await this.decision(ABANDON_WORDS, root, piece, true);
+    await this.toSession(ABANDON_WORDS, root, piece, { takeOver: true });
     return true;
   }
 
@@ -417,14 +542,15 @@ export class OwnerThreads {
   }
 
   /**
-   * Starts a session in the project named `picked` with `firstMessage`, and posts under `root` that
-   * it started, with Dive in; asks which project when none is named so. The new session's id, or null.
+   * Starts a build in the project named `picked`, a session whose first message is `/ob:build <task>`
+   * (GH-37), and posts under `root` that it started, with Dive in; asks which project when none is
+   * named so. The new session's id, or null.
    */
-  async startIn(picked: string, firstMessage: string, root: string): Promise<string | null> {
+  async startIn(picked: string, task: string, root: string): Promise<string | null> {
     const projects = this.deps.projects?.() ?? [];
     const startSession = this.deps.startSession;
     if (startSession === undefined || projects.length === 0) {
-      await this.post("No project is set up on this machine, so I can't start a session.", root);
+      await this.post("No project is set up on this machine, so I can't start a build.", root);
       return null;
     }
     const project = projects.find((p) => p.name === picked || p.dir === picked);
@@ -437,20 +563,18 @@ export class OwnerThreads {
     }
     let sessionId: string;
     try {
-      ({ sessionId } = await startSession({ dir: project.dir, firstMessage }));
+      ({ sessionId } = await startSession({ dir: project.dir, firstMessage: `/ob:build ${task}` }));
     } catch (error) {
-      await this.post(`I couldn't start the session: ${errorText(error)}.`, root);
+      await this.post(`I couldn't start the build: ${errorText(error)}.`, root);
       return null;
     }
-    const quoted = escapeMrkdwn(firstMessage)
+    const quoted = escapeMrkdwn(task)
       .split("\n")
       .map((l) => `> ${l}`)
       .join("\n");
-    await this.post(
-      `I started a session in *${escapeMrkdwn(project.name)}* with:\n${quoted}`,
-      root,
-      [{ action: "dive", label: "Dive in", value: sessionId, dive: true }],
-    );
+    await this.post(`I started a build in *${escapeMrkdwn(project.name)}* with:\n${quoted}`, root, [
+      { action: "dive", label: "Dive in", value: sessionId, dive: true },
+    ]);
     return sessionId;
   }
 
@@ -469,9 +593,8 @@ export class OwnerThreads {
   }
 
   /**
-   * A reply in a build's thread while its session waits on a request (GH-1017): it answers an open
-   * question; it denies an open permission, and then goes to the session as the owner's words.
-   * Whether the reply was handled.
+   * A reply in a build's thread while its session waits on a request (GH-1017): it goes to the
+   * session, which takes it as the request's answer. Whether the reply was handled.
    */
   private async answeredRequest(m: IncomingMessage, root: string): Promise<boolean> {
     const { db } = this.deps;
@@ -482,15 +605,10 @@ export class OwnerThreads {
         ? undefined
         : pieces(db.loadSnapshot() ?? EMPTY_SNAPSHOT).get(key);
     const session = piece === undefined ? undefined : sessionOf(piece);
-    if (piece === undefined || session === undefined) return false;
-    const done = await this.deps.requests.typed(session.id, m.text, m.person);
-    if (done === "none") return false;
-    if (done === "answered") {
+    if (piece === undefined || session === undefined || !this.deps.requests.open(session.id))
+      return false;
+    if (await this.toSession(m.text, root, piece, { person: m.person, relay: true }))
       await this.received(m);
-      await this.post(`I answered the session's question with your words.`, root);
-      return true;
-    }
-    if (await this.decision(m.text, root, piece, false, true)) await this.received(m);
     return true;
   }
 
@@ -564,15 +682,15 @@ export class OwnerThreads {
       const blocker = openBlockers(piece?.work ?? null).find((b) =>
         openedAt === undefined ? needCause(b) === found?.cause : b.opened_at === openedAt,
       );
-      return this.picked(Number(option[1]), key, blocker, root, piece);
+      return this.picked(Number(option[1]), key, blocker, root, piece, e.person);
     }
     if (e.action !== "resume" && e.action !== "abandon") return null;
     if (e.action === "abandon" && !(await this.dropBuild(piece, root))) return null;
-    const delivered = await this.decision(
+    const delivered = await this.toSession(
       e.action === "resume" ? RESUME_WORDS : ABANDON_WORDS,
       root,
       piece,
-      true,
+      { takeOver: true },
     );
     // The build is dropped either way once ob abandoned it; Resume stands only once delivered.
     if (!delivered && e.action === "resume") return null;
@@ -594,20 +712,27 @@ export class OwnerThreads {
   }
 
   /**
-   * Words the owner typed in an action's dialog: passed to the session working on the build, which
-   * answers in the thread of its status message `at`.
+   * Words the owner typed in an action's dialog: the answer to its blocker, opened at `openedAt`,
+   * for the session working on the build, which answers in the thread of its status message `at`.
    */
   async typed(e: {
     person: { id: string };
     at: { channel: string; id: string };
     workKey: string;
+    openedAt?: string;
     text: string;
   }): Promise<void> {
     const { db } = this.deps;
     if (this.deps.owners !== undefined && !this.deps.owners.includes(e.person.id)) return;
-    if (!isWorkKey(e.workKey)) return;
-    const piece = pieces(db.loadSnapshot() ?? EMPTY_SNAPSHOT).get(e.workKey);
-    await this.decision(e.text, e.at.id, piece, false, true);
+    const key = e.workKey;
+    if (!isWorkKey(key)) return;
+    const piece = pieces(db.loadSnapshot() ?? EMPTY_SNAPSHOT).get(key);
+    const blocker = openBlockers(piece?.work ?? null).find((b) => b.opened_at === e.openedAt);
+    await this.toSession(e.text, e.at.id, piece, {
+      person: e.person,
+      relay: true,
+      ...(blocker === undefined ? {} : { answers: { key, blocker } }),
+    });
   }
 
   /**
@@ -621,32 +746,41 @@ export class OwnerThreads {
     blocker: Blocker | undefined,
     root: string,
     piece: Piece | undefined,
+    person: { id: string },
   ): Promise<string | null> {
     const option = blocker?.question?.options[index];
     if (blocker === undefined || option === undefined) {
       await this.post("That blocker is already cleared, so I didn't pass your pick on.", root);
       return "_Already cleared._";
     }
-    await this.deps.answered?.(key, blocker.opened_at, true);
-    const words = `The owner answered your blocker's question: ${option}. Call work_unblock and carry on.`;
-    if (await this.decision(words, root, piece, true))
-      return `_You picked ${escapeMrkdwn(option)}._`;
-    await this.deps.answered?.(key, blocker.opened_at, false);
-    return null;
+    const delivered = await this.toSession(option, root, piece, {
+      person,
+      takeOver: true,
+      answers: { key, blocker },
+    });
+    return delivered ? `_You picked ${escapeMrkdwn(option)}._` : null;
   }
 
   /**
-   * Passes the owner's words to the session; with `takeOver`, as for Resume and Abandon, a session
-   * another program runs is taken over first (SV-R26). With `relay`, for words the owner typed, the
-   * session is asked to answer, and its answer comes back in `root` (GH-1017). Whether the words
-   * reached the session.
+   * The one way the owner's words reach the session working on `piece` (owner-replies design,
+   * "Delivery to the session"), saying under `root` how it went. With `person`, an open request
+   * takes them as its answer, the way a dive's answer does; otherwise the session gets them as
+   * typed input, unchanged. `answers` names the blocker they answer, whose answer state every place
+   * that shows it follows: sent, then delivered, or open again when they didn't reach the session.
+   * With `takeOver`, as for Resume and Abandon, a session another program runs is taken over first
+   * (SV-R26); with `relay`, the session's reply comes back under `root` (GH-1017). Whether the
+   * words reached the session.
    */
-  private async decision(
+  private async toSession(
     words: string,
     root: string,
     piece: Piece | undefined,
-    takeOver = false,
-    relay = false,
+    o: {
+      person?: { id: string };
+      answers?: { key: WorkKey; blocker: Blocker };
+      takeOver?: boolean;
+      relay?: boolean;
+    },
   ): Promise<boolean> {
     if (piece === undefined) {
       await this.post(
@@ -662,7 +796,7 @@ export class OwnerThreads {
       await this.post(`No session works on ${name}, so I couldn't pass it on.`, root);
       return false;
     }
-    if (takeOver && session.process === "elsewhere") {
+    if (o.takeOver === true && session.process === "elsewhere") {
       try {
         await runner.takeOver(session.id);
       } catch (error) {
@@ -673,54 +807,77 @@ export class OwnerThreads {
         return false;
       }
     }
-    // A permission prompt or a question with buttons: only the owner answers these, in the dive.
-    if (waitsForOwnerApproval(session)) {
-      await this.post(
-        `${name} waits for an approval only you can give. Give it in the session's dive, from Dive in in Browse sessions: the session takes it only from you there.`,
-        root,
-      );
-      return false;
+    const answers = o.answers;
+    if (answers !== undefined) await this.answerState(answers, words, "sent");
+    const reached = await this.reach(words, root, piece, session.id, runner, o);
+    if (answers !== undefined) await this.answerState(answers, words, reached ? "delivered" : null);
+    return reached;
+  }
+
+  /** Records the owner's answer to a blocker, or opens it again with null, and redraws what shows it. */
+  private async answerState(
+    a: { key: WorkKey; blocker: Blocker },
+    words: string,
+    state: "sent" | "delivered" | null,
+  ): Promise<void> {
+    if (state === null) this.deps.db.removeAnswer(a.key, a.blocker.opened_at);
+    else this.deps.db.setAnswer(a.key, a.blocker.opened_at, words, state, this.now());
+    await this.deps.answerChanged?.(a.key);
+  }
+
+  /** {@link toSession}'s delivery itself, past the checks on the piece and its session. */
+  private async reach(
+    words: string,
+    root: string,
+    piece: Piece,
+    sessionId: string,
+    runner: NonNullable<OwnerThreadsDeps["runner"]>,
+    o: { person?: { id: string }; answers?: { blocker: Blocker }; relay?: boolean },
+  ): Promise<boolean> {
+    const name = dmNameOf(piece);
+    if (o.person !== undefined && this.deps.requests?.open(sessionId) === true) {
+      const done = await this.deps.requests.typed(sessionId, words, o.person);
+      if (done === "answered") {
+        await this.post(`I answered the session's question with your words.`, root);
+        return true;
+      }
     }
-    const midTurn = runner.inTurn(session.id);
-    const passed = relay ? `${decisionText(words)}\n\n${ASK_TAIL}` : decisionText(words);
-    const check = relay
-      ? this.deps.db.addCheck({
-          sessionId: session.id,
-          workId: piece.work?.id ?? null,
-          reason: "owner_decision",
-          text: passed,
-          dueAt: this.now(),
-          thread: root,
-        })
-      : null;
+    const text = ownerText(words, o.answers?.blocker, openBlockers(piece.work).length);
+    const midTurn = runner.inTurn(sessionId);
+    const check =
+      o.relay === true
+        ? this.deps.db.addCheck({
+            sessionId,
+            workId: piece.work?.id ?? null,
+            reason: "owner_decision",
+            text,
+            dueAt: this.now(),
+            thread: root,
+          })
+        : null;
     const outcome = await deliver(
       { runner, peers: this.deps.peers, log: this.deps.log },
-      session.id,
-      passed,
+      sessionId,
+      text,
       true,
+      "chat",
     );
+    const reached = outcome === "sent" || outcome === "queued";
+    if (reached) this.deps.recordDelivery?.(sessionId, text);
     if (check !== null) {
-      if (outcome === "sent" || outcome === "queued")
-        this.deps.db.markSent(check, this.now(), "delivered");
+      if (reached) this.deps.db.markSent(check, this.now(), "delivered");
       else this.deps.db.removeCheck(check);
     }
-    let text: string;
+    let line: string;
     if (outcome === "sent")
-      text = midTurn
+      line = midTurn
         ? `Delivered to the session working on ${name}. It's mid-turn, so it takes your message when its current turn ends.`
         : `Delivered to the session working on ${name}.`;
     else if (outcome === "queued")
-      text = `Queued for the session working on ${name}: every place for a running session is taken, so it starts when one frees.`;
-    else
-      text = `I couldn't pass it on to the session working on ${name}: ${
-        outcome === "not_running"
-          ? "no process runs it"
-          : "failed" in outcome
-            ? outcome.failed
-            : outcome.held_elsewhere
-      }.`;
-    await this.post(text, root);
-    return outcome === "sent" || outcome === "queued";
+      line = `Queued for the session working on ${name}: every place for a running session is taken, so it starts when one frees.`;
+    else line = `I couldn't pass it on to the session working on ${name}: ${whyNot(outcome)}.`;
+    await this.post(line, root);
+    return reached;
   }
 
   /**

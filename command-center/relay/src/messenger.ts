@@ -92,7 +92,7 @@ export interface MessengerHandlers {
   onDmButtonClicked(e: { person: PersonRef; action: string; value: string; at: MessageRef; settle: (done: string | null) => Promise<void> }): void;
   /** Stop it and send (`confirm`) or Cancel on a take-over question; the command center checks the person is an owner. */
   onTakeOverAnswered(e: { person: PersonRef; sessionId: string; at: MessageRef; confirm: boolean }): void;
-  /** `/ob-status` was typed, anywhere: the overview opens in a modal, or the note goes back to the person alone. */
+  /** `/ob-status` was typed, anywhere, or Open status dashboard clicked: the overview opens in a modal, or the note goes back to the person alone. */
   onStatusAsked(e: { person: PersonRef }): StatusReply;
   /** Dive in on a build's status message, an overview row, a reply or a dialog: the owner wants the session's live conversation; `push` when the click came from a dialog. */
   onDiveClicked?(e: { person: PersonRef; sessionId: string; at: MessageRef; trigger: Trigger; push: boolean }): void;
@@ -103,7 +103,7 @@ export interface MessengerHandlers {
   /** Open on an action of a build's status message; `at` is the status message, `index` the action's place on it. */
   onActionClicked?(e: { person: PersonRef; at: MessageRef; index: number; trigger: Trigger }): void;
   /** Words the owner typed in an action's dialog and sent, for the build `workKey`, whose status message is `at`. */
-  onActionReplied?(e: { person: PersonRef; at: MessageRef; workKey: string; text: string }): void;
+  onActionReplied?(e: { person: PersonRef; at: MessageRef; workKey: string; openedAt?: string; text: string }): void;
 }
 
 export type ChannelRef = { id: string };
@@ -192,7 +192,13 @@ export interface WorkCard {
 }
 
 /** What stops a build on the owner: a blocker it recorded, a session's pending prompt or question, or a session the supervisor couldn't get going. */
-export type CardAction = { kind: "need" | "request" | "cannot_resume"; title: string; item: BlockerItem };
+export type CardAction = {
+  kind: "need" | "request" | "cannot_resume";
+  title: string;
+  item: BlockerItem;
+  /** A blocker's `opened_at`, which names it to the words typed in its dialog. */
+  openedAt?: string;
+};
 
 /** One action's dialog: `at` is the build's status message, whose thread the dialog's clicks and words reply in. */
 export interface ActionView {
@@ -216,6 +222,8 @@ export interface BlockerItem {
   actions: string;
   why: string | null;
   question: { text: string; options: DmButton[] } | null;
+  /** The owner answered it with `words`: `delivered` once the session has them. Its buttons are gone meanwhile. */
+  answered?: { words: string; delivered: boolean };
 }
 
 /** One row of the work overview. */
@@ -255,4 +263,5 @@ export type ChatMessage =
   | { kind: "workCard"; card: WorkCard }
   /** The reply under a build's status message when its session stopped on blockers; `mention` is the person notified. `closed` replaces the buttons once the session works again. */
   | { kind: "blockers"; mention: string; name: string; blockers: BlockerItem[]; closed?: string }
-  | { kind: "overview"; overview: Overview };
+  /** `dashboard`: the morning summary's overview, whose Open status dashboard button opens the live one, as `/ob-status` does. */
+  | { kind: "overview"; overview: Overview; dashboard?: true };

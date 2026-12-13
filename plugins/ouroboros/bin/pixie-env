@@ -9279,6 +9279,13 @@ var init_config = __esm({
 
 // src/protocol/ipc.ts
 import { createConnection } from "node:net";
+function within(p5, ms, late) {
+  let timer;
+  const expired = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(late()), ms);
+  });
+  return Promise.race([p5, expired]).finally(() => clearTimeout(timer));
+}
 function onMessages(socket, handler, onBad) {
   let buf2 = "";
   socket.setEncoding("utf8");
@@ -9307,12 +9314,13 @@ function onMessages(socket, handler, onBad) {
 function send(socket, msg) {
   if (!socket.destroyed) socket.write(JSON.stringify(msg) + "\n");
 }
-var UP_WAIT_MAX_S, WAIT_MAX_S, IpcError, EnvdClient;
+var UP_WAIT_MAX_S, WAIT_MAX_S, SECRET_CALL_MS, IpcError, EnvdClient;
 var init_ipc = __esm({
   "src/protocol/ipc.ts"() {
     "use strict";
     UP_WAIT_MAX_S = 600;
     WAIT_MAX_S = 3600;
+    SECRET_CALL_MS = 45e3;
     IpcError = class extends Error {
       constructor(code, message, needsHuman) {
         super(message);
@@ -88823,7 +88831,8 @@ var init_client7 = __esm({
         return this.d.control.grant(target, verbs);
       }
       /** The session to a project's executor, opened with the first grant it needs. */
-      async session(project, first) {
+      async session(project, first, step) {
+        step(`asking the control plane where ${project} runs`);
         const ex = await this.executor(project);
         const live = this.sessions.get(ex.id);
         if (live) {
@@ -88832,11 +88841,14 @@ var init_client7 = __esm({
           this.sessions.delete(ex.id);
         }
         const opening = (async () => {
+          step("asking the control plane for a grant");
           const g9 = await this.grant(first.target, first.verbs);
           const grants = { list: [g9.token], at: /* @__PURE__ */ new Map([[first.key, { index: 0, expiresAt: g9.expiresAt, target: first.target, verbs: first.verbs }]]), pending: /* @__PURE__ */ new Map() };
           const executorKey = Buffer.from(ex.relayKey, "base64");
           await this.d.sawKey?.(ex.id, fingerprint(executorKey));
-          const s3 = await openSession(await this.dialWhenLinked(ex.brokerUrl, ex.id), {
+          const wire = await this.dialWhenLinked(ex.brokerUrl, ex.id, step);
+          step("opening the encrypted session with the project's executor");
+          const s3 = await openSession(wire, {
             key: this.d.key,
             executorKey,
             pinned: this.d.pinned(),
@@ -88858,31 +88870,35 @@ var init_client7 = __esm({
        * plane, which runs the broker, comes back (acceptance check 12 dialled 20 s after check 11's restart, live run 3).
        * A dial waits that out, a minute by default; any other failure, or one past the wait, is the caller's.
        */
-      async dialWhenLinked(brokerUrl, executorId) {
+      async dialWhenLinked(brokerUrl, executorId, step) {
         const until = this.d.now() + (this.d.brokerWaitMs ?? 6e4);
+        step("reaching the project's executor through the broker");
         for (let wait = 1e3; ; wait = Math.min(wait * 2, 1e4)) {
           try {
             return await this.d.dial(brokerUrl, executorId);
           } catch (e9) {
             if (!/the broker answered 503\b/.test(String(e9?.message ?? e9)) || this.d.now() + wait > until) throw e9;
+            step("waiting for the broker to link the project's executor (it answers 503 until then)");
             await new Promise((r9) => setTimeout(r9, wait));
           }
         }
       }
       /** A stream for this verb, under the grant for its env (or project), asked for when the session lacks one. */
-      async stream(verb, project, env3, args) {
+      async stream(verb, project, env3, args, step = () => {
+      }) {
         const admin = ADMIN_VERBS.includes(verb);
         const own = SECRETS_VERBS.includes(verb);
         const scope = env3 && !PROJECT_VERBS.includes(verb) && !own ? { project, env: env3 } : { project };
         const verbs = own ? SECRETS_VERBS : admin ? ADMIN_VERBS : scope.env ? ENV_VERBS : PROJECT_VERBS;
         const key = `${scope.project}|${scope.env ?? ""}|${own ? "secrets" : admin ? "admin" : ""}`;
         try {
-          const { s: s3, grants } = await this.sessionWhereItRuns(project, { key, target: scope, verbs });
+          const { s: s3, grants } = await this.sessionWhereItRuns(project, { key, target: scope, verbs }, step);
           let g9 = grants.at.get(key);
           if (!g9 || own || g9.expiresAt - this.d.now() < RENEW_BEFORE_MS) {
             let p5 = grants.pending.get(key);
             if (!p5) {
               p5 = (async () => {
+                step("asking the control plane for a grant");
                 const fresh = await this.grant(scope, verbs);
                 const old = grants.at.get(key);
                 const index = old ? old.index : grants.list.push(fresh.token) - 1;
@@ -88902,34 +88918,36 @@ var init_client7 = __esm({
         }
       }
       /** The session to the project's executor. When the one held can't be reached, asks once where the project runs now. */
-      async sessionWhereItRuns(project, first) {
+      async sessionWhereItRuns(project, first, step) {
         const held = await this.executor(project);
         try {
-          return await this.session(project, first);
+          return await this.session(project, first, step);
         } catch (e9) {
           this.forget(project);
           const now = await this.executor(project).catch(() => held);
           if (now.id === held.id) throw e9;
-          return this.session(project, first);
+          return this.session(project, first, step);
         }
       }
       /**
        * One JSON call. An executor that answers that the grant is for another executor no longer runs the project: the
        * call asks where it runs now and is made once more, there.
        */
-      async call(verb, project, env3, args, body) {
+      async call(verb, project, env3, args, body, step = () => {
+      }) {
         try {
-          return await this.callOnce(verb, project, env3, args, body);
+          return await this.callOnce(verb, project, env3, args, body, step);
         } catch (e9) {
           if (!(e9 instanceof IpcError) || !/this grant is for another executor/.test(e9.message)) throw e9;
           this.forget(project);
-          return this.callOnce(verb, project, env3, args, body);
+          return this.callOnce(verb, project, env3, args, body, step);
         }
       }
       /** OPEN with its arguments (and a body), then the executor's `{ result }` or `{ error }`. */
-      async callOnce(verb, project, env3, args, body) {
-        const s3 = await this.stream(verb, project, env3, args);
+      async callOnce(verb, project, env3, args, body, step) {
+        const s3 = await this.stream(verb, project, env3, args, step);
         s3.end(body ? Buffer.from(body) : void 0);
+        step("waiting for the project's executor to answer");
         let out;
         try {
           out = JSON.parse((await readAll(s3)).toString() || "{}");
@@ -89019,14 +89037,14 @@ var init_client7 = __esm({
         return this.stream("ssh", t.project, envId, { argv });
       }
       /** Sets a project's secret on its executor. The value travels as the stream's body, inside the relay's encryption. */
-      secretSet(project, name, value) {
-        return this.call("secrets", project, null, { op: "set", name }, value);
+      secretSet(project, name, value, step) {
+        return this.call("secrets", project, null, { op: "set", name }, value, step);
       }
-      secretList(project) {
-        return this.call("secrets", project, null, { op: "list" });
+      secretList(project, step) {
+        return this.call("secrets", project, null, { op: "list" }, void 0, step);
       }
-      secretRemove(project, name) {
-        return this.call("secrets", project, null, { op: "remove", name });
+      secretRemove(project, name, step) {
+        return this.call("secrets", project, null, { op: "remove", name }, void 0, step);
       }
       syncPlan(project) {
         return this.call("source", project, null, { op: "syncPlan" });
@@ -89503,6 +89521,7 @@ ${USAGE}`);
 
 ${USAGE}`);
 }
+var ENVD_WAIT_MS = SECRET_CALL_MS + 1e4;
 async function secretCommand(p5, io) {
   let call;
   try {
@@ -89517,7 +89536,8 @@ async function secretCommand(p5, io) {
     io.err(`no token: set PIXIE_ENV_TOKEN or start envd once to create ${paths.cliToken}`);
     return 2;
   }
-  const client = await connect2(paths.socket, token, io);
+  const late = () => new Error(`envd didn't answer within ${ENVD_WAIT_MS / 1e3} s; its log is ${paths.log}`);
+  const client = await within(connect2(paths.socket, token, io), ENVD_WAIT_MS, late).catch((e9) => (io.err(e9.message), null));
   if (!client) return 1;
   if (call.method === "secret.set") {
     try {
@@ -89529,8 +89549,8 @@ async function secretCommand(p5, io) {
     }
   }
   try {
-    const res = await callWaiting(client, call, () => {
-    });
+    const res = await within(callWaiting(client, call, () => {
+    }), ENVD_WAIT_MS, late);
     if (call.method === "secret.list") io.out(res.names.length ? res.names.join("\n") : `no secrets in ${res.project}`);
     else if (call.method === "secret.remove") io.out(res.removed ? `removed ${res.name} from ${res.project}` : `${res.project} has no secret ${res.name}`);
     else io.out(`set ${res.name} in ${res.project}; environments get it from their next pixie-env up`);
