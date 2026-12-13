@@ -56,7 +56,7 @@
     {
       "id": "C9",
       "text": "The answer state survives a restart. Verified with a SupervisorDb unit test that reopens the database and reads the answered blocker back, and live: after restarting the copy, the status card still shows the blocker as answered.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C10",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:35:59.590Z"
+  "updated_at": "2026-12-13T01:46:06.886Z"
 }
