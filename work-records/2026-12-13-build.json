@@ -36,7 +36,7 @@
     {
       "id": "C5",
       "text": "Answering a blocker any way marks it answered on every place that shows it at once. Verified live, for an option click, dialog text and a thread reply in turn: within 10 seconds the status card, the blockers message in the thread and a newly opened dialog all show the blocker as answered with the owner's words and no option buttons, and the overview no longer counts it as waiting on the owner.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C6",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:54:09.631Z"
+  "updated_at": "2026-12-13T01:54:09.744Z"
 }
