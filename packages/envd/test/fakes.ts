@@ -271,8 +271,11 @@ export class FakeRuntime implements Runtime {
   }
   /** The allow list each boot's compile carried, for the rendered policy check. */
   upPolicies: (CompiledEnv["policy"] | undefined)[] = [];
-  async up(_h: RuntimeHandle, c: CompiledEnv, req: { generation: number }, ctx: StepContext): Promise<BootTicket> {
+  /** The services each boot named to compose up; undefined is every service. */
+  readonly upServices: (string[] | undefined)[] = [];
+  async up(_h: RuntimeHandle, c: CompiledEnv, req: { generation: number; services?: string[] }, ctx: StepContext): Promise<BootTicket> {
     this.hit("up", req.generation);
+    this.upServices.push(req.services);
     this.upPolicies.push(c.policy);
     if (this.hold.up) await abortable(this.hold.up, ctx.signal);
     const bootId = `boot-${this.calls.length}`;
@@ -718,7 +721,7 @@ export function harness(opts: HarnessOptions = {}) {
   });
   /** env_up as the local API runs it: the worktree becomes metadata, then the control plane decides (design §5.12). */
   const local = Object.assign(localProjects, {
-    up: async (principal: string, req: { worktree?: string; name?: string; project?: string; runtime?: string; hold?: string; public?: boolean }, guard?: Parameters<Controller["up"]>[2]) =>
+    up: async (principal: string, req: { worktree?: string; name?: string; project?: string; runtime?: string; hold?: string; public?: boolean; services?: string[] }, guard?: Parameters<Controller["up"]>[2]) =>
       controller.up(principal, await localProjects.prepareUp(req), guard),
   });
   const control = new InProcessControl({ controller, store: controlStore, clock, images, projects: () => [project, ...projects], executorId: "agent-1" });

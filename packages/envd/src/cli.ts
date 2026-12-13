@@ -12,7 +12,9 @@ export const USAGE = `usage: pixie-env <command> [args]
 
   --version                        the envd version
 
-  up [--name N] [--runtime R] [--project P] [--wait SECONDS] [--hold 3d]   bring up the env for this worktree
+  up [--name N] [--runtime R] [--project P] [--wait SECONDS] [--hold 3d] [--services A,B]
+                                   bring up the env for this worktree; --services starts only those
+                                   services and what they depend on
   status [ENV]                     phase, services, urls and whether the env is behind
   wait ENV [--until ready|sleeping|destroyed] [--timeout S]
   ls [--json]                      envs this token can see (also: list); --json prints them as one JSON array
@@ -112,7 +114,7 @@ export function toCall(argv: string[], cwd: string): { method: Method; params: P
     case "up":
       return call("env.up", { worktree: cwd, ...(p.flags.name ? { name: p.flags.name } : {}), ...(p.flags.runtime ? { runtime: p.flags.runtime } : {}),
         ...(p.flags.project ? { project: p.flags.project } : {}), ...(p.flags.wait ? { waitSeconds: Number(p.flags.wait) } : {}),
-        ...(p.flags.hold ? { hold: p.flags.hold } : {}) });
+        ...(p.flags.hold ? { hold: p.flags.hold } : {}), ...(p.flags.services ? { services: p.flags.services.split(",").filter(Boolean) } : {}) });
     case "status":
       return call("env.status", env ? { env } : { worktree: cwd });
     case "wait":

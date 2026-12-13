@@ -33,7 +33,7 @@ export const IMAGE_METHODS: readonly Method[] = [
 /** Parameters per method. `env` is an env id or slug. */
 export interface Params {
   /** hold: a duration such as 2h or 3d, how long the env outlives its machine's last renewal (design §12.5). */
-  "env.up": { worktree?: string; name?: string; project?: string; runtime?: string; waitSeconds?: number; hold?: string; public?: boolean };
+  "env.up": { worktree?: string; name?: string; project?: string; runtime?: string; waitSeconds?: number; hold?: string; public?: boolean; services?: string[] };
   "env.wait": { env: string; until: "ready" | "sleeping" | "destroyed"; timeoutSeconds: number };
   "env.status": { env?: string; worktree?: string };
   "env.logs": { env: string; service?: string; since?: number; tail?: number; grep?: string };
