@@ -113,11 +113,25 @@
       },
       "opened_at": "2026-12-13T02:16:00.863Z",
       "cleared_at": "2026-12-13T03:15:47.670Z"
+    },
+    {
+      "id": "B2",
+      "needs": "Pick an option below. If you pick posting the screenshots, also run `gh image check-token` in a terminal on this machine and sign in to github.com in the browser it opens, then reply \"signed in\".",
+      "why": "Pull request #45 already shows every live result as a table, but has no screenshots. Two things stop the upload. yiouli/ouroboros is public, so anyone can see an uploaded screenshot, and it can't be deleted. ob's upload script refuses a public repository unless you choose to publish. Separately, gh image has no signed-in session on this machine (\"session token is empty\"), and only you can sign in. The extension is installed. Its \"missing\" message comes from a bug in the script.",
+      "question": {
+        "text": "The repository is public, and an uploaded screenshot can't be deleted. Should pull request #45 get its four test Slack screenshots, or go ready with the tables alone?",
+        "options": [
+          "Mark it ready with the tables alone",
+          "Post the screenshots publicly (needs your gh image sign-in)"
+        ]
+      },
+      "opened_at": "2026-12-13T03:15:47.758Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T03:15:47.670Z"
+  "updated_at": "2026-12-13T03:15:47.758Z"
 }
