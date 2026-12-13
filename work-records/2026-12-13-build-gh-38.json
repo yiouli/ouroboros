@@ -8,13 +8,54 @@
   "stage": "setting_criteria",
   "requirements": "Problem: the supervisor's headline status for a build (status card, overview, dive header) says \"in progress\" for any build that is not delivered or abandoned. An idle session with no blocker therefore shows in progress, and a working session can show blocked when its ticket has two work records (the card reads one record's sessions; seen on GH-1124). The failed-nudge state is only a flag in the supervisor's own database, shown as Error, which flaps open and closed every 2 minutes for hours.\nUsers: the project owner reading the supervisor in Slack and the command center's web app.\nGoals (SV-R74..SV-R77, SV-R40 changed): in progress only while a session of the build is working; blocked when none is working and the build has an open blocker (also usage limit or a prompt waiting on the owner); when nudges fail the supervisor records a \"manual dive in needed\" blocker on the work record and removes it once a session works again; card, overview and dive header share one headline; display unchanged. Defaults GH-38-D2..D8 (in progress while still nudging; any session of any record of the ticket counts; Error mark when the manual-dive blocker is the only one; within a minute).\nOut of scope: changing the display, the nudge timings, or the morning summary's sections.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "Working beats blocker: in the run-command-center copy, a build whose work record holds an open blocker while one of its sessions is working shows In Progress on its Slack status card, in the Slack overview and in the web app's project overview. Verified by the driver writing such a record and screenshotting all three.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Blocked: in the copy, a build with no working session and an open blocker in its work record shows Waiting on You on its status card, in both overviews and on the card the dive shows. Verified by screenshots.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "Two records for one ticket (the GH-1124 case): when the newer record holds a blocker and the older record's session is working, the status card shows In Progress. Verified by a supervisor test built from that snapshot shape, failing before the change, and by the driver in the copy.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "Failed nudges become a blocker: when the nudges do not get a stopped session going, `ob work get <id>` shows a \"manual dive in needed\" blocker on the build's record, the status card shows Error, and until then the card shows In Progress. Verified by a supervisor test that runs the snapshots and nudge clock through the real rules, and in the copy by the supervisor's blocker write on a seeded record.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "The manual-dive blocker clears and does not flap: once a session of the build works again the supervisor removes the blocker and the card shows In Progress; over a run of snapshots where the session starts and stops repeatedly, the supervisor posts at most one Session can't be got going message. Verified by a supervisor test that fails on today's code.",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "The supervisor's record command: `ob work block <id>` adds a manual-dive blocker to a work record and `ob work unblock <id>` removes it; neither touches any other blocker, and running either twice changes nothing more. Verified by running both commands on a real record and printing `ob work get <id>` after each.",
+      "status": "pending"
+    },
+    {
+      "id": "C7",
+      "text": "Upgrade: a failed-nudge flag still open in the supervisor's database when the new version starts becomes a manual-dive blocker on the build's record once, and the flag is closed. Verified by a supervisor test on a database holding an open flag.",
+      "status": "pending"
+    },
+    {
+      "id": "C8",
+      "text": "check-command-center and check-ob pass on each pull request's branch and again on main after merge.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 8,
     "tasks": 0
   },
-  "updated_at": "2026-12-13T00:15:06.444Z"
+  "updated_at": "2026-12-13T00:15:48.161Z"
 }
