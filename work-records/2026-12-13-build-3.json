@@ -74,10 +74,18 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/49"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "1. Review and merge https://github.com/yiouli/ouroboros/pull/49 into dev with a merge commit. 2. Tell this session it merged, so it can check the result on dev: the bundles workflow should run on dev and commit fresh bundles there.",
+      "why": "Every completion criterion passed on the branch, and the owner merges every pull request into dev, so only the owner can land it. Until it merges, dev keeps the old flow: bundles still commit to main, and builds can still open pull requests against main.",
+      "opened_at": "2026-12-13T08:28:54.326Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 6,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T08:28:48.566Z"
+  "updated_at": "2026-12-13T08:28:54.326Z"
 }
