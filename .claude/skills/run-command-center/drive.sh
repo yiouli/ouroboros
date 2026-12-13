@@ -208,10 +208,12 @@ replies thread blocker-1-ask "$Q4" "what else is running on this machine?" || fa
 answer=""
 for _ in $(seq 1 60); do
   answer=$(slack_of "$B1" | grep "^reply " | tail -1 | sed 's/^reply //' | jq -r '.text // ""') || answer=""
-  case "$answer" in ""|*"Delivered to the session"*|*"drop the old table"*|*"what else is running"*) answer=""; sleep 3 ;; *) break ;; esac
+  case "$answer" in ""|*"Delivered to the session"*|*"drop the old table"*|*"what else is running"*|*"answering this myself"*) answer=""; sleep 3 ;; *) break ;; esac
 done
 [ -n "$answer" ] || fail "the supervisor didn't answer the thread's question within 3 minutes"
 echo "the supervisor answered in build $NONCE-1's thread: $answer"
+shows "$B1" reply "I'm answering this myself, not the build's session" || fail "build $NONCE-1's thread doesn't say the supervisor answers the question"
+echo "build $NONCE-1's thread says: I'm answering this myself, not the build's session"
 [ "$(said)" = "drop the old table" ] || fail "the question about the machine reached build $NONCE-1's session"
 # A restart keeps the answer: the next snapshot redraws the status message from what the supervisor stored.
 cc_slack "$ENV" on > /dev/null
