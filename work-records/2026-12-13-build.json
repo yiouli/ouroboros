@@ -41,7 +41,7 @@
     {
       "id": "C6",
       "text": "A failed delivery puts the blocker back everywhere. Verified with a unit test in OwnerThreads.test.ts where the runner refuses the send: the answer state returns to open and the status card, the blockers message and the dialog show the blocker with its buttons again; and live on the driver's second build, whose session nobody runs and whose folder is missing, after clicking Staging.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C7",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:22:12.773Z"
+  "updated_at": "2026-12-13T01:22:12.854Z"
 }
