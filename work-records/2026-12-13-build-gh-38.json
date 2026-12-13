@@ -27,7 +27,7 @@
     {
       "id": "C11",
       "text": "Two records for one ticket (the GH-1124 case): when the newer record holds a blocker and the older record's session is working, the status card shows In Progress. Verified by a supervisor test built from that snapshot shape, failing before the change, and in the copy.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C12",
@@ -90,5 +90,5 @@
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:06:12.076Z"
+  "updated_at": "2026-12-13T01:06:12.160Z"
 }
