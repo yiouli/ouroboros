@@ -34,7 +34,7 @@ try {
     await page.screenshot({ path: `${out}/slack-${name}.png` });
     throw new Error(`slack ${name}: no status message with "${question}" within 180 s; see ${out}/slack-${name}.png`);
   }
-  await card.evaluate((m) => m.scrollIntoView({ block: "end" }));
+  await card.scrollIntoViewIfNeeded();
   if (how === "dialog") {
     await card.getByRole("button", { name: "Open" }).click();
     const dialog = page.getByRole("dialog").filter({ hasText: question });

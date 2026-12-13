@@ -205,15 +205,18 @@ echo "build $NONCE-1's session got exactly: drop the old table"
 shows "$B1" card "Answered: “drop the old table”" || fail "build $NONCE-1's status message doesn't show the thread reply's answer"
 # A reply asking about the whole machine goes to the supervisor, which says it answered itself.
 replies thread blocker-1-ask "$Q4" "what else is running on this machine?" || fail "the second thread step failed (above)"
+# The command center says in the thread that the supervisor answers, and the supervisor's answer follows that line.
+ANSWERING="I'm answering this myself, not the build's session"
 answer=""
 for _ in $(seq 1 60); do
-  answer=$(slack_of "$B1" | grep "^reply " | tail -1 | sed 's/^reply //' | jq -r '.text // ""') || answer=""
-  case "$answer" in ""|*"Delivered to the session"*|*"drop the old table"*|*"what else is running"*|*"answering this myself"*) answer=""; sleep 3 ;; *) break ;; esac
+  thread=$(slack_of "$B1" | grep "^reply " | sed 's/^reply //' | jq -r '.text // "" | gsub("\n"; " ")') || thread=""
+  answer=$(printf '%s\n' "$thread" | sed -n "/^$ANSWERING/{n;p;q}")
+  [ -n "$answer" ] && break
+  sleep 3
 done
-[ -n "$answer" ] || fail "the supervisor didn't answer the thread's question within 3 minutes"
+[ -n "$answer" ] || fail "build $NONCE-1's thread has no \"$ANSWERING\" line followed by the supervisor's answer within 3 minutes; the thread: $thread"
+echo "build $NONCE-1's thread says: $ANSWERING, because it asks about more than that session knows."
 echo "the supervisor answered in build $NONCE-1's thread: $answer"
-shows "$B1" reply "I'm answering this myself, not the build's session" || fail "build $NONCE-1's thread doesn't say the supervisor answers the question"
-echo "build $NONCE-1's thread says: I'm answering this myself, not the build's session"
 [ "$(said)" = "drop the old table" ] || fail "the question about the machine reached build $NONCE-1's session"
 # A restart keeps the answer: the next snapshot redraws the status message from what the supervisor stored.
 cc_slack "$ENV" on > /dev/null
