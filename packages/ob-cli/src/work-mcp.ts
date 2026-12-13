@@ -7,7 +7,7 @@
 import { createInterface } from "node:readline";
 import { ProfileError } from "./profile.js";
 import {
-  addDesign, addPr, AGENT_STAGES, KINDS, block, CRITERION_RESULTS, setCriteria, setRequirements, setStage, setTaskState, setTasks,
+  addDesign, addPr, AGENT_STAGES, KINDS, block, CRITERION_RESULTS, openWorktree, setCriteria, setRequirements, setStage, setTaskState, setTasks,
   startWork, takeSyncFailures, TASK_STATES, unblock, verifyCriterion,
 } from "./work.js";
 
@@ -25,15 +25,18 @@ export interface Tool { name: string; description: string; inputSchema: object; 
 export const TOOLS: Tool[] = [
   {
     name: "work_start",
-    description: "Start this build's work record, which the supervisor reads to tell the owner how the build goes. When this session already has a build in flight, returns that one instead, with the ids of its criteria, tasks and open blockers.",
+    description: "Start this build's work record, which the supervisor reads to tell the owner how the build goes, and, for a build, make its worktree: a new branch cut from origin/<source_control.trunk>, beside the main checkout. Work in that worktree from then on. When this session already has a build in flight, returns that one instead, with its worktree and the ids of its criteria, tasks and open blockers.",
     inputSchema: input({
       ticket: STR("The build's ticket, such as GH-912, when it has one"),
       kind: ENUM(KINDS, "setup for a /ob:hello setup; build, the default, for anything else"),
     }, []),
     run: (a) => {
       const rec = startWork(typeof a.ticket === "string" && a.ticket ? a.ticket : undefined, undefined, undefined, undefined, a.kind ?? "build");
+      // A worktree ob can't make leaves the record started, with the reason, so the agent can show it to the owner.
+      let worktree: object | undefined;
+      if (rec.kind !== "setup") try { worktree = openWorktree(); } catch (e) { worktree = { error: e instanceof Error ? e.message : String(e) }; }
       return {
-        id: rec.id, stage: rec.stage, ticket: rec.ticket ?? null, ...(rec.kind ? { kind: rec.kind } : {}),
+        id: rec.id, stage: rec.stage, ticket: rec.ticket ?? null, ...(rec.kind ? { kind: rec.kind } : {}), ...(worktree ? { worktree } : {}),
         criteria: rec.criteria.map(({ id, text, status }) => ({ id, text, status })),
         tasks: rec.tasks.map(({ id, title, state }) => ({ id, text: title, state })),
         blockers: rec.blockers.filter((b) => b.cleared_at === null).map(({ id, needs }) => ({ id, text: needs })),

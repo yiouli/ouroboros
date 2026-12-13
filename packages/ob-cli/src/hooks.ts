@@ -391,6 +391,87 @@ export function ingestHook(p: Payload, d: { stateDir?: string; start?: (args: st
   return allow;
 }
 
+// ---- the pull-request base ---------------------------------------------------------------------
+
+/** One pull request a tool call opens or moves: its repository (owner/name) when the call names one, its base and its head. */
+interface PrAsk { repo?: string; base?: string; head?: string; edit: boolean }
+
+const PULLS_PATH = /^\/?repos\/([^/]+\/[^/]+)\/pulls(\/\d+)?\/?$/;
+
+/** The pull requests a tool call opens, or moves onto a base. */
+export function prAsks(tool: string, input: Payload): PrAsk[] {
+  if (tool === "Bash") {
+    let tokens: string[];
+    try { tokens = tokenize(dropHeredocs(str(input.command))); } catch { return []; }
+    const out: PrAsk[] = [];
+    for (const seg of segments(tokens)) {
+      const a = ghArgs(seg);
+      if (!a) continue;
+      const [group, cmd, ...rest] = a;
+      const repo = flagValue(rest, "-R", "--repo");
+      if (group === "pr" && cmd === "create") out.push({ repo, base: flagValue(rest, "--base", "-B"), head: flagValue(rest, "--head", "-H"), edit: false });
+      else if (group === "pr" && cmd === "edit" && flagValue(rest, "--base", "-B") !== undefined) out.push({ repo, base: flagValue(rest, "--base", "-B"), edit: true });
+      else if (group === "api") {
+        const m = PULLS_PATH.exec(positionals(a.slice(1))[0] ?? "");
+        const fields = apiFields(a.slice(1), "/");
+        if (m && fields.base !== undefined) out.push({ repo: m[1], base: fields.base, head: fields.head, edit: m[2] !== undefined });
+      }
+    }
+    return out;
+  }
+  if (/^mcp__/.test(tool) && /github/i.test(tool) && /(create|update).*pull_request/i.test(tool) && typeof input.base === "string") {
+    const repo = typeof input.owner === "string" && typeof input.repo === "string" ? `${input.owner}/${input.repo}` : undefined;
+    return [{ repo, base: input.base, head: typeof input.head === "string" ? input.head : undefined, edit: /update/i.test(tool) }];
+  }
+  return [];
+}
+
+/** The base of the open pull request whose head is `branch`, through gh, or undefined when there is none. */
+function openPrBase(repo: string, branch: string): string | undefined {
+  try {
+    const out = execFileSync("gh", ["pr", "list", "-R", repo, "--head", branch, "--state", "open", "--json", "baseRefName", "--jq", ".[0].baseRefName"], { stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 }).toString().trim();
+    return out || undefined;
+  } catch { return undefined; }
+}
+
+const gitOut = (cwd: string, ...args: string[]) => { try { return execFileSync("git", args, { cwd, stdio: ["ignore", "pipe", "ignore"] }).toString().trim() || undefined; } catch { return undefined; } };
+
+/**
+ * The pull-request base guard, before a tool call opens a pull request or moves one onto another base: it lets the
+ * call through when the base is the profile's trunk, when the head is the trunk (a release), or when the base is the
+ * head of an open pull request whose chain of bases reaches the trunk (a stack); it refuses any other base. A call
+ * for another repository than the profile's passes.
+ */
+export function prBaseHook(p: Payload, d: { stackBase?: (repo: string, branch: string) => string | undefined } = {}): HookResult {
+  const asks = prAsks(str(p.tool_name), (p.tool_input ?? {}) as Payload);
+  if (!asks.length) return allow;
+  const cwd = str(p.cwd) && existsSync(str(p.cwd)) ? str(p.cwd) : process.cwd();
+  const root = gitOut(cwd, "rev-parse", "--show-toplevel") ?? cwd;
+  const values = loadProfile({ dir: join(root, ".ouroboros") }).values;
+  const trunk = str(values["source_control.trunk"]);
+  const repo = str(values["project.repo"]);
+  if (!trunk) return allow;
+  const stackBase = d.stackBase ?? openPrBase;
+  const stacked = (branch: string) => {
+    let b: string | undefined = branch;
+    for (let i = 0; i < 10 && b; i++) { b = stackBase(repo, b); if (b === trunk) return true; }
+    return false;
+  };
+  for (const ask of asks) {
+    if (ask.repo && repo && ask.repo.toLowerCase() !== repo.toLowerCase()) continue;
+    const base = ask.base ?? gitOut(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")?.replace(/^origin\//, "");
+    const head = ask.edit ? ask.head : (ask.head ?? gitOut(cwd, "branch", "--show-current"));
+    if (base === trunk || head === trunk || (base && repo && stacked(base))) continue;
+    return {
+      code: 2,
+      stderr: `This project's trunk is ${trunk} (source_control.trunk in .ouroboros/profile.yaml), and this pull request's base is ${base ?? "the remote's default branch"}. ` +
+        `Open it with --base ${trunk}. A base other than ${trunk} is allowed only for a stack, when it is the branch of an open pull request whose bases lead to ${trunk}, ` +
+        `or for a release, a pull request from ${trunk} itself.`,
+    };
+  }
+  return allow;
+}
+
 // ---- the queue ---------------------------------------------------------------------------------
 
 const queued = (seg: string[]) => seg[0] !== undefined && basename(seg[0]) === "ob" && seg[1] === "queue" && seg[2] === "run";
@@ -457,6 +538,7 @@ function dispatch(name: string, p: Payload): HookResult {
     if (name === "requirements") { logOwner(p); return requirementsJudge(p); }
     if (name === "ingest") return ingestHook(p);
     if (name === "queue") return queueHook(p);
+    if (name === "pr-base") return prBaseHook(p);
   } catch {
     return allow;
   }

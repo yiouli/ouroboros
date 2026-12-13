@@ -1,0 +1,27 @@
+# After each release, main is merged back into dev, so dev holds everything main has and the two differ only by
+# the work not yet released. A conflict fails the run and pushes nothing: merge main into dev by hand then.
+name: back-merge
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: back-merge
+
+permissions:
+  contents: write
+
+jobs:
+  back-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - run: bash scripts/back-merge.sh main dev

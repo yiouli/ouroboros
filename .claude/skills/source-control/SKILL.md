@@ -15,12 +15,17 @@ The repository is `yiouli/ouroboros` on GitHub. Its trunk is `dev`: agents branc
 request targets it unless it stacks on another open one. Only the owner merges into `main`, which the plugin ships
 from, by hand on GitHub. To release, an agent opens a pull request from `dev` into `main` and asks the owner to
 merge it. A Claude Code hook on the owner's machine (`~/.claude/hooks/ouroboros-main-guard.mjs`) refuses an agent's
-merge or push into `main`.
+merge or push into `main`. ob refuses an agent's pull request with any other base than `dev`, except a stacked one or
+a release from `dev`. Merge a release with a merge commit: after each push to `main`, the back-merge workflow
+(`.github/workflows/back-merge.yml`) merges `main` back into `dev`, and a squashed release makes that merge
+conflict-prone.
 
 CI (`.github/workflows/ci.yml`) runs on a pull request into `main` when it is opened ready, marked ready, or
 pushed to. GitHub refuses a merge into `main` until that pull request's `unit` and `docker-e2e` checks pass; a run
 started by hand with `gh workflow run` doesn't count. A pull request into `dev`, a draft or a stacked pull request
-runs nothing. The bundles workflow pushes its rebuilt bundles to `main` with a deploy key the rule lets through.
+runs nothing. CI's `unit` job fails when the committed bundles don't match the sources. The bundles workflow
+rebuilds them after each merge into `dev` and commits them to `dev` with a deploy key, so CI runs on that commit
+in an open release pull request; nothing else commits to `main`.
 
 **Check access** with the call above. It prints `{"viewerPermission":"ADMIN"}` for the owner.
 

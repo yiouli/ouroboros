@@ -1,4 +1,4 @@
-# Type checks, unit suites and the Docker suites that fit a hosted runner, before a merge into main: on a pull
+# The bundle check, type checks, unit suites and the Docker suites that fit a hosted runner, before a merge into main: on a pull
 # request into main that is opened ready, marked ready, or pushed to while ready, and by hand. main takes only
 # commits whose unit and docker-e2e checks passed (GH-18), and only a pull request's own run counts for it.
 # Drafts and pull requests into dev or a stack branch run nothing (GH-16).
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   # A pull request that changes none of the files the suites below test skips them; a skipped job still passes
-  # main's required checks (GH-29).
+  # main's required checks (GH-29). The unit job's bundle check runs on every pull request.
   changes:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
@@ -43,27 +43,40 @@ jobs:
 
   unit:
     needs: changes
-    # A failed or skipped changes job leaves tested empty, so the suite runs rather than passing on a skip.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.changes.outputs.tested != 'false' }}
+    # It always runs, for the bundle check; a failed or skipped changes job leaves tested empty, so the suites run
+    # rather than passing on a skip.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      TESTED: ${{ needs.changes.outputs.tested != 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # What the owner merges into main is what users install, so the committed bundles must be the ones the
+      # sources build. The bundles workflow commits them to dev after each merge there.
+      - name: The committed bundles match the sources
+        run: pnpm --filter @pixie/ob-cli --filter @pixie/ouroboros-engine --filter @pixie/envd --filter @pixie/command-center --no-bail bundle:check
+      - name: The back-merge after a release leaves dev holding main
+        run: node --test scripts/back-merge.test.mjs
       # The open packages must never come to need the hosted service's private code (the open boundary).
       - name: The open packages reach nothing private
+        if: env.TESTED == 'true'
         run: |
           node --test scripts/check-open-boundary.test.mjs
           node scripts/check-open-boundary.mjs
-      - run: pnpm install --frozen-lockfile
       - name: Build the envd packages and what they import
+        if: env.TESTED == 'true'
         run: pnpm --filter "@pixie/envd..." build
       - name: Type check
+        if: env.TESTED == 'true'
         run: pnpm --filter "@pixie/envd..." typecheck
       - name: Unit tests
+        if: env.TESTED == 'true'
         run: pnpm --filter "@pixie/envd..." test
 
   docker-e2e:

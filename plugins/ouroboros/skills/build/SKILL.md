@@ -15,7 +15,7 @@ You are always either working or blocked on the owner, and your work record says
 
 Anything else that goes wrong is a reason to adapt and keep working.
 
-Call `work_start` before step 1, with the ticket if there is one. Call `work_stage` at every stage change: `understanding` at step 1, `setting_criteria` at step 2, `designing` at step 3, `planning_tasks` at step 4, `building` at step 5, `delivering` at step 7, and `delivered` once every criterion passed or was skipped by the owner.
+Call `work_start` before step 1, with the ticket if there is one. It makes the build's worktree, on a branch ob cut from `source_control.trunk`, and returns its path: do all the build's work there. When it returns an error instead, show the owner the error as a blocker. Call `work_stage` at every stage change: `understanding` at step 1, `setting_criteria` at step 2, `designing` at step 3, `planning_tasks` at step 4, `building` at step 5, `delivering` at step 7, and `delivered` once every criterion passed or was skipped by the owner.
 
 1. **Understand the requirements**
    - Read the requirements and their sources, and find gaps and conflicts.
@@ -40,7 +40,7 @@ Call `work_start` before step 1, with the ticket if there is one. Call `work_sta
 4. **Break the work into small tasks**
    - Give each task clear completion criteria of its own, each with how it will be verified.
    - Call out the sequence: which task comes first, and which depend on which. Call `work_tasks` with the tasks in that order.
-5. **Complete each task, in order**, calling `work_task` as each one starts building, starts verifying and is done. Branch from `source_control.trunk` in `.ouroboros/profile.yaml`, and open each PR against it.
+5. **Complete each task, in order**, calling `work_task` as each one starts building, starts verifying and is done. Work in the worktree `work_start` made, and open each PR against `source_control.trunk` in `.ouroboros/profile.yaml`. ob refuses a PR with any other base, unless it stacks on an open PR whose bases lead to the trunk.
    1. Before the task's first edit, run `ob context impact --file <path>` for each file you will change. Read the requirements, decisions and owner's words it prints: the change keeps them true, and a change that would break one is a reason to adapt. When the graph can't be reached, say so in one line and carry on.
    2. Confirm in the code, with file and line, each premise the task rests on. A wrong one is a reason to adapt.
    3. Write the tests for the task's criteria first, and see each fail for the reason you expect, running them with the command `check-<unit>` gives for them: a test that passes before the change proves nothing. For a change to what an LLM agent says or decides, the test is an eval that runs the agent and checks what it says or decides.

@@ -18,7 +18,8 @@ merges `dev` into `main`. Each machine runs the change once it updates:
 
 - The bundles ship as committed files. After a change to `packages/ob-cli/src` or `packages/ouroboros-engine/src`
   merges, the bundles workflow (`.github/workflows/bundles.yml`) rebuilds `plugins/ouroboros/bin/ob` and `bin/ob-engine` and commits them
-  to `main`, a few minutes later; the change is live from that commit. A PR carries no rebuilt bundles.
+  to `dev`, a few minutes later; the change is live once the owner releases `dev` into `main`, whose CI checks the
+  bundles match the sources. A PR carries no rebuilt bundles.
 - A machine picks it up with `claude plugin marketplace update ouroboros`, then
   `claude plugin update ob@ouroboros`, then a restart of each Claude Code session (the update says "restart
   required to apply"). Sessions started before the update keep the plugin they loaded.

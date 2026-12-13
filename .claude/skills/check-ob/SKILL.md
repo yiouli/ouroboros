@@ -32,7 +32,7 @@ and many minutes when the `ob` image has to rebuild. Run them from the worktree 
 `<env>` is the first word of `pixie-env status`'s first line, as the commands above find it.
 
 A change to `packages/ob-cli/src` or `packages/ouroboros-engine/src` reaches the plugin only through the bundles,
-which the bundles workflow (`.github/workflows/bundles.yml`) rebuilds and commits to `main` after the merge:
+which the bundles workflow (`.github/workflows/bundles.yml`) rebuilds and commits to `dev` after the merge:
 don't commit `plugins/ouroboros/bin/` with the change. On a branch the bundle check fails until the bundles are
 rebuilt, so run it after the run-ob skill's Build command, to see the bundles still build and run standalone.
 

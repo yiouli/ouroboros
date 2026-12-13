@@ -14,9 +14,9 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { basename, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { execFileSync } from "node:child_process";
-import { ProfileError } from "./profile.js";
+import { loadProfile, mainCheckout, ProfileError } from "./profile.js";
 import { commitRecords, freshen, pushInBackground, recordsHome, withRecordsLock } from "./records.js";
 import { syncTicket } from "./tracker/index.js";
 
@@ -32,6 +32,8 @@ export type CriterionResult = (typeof CRITERION_RESULTS)[number];
 export type TaskState = (typeof TASK_STATES)[number];
 
 export interface Design { title: string; url: string }
+/** A build's own checkout: its path and the branch it is on. */
+export interface Worktree { path: string; branch: string }
 export interface Criterion { id: string; text: string; status: "pending" | CriterionResult }
 export interface Task { id: string; title: string; state: "pending" | TaskState }
 /** A question only the owner can answer, with the options to pick from, the recommended one first. */
@@ -62,6 +64,8 @@ export interface WorkRecord {
   tasks: Task[];
   /** URLs of every pull request the build opened. */
   prs: string[];
+  /** The worktree ob made for the build, from the trunk; a setup's record, and one an earlier ob wrote, has none. */
+  worktree?: Worktree;
   blockers: Blocker[];
   /** How many criteria and tasks the build has numbered, so a replaced list's ids are never given out again. */
   issued: { criteria: number; tasks: number };
@@ -147,7 +151,7 @@ const PR_URL = /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+$/;
 /** Whether a parsed file holds a whole record in this shape, as `ob work` writes it. */
 function isRecord(v: unknown): v is WorkRecord {
   return isObj(v) && isText(v.id) && (v.machine === undefined || isText(v.machine)) && isText(v.updated_at) && typeof v.requirements === "string" && isTexts(v.sessions) && isTexts(v.prs)
-    && (!("ticket" in v) || isText(v.ticket)) && (v.kind === undefined || v.kind === "setup") && oneOf(STAGES, v.stage)
+    && (!("ticket" in v) || isText(v.ticket)) && (v.worktree === undefined || (isObj(v.worktree) && isText(v.worktree.path) && isText(v.worktree.branch))) && (v.kind === undefined || v.kind === "setup") && oneOf(STAGES, v.stage)
     && isObj(v.issued) && typeof v.issued.criteria === "number" && typeof v.issued.tasks === "number"
     && listOf(v.designs, (d) => isText(d.title) && isText(d.url))
     && listOf(v.criteria, (c) => isText(c.id) && isText(c.text) && typeof c.status === "string")
@@ -227,6 +231,28 @@ function onBuild<T>(m: Moment, change: (rec: WorkRecord, stamp: string) => T): T
   rec.updated_at = stamp;
   save(state, before, rec);
   return out;
+}
+
+/**
+ * Makes the calling session's build its worktree, beside the main checkout, on a new branch `ob/<record id>` cut
+ * from origin/<source_control.trunk>, and records both; returns the recorded pair when the worktree is there.
+ */
+export function openWorktree(m: Moment & { cwd?: string } = {}): Worktree {
+  const cwd = m.cwd ?? (process.env.OB_PROFILE_ROOT || process.cwd());
+  return onBuild(m, (rec) => {
+    if (rec.worktree && existsSync(rec.worktree.path)) return rec.worktree;
+    const main = mainCheckout(cwd);
+    if (!main) throw new ProfileError(`${cwd} is not in a git repository`);
+    const top = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    const trunk = loadProfile({ dir: join(top, ".ouroboros") }).values["source_control.trunk"];
+    if (!isText(trunk)) throw new ProfileError("the profile names no source_control.trunk, the branch every build starts from: set it with ob profile set source_control.trunk <branch>");
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: main, stdio: ["ignore", "pipe", "pipe"] });
+    try { git("fetch", "-q", "origin", trunk); } catch { throw new ProfileError(`origin has no branch ${trunk}, the profile's source_control.trunk, or this repository has no remote origin`); }
+    const wt = { path: join(dirname(main), `${basename(main)}-${rec.id}`), branch: `ob/${rec.id}` };
+    git("worktree", "add", "-q", "--no-track", "-b", wt.branch, wt.path, `origin/${trunk}`);
+    rec.worktree = wt;
+    return wt;
+  });
 }
 
 /** The one item with this id, or a refusal that lists the ids the build has now. */

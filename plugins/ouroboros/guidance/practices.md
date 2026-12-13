@@ -15,7 +15,8 @@ Follow these principles when you build software:
 
 These rules hold in every session and every helper agent, with or without an /ob: command running:
 
-- **Work in a worktree of your own** (`git worktree add ../<name> -b <branch> origin/<trunk>`),
+- **Work in a worktree of your own**: in a build, the one `work_start` made; otherwise
+  `git worktree add ../<name> -b <branch> origin/<trunk>`,
   never in a checkout someone else is using: other agents work in parallel on this machine, and a
   separate checkout keeps their edits and yours from colliding.
 - **A missing tool is a question, never a stop.** When a command the task runs needs a tool this

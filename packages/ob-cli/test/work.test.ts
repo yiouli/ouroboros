@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getWork, listWork, main, renderWorkList, startWork, workForSession } from "../src/index.js";
 import {
-  abandonWork, addDesign, addPr, block, repoStateDir, setCriteria, setRequirements, setStage, setTaskState, setTasks, unblock,
+  abandonWork, addDesign, addPr, block, openWorktree, repoStateDir, setCriteria, setRequirements, setStage, setTaskState, setTasks, unblock,
   verifyCriterion, type Moment,
 } from "../src/work.js";
 import { callTool, reply, replyToLine, TOOLS } from "../src/work-mcp.js";
@@ -308,5 +309,64 @@ describe("the state directory", () => {
     main(["work", "dir"], { out: (x) => out.push(x), err: () => {} });
     expect(out[0]).toBe(repoStateDir());
     if (savedHome === undefined) delete process.env.OB_STATE_HOME; else process.env.OB_STATE_HOME = savedHome;
+  });
+});
+
+describe("a build's worktree", () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: ["ignore", "pipe", "pipe"] }).toString().trim();
+  /** A clone whose origin has dev and a main ahead of it, and whose profile names `trunk`. */
+  function repo(trunk: string | undefined): string {
+    const root = mkdtempSync(join(tmpdir(), "ob-wt-"));
+    git(root, "init", "-q", "--bare", "-b", "main", "origin.git");
+    git(root, "clone", "-q", "origin.git", "app");
+    const app = join(root, "app");
+    git(app, "config", "user.email", "t@example.com");
+    git(app, "config", "user.name", "t");
+    mkdirSync(join(app, ".ouroboros"));
+    writeFileSync(join(app, ".ouroboros", "profile.yaml"), `schema_version: 8\n${trunk ? `source_control:\n  trunk: ${trunk}\n` : ""}`);
+    git(app, "add", ".");
+    git(app, "commit", "-q", "-m", "profile");
+    git(app, "push", "-q", "origin", "HEAD:main", "HEAD:dev");
+    git(app, "commit", "-q", "--allow-empty", "-m", "only on main");
+    git(app, "push", "-q", "origin", "HEAD:main");
+    return app;
+  }
+
+  it("creates the worktree and branch from origin/<trunk>, records them, and returns the same pair again", () => {
+    const s = state();
+    const app = repo("dev");
+    const { id } = startWork(undefined, s, T0, "a");
+    const m = { state: s, now: T1, session: "a", cwd: app };
+    const wt = openWorktree(m);
+    expect(wt).toEqual({ path: join(app, "..", `app-${id}`), branch: `ob/${id}` });
+    expect(git(wt.path, "rev-parse", "HEAD")).toBe(git(app, "rev-parse", "origin/dev"));
+    expect(git(wt.path, "rev-parse", "--abbrev-ref", "HEAD")).toBe(`ob/${id}`);
+    expect(getWork(id, s).worktree).toEqual(wt);
+    expect(openWorktree(m)).toEqual(wt);
+  });
+
+  it("refuses with what is missing when the profile names no trunk or origin lacks it", () => {
+    const s = state();
+    startWork(undefined, s, T0, "a");
+    expect(refused(() => openWorktree({ state: s, session: "a", cwd: repo(undefined) }))).toContain("source_control.trunk");
+    expect(refused(() => openWorktree({ state: s, session: "a", cwd: repo("release") }))).toContain("origin has no branch release");
+  });
+
+  it("work_start returns a build's worktree, and a setup's record has none", () => {
+    const app = repo("dev");
+    const prev = { root: process.env.OB_PROFILE_ROOT, home: process.env.OB_STATE_HOME, session: process.env.CLAUDE_CODE_SESSION_ID };
+    process.env.OB_PROFILE_ROOT = app;
+    process.env.OB_STATE_HOME = state();
+    try {
+      process.env.CLAUDE_CODE_SESSION_ID = "build-session";
+      const build = JSON.parse(callTool("work_start", {}).content[0]!.text);
+      expect(build.worktree.branch).toBe(`ob/${build.id}`);
+      process.env.CLAUDE_CODE_SESSION_ID = "setup-session";
+      expect(JSON.parse(callTool("work_start", { kind: "setup" }).content[0]!.text).worktree).toBeUndefined();
+    } finally {
+      for (const [k, v] of [["OB_PROFILE_ROOT", prev.root], ["OB_STATE_HOME", prev.home], ["CLAUDE_CODE_SESSION_ID", prev.session]] as const) {
+        if (v === undefined) delete process.env[k]; else process.env[k] = v;
+      }
+    }
   });
 });

@@ -1,11 +1,12 @@
 # The ob plugin's committed bundles (bin/ob, bin/ob-engine, envd's three in bin/, and command-center/) are rebuilt
-# here after their sources merge into main, and committed to main when they changed, so a pull request carries only
-# the sources.
+# here after their sources merge into dev, the trunk, and committed to the branch the run is on when they changed,
+# so a pull request carries only the sources. main gets them only in a release from dev, whose CI checks them, so
+# nothing commits to main outside a release. Started by hand on another branch, it refreshes that branch's bundles.
 name: bundles
 
 on:
   push:
-    branches: [main]
+    branches: [dev]
     paths:
       - command-center/**
       - packages/ob-cli/**
@@ -17,9 +18,9 @@ on:
       - .github/workflows/bundles.yml
   workflow_dispatch:
 
-# A newer run on main builds from a later main, so it replaces an older one.
+# A newer run on a branch builds from a later commit, so it replaces an older one.
 concurrency:
-  group: bundles
+  group: bundles-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -27,12 +28,13 @@ permissions:
 
 jobs:
   bundles:
-    # It pushes to main, so a manual run from another branch would push that branch's commits there.
-    if: github.ref == 'refs/heads/main'
+    # main takes commits only from a release pull request.
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      # main accepts only commits whose CI passed, except a push with this deploy key, which its rule lets through.
+      # A push with the deploy key, unlike one with the workflow's own token, starts CI on an open release pull
+      # request, so its required checks run on the commit with the bundles.
       - uses: actions/checkout@v4
         with:
           ssh-key: ${{ secrets.BUNDLES_DEPLOY_KEY }}
@@ -49,16 +51,18 @@ jobs:
           pnpm --filter @pixie/command-center bundle
       - name: The bundles run with no node_modules
         run: pnpm --filter @pixie/ob-cli --filter @pixie/ouroboros-engine --filter @pixie/envd bundle:check
-      - name: Commit the bundles to main
+      - name: Commit the bundles to the branch
+        env:
+          BRANCH: ${{ github.ref_name }}
         run: |
           git add plugins/ouroboros/bin plugins/ouroboros/command-center
           if git diff --cached --quiet; then echo "the bundles are up to date"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -q -m "chore(bundles): rebuild from ${GITHUB_SHA::12}"
-          # main may have moved since the checkout, by a commit that starts no run of its own.
+          # The branch may have moved since the checkout, by a commit that starts no run of its own.
           for _ in 1 2 3; do
-            git push origin HEAD:main && exit 0
-            git pull --rebase origin main
+            git push origin "HEAD:$BRANCH" && exit 0
+            git pull --rebase origin "$BRANCH"
           done
           exit 1

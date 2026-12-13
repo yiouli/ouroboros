@@ -1,5 +1,5 @@
 {
-  "description": "ob's plugin-wide hooks. Everywhere: the services hook (at every session start, on a machine with envd or the command center set up and a plugin Claude Code installed, `ob services start`, which has the service manager run the updater's own unit to keep both on the plugin's build, GH-972) and the compaction hint (instructions added to the summary Claude Code writes when it compacts a conversation). Only in a project with .ouroboros/profile.yaml: practices (the practices text and ob's writing standard, printed when a session starts, resumes, is cleared or compacted, and on a helper agent's first turn), prose-guard (before a message goes to a person through gh, a GitHub or Slack tool or a question, ob's rule check on its text and, for a lasting message of 80 words or more, the outside reader's record of it; a failing text is refused once per session, then goes through with the same words as context) queue (before each Bash call, on a machine whose command center holds the heavy-run queue: refuses a command matching the profile's queue.commands run without ob queue run, and a queued call in the foreground while another request holds the queue, saying what to run instead) and requirements (on each message the owner types, a small model's judgment of whether it states or changes requirements, which on a yes tells the session to confirm them first).",
+  "description": "ob's plugin-wide hooks. Everywhere: the services hook (at every session start, on a machine with envd or the command center set up and a plugin Claude Code installed, `ob services start`, which has the service manager run the updater's own unit to keep both on the plugin's build, GH-972) and the compaction hint (instructions added to the summary Claude Code writes when it compacts a conversation). Only in a project with .ouroboros/profile.yaml: practices (the practices text and ob's writing standard, printed when a session starts, resumes, is cleared or compacted, and on a helper agent's first turn), prose-guard (before a message goes to a person through gh, a GitHub or Slack tool or a question, ob's rule check on its text and, for a lasting message of 80 words or more, the outside reader's record of it; a failing text is refused once per session, then goes through with the same words as context) queue (before each Bash call, on a machine whose command center holds the heavy-run queue: refuses a command matching the profile's queue.commands run without ob queue run, and a queued call in the foreground while another request holds the queue, saying what to run instead) pr-base (before a Bash call or GitHub tool opens a pull request or moves one onto another base: refuses a base other than the profile's source_control.trunk, unless the pull request comes from the trunk, a release, or stacks on an open pull request whose bases lead to the trunk) and requirements (on each message the owner types, a small model's judgment of whether it states or changes requirements, which on a yes tells the session to confirm them first).",
   "hooks": {
     "PreToolUse": [
       {
@@ -18,6 +18,16 @@
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/ob\" hook queue",
             "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|mcp__.*github.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/ob\" hook pr-base",
+            "timeout": 20
           }
         ]
       }
