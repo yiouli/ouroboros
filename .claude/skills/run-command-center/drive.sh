@@ -210,7 +210,8 @@ ANSWERING="I'm answering this myself, not the build's session"
 answer=""
 for _ in $(seq 1 60); do
   thread=$(slack_of "$B1" | grep "^reply " | sed 's/^reply //' | jq -r '.text // "" | gsub("\n"; " ")') || thread=""
-  answer=$(printf '%s\n' "$thread" | sed -n "/^$ANSWERING/{n;p;q}")
+  # The build's session may still be answering an earlier reply, so its answers are skipped.
+  answer=$(printf '%s\n' "$thread" | sed -n "/^$ANSWERING/,\$p" | sed 1d | grep -v '^The session working on' | head -1) || answer=""
   [ -n "$answer" ] && break
   sleep 3
 done
