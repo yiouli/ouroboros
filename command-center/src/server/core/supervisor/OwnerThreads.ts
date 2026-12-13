@@ -61,9 +61,9 @@ const whyNot = (outcome: Exclude<Delivery, "sent" | "queued">): string =>
       ? outcome.failed
       : outcome.held_elsewhere;
 
-/** What the supervisor agent reads before a reply from a build's thread that the router sent it. */
+/** What the command center posts in a build's thread before the supervisor answers a reply the router sent it. */
 export const FROM_BUILD =
-  "The command center sent this reply to you, not to the build's session, because it asks for more than that session knows. Say so in one short clause at the start of your answer.";
+  "I'm answering this myself, not the build's session, because it asks about more than that session knows.";
 
 /** A build as the router reads it: its key, its name and its open blockers, numbered from 1. */
 const routeBuild = (key: WorkKey, piece: Piece): RouteInput["builds"][number] => ({
@@ -239,10 +239,10 @@ export class OwnerThreads {
     const sessionId = known ?? agent.newSessionId();
     if (known === null) db.addAgentThread(root, sessionId, this.now());
     const under = known === null && m.thread.root !== undefined ? this.under(m.thread.root) : "";
+    if (routed === "from_build") await this.post(FROM_BUILD, root);
     await this.status({ channel: m.thread.channel, root }, "is thinking…");
-    const note = routed === "from_build" ? `${FROM_BUILD}\n\n` : "";
     try {
-      await agent.send(sessionId, `${under}${note}The owner wrote:\n\n${m.text}`, known === null);
+      await agent.send(sessionId, `${under}The owner wrote:\n\n${m.text}`, known === null);
     } catch (error) {
       await this.status({ channel: m.thread.channel, root }, "");
       await this.post(

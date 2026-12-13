@@ -43,10 +43,20 @@ try {
     await box.fill(text);
     await dialog.getByRole("button", { name: "Send" }).click();
   } else {
-    await card.hover();
-    await card.getByRole("button", { name: /Reply in thread/ }).click();
+    // A message with replies opens its thread from its reply count; one without, from the hover menu.
+    const count = card.locator('[data-qa="reply_bar_count"]');
+    if (await count.count()) await count.first().click();
+    else {
+      await card.hover();
+      await card.getByRole("button", { name: /Reply in thread/ }).click();
+    }
     const composer = page.locator('[data-qa="threads_flexpane"] [contenteditable="true"]').first();
-    await composer.waitFor({ timeout: 30_000 });
+    try {
+      await composer.waitFor({ timeout: 30_000 });
+    } catch {
+      await page.screenshot({ path: `${out}/slack-${name}.png` });
+      throw new Error(`slack ${name}: the status message's thread didn't open; see ${out}/slack-${name}.png`);
+    }
     await composer.click();
     await page.keyboard.type(text);
     await page.keyboard.press("Enter");

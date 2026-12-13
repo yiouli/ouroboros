@@ -207,7 +207,7 @@ shows "$B1" card "Answered: “drop the old table”" || fail "build $NONCE-1's 
 replies thread blocker-1-ask "$Q4" "what else is running on this machine?" || fail "the second thread step failed (above)"
 answer=""
 for _ in $(seq 1 60); do
-  answer=$(slack_of "$B1" | grep "^reply " | tail -1 | jq -r '.text' 2>/dev/null | sed 's/^reply //')
+  answer=$(slack_of "$B1" | grep "^reply " | tail -1 | sed 's/^reply //' | jq -r '.text // ""') || answer=""
   case "$answer" in ""|*"Delivered to the session"*|*"drop the old table"*|*"what else is running"*) answer=""; sleep 3 ;; *) break ;; esac
 done
 [ -n "$answer" ] || fail "the supervisor didn't answer the thread's question within 3 minutes"

@@ -295,7 +295,7 @@ describe("OwnerThreads: each thread's supervisor agent (GH-1099)", () => {
     const root = await reportThread(w);
     await w.owner.message(ownerSays(w, "why does it lean that way?", root));
     expect(w.toAgent[0]?.text).toBe(
-      `This thread is under the supervisor's message about GH-717 (work key work:w1). That message reads:\n\n${REPORT}\n\n${FROM_BUILD}\n\nThe owner wrote:\n\nwhy does it lean that way?`,
+      `This thread is under the supervisor's message about GH-717 (work key work:w1). That message reads:\n\n${REPORT}\n\nThe owner wrote:\n\nwhy does it lean that way?`,
     );
   });
 
@@ -334,7 +334,7 @@ describe("OwnerThreads: each thread's supervisor agent (GH-1099)", () => {
     });
     await w.owner.message(ownerSays(w, "how far along is it?", root));
     expect(w.toAgent[0]?.text).toBe(
-      `This thread is under the supervisor's message about GH-717 (work key work:w1).\n\n${FROM_BUILD}\n\nThe owner wrote:\n\nhow far along is it?`,
+      `This thread is under the supervisor's message about GH-717 (work key work:w1).\n\nThe owner wrote:\n\nhow far along is it?`,
     );
   });
 
@@ -810,14 +810,16 @@ describe("OwnerThreads: where the owner's message goes (owner-replies design, Ro
     }
   });
 
-  it("gives a reply in a build's thread the router sends to the supervisor to the agent, which is told to say so", async () => {
+  it("gives a reply in a build's thread the router sends to the supervisor to the agent, after saying in the thread that the supervisor answers it", async () => {
     const w = setup();
     const root = await reportThread(w);
     await w.owner.message(ownerSays(w, "what else is running on this machine?", root));
     expect(w.sent).toEqual([]);
+    expect(replies(w.messenger).at(-1)).toEqual([root, FROM_BUILD]);
     expect(w.toAgent[0]?.text).toContain(
-      `${FROM_BUILD}\n\nThe owner wrote:\n\nwhat else is running on this machine?`,
+      "The owner wrote:\n\nwhat else is running on this machine?",
     );
+    expect(w.toAgent[0]?.text).not.toContain(FROM_BUILD);
   });
 
   it("marks answered the blocker the router numbers for a thread reply, and none when it numbers none", async () => {
