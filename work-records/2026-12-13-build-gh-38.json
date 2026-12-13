@@ -42,7 +42,7 @@
     {
       "id": "C14",
       "text": "The supervisor's record command: `ob work block <id>` adds a manual-dive blocker to a work record and `ob work unblock <id>` removes it; neither touches any other blocker, and running either twice changes nothing more. Verified by running both commands on a real record.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C15",
@@ -90,5 +90,5 @@
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T00:53:25.902Z"
+  "updated_at": "2026-12-13T00:53:29.159Z"
 }
