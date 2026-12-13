@@ -69,12 +69,38 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Answer state: add the blocker_answers table to SupervisorDb, draw answered blockers on the status card, the blockers reply and the dialog (BlockerItem.answered in the relay), keep them out of 'waiting on you', and redraw all of them on every change. Done when SupervisorDb.test.ts and Reports.test.ts cover round-trip, restart, clearing, drawing and redrawing, and pass.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Plain delivery: replace decision/passOn and the wrappers with OwnerThreads.toSession, which uses Approvals for an open request and otherwise sends the exact words with the chat sender, adding the code-written blocker line only with several blockers open, and writes the answer state (failed delivery reopens). Resume and Abandon use it. Done when OwnerThreads.test.ts covers every path and passes.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "Router and classifier: add Ai.route with the router prompt, and route in OwnerThreads.message by place (build thread defaults to the session, direct messages to the supervisor), telling the agent when a build-thread reply came to it. Done when OwnerThreads.test.ts covers each route and failure, and the router eval of 12 or more labelled replies passes on the real model.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "Supervisor agent: replace send_to_session with ask_session (question only) and update supervisor.md. Done when AgentTools.test.ts passes and supervisor.md names no tool that passes the owner's words on.",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "Live verification: extend the run-command-center driver to answer blockers by option, dialog text and thread reply, check the session transcripts and every surface, then open the PR with proof.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 11,
-    "tasks": 0
+    "tasks": 5
   },
-  "updated_at": "2026-12-13T00:17:10.857Z"
+  "updated_at": "2026-12-13T00:17:10.940Z"
 }
