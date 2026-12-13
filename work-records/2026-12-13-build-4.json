@@ -5,7 +5,7 @@
     "c699a0cf-0142-4f96-8bf6-decb4c3a26df"
   ],
   "stage": "understanding",
-  "requirements": "",
+  "requirements": "Every /ob:hello run leaves a deploy-<unit> skill for each unit that ships. Fresh /ob:hello runs on ouroboros and on pixie-swe prove it, and their deploy skills go into those repos for everyday development. Today /ob:hello sets up Deploy only when the engineer picks it and it finds a deploy job, release workflow or platform file. pixie-swe already has deploy skills for envd, env-cloud and site. ouroboros has deploy-ob and deploy-command-center, which came over in the split and were not generated there, and it has no deploy-envd. Proposed defaults, waiting on the owner: (1) /ob:hello sets up Deploy for every unit that ships without the engineer picking it; (2) a unit with no deploy route in its repo, such as envd in ouroboros, gets no deploy skill; (3) the fresh runs' deploy skills replace the existing ones, each repo through its own pull request; (4) the hello-build eval's libredb case is left unchanged. Out of scope until the owner answers: any code change and both reruns.",
   "designs": [],
   "criteria": [],
   "tasks": [],
@@ -15,5 +15,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-13T23:46:52.357Z"
+  "updated_at": "2026-12-13T23:47:01.438Z"
 }
