@@ -22,7 +22,7 @@
     {
       "id": "C8",
       "text": "Nothing hello-build runs is on this machine. While the run goes, `pgrep -af 'claude.*(ob:hello|ob:build)'` on this machine finds nothing. result.json records the hostname the driver ran on, which is the ob service's and not this machine's. The pull request's branch was pushed from the environment with GH_SCRATCH_TOKEN.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C9",
@@ -78,5 +78,5 @@
     "criteria": 12,
     "tasks": 3
   },
-  "updated_at": "2026-12-13T03:46:22.794Z"
+  "updated_at": "2026-12-13T03:46:22.886Z"
 }
