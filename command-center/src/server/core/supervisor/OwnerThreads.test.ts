@@ -1029,20 +1029,20 @@ describe("OwnerThreads: a build's action dialog (status-card design)", () => {
 });
 
 describe("OwnerThreads: starting a session for the agent (quiet-slack design)", () => {
-  it("starts the session in the named project, with its first message, and offers Dive in", async () => {
+  it("starts a build in the named project, with /ob:build and the task, and offers Dive in", async () => {
     const w = setup();
     const m = ownerSays(w, "start a session in pixie-swe to fix the flaky Reports test");
     expect(await w.owner.startIn("pixie-swe", "Fix the flaky Reports test.", m.at.id)).toBe(
       "new-session",
     );
     expect(w.started).toEqual([
-      { dir: "/work/pixie-swe", firstMessage: "Fix the flaky Reports test." },
+      { dir: "/work/pixie-swe", firstMessage: "/ob:build Fix the flaky Reports test." },
     ]);
     const answer = w.messenger.posts.at(-1);
     expect(answer?.thread.root).toBe(m.at.id);
     expect(answer?.message).toEqual({
       kind: "mrkdwn",
-      text: "I started a session in *pixie-swe* with:\n> Fix the flaky Reports test.",
+      text: "I started a build in *pixie-swe* with:\n> Fix the flaky Reports test.",
       buttons: [{ action: "dive", label: "Dive in", value: "new-session", dive: true }],
     });
   });
