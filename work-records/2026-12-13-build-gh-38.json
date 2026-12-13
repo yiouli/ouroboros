@@ -47,7 +47,7 @@
     {
       "id": "C15",
       "text": "Upgrade: a Session can't be got going message still open when the new version starts makes the supervisor write the manual-dive blocker into that build's record at its first snapshot. Verified by a supervisor test on a database holding such an open message.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C16",
@@ -90,5 +90,5 @@
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T00:53:29.251Z"
+  "updated_at": "2026-12-13T00:53:29.335Z"
 }
