@@ -55,10 +55,25 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/43"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Review pull request #43 (https://github.com/yiouli/ouroboros/pull/43) and merge it, or reply with what to change. Merging #39 first, which fixes the command center's Slack test driver, lets the check after the merge run the same Slack test.",
+      "why": "Merging into main is the owner's call. All five completion criteria passed on the branch, and the last step checks them again on main after the merge.",
+      "question": {
+        "text": "Pull request #43 makes the supervisor start only builds, and every check passed on the branch. Merge it?",
+        "options": [
+          "Merge it",
+          "Leave it open for review"
+        ]
+      },
+      "opened_at": "2026-12-13T01:08:28.525Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 5,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T01:08:24.659Z"
+  "updated_at": "2026-12-13T01:08:28.525Z"
 }
