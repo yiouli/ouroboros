@@ -37,7 +37,7 @@
     {
       "id": "C13",
       "text": "The manual-dive blocker clears and does not flap: once a session of the build works again the supervisor runs `ob work unblock` and closes Session can't be got going; over ten snapshots where the record keeps changing and nothing works, it raises and closes nothing. Verified by supervisor tests that fail on today's code.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C14",
@@ -90,5 +90,5 @@
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T00:53:29.159Z"
+  "updated_at": "2026-12-13T00:53:29.251Z"
 }
