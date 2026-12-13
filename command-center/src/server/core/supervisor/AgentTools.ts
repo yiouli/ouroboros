@@ -173,10 +173,10 @@ const TOOLS: Tool[] = [
   {
     name: "start_session",
     description:
-      "Start a new Claude Code session in a project, with the owner's task as its first message, and post that it started with Dive in. Ask which project with ask_choice when the owner named none.",
+      "Start a build in a project: a new Claude Code session that runs /ob:build with the owner's task, and post that it started with Dive in. Only for building or changing something in a project's files, such as a feature, a fix or a design. Ask which project with ask_choice when the owner named none.",
     args: z.object({
       project: z.string().describe("The project's name from list_projects"),
-      task: z.string().describe("The session's first message: the owner's task, in their words"),
+      task: z.string().describe("What to build: the owner's task, in their words"),
     }),
     run: async (deps, root, a) => {
       const project = String(a["project"]);
@@ -184,10 +184,10 @@ const TOOLS: Tool[] = [
         return refused(`No project named ${project}. Call list_projects for the names.`);
       const id = await deps.owner.startIn(project, String(a["task"]), root);
       return id === null
-        ? refused("The session didn't start. The thread already tells the owner why.")
+        ? refused("The build didn't start. The thread already tells the owner why.")
         : ok({
             sessionId: id,
-            told: "The thread already tells the owner the session started, with a button to go to it.",
+            told: "The thread already tells the owner the build started, with a button to go to it.",
           });
     },
   },
