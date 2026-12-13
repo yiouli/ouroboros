@@ -51,7 +51,7 @@
     {
       "id": "C8",
       "text": "With two blockers open on one build, a typed thread reply reaches the session with one code-written line naming the blocker it answers, followed by the owner's exact words. Verified with a unit test on the delivery function and a classifier eval that names the blocker from the reply.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C9",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:22:12.854Z"
+  "updated_at": "2026-12-13T01:22:12.960Z"
 }
