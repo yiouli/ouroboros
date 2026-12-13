@@ -15,43 +15,43 @@
   ],
   "criteria": [
     {
-      "id": "C1",
-      "text": "Working beats blocker: in the run-command-center copy, a build whose work record holds an open blocker while one of its sessions is working shows In Progress on its Slack status card, in the Slack overview and in the web app's project overview. Verified by the driver writing such a record and screenshotting all three.",
+      "id": "C9",
+      "text": "Working beats blocker: in the run-command-center copy, a build whose work record holds an open blocker while one of its sessions is working shows In Progress on its Slack status card, in the Slack overview and in the web app's project overview. Verified by seeding such a record in the copy and screenshotting all three.",
       "status": "pending"
     },
     {
-      "id": "C2",
-      "text": "Blocked: in the copy, a build with no working session and an open blocker in its work record shows Waiting on You on its status card, in both overviews and on the card the dive shows. Verified by screenshots.",
+      "id": "C10",
+      "text": "Blocked: in the copy, a build with no working session and an open blocker in its work record shows Waiting on You on its status card and in both overviews. Verified by screenshots.",
       "status": "pending"
     },
     {
-      "id": "C3",
-      "text": "Two records for one ticket (the GH-1124 case): when the newer record holds a blocker and the older record's session is working, the status card shows In Progress. Verified by a supervisor test built from that snapshot shape, failing before the change, and by the driver in the copy.",
+      "id": "C11",
+      "text": "Two records for one ticket (the GH-1124 case): when the newer record holds a blocker and the older record's session is working, the status card shows In Progress. Verified by a supervisor test built from that snapshot shape, failing before the change, and in the copy.",
       "status": "pending"
     },
     {
-      "id": "C4",
-      "text": "Failed nudges become a blocker: when the nudges do not get a stopped session going, `ob work get <id>` shows a \"manual dive in needed\" blocker on the build's record, the status card shows Error, and until then the card shows In Progress. Verified by a supervisor test that runs the snapshots and nudge clock through the real rules, and in the copy by the supervisor's blocker write on a seeded record.",
+      "id": "C12",
+      "text": "Failed nudges become a blocker: when the nudges do not get a stopped session going, the supervisor runs `ob work block` for the build's record, retries until a snapshot shows the blocker, and the card shows Error while it is the only one; until then the card shows In Progress. Verified by supervisor tests that fail on today's code, and in the copy by a record holding the supervisor's blocker.",
       "status": "pending"
     },
     {
-      "id": "C5",
-      "text": "The manual-dive blocker clears and does not flap: once a session of the build works again the supervisor removes the blocker and the card shows In Progress; over a run of snapshots where the session starts and stops repeatedly, the supervisor posts at most one Session can't be got going message. Verified by a supervisor test that fails on today's code.",
+      "id": "C13",
+      "text": "The manual-dive blocker clears and does not flap: once a session of the build works again the supervisor runs `ob work unblock` and closes Session can't be got going; over ten snapshots where the record keeps changing and nothing works, it raises and closes nothing. Verified by supervisor tests that fail on today's code.",
       "status": "pending"
     },
     {
-      "id": "C6",
-      "text": "The supervisor's record command: `ob work block <id>` adds a manual-dive blocker to a work record and `ob work unblock <id>` removes it; neither touches any other blocker, and running either twice changes nothing more. Verified by running both commands on a real record and printing `ob work get <id>` after each.",
-      "status": "passed"
-    },
-    {
-      "id": "C7",
-      "text": "Upgrade: a failed-nudge flag still open in the supervisor's database when the new version starts becomes a manual-dive blocker on the build's record once, and the flag is closed. Verified by a supervisor test on a database holding an open flag.",
+      "id": "C14",
+      "text": "The supervisor's record command: `ob work block <id>` adds a manual-dive blocker to a work record and `ob work unblock <id>` removes it; neither touches any other blocker, and running either twice changes nothing more. Verified by running both commands on a real record.",
       "status": "pending"
     },
     {
-      "id": "C8",
-      "text": "check-command-center and check-ob pass on each pull request's branch and again on main after merge.",
+      "id": "C15",
+      "text": "Upgrade: a Session can't be got going message still open when the new version starts makes the supervisor write the manual-dive blocker into that build's record at its first snapshot. Verified by a supervisor test on a database holding such an open message.",
+      "status": "pending"
+    },
+    {
+      "id": "C16",
+      "text": "check-command-center and check-ob pass on each pull request's branch, apart from failures shown to come from elsewhere, and again on main after merge.",
       "status": "pending"
     }
   ],
@@ -87,8 +87,8 @@
   ],
   "blockers": [],
   "issued": {
-    "criteria": 8,
+    "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T00:51:44.357Z"
+  "updated_at": "2026-12-13T00:53:25.902Z"
 }
