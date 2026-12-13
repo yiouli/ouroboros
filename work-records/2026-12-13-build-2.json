@@ -7,13 +7,29 @@
   "stage": "setting_criteria",
   "requirements": "",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "`command-center manifest` (and the launcher's get-manifest) for app name \"Ouroboros magicbox\" declares exactly one command, /ob-status-magicbox, and for \"Ouroboros alienware\" /ob-status-alienware; for plain \"Ouroboros\" it stays /ob-status. Verified by the manifest unit test and by printing the manifest in the command-center service.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "A command center receiving its own command (/ob-status-magicbox) opens its own Work overview modal. Verified by the Slack messenger test that sends the slash command through the fake Socket Mode transport.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "All command-center relay tests and its typecheck pass in the hosted environment.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 3,
     "tasks": 0
   },
-  "updated_at": "2026-12-13T00:27:34.804Z"
+  "updated_at": "2026-12-13T00:27:38.175Z"
 }
