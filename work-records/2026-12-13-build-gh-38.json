@@ -92,12 +92,12 @@
       "needs": "1. Review and merge https://github.com/yiouli/ouroboros/pull/41 (the `ob work block` and `ob work unblock` commands), or comment with what to change.\n2. Then review and merge https://github.com/yiouli/ouroboros/pull/44 (the headline rule and the supervisor's blocker), which calls those commands.\n3. Tell this session they're merged, and it re-checks both units on main and confirms the copy's supervisor writes the blocker itself.",
       "why": "Every completion criterion but the last passed on the branches. The last one, the checks again on main, waits on the merges. #44 needs #41 shipped first, because the supervisor calls its commands. Without the merges the owner's supervisor keeps today's headline and the flapping failed-nudge state.",
       "opened_at": "2026-12-13T01:09:15.388Z",
-      "cleared_at": null
+      "cleared_at": "2026-12-13T03:15:14.423Z"
     }
   ],
   "issued": {
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:09:15.388Z"
+  "updated_at": "2026-12-13T03:15:14.423Z"
 }
