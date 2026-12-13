@@ -5,7 +5,7 @@
     "bb7fe58f-651a-4e56-804b-71a128208fba"
   ],
   "ticket": "GH-36",
-  "stage": "setting_criteria",
+  "stage": "designing",
   "requirements": "Problem: the work overview the morning summary posts in the owner's direct messages is never edited after it is posted, so an older summary shows stale status; editing every old overview is not wanted. Users: the command center's owner in Slack. Goal: the morning summary's work overview carries an \"Open status dashboard\" button at its bottom (SV-R69); clicking it opens the same live dashboard modal /ob-status opens, built from the latest snapshot, however old the message is (SV-R70). A click before the first snapshot or by a non-owner gets the same note /ob-status gives, shown to the clicker alone. Out of scope: the overview the supervisor posts on request (it is kept current and gets no button), editing old overview messages, and any change to the dashboard's content.",
   "designs": [],
   "criteria": [
@@ -37,5 +37,5 @@
     "criteria": 4,
     "tasks": 0
   },
-  "updated_at": "2026-12-13T00:15:15.520Z"
+  "updated_at": "2026-12-13T00:15:20.355Z"
 }
