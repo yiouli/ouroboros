@@ -22,7 +22,7 @@
     {
       "id": "C2",
       "text": "Clicking that \"Open status dashboard\" button opens a modal titled \"Work overview\" with the latest snapshot's counts and rows, the same view /ob-status opens. Verified by clicking it in Slack as the test user and screenshotting the modal.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -53,5 +53,5 @@
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T00:46:39.283Z"
+  "updated_at": "2026-12-13T00:46:39.363Z"
 }
