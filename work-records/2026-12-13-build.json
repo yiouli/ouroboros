@@ -88,7 +88,7 @@
     {
       "id": "T4",
       "title": "Supervisor agent: replace send_to_session with ask_session (question only) and update supervisor.md. Done when AgentTools.test.ts passes and supervisor.md names no tool that passes the owner's words on.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T5",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T00:39:47.797Z"
+  "updated_at": "2026-12-13T00:39:48.265Z"
 }
