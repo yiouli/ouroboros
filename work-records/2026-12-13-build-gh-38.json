@@ -52,7 +52,7 @@
     {
       "id": "C16",
       "text": "check-command-center and check-ob pass on each pull request's branch, apart from failures shown to come from elsewhere, and again on main after merge.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -99,5 +99,5 @@
     "criteria": 16,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T03:15:55.046Z"
+  "updated_at": "2026-12-13T03:33:07.080Z"
 }
