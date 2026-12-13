@@ -39,7 +39,7 @@
     {
       "id": "T1",
       "title": "Add the Open status dashboard button to the morning summary's overview and open the /ob-status modal on its click. Done when the relay's messenger tests and the supervisor's Reports tests pass with new cases for the button's placement, the block limit, the modal and the note, and typecheck, lint and format pass.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -53,5 +53,5 @@
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T00:15:51.205Z"
+  "updated_at": "2026-12-13T00:27:08.897Z"
 }
