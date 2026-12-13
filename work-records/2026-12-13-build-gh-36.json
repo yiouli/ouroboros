@@ -64,11 +64,25 @@
       },
       "opened_at": "2026-12-13T00:48:45.234Z",
       "cleared_at": "2026-12-13T00:54:43.910Z"
+    },
+    {
+      "id": "B2",
+      "needs": "On this machine, sign in to github.com in the browser the gh image extension reads its session from, then run `! gh image check-token` at a Claude Code prompt to see that it finds the session. Then answer Done.",
+      "why": "The extension is installed, but it uploads screenshots through a github.com browser session, and it finds none (\"session token is empty\"). Without it, pull request #42 stays a draft without the screenshots of the button, the dashboard it opens, and the on-request overview with no button. Every check has passed.",
+      "question": {
+        "text": "The screenshot upload needs you signed in to github.com in a browser on this machine. Sign in, or ship pull request #42 without the screenshots?",
+        "options": [
+          "Done, I signed in",
+          "Skip the screenshots and mark the pull request ready"
+        ]
+      },
+      "opened_at": "2026-12-13T00:55:04.094Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T00:54:43.910Z"
+  "updated_at": "2026-12-13T00:55:04.094Z"
 }
