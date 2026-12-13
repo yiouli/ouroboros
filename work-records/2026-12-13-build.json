@@ -83,7 +83,7 @@
     {
       "id": "T3",
       "title": "Router and classifier: add Ai.route with the router prompt, and route in OwnerThreads.message by place (build thread defaults to the session, direct messages to the supervisor), telling the agent when a build-thread reply came to it. Done when OwnerThreads.test.ts covers each route and failure, and the router eval of 12 or more labelled replies passes on the real model.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T4",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T00:39:47.571Z"
+  "updated_at": "2026-12-13T00:39:47.797Z"
 }
