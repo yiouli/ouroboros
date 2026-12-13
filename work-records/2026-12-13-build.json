@@ -141,11 +141,18 @@
       "why": "You are signed in to GitHub in Chrome (checked as yiouli). gh image reads that sign-in from Chrome's cookie store and decrypts it with the desktop keyring. From this session it finds no session cookie, even outside the sandbox, and the permission check blocked me from reading Chrome's cookie store directly. Your own desktop terminal can reach the keyring. The four screenshots are the only thing pull request #45 is waiting for.",
       "opened_at": "2026-12-13T06:16:19.154Z",
       "cleared_at": "2026-12-13T06:35:57.611Z"
+    },
+    {
+      "id": "B5",
+      "needs": "1. Open https://github.com/yiouli/ouroboros/pull/45 and read its Proof section.\n2. Approve and merge it. GitHub shows it can be merged and is waiting only on review.\n3. Reply \"merged\" here.",
+      "why": "The build is finished on its branch: every completion criterion passed, including a live Slack run on the code with main merged in. The last steps run on main after the merge: rerun the checks there and verify the criteria again. Main's branch rules require a review before the merge, and the merge is yours to approve.",
+      "opened_at": "2026-12-13T06:49:48.769Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T06:49:48.680Z"
+  "updated_at": "2026-12-13T06:49:48.769Z"
 }
