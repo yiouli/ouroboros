@@ -11,7 +11,7 @@
     {
       "id": "C1",
       "text": "`command-center manifest` (and the launcher's get-manifest) for app name \"Ouroboros magicbox\" declares exactly one command, /ob-status-magicbox, and for \"Ouroboros alienware\" /ob-status-alienware; for plain \"Ouroboros\" it stays /ob-status. Verified by the manifest unit test and by printing the manifest in the command-center service.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -39,5 +39,5 @@
     "criteria": 3,
     "tasks": 1
   },
-  "updated_at": "2026-12-13T00:38:38.672Z"
+  "updated_at": "2026-12-13T00:39:47.757Z"
 }
