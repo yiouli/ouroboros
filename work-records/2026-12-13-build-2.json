@@ -16,7 +16,7 @@
     {
       "id": "C2",
       "text": "A command center receiving its own command (/ob-status-magicbox) opens its own Work overview modal. Verified by the Slack messenger test that sends the slash command through the fake Socket Mode transport.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -39,5 +39,5 @@
     "criteria": 3,
     "tasks": 1
   },
-  "updated_at": "2026-12-13T00:39:47.757Z"
+  "updated_at": "2026-12-13T00:39:48.066Z"
 }
