@@ -50,10 +50,25 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/42"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Approve installing the GitHub CLI extension drogers0/gh-image on this machine (the build then runs `gh extension install drogers0/gh-image`). It uploads the proof screenshots to pull request #42.",
+      "why": "Pull request #42 stays a draft without the screenshots of the button, the dashboard it opens, and the on-request overview with no button. The build's screenshot upload script needs this extension, and this machine lacks it. Every check has passed, including the Slack run.",
+      "question": {
+        "text": "May I install the GitHub CLI extension drogers0/gh-image, so the Slack screenshots can go into pull request #42?",
+        "options": [
+          "Install it",
+          "Skip the screenshots and mark the pull request ready"
+        ]
+      },
+      "opened_at": "2026-12-13T00:48:45.234Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-13T00:48:42.497Z"
+  "updated_at": "2026-12-13T00:48:45.234Z"
 }
