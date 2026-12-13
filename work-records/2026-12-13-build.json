@@ -21,7 +21,7 @@
     {
       "id": "C2",
       "text": "Typing in the blocker dialog reaches the session as exactly the typed words. Verified live: the test user opens the blocker from the status card, types 'Use the staging database' in 'Tell the session' and sends; the session's transcript shows a user message exactly 'Use the staging database', and the dive labels it as the owner's, not the supervisor's.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:22:12.680Z"
+  "updated_at": "2026-12-13T01:22:12.773Z"
 }
