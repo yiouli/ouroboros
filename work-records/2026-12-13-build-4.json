@@ -10,10 +10,26 @@
   "criteria": [],
   "tasks": [],
   "prs": [],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Answer in Slack: pick one of the options, or reply with what you want instead. Also say whether a recent /ob:hello run that wrote no deploy skill prompted this, and on which repo, since that decides where the fix goes.",
+      "why": "/ob:hello already offers Deploy as one of the four things it sets up, and both repos already have deploy skills, apart from envd in ouroboros. So the change the request needs is unclear. Each rerun takes one to three hours on Pixie and opens a pull request in ouroboros or pixie-swe. The build makes no change and starts neither rerun until you answer.",
+      "question": {
+        "text": "Go ahead with these four defaults? (1) /ob:hello sets up Deploy for every unit that ships, without the engineer picking it. (2) A unit with no deploy route in its repo, such as envd in ouroboros, gets no deploy skill. (3) The fresh runs' deploy skills replace the existing ones, through one pull request in each repo. (4) The hello-build eval's libredb case stays unchanged. This includes the two full /ob:hello reruns, on ouroboros and on pixie-swe.",
+        "options": [
+          "Yes, go ahead with all four defaults and both reruns",
+          "Go ahead, but keep Deploy as a pick and fix how /ob:hello finds the deploy route",
+          "A recent run wrote no deploy skill: I'll say which repo, and fix that instead"
+        ]
+      },
+      "opened_at": "2026-12-13T23:47:01.464Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-13T23:47:01.438Z"
+  "updated_at": "2026-12-13T23:47:01.464Z"
 }
