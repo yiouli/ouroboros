@@ -99,10 +99,25 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/45"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Approve installing the gh extension drogers0/gh-image on this machine (gh extension install drogers0/gh-image). Reply \"yes, install it\" in this session, or pick an option below.",
+      "why": "ob's proof upload script (host-proof.sh) needs this extension to post screenshots into the pull request. Without it, pull request #45 has the live results as tables but none of the four screenshots, so it stays a draft. Everything else is done: every completion criterion passed and the branch is pushed.",
+      "question": {
+        "text": "May I install the gh extension drogers0/gh-image so the screenshots can be added to pull request #45?",
+        "options": [
+          "Yes, install it and add the screenshots",
+          "No, mark the pull request ready without screenshots"
+        ]
+      },
+      "opened_at": "2026-12-13T02:16:00.863Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T02:15:57.570Z"
+  "updated_at": "2026-12-13T02:16:00.863Z"
 }
