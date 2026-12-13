@@ -26,7 +26,7 @@
     {
       "id": "C3",
       "text": "CI on a pull request into main fails when the committed bundles don't match the sources: a dispatched ci run on a branch with stale bundles fails at the bundles step naming the stale bundle, and a run on the same branch after the rebuild passes that step. Verified with gh run view on real runs.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -79,5 +79,5 @@
     "criteria": 6,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T08:28:48.303Z"
+  "updated_at": "2026-12-13T08:28:48.388Z"
 }
