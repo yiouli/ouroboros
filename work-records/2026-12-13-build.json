@@ -61,7 +61,7 @@
     {
       "id": "C10",
       "text": "The supervisor agent can no longer pass the owner's words to a session. Verified by AgentTools.test.ts listing the tools (send_to_session is gone and ask_session takes only a question), and by supervisor.md naming no tool that passes words on.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C11",
@@ -102,5 +102,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-13T01:22:12.960Z"
+  "updated_at": "2026-12-13T01:22:13.080Z"
 }
