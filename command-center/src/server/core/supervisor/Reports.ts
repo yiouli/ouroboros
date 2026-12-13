@@ -32,6 +32,7 @@ import {
   type Changed,
   isHaltCause,
   isHalted,
+  isManualDive,
   needCause,
   type Piece,
   pieces,
@@ -80,6 +81,11 @@ export type ReportsDeps = {
   owner?: () => string | null;
   /** This machine's name, where the owner resumes a session the supervisor couldn't get going. */
   machine?: string;
+  /** Records and clears the supervisor's manual-dive blocker in a build's work record, through ob (GH-38). */
+  records?: {
+    block: (w: WorkFacts) => Promise<void>;
+    unblock: (w: WorkFacts) => Promise<void>;
+  };
 };
 
 /** The most of a blocker's first line an action's title on the status message takes. */
@@ -128,20 +134,22 @@ const movedAt = (piece: Piece): number =>
   Math.max(workMovedAt(piece), ...piece.sessions.map((s) => s.lastEntryAt ?? 0));
 
 /**
- * A build's state as its mark shows it (status-card design): stopped on the owner is Waiting on You,
- * unless the only thing stopping it is a session the supervisor couldn't get going, which is Error.
+ * A build's headline as every place shows it (status-card design, GH-38): In Progress while a session of
+ * the build works; stopped on the owner, Waiting on You, or Error when the supervisor's manual-dive blocker
+ * is all that stops it; otherwise In Progress, while the supervisor still nudges it.
  */
 export const workStateOf = (
   key: WorkKey,
-  piece: Piece,
-  db: Pick<SupervisorDb, "hasOpenCause" | "answerOf">,
+  all: Map<WorkKey, Piece>,
+  db: Pick<SupervisorDb, "answerOf">,
 ): WorkState => {
-  const stage = piece.work?.stage;
+  const piece = all.get(key);
+  const stage = piece?.work?.stage;
   if (stage === "delivered") return "delivered";
   if (stage === "abandoned") return "abandoned";
-  if (!isHalted(key, piece, db)) return "in_progress";
+  if (piece === undefined || !isHalted(key, all)) return "in_progress";
   // A blocker the owner answered waits on the session, not on the owner.
-  const waiting = stopsOf(key, piece, db).filter(
+  const waiting = stopsOf(piece).filter(
     (s) => s.kind !== "need" || db.answerOf(key, s.blocker.opened_at) === null,
   );
   if (waiting.length === 0) return "in_progress";
@@ -444,6 +452,27 @@ export class Reports {
 
   constructor(deps: ReportsDeps) {
     this.deps = deps;
+    // A failed-nudge flag an earlier release left open becomes the blocker at the first snapshot.
+    for (const row of deps.db.openSent("action"))
+      if (row.cause === "blocker:cannot_resume" && isWorkKey(row.work_key))
+        this.stuck.add(row.work_key);
+  }
+
+  /** Builds whose session the nudges didn't get going, until their record holds the supervisor's blocker. */
+  private readonly stuck = new Set<WorkKey>();
+
+  /** Writes the supervisor's blocker into each stuck build's record that doesn't hold it yet, a failed write included. */
+  private async recordStuck(all: Map<WorkKey, Piece>): Promise<void> {
+    for (const key of this.stuck) {
+      const w = all.get(key)?.work ?? null;
+      if (w === null || !inProgress(w) || openBlockers(w).some(isManualDive)) {
+        this.stuck.delete(key);
+        continue;
+      }
+      await this.deps.records
+        ?.block(w)
+        .catch((error: unknown) => this.deps.log(`manual-dive blocker for ${key} not recorded: ${String(error)}`));
+    }
   }
 
   /**
@@ -545,11 +574,12 @@ export class Reports {
     if (snapshot === null) return null;
     const now = this.now();
     const rows: (OverviewRow & { project: string })[] = [];
-    for (const [key, piece] of pieces(snapshot)) {
+    const all = pieces(snapshot);
+    for (const [key, piece] of all) {
       const w = piece.work;
       if (w === null || !inProgress(w)) continue;
       rows.push({
-        ...this.rowOf(key, piece, w),
+        ...this.rowOf(key, piece, w, all),
         project:
           piece.sessions.find((s) => s.projectName !== null)?.projectName ??
           w.projectDir.split("/").findLast((p) => p !== "") ??
@@ -592,11 +622,12 @@ export class Reports {
     if (snapshot === null) return null;
     const builds: ProjectOverview["builds"] = [];
     const sessions: ProjectOverview["sessions"] = [];
-    for (const [key, piece] of pieces(snapshot)) {
+    const all = pieces(snapshot);
+    for (const [key, piece] of all) {
       const w = piece.work;
       if (w !== null) {
         if (w.projectDir === projectDir && inProgress(w))
-          builds.push({ ...this.rowOf(key, piece, w), sessionId: sessionOf(piece)?.id ?? null });
+          builds.push({ ...this.rowOf(key, piece, w, all), sessionId: sessionOf(piece)?.id ?? null });
         continue;
       }
       for (const s of piece.sessions)
@@ -609,12 +640,12 @@ export class Reports {
   }
 
   /** A build's row in the overview. */
-  private rowOf(key: WorkKey, piece: Piece, w: WorkFacts): OverviewRow {
+  private rowOf(key: WorkKey, piece: Piece, w: WorkFacts, all: Map<WorkKey, Piece>): OverviewRow {
     const done = w.tasks.filter((t) => t.state === "done").length;
     const root = this.deps.db.roots().find((r) => r.work_key === key);
     return {
       ...namesOf(piece),
-      state: workStateOf(key, piece, this.deps.db),
+      state: workStateOf(key, all, this.deps.db),
       progress: `${STAGE_WORDS[w.stage]}${w.tasks.length === 0 ? "" : ` ${done}/${w.tasks.length} tasks`}`,
       movedAt: movedAt(piece),
       thread: root === undefined ? null : { channel: root.channel, id: root.ts },
@@ -683,7 +714,8 @@ export class Reports {
       const activity = "key" in e ? activityOf(e, all.get(e.key)) : null;
       if (activity !== null && "key" in e)
         db.addActivity({ work_key: e.key, at: now, ...activity });
-      else if (e.kind === "blocker")
+      else if (e.kind === "blocker") {
+        if (e.cause === "cannot_resume") this.stuck.add(e.key);
         db.addOutbox(
           "action",
           JSON.stringify({
@@ -693,16 +725,18 @@ export class Reports {
           }),
           now,
         );
-      else if (e.kind === "halted") halts.push(e);
+      } else if (e.kind === "halted") halts.push(e);
       else if (e.kind === "closed") {
         if (isHaltCause(e.cause)) await this.unhalt(e.key, e.cause);
         else db.closeCause(e.key, e.cause);
+        if (e.cause === "blocker:cannot_resume") await this.clearStuck(e.key, all);
       } else if (e.kind === "root") db.addOutbox("root", JSON.stringify({ key: e.key }), now);
       else if (e.kind === "milestone") {
         const perLink = PER_LINK.has(e.milestone) && e.link !== null;
         db.addMilestone(e.key, perLink ? `m${e.milestone}:${e.link}` : `m${e.milestone}`, now);
       } else if (e.kind === "morning") morning = true;
     }
+    await this.recordStuck(all);
     this.closeEnded(all);
     db.keepAnswers(
       new Set(
@@ -720,6 +754,16 @@ export class Reports {
     await this.sendWritten(all, now);
     await this.sendCheckFailures(all, now);
     await this.sendSummaries(now);
+  }
+
+  /** A session of the stuck build works again: the supervisor's blocker leaves its record. */
+  private async clearStuck(key: WorkKey, all: Map<WorkKey, Piece>): Promise<void> {
+    this.stuck.delete(key);
+    const w = all.get(key)?.work ?? null;
+    if (w === null || !openBlockers(w).some(isManualDive)) return;
+    await this.deps.records
+      ?.unblock(w)
+      .catch((error: unknown) => this.deps.log(`manual-dive blocker for ${key} not cleared: ${String(error)}`));
   }
 
   /** A nudge the runner couldn't deliver is reported as is. */
@@ -840,12 +884,17 @@ export class Reports {
 
   /** The status message of the build the latest snapshot holds under `key`, for a supervisor agent (GH-1099). */
   async cardFor(key: WorkKey): Promise<WorkCard | null> {
-    const piece = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT).get(key);
-    return piece === undefined ? null : this.cardOf(key, piece);
+    const all = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
+    const piece = all.get(key);
+    return piece === undefined ? null : this.cardOf(key, piece, all);
   }
 
   /** A build's status message (status-card design); null for a piece without a work record. */
-  private async cardOf(key: WorkKey, piece: Piece): Promise<WorkCard | null> {
+  private async cardOf(
+    key: WorkKey,
+    piece: Piece,
+    all: Map<WorkKey, Piece>,
+  ): Promise<WorkCard | null> {
     const w = piece.work;
     if (w === null) return null;
     const { db } = this.deps;
@@ -853,7 +902,7 @@ export class Reports {
     const n = milestone === null ? null : Number(/^m(\d)/.exec(milestone.cause)?.[1]);
     return {
       workKey: key,
-      state: workStateOf(key, piece, db),
+      state: workStateOf(key, all, db),
       ...namesOf(piece),
       stage: w.kind === "setup" && w.stage === "building" ? "Setting up" : STAGE_WORDS[w.stage],
       progress: progressOf(w),
@@ -885,7 +934,7 @@ export class Reports {
       const w = piece?.work ?? null;
       if (piece === undefined || w === null) continue;
       if (!inProgress(w) && !(row.text ?? "").startsWith("{")) continue;
-      const card = await this.cardOf(key, piece);
+      const card = await this.cardOf(key, piece, all);
       const json = JSON.stringify(card);
       if (card === null || json === row.text) continue;
       try {
@@ -956,13 +1005,18 @@ export class Reports {
       const existing = db.rootOf(k);
       if (existing !== null) return existing;
     }
-    return this.postRoot(key, piece, now);
+    return this.postRoot(key, piece, all, now);
   }
 
   /** Posts a build's status message at the top level, its card kept to tell a change. */
-  private async postRoot(key: string, piece: Piece, now: number): Promise<string | null> {
+  private async postRoot(
+    key: string,
+    piece: Piece,
+    all: Map<WorkKey, Piece>,
+    now: number,
+  ): Promise<string | null> {
     const { db } = this.deps;
-    const card = isWorkKey(key) ? await this.cardOf(key, piece) : null;
+    const card = isWorkKey(key) ? await this.cardOf(key, piece, all) : null;
     if (card === null) return null;
     const at = await this.send({ kind: "workCard", card });
     if (at === null) return null;
@@ -994,7 +1048,7 @@ export class Reports {
     const actions: CardAction[] = [];
     const push = (kind: CardAction["kind"], title: string, item: BlockerItem, openedAt?: string) =>
       actions.push({ kind, title, item, ...(openedAt === undefined ? {} : { openedAt }) });
-    for (const stop of stopsOf(key, piece, this.deps.db)) {
+    for (const stop of stopsOf(piece)) {
       if (stop.kind === "need") {
         const b = stop.blocker;
         const answer = this.deps.db.answerOf(key, b.opened_at);
@@ -1026,8 +1080,11 @@ export class Reports {
         );
       } else if (stop.kind === "request") {
         const name = escapeMrkdwn(stop.session.title);
-        push("request", `Answer the permission prompt or question of ${name}`, {
-          actions: `Answer the permission prompt or question of the session ${name}, posted below.`,
+        const limited = stop.session.status === "usage_limit";
+        push("request", limited ? `${name} reached its usage limit` : `Answer the permission prompt or question of ${name}`, {
+          actions: limited
+            ? `The session ${name} stopped at the account's usage limit. Dive in and send "continue" once it resets.`
+            : `Answer the permission prompt or question of the session ${name}, posted below.`,
           why: null,
           question: null,
         });
@@ -1285,7 +1342,7 @@ export class Reports {
         return;
       // The dashboard follows at the bottom, below the summary's In progress section.
       const overview = this.overview();
-      if (overview !== null) await this.send({ kind: "overview", overview });
+      if (overview !== null) await this.send({ kind: "overview", overview, dashboard: true });
     }
   }
 

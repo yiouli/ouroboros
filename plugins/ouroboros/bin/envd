@@ -245234,6 +245234,14 @@ var IMAGE_METHODS = [
   "image.list",
   "builder.status"
 ];
+var SECRET_CALL_MS = 45e3;
+function within(p5, ms, late) {
+  let timer2;
+  const expired = new Promise((_, reject) => {
+    timer2 = setTimeout(() => reject(late()), ms);
+  });
+  return Promise.race([p5, expired]).finally(() => clearTimeout(timer2));
+}
 var IpcError = class extends Error {
   constructor(code, message2, needsHuman) {
     super(message2);
@@ -254135,6 +254143,20 @@ var Api = class {
   }
   async handle(scope, method, params2, progress = () => {
   }) {
+    if (!method.startsWith("secret.")) return this.handled(scope, method, params2, progress, () => {
+    });
+    const p5 = params2;
+    const project = p5.project ?? scope.project ?? "the project";
+    let waiting = `asking the control plane where ${project} runs`;
+    return within(this.handled(scope, method, params2, progress, (s3) => {
+      waiting = s3;
+    }), SECRET_CALL_MS, () => {
+      this.deps.log?.warn("a secret call timed out", { method, project, waiting });
+      const late = method === "secret.set" ? ` ${p5.name} may still be set: run pixie-env secret list before setting it again.` : " Try again in a minute.";
+      return new IpcError("busy", `the hosted service didn't answer within ${SECRET_CALL_MS / 1e3} s: envd was ${waiting}.${late}`);
+    });
+  }
+  async handled(scope, method, params2, progress, step) {
     const now = this.deps.clock.now();
     const envRef = params2.env;
     const env5 = envRef ? await this.deps.control.find(envRef) ?? void 0 : void 0;
@@ -254145,12 +254167,14 @@ var Api = class {
         if (!allowsEnv(scope, env5)) throw new IpcError("forbidden", `env ${env5.slug} belongs to another principal`);
         if (method.startsWith("env.")) await this.deps.control.activity([env5.id], now);
       }
-      const result = await this.dispatch(scope, method, params2, env5, progress);
+      const result = await this.dispatch(scope, method, params2, env5, progress, step);
+      step("recording the call in the hosted service's audit log");
       if (method === "lock.ask") return result;
       const logged = await this.auditable(method, params2);
       await this.audit(now, scope.principal, method, env5?.id ?? result?.id ?? null, logged.detail, env5, logged.paths);
       return result;
     } catch (err) {
+      step("recording the call in the hosted service's audit log");
       const logged = await this.auditable(method, params2);
       await this.audit(now, scope.principal, method, env5?.id ?? null, { params: logged.detail, error: err instanceof Error ? err.message : String(err) }, env5, logged.paths);
       throw err instanceof IpcError ? err : redactedError(err, await this.known(env5));
@@ -254191,7 +254215,7 @@ var Api = class {
     const top = key ? this.deps.local.worktreeOf(key) : void 0;
     return { detail: { ...rest, ...key ? { envKey: key } : {} }, paths: [worktree, ...top && top !== worktree ? [top] : []] };
   }
-  async dispatch(scope, method, params2, env5, progress) {
+  async dispatch(scope, method, params2, env5, progress, step) {
     const c9 = this.deps.control;
     switch (method) {
       case "env.up": {
@@ -254284,9 +254308,9 @@ var Api = class {
         const secrets = this.deps.secrets;
         if (!secrets) throw new IpcError("invalid", "secrets are set through envd only on a hosted service; here they are refs in ~/.pixie-env/config.yaml, under projects.<name>.secrets");
         const project = await this.projectOf(scope, p5);
-        if (method === "secret.list") return { project, names: (await secrets.list(project)).names };
-        if (method === "secret.remove") return { project, name: p5.name, removed: (await secrets.remove(project, p5.name)).removed };
-        await secrets.set(project, p5.name, Buffer.from(p5.value, "base64"));
+        if (method === "secret.list") return { project, names: (await secrets.list(project, step)).names };
+        if (method === "secret.remove") return { project, name: p5.name, removed: (await secrets.remove(project, p5.name, step)).removed };
+        await secrets.set(project, p5.name, Buffer.from(p5.value, "base64"), step);
         return { project, name: p5.name };
       }
       case "lock.ask":
@@ -274116,7 +274140,8 @@ var RelayClient = class {
     return this.d.control.grant(target, verbs);
   }
   /** The session to a project's executor, opened with the first grant it needs. */
-  async session(project, first) {
+  async session(project, first, step) {
+    step(`asking the control plane where ${project} runs`);
     const ex = await this.executor(project);
     const live = this.sessions.get(ex.id);
     if (live) {
@@ -274125,11 +274150,14 @@ var RelayClient = class {
       this.sessions.delete(ex.id);
     }
     const opening = (async () => {
+      step("asking the control plane for a grant");
       const g10 = await this.grant(first.target, first.verbs);
       const grants = { list: [g10.token], at: /* @__PURE__ */ new Map([[first.key, { index: 0, expiresAt: g10.expiresAt, target: first.target, verbs: first.verbs }]]), pending: /* @__PURE__ */ new Map() };
       const executorKey = Buffer.from(ex.relayKey, "base64");
       await this.d.sawKey?.(ex.id, fingerprint(executorKey));
-      const s3 = await openSession(await this.dialWhenLinked(ex.brokerUrl, ex.id), {
+      const wire = await this.dialWhenLinked(ex.brokerUrl, ex.id, step);
+      step("opening the encrypted session with the project's executor");
+      const s3 = await openSession(wire, {
         key: this.d.key,
         executorKey,
         pinned: this.d.pinned(),
@@ -274151,31 +274179,35 @@ var RelayClient = class {
    * plane, which runs the broker, comes back (acceptance check 12 dialled 20 s after check 11's restart, live run 3).
    * A dial waits that out, a minute by default; any other failure, or one past the wait, is the caller's.
    */
-  async dialWhenLinked(brokerUrl, executorId) {
+  async dialWhenLinked(brokerUrl, executorId, step) {
     const until2 = this.d.now() + (this.d.brokerWaitMs ?? 6e4);
+    step("reaching the project's executor through the broker");
     for (let wait2 = 1e3; ; wait2 = Math.min(wait2 * 2, 1e4)) {
       try {
         return await this.d.dial(brokerUrl, executorId);
       } catch (e9) {
         if (!/the broker answered 503\b/.test(String(e9?.message ?? e9)) || this.d.now() + wait2 > until2) throw e9;
+        step("waiting for the broker to link the project's executor (it answers 503 until then)");
         await new Promise((r9) => setTimeout(r9, wait2));
       }
     }
   }
   /** A stream for this verb, under the grant for its env (or project), asked for when the session lacks one. */
-  async stream(verb, project, env5, args) {
+  async stream(verb, project, env5, args, step = () => {
+  }) {
     const admin = ADMIN_VERBS.includes(verb);
     const own3 = SECRETS_VERBS.includes(verb);
     const scope = env5 && !PROJECT_VERBS.includes(verb) && !own3 ? { project, env: env5 } : { project };
     const verbs = own3 ? SECRETS_VERBS : admin ? ADMIN_VERBS : scope.env ? ENV_VERBS : PROJECT_VERBS;
     const key = `${scope.project}|${scope.env ?? ""}|${own3 ? "secrets" : admin ? "admin" : ""}`;
     try {
-      const { s: s3, grants } = await this.sessionWhereItRuns(project, { key, target: scope, verbs });
+      const { s: s3, grants } = await this.sessionWhereItRuns(project, { key, target: scope, verbs }, step);
       let g10 = grants.at.get(key);
       if (!g10 || own3 || g10.expiresAt - this.d.now() < RENEW_BEFORE_MS2) {
         let p5 = grants.pending.get(key);
         if (!p5) {
           p5 = (async () => {
+            step("asking the control plane for a grant");
             const fresh = await this.grant(scope, verbs);
             const old = grants.at.get(key);
             const index = old ? old.index : grants.list.push(fresh.token) - 1;
@@ -274195,34 +274227,36 @@ var RelayClient = class {
     }
   }
   /** The session to the project's executor. When the one held can't be reached, asks once where the project runs now. */
-  async sessionWhereItRuns(project, first) {
+  async sessionWhereItRuns(project, first, step) {
     const held = await this.executor(project);
     try {
-      return await this.session(project, first);
+      return await this.session(project, first, step);
     } catch (e9) {
       this.forget(project);
       const now = await this.executor(project).catch(() => held);
       if (now.id === held.id) throw e9;
-      return this.session(project, first);
+      return this.session(project, first, step);
     }
   }
   /**
    * One JSON call. An executor that answers that the grant is for another executor no longer runs the project: the
    * call asks where it runs now and is made once more, there.
    */
-  async call(verb, project, env5, args, body) {
+  async call(verb, project, env5, args, body, step = () => {
+  }) {
     try {
-      return await this.callOnce(verb, project, env5, args, body);
+      return await this.callOnce(verb, project, env5, args, body, step);
     } catch (e9) {
       if (!(e9 instanceof IpcError) || !/this grant is for another executor/.test(e9.message)) throw e9;
       this.forget(project);
-      return this.callOnce(verb, project, env5, args, body);
+      return this.callOnce(verb, project, env5, args, body, step);
     }
   }
   /** OPEN with its arguments (and a body), then the executor's `{ result }` or `{ error }`. */
-  async callOnce(verb, project, env5, args, body) {
-    const s3 = await this.stream(verb, project, env5, args);
+  async callOnce(verb, project, env5, args, body, step) {
+    const s3 = await this.stream(verb, project, env5, args, step);
     s3.end(body ? Buffer.from(body) : void 0);
+    step("waiting for the project's executor to answer");
     let out;
     try {
       out = JSON.parse((await readAll(s3)).toString() || "{}");
@@ -274312,14 +274346,14 @@ var RelayClient = class {
     return this.stream("ssh", t.project, envId, { argv });
   }
   /** Sets a project's secret on its executor. The value travels as the stream's body, inside the relay's encryption. */
-  secretSet(project, name, value) {
-    return this.call("secrets", project, null, { op: "set", name }, value);
+  secretSet(project, name, value, step) {
+    return this.call("secrets", project, null, { op: "set", name }, value, step);
   }
-  secretList(project) {
-    return this.call("secrets", project, null, { op: "list" });
+  secretList(project, step) {
+    return this.call("secrets", project, null, { op: "list" }, void 0, step);
   }
-  secretRemove(project, name) {
-    return this.call("secrets", project, null, { op: "remove", name });
+  secretRemove(project, name, step) {
+    return this.call("secrets", project, null, { op: "remove", name }, void 0, step);
   }
   syncPlan(project) {
     return this.call("source", project, null, { op: "syncPlan" });
@@ -275977,10 +276011,11 @@ async function startDaemon(opts = {}) {
     ...gateway ? { gateway: cfg.gateway } : {},
     // Secrets are set through envd for the hosted service's projects; a local project's are refs in the config.
     ...relayed ? { secrets: {
-      set: (p5, n5, v) => (hostedProject(router, p5), relayed.secretSet(p5, n5, v)),
-      list: (p5) => (hostedProject(router, p5), relayed.secretList(p5)),
-      remove: (p5, n5) => (hostedProject(router, p5), relayed.secretRemove(p5, n5))
+      set: (p5, n5, v, step) => (hostedProject(router, p5), relayed.secretSet(p5, n5, v, step)),
+      list: (p5, step) => (hostedProject(router, p5), relayed.secretList(p5, step)),
+      remove: (p5, n5, step) => (hostedProject(router, p5), relayed.secretRemove(p5, n5, step))
     } } : {},
+    log,
     publicLogin: async () => {
       cfg.public = loadConfig3(cfg.stateDir).public;
       if (!cfg.public.pixie) throw new IpcError("invalid", "the config names no pixie.ai connector: run pixie-env public login");

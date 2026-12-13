@@ -124,6 +124,12 @@ const access: Blocker = {
   opened_at: ISO(T0 - MINUTE),
   cleared_at: null,
 };
+const manualDive: Blocker = {
+  needs: "Dive in and send continue",
+  by: "supervisor",
+  opened_at: ISO(T0 - MINUTE),
+  cleared_at: null,
+};
 const ISSUE = "https://github.com/acme/app/issues/717";
 /** A build of this release that waits on the owner for access. */
 const sdlcWork = (over: Partial<WorkFacts> = {}): WorkFacts =>
@@ -397,18 +403,14 @@ describe("a build's status message: four states, actions and progress (status-ca
     });
     return { ...w, reports };
   };
+  /** `stuck`: the record holds the supervisor's manual-dive blocker beside its own (GH-38). */
   const stateOf = async (sessions: SessionFacts[], record: WorkFacts, stuck = false) => {
     const w = withMachine();
-    if (stuck)
-      w.db.addSent({
-        workKey: "work:w1",
-        kind: "action",
-        channel: "",
-        ts: "",
-        cause: "blocker:cannot_resume",
-        sentAt: T0,
-      });
-    await w.reports.handle([{ kind: "root", key: "work:w1" }], snap(T0, sessions, [record]));
+    const blockers = stuck ? [...record.blockers, manualDive] : record.blockers;
+    await w.reports.handle(
+      [{ kind: "root", key: "work:w1" }],
+      snap(T0, sessions, [{ ...record, blockers }]),
+    );
     return cardOf(w);
   };
 
@@ -428,6 +430,104 @@ describe("a build's status message: four states, actions and progress (status-ca
     expect(prompt?.actions.map((a) => [a.kind, a.title])).toEqual([
       ["request", "Answer the permission prompt or question of Supervisor build"],
     ]);
+  });
+
+  it("says Waiting on You for a session at its usage limit or waiting on a question, with no blocker recorded (GH-38)", async () => {
+    expect((await stateOf([session({ status: "usage_limit" })], work()))?.state).toBe(
+      "waiting_on_you",
+    );
+    const asked = session({ status: "waiting_for_input", waitingOn: "Staging or production?" });
+    expect((await stateOf([asked], work()))?.state).toBe("waiting_on_you");
+    expect(
+      (await stateOf([session({ status: "waiting_for_input", waitingOn: null })], work()))?.state,
+    ).toBe("in_progress");
+  });
+
+  it("says In Progress when a session of another record of the same ticket works, while the newer record holds a blocker (GH-38)", async () => {
+    const w = withMachine();
+    const older = work({ id: "w1", sessions: ["s1"], updatedAt: T0 - HOUR });
+    const newer = work({ id: "w2", sessions: ["s2"], blockers: [access], updatedAt: T0 - MINUTE });
+    const both = (s1: SessionFacts["status"]) =>
+      snap(
+        T0,
+        [
+          session({ id: "s1", workId: "w1", status: s1 }),
+          session({ id: "s2", workId: "w2", status: "idle" }),
+        ],
+        [older, newer],
+      );
+    const shown = () => {
+      const m =
+        w.messenger.calls.findLast((c) => c.method === "update")?.args[1] ??
+        w.messenger.posts[0]?.message;
+      return typeof m === "object" && m !== null && "card" in m ? m.card : undefined;
+    };
+    await w.reports.handle([{ kind: "root", key: "work:w1" }], both("working"));
+    expect(shown()).toMatchObject({ workKey: "work:w2", state: "in_progress" });
+    await w.reports.handle([], both("idle"));
+    expect(shown()).toMatchObject({ workKey: "work:w2", state: "waiting_on_you" });
+  });
+
+  it("records the manual-dive blocker through ob when the nudges fail, until the record holds it, and clears it once a session works (GH-38)", async () => {
+    const w = setup();
+    const calls: string[] = [];
+    const reports = new Reports({
+      messenger: w.messenger,
+      db: w.db,
+      writer: { write: () => Promise.resolve(null) },
+      settings: () => DEFAULT_SETTINGS,
+      log: () => {},
+      now: () => w.clock.t,
+      records: {
+        block: (r) => Promise.resolve(void calls.push(`block ${r.id}`)),
+        unblock: (r) => Promise.resolve(void calls.push(`unblock ${r.id}`)),
+      },
+    });
+    const idle = session({ status: "idle", process: null });
+    const without = snap(T0, [idle], [work()]);
+    const held = snap(T0, [idle], [work({ blockers: [manualDive] })]);
+    await reports.handle(
+      [{ kind: "blocker", key: "work:w1", cause: "cannot_resume", lastMessage: "" }],
+      without,
+    );
+    expect(calls).toEqual(["block w1"]);
+    // Its write failed, or it was never written, as before an upgrade: written again.
+    await reports.handle([], without);
+    expect(calls).toEqual(["block w1", "block w1"]);
+    await reports.handle([], held);
+    expect(calls).toEqual(["block w1", "block w1"]);
+    await reports.handle(
+      [{ kind: "closed", key: "work:w1", cause: "blocker:cannot_resume" }],
+      snap(T0, [session()], [work({ blockers: [manualDive] })]),
+    );
+    expect(calls).toEqual(["block w1", "block w1", "unblock w1"]);
+  });
+
+  it("turns a failed-nudge flag left open by the previous version into the manual-dive blocker (GH-38)", async () => {
+    const w = setup();
+    const calls: string[] = [];
+    w.db.addSent({
+      workKey: "work:w1",
+      kind: "action",
+      channel: "D1",
+      ts: "1.1",
+      cause: "blocker:cannot_resume",
+      sentAt: T0 - HOUR,
+    });
+    const reports = new Reports({
+      messenger: w.messenger,
+      db: w.db,
+      writer: { write: () => Promise.resolve(null) },
+      settings: () => DEFAULT_SETTINGS,
+      log: () => {},
+      now: () => w.clock.t,
+      records: {
+        block: (r) => Promise.resolve(void calls.push(`block ${r.id}`)),
+        unblock: (r) => Promise.resolve(void calls.push(`unblock ${r.id}`)),
+      },
+    });
+    await reports.handle([], snap(T0, [session({ status: "idle", process: null })], [work()]));
+    expect(calls).toEqual(["block w1"]);
   });
 
   it("says Error when only a session the supervisor couldn't get going stops it, with the claude --resume action", async () => {
@@ -515,15 +615,7 @@ describe("a reply only when the build stops on blockers (quiet-slack design)", (
       owner: () => "U0OWNER",
       lastReply: () => "I **stopped** at the deploy.",
     });
-    w.db.addSent({
-      workKey: "work:w1",
-      kind: "action",
-      channel: "",
-      ts: "",
-      cause: "blocker:cannot_resume",
-      sentAt: T0,
-    });
-    await c.handle([halted], stopped({ blockers: [access, asked] }));
+    await c.handle([halted], stopped({ blockers: [access, asked, manualDive] }));
     expect(w.messenger.posts).toHaveLength(2);
     const [root, reply] = w.messenger.posts;
     expect(reply?.thread.root).toBe(root?.at.id);
@@ -924,7 +1016,7 @@ describe("the dashboard at the bottom of the morning summary", () => {
     await w.reports.handle([{ kind: "morning" }], stored);
     expect(w.texts()).toEqual(["WRITTEN", "overview"]);
     const last = w.messenger.posts.at(-1)?.message;
-    expect(last).toEqual({ kind: "overview", overview: w.reports.overview() });
+    expect(last).toEqual({ kind: "overview", overview: w.reports.overview(), dashboard: true });
   });
 
   it("posts no overview when the summary's post fails", async () => {

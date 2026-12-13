@@ -92,7 +92,7 @@ export interface MessengerHandlers {
   onDmButtonClicked(e: { person: PersonRef; action: string; value: string; at: MessageRef; settle: (done: string | null) => Promise<void> }): void;
   /** Stop it and send (`confirm`) or Cancel on a take-over question; the command center checks the person is an owner. */
   onTakeOverAnswered(e: { person: PersonRef; sessionId: string; at: MessageRef; confirm: boolean }): void;
-  /** `/ob-status` was typed, anywhere: the overview opens in a modal, or the note goes back to the person alone. */
+  /** `/ob-status` was typed, anywhere, or Open status dashboard clicked: the overview opens in a modal, or the note goes back to the person alone. */
   onStatusAsked(e: { person: PersonRef }): StatusReply;
   /** Dive in on a build's status message, an overview row, a reply or a dialog: the owner wants the session's live conversation; `push` when the click came from a dialog. */
   onDiveClicked?(e: { person: PersonRef; sessionId: string; at: MessageRef; trigger: Trigger; push: boolean }): void;
@@ -263,4 +263,5 @@ export type ChatMessage =
   | { kind: "workCard"; card: WorkCard }
   /** The reply under a build's status message when its session stopped on blockers; `mention` is the person notified. `closed` replaces the buttons once the session works again. */
   | { kind: "blockers"; mention: string; name: string; blockers: BlockerItem[]; closed?: string }
-  | { kind: "overview"; overview: Overview };
+  /** `dashboard`: the morning summary's overview, whose Open status dashboard button opens the live one, as `/ob-status` does. */
+  | { kind: "overview"; overview: Overview; dashboard?: true };

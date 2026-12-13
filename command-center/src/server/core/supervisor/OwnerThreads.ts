@@ -542,14 +542,15 @@ export class OwnerThreads {
   }
 
   /**
-   * Starts a session in the project named `picked` with `firstMessage`, and posts under `root` that
-   * it started, with Dive in; asks which project when none is named so. The new session's id, or null.
+   * Starts a build in the project named `picked`, a session whose first message is `/ob:build <task>`
+   * (GH-37), and posts under `root` that it started, with Dive in; asks which project when none is
+   * named so. The new session's id, or null.
    */
-  async startIn(picked: string, firstMessage: string, root: string): Promise<string | null> {
+  async startIn(picked: string, task: string, root: string): Promise<string | null> {
     const projects = this.deps.projects?.() ?? [];
     const startSession = this.deps.startSession;
     if (startSession === undefined || projects.length === 0) {
-      await this.post("No project is set up on this machine, so I can't start a session.", root);
+      await this.post("No project is set up on this machine, so I can't start a build.", root);
       return null;
     }
     const project = projects.find((p) => p.name === picked || p.dir === picked);
@@ -562,20 +563,18 @@ export class OwnerThreads {
     }
     let sessionId: string;
     try {
-      ({ sessionId } = await startSession({ dir: project.dir, firstMessage }));
+      ({ sessionId } = await startSession({ dir: project.dir, firstMessage: `/ob:build ${task}` }));
     } catch (error) {
-      await this.post(`I couldn't start the session: ${errorText(error)}.`, root);
+      await this.post(`I couldn't start the build: ${errorText(error)}.`, root);
       return null;
     }
-    const quoted = escapeMrkdwn(firstMessage)
+    const quoted = escapeMrkdwn(task)
       .split("\n")
       .map((l) => `> ${l}`)
       .join("\n");
-    await this.post(
-      `I started a session in *${escapeMrkdwn(project.name)}* with:\n${quoted}`,
-      root,
-      [{ action: "dive", label: "Dive in", value: sessionId, dive: true }],
-    );
+    await this.post(`I started a build in *${escapeMrkdwn(project.name)}* with:\n${quoted}`, root, [
+      { action: "dive", label: "Dive in", value: sessionId, dive: true },
+    ]);
     return sessionId;
   }
 

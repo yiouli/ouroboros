@@ -611,6 +611,13 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             lastReply: (sessionId) => checks.lastReply(sessionId),
             obCommand: supervisorOb,
             machine,
+            // The manual-dive blocker is the one edit the supervisor makes to a work record (SV-R40).
+            records: {
+              block: async (w) =>
+                void (await runOb(supervisorOb(), ["work", "block", w.id], w.projectDir, obEnv)),
+              unblock: async (w) =>
+                void (await runOb(supervisorOb(), ["work", "unblock", w.id], w.projectDir, obEnv)),
+            },
           });
           buildThreadOf = (sessionId) =>
             Promise.resolve(supervisorSettings().enabled ? reports.buildThreadOf(sessionId) : null);

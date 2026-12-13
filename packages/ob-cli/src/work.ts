@@ -38,9 +38,10 @@ export interface Task { id: string; title: string; state: "pending" | TaskState 
 export interface BlockerQuestion { text: string; options: string[] }
 /**
  * `needs`: the actions the owner takes to clear it; `why`: what stays blocked without it, and what the build tried
- * (absent on a blocker an earlier ob wrote); `question`: the question it holds, when only the owner can answer one.
+ * (absent on a blocker an earlier ob wrote); `question`: the question it holds, when only the owner can answer one;
+ * `by`: "supervisor" on the one blocker the command center's supervisor records when its nudges fail (GH-38).
  */
-export interface Blocker { id: string; needs: string; why?: string; question?: BlockerQuestion; opened_at: string; cleared_at: string | null }
+export interface Blocker { id: string; needs: string; why?: string; question?: BlockerQuestion; by?: "supervisor"; opened_at: string; cleared_at: string | null }
 /** An item as a call returns it, so the agent never pairs ids with their text itself. */
 export interface Item { id: string; text: string }
 
@@ -151,7 +152,7 @@ function isRecord(v: unknown): v is WorkRecord {
     && listOf(v.designs, (d) => isText(d.title) && isText(d.url))
     && listOf(v.criteria, (c) => isText(c.id) && isText(c.text) && typeof c.status === "string")
     && listOf(v.tasks, (t) => isText(t.id) && isText(t.title) && typeof t.state === "string")
-    && listOf(v.blockers, (b) => isText(b.id) && isText(b.needs) && (b.why === undefined || isText(b.why)) && (b.question === undefined || isQuestion(b.question)) && isText(b.opened_at) && (b.cleared_at === null || isText(b.cleared_at)));
+    && listOf(v.blockers, (b) => isText(b.id) && isText(b.needs) && (b.why === undefined || isText(b.why)) && (b.question === undefined || isQuestion(b.question)) && (b.by === undefined || b.by === "supervisor") && isText(b.opened_at) && (b.cleared_at === null || isText(b.cleared_at)));
 }
 
 /** A record in this shape, or undefined for a file an earlier ob wrote, or one cut short, which no reader can use. */
@@ -339,6 +340,39 @@ export function unblock(id: unknown, m: Moment = {}): Item {
     b.cleared_at = stamp;
     return { id: b.id, text: b.needs };
   });
+}
+
+const MANUAL_DIVE = {
+  needs: 'Press Resume, or Dive in and send "continue", to get the session going; Abandon drops the build.',
+  why: "The session stopped with its work unfinished and didn't move after the supervisor's nudges.",
+};
+
+/**
+ * The supervisor records that its nudges didn't get the build's session going (GH-38): one open blocker of its own,
+ * or the one already open. The build's own blockers stay as they are.
+ */
+export function supervisorBlock(id: string, state = workState(), now = new Date()): Blocker {
+  const rec = getWork(id, state);
+  const open = rec.blockers.find((b) => b.by === "supervisor" && b.cleared_at === null);
+  if (open) return open;
+  const before = structuredClone(rec);
+  const b: Blocker = { id: `B${rec.blockers.length + 1}`, ...MANUAL_DIVE, by: "supervisor", opened_at: now.toISOString(), cleared_at: null };
+  rec.blockers.push(b);
+  rec.updated_at = now.toISOString();
+  save(state, before, rec);
+  return b;
+}
+
+/** Clears the supervisor's open blocker once the session works again; undefined when none is open. */
+export function supervisorUnblock(id: string, state = workState(), now = new Date()): Blocker | undefined {
+  const rec = getWork(id, state);
+  const b = rec.blockers.find((x) => x.by === "supervisor" && x.cleared_at === null);
+  if (!b) return undefined;
+  const before = structuredClone(rec);
+  b.cleared_at = now.toISOString();
+  rec.updated_at = b.cleared_at;
+  save(state, before, rec);
+  return b;
 }
 
 /** The owner drops a build: it leaves the builds in flight, and the supervisor stops watching it. */
