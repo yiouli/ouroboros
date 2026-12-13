@@ -1,0 +1,20 @@
+{
+  "id": "2026-12-13-build-gh-38",
+  "machine": "magicbox",
+  "sessions": [
+    "9b658d12-8823-48b9-a243-66a90203fe00"
+  ],
+  "ticket": "GH-38",
+  "stage": "understanding",
+  "requirements": "",
+  "designs": [],
+  "criteria": [],
+  "tasks": [],
+  "prs": [],
+  "blockers": [],
+  "issued": {
+    "criteria": 0,
+    "tasks": 0
+  },
+  "updated_at": "2026-12-13T00:14:58.240Z"
+}
