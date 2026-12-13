@@ -7,13 +7,44 @@
   "stage": "setting_criteria",
   "requirements": "Problem: dev (the trunk) and main (the release branch users install from) drift apart. The bundles workflow commits rebuilt bundles straight to main after each merge, release pull requests were squash-merged (#26), and build agents cut branches from main and opened pull requests against main (#32, #34, #39 to #45), because ob only tells the agent which trunk to use.\nUsers: the owner, who merges dev into main to release; ob build agents, which branch and open pull requests; plugin users, who install from main.\nGoals: (1) after each release, main is merged back into dev automatically, so dev contains everything on main; (2) nothing commits to main outside a release: bundles are rebuilt and committed on dev, and CI on the release pull request fails when the bundles don't match the sources, so what the owner merges is exactly what users get; (3) ob enforces the trunk in code: work_start creates the build's worktree and branch from origin/<source_control.trunk>, and an ob hook refuses a pull request (gh pr create, gh pr edit --base, gh api pulls, a GitHub MCP tool) whose base is not the trunk or the head branch of an open pull request that stacks on the trunk; a release pull request from the trunk itself is allowed.\nAlso: report the local main checkout (48 behind) and recommend how to bring dev and main back together.\nOut of scope: changing main's ruleset or merge settings (the owner's settings; recommended, not done), doing the reconciliation merge of main into dev itself.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "work_start creates the build's worktree: in a repo whose profile says trunk dev and whose origin has main ahead of dev, a real Claude Code session with the plugin calls work_start and gets back a worktree path and branch whose HEAD equals origin/dev; a second call returns the same worktree. Verified in the ob environment's headless session and by ob-cli unit tests.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "The pull-request base guard: in a real Claude Code session with the plugin, `gh pr create --base main` from a build branch is refused with a message naming the trunk dev. Unit tests with a stand-in gh show `--base dev` allowed, a base that is the head of an open pull request into dev allowed, a missing --base resolved from origin/HEAD, `--head dev --base main` (a release) allowed, `gh pr edit --base main` and `gh api .../pulls -f base=main` refused.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "CI on a pull request into main fails when the committed bundles don't match the sources: a dispatched ci run on a branch with stale bundles fails at the bundles step naming the stale bundle, and a run on the same branch after the rebuild passes that step. Verified with gh run view on real runs.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "The bundles workflow commits only to the branch it runs on, never main: a real dispatch on the build branch adds a chore(bundles) commit there, origin/main is unchanged, its push trigger is dev, and the job does not run on main. Verified with gh run view and git log.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "Back-merge after a release: scripts/back-merge.sh, which the new workflow runs on each push to main, leaves origin/main an ancestor of origin/dev in a fixture repo after a release merge, and on a conflict exits non-zero and pushes nothing. Verified by a local test on fixture repos; its first real run is the next release.",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "The skills tell the truth: build SKILL.md, the source-control, check-ob and deploy-ob skills say ob makes the worktree, the guard refuses other bases, and bundles are rebuilt on dev; `grep -rn 'commits them to main\\|pushes its rebuilt bundles to main'` finds nothing.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 6,
     "tasks": 0
   },
-  "updated_at": "2026-12-13T07:55:32.629Z"
+  "updated_at": "2026-12-13T07:56:04.056Z"
 }
