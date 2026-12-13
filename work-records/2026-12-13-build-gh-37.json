@@ -8,13 +8,39 @@
   "stage": "setting_criteria",
   "requirements": "Problem: the supervisor's conversation agent starts plain Claude Code sessions with the owner's text as their first message and no work record; whether one becomes a build depends on the worker, and an unrecorded session is only asked to record its work after about 10 minutes. Users: the owner, talking with the supervisor in Slack direct messages. Goals: start_session starts only builds, through /ob:build so the work record exists from the first turn (SV-R59); the post that a session started says it is a build (SV-R71); the agent handles every other request itself, answering from code, docs, tickets and transcripts (SV-R72); it says plainly when a build can't do what is asked and starts nothing (SV-R73). Defaults confirmed on GH-37: bug fixes and design requests start a build; changes outside a project's files can't be done by a build; the supervisor still changes nothing itself. Out of scope: /ob:fix and other session kinds; the web app's New session button, which still starts a plain session.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "C1 A build request starts a build: in the test copy's Slack direct messages, the test user writes \"Build a page in demo that says hello\". The supervisor's thread post reads \"I started a build in *demo* with:\", quotes those words, and has a Dive in button. The started session's transcript in the container shows its first message as \"/ob:build\" followed by those words. Verified with run-command-center's environment, a Slack screenshot and the transcript's first user line.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "C2 The build's work record exists from its first turn: a Claude Code session started the way the command center's runner starts one (claude -p with stream-json input), with ob loaded and \"/ob:build <task>\" as its first message, in a scratch git repository, has an ob work record for that session once its first turn ends. Verified on this machine by running it and listing the repository's work records.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "C3 A question starts nothing: in the test copy's Slack direct messages, the test user asks a question about the demo project. The supervisor answers it in the thread, no \"I started\" post appears, and the runner starts no new session. Verified with a Slack screenshot and the runner's session list before and after.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "C4 A request a build can't do starts nothing: the test user asks the supervisor to change this machine's time zone to UTC. The supervisor replies plainly that a build session can't do that, and starts no session. Verified with a Slack screenshot and the runner's session list before and after.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "C5 The command center's checks hold: the unit tests for start_session and startIn pass with the new first message and post, and the targeted lint, format and type checks report nothing new in the changed files. Verified with check-command-center's commands.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 5,
     "tasks": 0
   },
-  "updated_at": "2026-12-13T00:15:04.201Z"
+  "updated_at": "2026-12-13T00:16:01.728Z"
 }
