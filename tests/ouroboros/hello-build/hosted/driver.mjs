@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { summarize } from "../../lib/drive.mjs";
 import { checker, session } from "../../e2e/session.mjs";
-import { hostedCase } from "../../hosted/case.mjs";
+import { copyState, hostedCase } from "../../hosted/case.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOUR = 60 * 60_000;
@@ -119,7 +119,7 @@ try {
   log(`error: ${e.stack ?? e}`);
 }
 // What the run left: ob's state (with each session's transcript), and the profile and skills /ob:hello wrote.
-cpSync(state, join(out, "ob-state"), { recursive: true });
+copyState(state, join(out, "ob-state"));
 for (const [from, to] of [[".ouroboros", "ouroboros"], [".claude/skills", "skills"]]) if (repo && existsSync(join(repo, from))) cpSync(join(repo, from), join(out, to), { recursive: true });
 result = { id: c.id, copy: c.copy, host: hostname(), status: result.error ? "error" : ok() ? "passed" : "failed", minutes: (Date.now() - started) / 60000, checks, ...result };
 log(`${result.status} after ${result.minutes.toFixed(1)} min: ${checks.filter((x) => !x.ok).map((x) => x.name).join("; ") || "every check passed"}`);

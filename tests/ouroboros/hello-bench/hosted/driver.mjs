@@ -14,7 +14,7 @@ import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runSession } from "../../build-bench/lib/session.mjs";
-import { hostedCase } from "../../hosted/case.mjs";
+import { copyState, hostedCase } from "../../hosted/case.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BENCH = join(HERE, "..");
@@ -85,7 +85,7 @@ try {
   writeFileSync(join(out, "last-message.md"), s.lastMessage || "(no text)\n");
   if (existsSync(join(repo, ".ouroboros"))) cpSync(join(repo, ".ouroboros"), join(out, "ouroboros"), { recursive: true });
   if (existsSync(join(work, "claude/projects"))) cpSync(join(work, "claude/projects"), join(out, "transcripts"), { recursive: true });
-  cpSync(state, join(out, "ob-state"), { recursive: true });
+  copyState(state, join(out, "ob-state"));
   const answers = existsSync(join(out, "answers.jsonl")) ? readFileSync(join(out, "answers.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
   result = { id: c.id, repo: c.repo, sha: c.sha, model: opt.model, effort: opt.effort, plugin: git("-C", "/repo", "rev-parse", "HEAD").trim(), ...s,
     questions: answers.reduce((n, a) => n + Object.keys(a.answers).length, 0),

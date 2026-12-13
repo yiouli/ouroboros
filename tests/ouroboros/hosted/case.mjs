@@ -1,7 +1,7 @@
 // One case's folder in the hosted environment's `ob` service, as hosted/run.mjs reads it: /work/<id>/status.json,
 // which the runner polls, and /work/<id>/out.tgz, the case's out/ folder with its result.json, which it copies out.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Empties /work/<id> and gives the case's status, log and finish, with the folders it names made. */
@@ -19,4 +19,9 @@ export function hostedCase(id, dirs = []) {
     status({ phase: "finished", status: result.status });
   };
   return { work, out, status, log, finish };
+}
+
+/** Copies ob's state folder into the results, less /ob:hello's own checkouts of the project (`<repo>/hello/<nonce>/repo`), which run to gigabytes with their installed packages. */
+export function copyState(state, to) {
+  cpSync(state, to, { recursive: true, filter: (src) => !/\/hello\/[^/]+\/repo$/.test(src) });
 }
