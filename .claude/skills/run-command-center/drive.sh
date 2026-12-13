@@ -116,8 +116,12 @@ RECORDS=$(cc sh -c 'cd "$1" && d=$(HOME=/tmp/ccv/home /repo/plugins/ouroboros/bi
   || fail "the copy's ob printed no state folder for $PROJECT"
 NONCE=$(date +%s)
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-record() {  # <id> <session> <question>
-  printf '{"id":"%s","sessions":["%s"],"stage":"building","requirements":"An e2e build blocked on the owner.","designs":[],"criteria":[],"tasks":[],"prs":[],"blockers":[{"id":"b1","needs":"%s","question":{"text":"%s","options":["Staging","A copy of production"]},"opened_at":"%s","cleared_at":null}],"issued":{"criteria":0,"tasks":0},"updated_at":"%s"}' "$1" "$2" "$3" "$3" "$now" "$now"
+blocker() {  # <id> <question> <option 1> <option 2> <opened at> <cleared at or null>
+  printf '{"id":"%s","needs":"%s","question":{"text":"%s","options":["%s","%s"]},"opened_at":"%s","cleared_at":%s}' "$1" "$2" "$2" "$3" "$4" "$5" "$6"
+}
+record() {  # <id> <session> <question>, or <id> <session> - <blockers JSON>
+  local blockers=${4:-[$(blocker b1 "$3" Staging "A copy of production" "$now" null)]}
+  printf '{"id":"%s","sessions":["%s"],"stage":"building","requirements":"An e2e build blocked on the owner.","designs":[],"criteria":[],"tasks":[],"prs":[],"blockers":%s,"issued":{"criteria":0,"tasks":0},"updated_at":"%s"}' "$1" "$2" "$blockers" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 Q1="Which database does e2e build $NONCE-1 read?"
 Q2="Which database does e2e build $NONCE-2 read?"
@@ -140,6 +144,71 @@ r1=$(reply "e2e-blocker-$NONCE-1" "Delivered to the session") || fail "no \"Deli
 echo "build $NONCE-1's thread: $r1"
 r2=$(reply "e2e-blocker-$NONCE-2" "couldn't pass it on\|No session") || fail "no reply saying the pick didn't reach build $NONCE-2's session"
 echo "build $NONCE-2's thread: $r2"
+
+# Every way the owner answers a blocker reaches the session as their own words (owner-replies design): the latest
+# input the build's session got, read from its transcript, must be exactly what the owner picked or typed.
+said() {
+  cc sh -c 'cat /tmp/ccv/home/.claude/projects/*/"$1".jsonl | jq -r "select(.type==\"user\" and .isMeta != true) | .message.content | if type==\"string\" then . else ([.[] | select(.type==\"text\") | .text] | join(\" \")) end | select(. != \"\")" | tail -n 1' _ "$SESSION" 2>/dev/null
+}
+said_is() {  # <text>, within 90 s
+  for _ in $(seq 1 45); do [ "$(said)" = "$1" ] && return 0; sleep 2; done
+  echo "the session's latest input: $(said)"; return 1
+}
+# A build's status message as "card <blocks>", then each reply under it as "reply <text and blocks>", one a line.
+slack_of() {  # <build id>
+  cc sh -c 'h=$(curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" "https://slack.com/api/conversations.history?channel=$1&limit=50"); m=$(printf %s "$h" | jq -c --arg q "$2" "[.messages[] | select((.blocks // []) | tostring | contains(\$q))][0] // empty"); [ -n "$m" ] || exit 0; echo "card $(printf %s "$m" | jq -c .blocks)"; ts=$(printf %s "$m" | jq -r .ts); curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" "https://slack.com/api/conversations.replies?channel=$1&ts=$ts" | jq -c ".messages[1:][] | {text, blocks}" | sed "s/^/reply /"' _ "$DM" "$1" 2>/dev/null
+}
+shows() {  # <build id> <card|reply> <text>, within 90 s
+  for _ in $(seq 1 45); do slack_of "$1" | grep "^$2 " | grep -qF "$3" && return 0; sleep 2; done; return 1
+}
+B1="e2e-blocker-$NONCE-1"; B2="e2e-blocker-$NONCE-2"
+said_is "Staging" || fail "the pick reached build $NONCE-1's session as something other than \"Staging\""
+echo "build $NONCE-1's session got exactly: Staging"
+shows "$B1" card "Answered: “Staging”" || fail "build $NONCE-1's status message doesn't show the blocker answered with Staging"
+if slack_of "$B1" | grep "^reply " | grep -qF "stopped and needs you"; then
+  shows "$B1" reply "Answered: “Staging”" || fail "build $NONCE-1's blockers reply doesn't show the blocker answered with Staging"
+  echo "build $NONCE-1's blockers reply: answered with Staging"
+fi
+echo "build $NONCE-1's status message: answered with Staging"
+slack_of "$B2" | grep -F "Answered:" && fail "build $NONCE-2's blocker shows answered though the pick didn't reach a session"
+echo "build $NONCE-2: the blocker shows open again"
+# The session clears the blocker it was answered; the build then asks another, answered in its dialog's words.
+write1() { cc sh -c 'printf %s "$2" > "$1/e2e-blocker-$3-1.json"' _ "$RECORDS" "$(record "$B1" "$SESSION" - "$1")" "$NONCE"; }
+Q3="Which region does e2e build $NONCE-1 deploy to?"
+at3=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+write1 "[$(blocker b1 "$Q1" Staging "A copy of production" "$now" "\"$at3\""),$(blocker b2 "$Q3" us-west-2 eu-west-1 "$at3" null)]"
+replies() { node .claude/skills/run-command-center/replies.mjs "$TEAM" "$DM" "$STATE" "$CHANNEL_KIND" "$SHOTS" "$@"; }
+replies dialog blocker-1-dialog "$Q3" "Deploy it to us-west-2 only" || fail "the dialog step failed (above)"
+said_is "Deploy it to us-west-2 only" || fail "the dialog's words reached build $NONCE-1's session changed"
+echo "build $NONCE-1's session got exactly: Deploy it to us-west-2 only"
+shows "$B1" card "Answered: “Deploy it to us-west-2 only”" || fail "build $NONCE-1's status message doesn't show the dialog's answer"
+by=$(cc node -e 'const {DatabaseSync}=require("node:sqlite"); const r=new DatabaseSync("/tmp/ccv/home/.pixie-relay/chat.db").prepare("SELECT origin FROM deliveries WHERE session_id = ? ORDER BY delivered_at DESC LIMIT 1").get(process.argv[1]); console.log(r?.origin ?? "none")' "$SESSION" 2>/dev/null)
+[ "$by" = owner ] || fail "the dive records the dialog's words as $by's, not the owner's"
+echo "the dive shows the dialog's words as the owner's"
+# The next blocker is answered by a reply in the build's thread, which the router gives the session.
+Q4="Should e2e build $NONCE-1 keep the old table?"
+at4=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+write1 "[$(blocker b2 "$Q3" us-west-2 eu-west-1 "$at3" "\"$at4\""),$(blocker b3 "$Q4" "Keep it" "Drop it" "$at4" null)]"
+replies thread blocker-1-thread "$Q4" "drop the old table" || fail "the thread step failed (above)"
+said_is "drop the old table" || fail "the thread reply reached build $NONCE-1's session changed, or not at all"
+echo "build $NONCE-1's session got exactly: drop the old table"
+shows "$B1" card "Answered: “drop the old table”" || fail "build $NONCE-1's status message doesn't show the thread reply's answer"
+# A reply asking about the whole machine goes to the supervisor, which says it answered itself.
+replies thread blocker-1-ask "$Q4" "what else is running on this machine?" || fail "the second thread step failed (above)"
+answer=""
+for _ in $(seq 1 60); do
+  answer=$(slack_of "$B1" | grep "^reply " | tail -1 | jq -r '.text' 2>/dev/null | sed 's/^reply //')
+  case "$answer" in ""|*"Delivered to the session"*|*"drop the old table"*|*"what else is running"*) answer=""; sleep 3 ;; *) break ;; esac
+done
+[ -n "$answer" ] || fail "the supervisor didn't answer the thread's question within 3 minutes"
+echo "the supervisor answered in build $NONCE-1's thread: $answer"
+[ "$(said)" = "drop the old table" ] || fail "the question about the machine reached build $NONCE-1's session"
+# A restart keeps the answer: the next snapshot redraws the status message from what the supervisor stored.
+cc_slack "$ENV" on > /dev/null
+for _ in $(seq 1 45); do curl -sf -H "Authorization: Bearer $PASSWORD" "$URL/api/chat/status" | grep -q '"connected":true' && break; sleep 2; done
+sleep 90
+shows "$B1" card "Answered: “drop the old table”" || fail "after a restart, build $NONCE-1's status message lost the answer"
+echo "after a restart, build $NONCE-1's status message still shows: Answered: drop the old table"
 
 echo "server log, last lines:"
 pixie-env logs "$ENV" --service command-center --tail 5 | node -e 'for (const x of JSON.parse(require("fs").readFileSync(0,"utf8")).lines ?? []) console.log("  " + x.line)' \
