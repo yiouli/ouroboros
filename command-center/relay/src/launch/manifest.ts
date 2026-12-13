@@ -64,6 +64,18 @@ export const SUGGESTED_PROMPTS = ["What needs me?", "What moved today?", "What's
 /** The command that opens the work overview in a modal, anywhere in Slack. */
 export const STATUS_COMMAND = "/ob-status";
 
+/** Slack's limit on a command's length, slash included. */
+const MAX_COMMAND = 32;
+
+/**
+ * The app's status command, named after its machine ("Ouroboros magicbox" gets `/ob-status-magicbox`): Slack hands a
+ * command name to one app in a workspace, so with one name every machine's bot would show the same machine's overview.
+ */
+export function statusCommand(appName: string): string {
+  const machine = appName.replace(new RegExp(`^${DEFAULT_APP_NAME}\\b`, "i"), "").toLowerCase().replace(/[^a-z0-9_]+/g, "-").replace(/^-+|-+$/g, "");
+  return machine === "" ? STATUS_COMMAND : `${STATUS_COMMAND}-${machine}`.slice(0, MAX_COMMAND).replace(/-+$/, "");
+}
+
 const AGENT_DESCRIPTION = "This machine's command center supervisor: it reports on the work of your Claude Code sessions and answers your questions about it.";
 
 /**
@@ -81,7 +93,7 @@ export function renderManifest(opts: { appName?: string } = {}): SlackAppManifes
       agent_view: { agent_description: AGENT_DESCRIPTION, suggested_prompts: SUGGESTED_PROMPTS.map((p) => ({ ...p })) },
       // Socket Mode delivers the command, so it needs no request URL.
       slash_commands: [
-        { command: STATUS_COMMAND, description: "Show the overview of all work", should_escape: false },
+        { command: statusCommand(name), description: "Show the overview of all work", should_escape: false },
       ],
     },
     oauth_config: { scopes: { bot: [...BOT_SCOPES] } },
