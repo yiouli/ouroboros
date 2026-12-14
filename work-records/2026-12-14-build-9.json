@@ -64,10 +64,18 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/81"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Review PR #81 (https://github.com/yiouli/ouroboros/pull/81) and approve it, or say what to change. Once you approve, I merge it, rerun the eval on main and deliver.",
+      "why": "Merging to main ships the plugin to every install, and it changes what /ob:build does at its design step, so it needs your yes. All five criteria passed on the branch in the hosted environment; only the merge and the check on main are left.",
+      "opened_at": "2026-12-14T10:10:17.055Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 20,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T10:10:11.104Z"
+  "updated_at": "2026-12-14T10:10:17.055Z"
 }
