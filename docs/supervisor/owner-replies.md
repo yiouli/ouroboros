@@ -30,8 +30,8 @@ line `Answered: “<words>”`, followed by `waiting for the session` once deliv
 and with no option buttons. The dialog of an answered blocker shows the same line and has no "Tell the session"
 input and no Send button.
 
-`workStateOf` doesn't count an answered blocker as waiting on the owner, so the overview and the status card's
-state move to in progress at once.
+The headline (the overview's and the status card's state) ignores the answer: it reads In Progress once the session
+works, and Waiting on You while none works and the blocker stays open (headline-answered-blocker.md).
 
 `Reports.answerChanged(key)` redraws everything that shows the build's blockers. It edits the status card
 (`refreshCards`), the open blockers reply in the build's thread (the `action` row whose cause starts
