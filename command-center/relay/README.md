@@ -63,7 +63,7 @@ earlier release are removed at start (`command-center doctor` lists any that are
 | The service restarts in a loop | `command-center doctor`, `command-center logs` | Read the last lines. A deleted app needs `slack-app/.slack/apps.dev.json` removed, so the next launch makes a new one |
 | `command-center doctor` says `slack: not answering` | `command-center logs` | The command center isn't running, or listens on another port than `web.port` |
 | The bot stopped answering, and the log shows `invalid_auth` | `command-center doctor` | The Slack CLI's own login expired while a launch needed it. Run setup again: it repeats only the login |
-| `command-center doctor` fails `app_settings` | `command-center doctor` | A release changed the Slack app's settings while the Slack CLI's login had lapsed, so the service runs on the old ones. Run `slack login`; the next start applies them |
+| `command-center doctor` fails `app_settings` | `command-center doctor` | A release changed the Slack app's settings while the Slack CLI's login had lapsed, so the service runs on the old ones. The command center sends you a `/slackauthticket` command in its direct messages: send it, confirm, and reply in that thread with the code Slack shows. It then signs in and pushes the settings itself. Without Slack, run `slack login`; the next start applies them |
 | The log shows `kept tokens rejected` | `launcher.log` | Slack no longer takes a kept token. The next launch goes through the Slack CLI, which keeps new ones |
 | `command-center setup verify` says `approval_required` | `launcher.log` | A Slack admin must approve the app. Once approved, run setup again |
 | `claude was not found on PATH` | `command-center logs` | The service's `PATH`; set `sessions.claude_path` |

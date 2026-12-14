@@ -7,6 +7,7 @@ import { join } from "node:path";
 import {
   type ActionView,
   type ActivityView,
+  AppSettingsLogin,
   type Logger,
   type MessageRef,
   type Messenger,
@@ -14,6 +15,7 @@ import {
   type Overview,
   SlackMessenger,
   SocketModeTransport,
+  setupContext,
   statePaths,
   WebMessengerApi,
 } from "@pixie/command-center-relay";
@@ -225,6 +227,16 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           );
         // `setup project` authenticates to this service with it (design §7.1).
         writeAdminToken(launch.stateDir);
+        // App settings the launcher couldn't push wait on the Slack CLI's login, which the owner renews from the DMs.
+        const dm = messenger;
+        const appSettings = new AppSettingsLogin({
+          ctx: setupContext({ stateDir: launch.stateDir }),
+          teamId: launch.slack.teamId,
+          appName: launch.slack.appName,
+          machine,
+          post: async (text, thread) => (await dm.postDm(text, thread)).id,
+          log: (msg) => Runtime.runFork(runtime)(Effect.logInfo(msg)),
+        });
         const chatDb = openChatDb(statePaths(launch.stateDir).chatDb);
         const threads = new Threads(chatDb);
         // A session's conversation is its dive, a thread in the owner's direct messages, which the
@@ -432,6 +444,13 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             void router.takeOverAnswered(e).catch(report("answering a take-over question")),
           // The owner's message in a dive goes to its session; every other direct message to the supervisor.
           directMessage: (m) => {
+            // The code Slack gave for the Slack CLI's login, replied in the thread that asked for it.
+            if (appSettings.takes(m.thread.root)) {
+              // Handled here, so the supervisor's catch-up after a reconnect doesn't answer it too.
+              supervisorDb.markHandled(m.at.id, m.thread.root ?? null, Date.now());
+              void appSettings.reply(m.text).catch(report("finishing the Slack CLI's login"));
+              return;
+            }
             const dive = dives.of(m.thread);
             if (dive === null)
               void ownerThreads?.message(m).catch(report("answering a direct message"));
@@ -860,6 +879,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
               drainOnce();
               // The owner's direct messages sent while the service was away get their answer.
               void ownerThreads?.reconnected().catch(report("catching up direct messages"));
+              void appSettings.check().catch(report("pushing the app settings"));
               // The dashboards and session channels an earlier build left go, once (quiet-slack design).
               void cleanUpLegacySlack({
                 db: chatDb,

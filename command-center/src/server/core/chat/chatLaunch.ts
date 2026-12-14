@@ -14,6 +14,8 @@ export type ChatLaunch = {
   machine: string;
   owners: string[];
   tokens: { app: string; bot: string };
+  /** The workspace and the app's name, which the app settings it pushes are made from. */
+  slack: { teamId: string; appName: string };
 };
 
 /**
@@ -34,6 +36,7 @@ export const loadChatLaunch = (configPath?: string): ChatLaunch => {
         app: resolveSecret(config.slack.app_token),
         bot: resolveSecret(config.slack.bot_token),
       },
+      slack: { teamId: config.slack.team_id, appName: config.slack.app_name },
     };
   } finally {
     // oxlint-disable-next-line node/no-process-env -- tokens leave the environment at this boundary
