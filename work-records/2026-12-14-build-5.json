@@ -30,7 +30,7 @@
     {
       "id": "C14",
       "text": "Patterns group, hide secrets and keep apart: after a session runs `API_KEY=sekret-123 node scripts/alloc.js --token=abc 1500` and `node scripts/alloc.js 200`, `ob usage` shows one `node scripts/alloc.js` pattern with 2 runs, and the usage file holds neither `sekret-123` nor `abc`; `pnpm test` and `pnpm install` land as two patterns (unit test).",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C15",
@@ -124,5 +124,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T08:11:50.382Z"
+  "updated_at": "2026-12-14T08:11:50.422Z"
 }
