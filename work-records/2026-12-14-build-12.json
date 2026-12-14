@@ -26,7 +26,7 @@
     {
       "id": "C8",
       "text": "Thread posts the agent never saw: a build's answer posted in the thread the way the command center posts it, never handed to the agent, then \"Start a build in pixie-swe to do what it suggested\". The build's brief holds the suggestion (round once on the invoice total, src/billing/totals.ts, invoice 4411). Passes 3 of 3 samples, and fails on trunk.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C9",
@@ -62,5 +62,5 @@
     "criteria": 10,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:44:49.857Z"
+  "updated_at": "2026-12-14T09:44:49.952Z"
 }
