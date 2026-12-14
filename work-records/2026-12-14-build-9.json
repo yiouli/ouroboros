@@ -43,7 +43,7 @@
     {
       "id": "T1",
       "title": "Eval first: tests/ouroboros/evals/design-explainer with scenarios writes-docs (brief → two docs, checks of C7), why-answer (C10), and build-hands-off (C9), plus teeth (C8); see it fail on main for the expected reason (no agent/skill).",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -67,5 +67,5 @@
     "criteria": 10,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T08:38:31.192Z"
+  "updated_at": "2026-12-14T08:40:20.970Z"
 }
