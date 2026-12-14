@@ -38,4 +38,8 @@ done
 for f in record.mjs host-proof.sh; do
   [ -x "$D/scripts/$f" ] && echo "ok    scripts/$f is there" || { echo "FAIL  scripts/$f is missing or not executable"; fails=1; }
 done
+# The last step cleans up what a merged build left behind, with its script (cleanup/run.sh proves the script).
+# TEETH: a lost step or script is caught.
+rules_suite build-cleanup "$S" "8. **Clean up**" "\`bash \${CLAUDE_SKILL_DIR}/scripts/cleanup.sh <branch>...\`" "Steps 1 to 5, 7 and 8 run in order" || fails=1
+[ -x "$D/scripts/cleanup.sh" ] && echo "ok    scripts/cleanup.sh is there" || { echo "FAIL  scripts/cleanup.sh is missing or not executable"; fails=1; }
 exit "${fails:-0}"
