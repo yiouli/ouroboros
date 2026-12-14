@@ -6,7 +6,8 @@ criterion. An engineer can run it too. No rounds, no lanes and no scope question
 
 A gap is anything that stops `run-<unit>` from showing, end to end and without the engineer, what a criterion
 needs. It may be a missing driver step, a test account or a sign-in, a credential or a setting the test copy
-lacks, a scratch place to write to, or a driver that fails on the setup rather than on the code. A bug in the
+lacks, a scratch place to write to, a driver that fails on the setup rather than on the code, or two runs
+that clash on one resource that can't be copied per run, such as one chat app's test workspace. A bug in the
 product is not a gap: the build fixes that in its own work.
 
 1. **Work in a worktree of your own**:
@@ -18,7 +19,9 @@ product is not a gap: the build fixes that in its own work.
 3. **Fix it the way the lane guide sets a unit up** (`lanes.md`): The driver, Credentials and Outside apps
    say what each part holds, and `skills.md` says what the skill's text holds. Edit the skill's template, never the
    rendered skill, and name a profile value as `{{profile:<path>}}`. A gap in the test copy itself,
-   such as its image, its fixture or its spec, is fixed there. Change no product code.
+   such as its image, its fixture or its spec, is fixed there. For a clash on a shared resource, the driver
+   takes the resource's lock for its whole run, as Runs at the same time says, and the resource goes in
+   `shared.resources` with `ob profile set shared.resources.<name> '<what it is>'`. Change no product code.
 4. **Ask the engineer only what only they can do**, in one `AskUserQuestion` for all of it. That covers
    making an account, a sign-in (`! ob browser-login --profile test <url>`), storing a secret or a token, or
    making a scratch place. Each question names the step and offers Done and Skip. Inside a build, call

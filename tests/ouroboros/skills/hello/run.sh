@@ -36,7 +36,7 @@ rules_suite hello "$S" "**Never edit or read a profile file.**" "Only the main s
   "### 9. Round two" "Once every lane has returned, and never before" "**Before you ask, settle what you can.**" "**One parked item at a time**" "ask it alone, one question in its own prompt" "post one line on what the answer changed" "A Skip is an answer too" "Fix it now" "{\"answers\":[...]}" \
   "pixie-env secret set" "Never \`cat\`, \`echo\` or otherwise print it" \
   "### 10. Close" "pixie-env down <env> --wait 600" "doctor.sh" "ob skills sync --check" "What's still needed" "Try it out" "**Open the setup's pull request**" "never \`git add -A\` or \`git add .\`" "**Ask the \`save\` question**" "The engineer's pick of Approve and merge is the approval" "Leave it out after Discard." \
-  "ob queue run" "ob profile set queue.commands '+<pattern>'" "Leave each ready fix pull request for the engineer to review and merge" "git worktree remove" "OB_ACCESS_DETACH=1" "ob access wait" || fails=$((fails + 1))
+  "ob profile set heavy.place local" "ob profile set shared.resources.<name>" "Leave each ready fix pull request for the engineer to review and merge" "git worktree remove" "OB_ACCESS_DETACH=1" "ob access wait" || fails=$((fails + 1))
 # The earlier flow's menus are gone: no bearings, plan, facts or Go ahead menu.
 ! grep -qE 'Should I go ahead with this plan|Which should I onboard now|Facts only, no setup|Record them \(Recommended\)|"Go ahead"|Make changes' "$S" \
   && echo "ok    hello asks no bearings, plan or facts menu" || { echo "FAIL  hello still has the bearings, plan or facts menu"; fails=$((fails + 1)); }
@@ -69,7 +69,7 @@ rules_suite lanes "$L" "An activity starts only when the one before it is workin
   "Never point the unit at a placeholder" "CLAUDE_CODE_OAUTH_TOKEN" "never \`ANTHROPIC_API_KEY\`" "pixie-env secret list" \
   "\`pixie-env exec\` redacts anything that looks like a token" "The driver is the deliverable" "Signed in where the unit has a sign-in." \
   "No machine's own paths." "Take the environment down" \
-  "OB_ACCESS_DETACH=1" "ob queue run --label" "Fix it now" "leave out an option whose step isn't" \
+  "OB_ACCESS_DETACH=1" "OB_REMOTE_ENV" "your return's \`shared\`" "Fix it now" "leave out an option whose step isn't" \
   "Never search outside the worktree and the main checkout" "Never prove another command in place of the one the repo runs because its program is missing" || fails=$((fails + 1))
 # The skills guide keeps the header boundary and the run-skill generator's rules.
 rules_suite skills "$(dirname "$S")/references/skills.md" "A template never copies a profile" "An existing skill is refined, never rewritten" \

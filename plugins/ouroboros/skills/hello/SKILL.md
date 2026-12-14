@@ -407,8 +407,10 @@ When any unit picked Checks or Run, ask where the project's heavy work happens, 
    ask the `pixie-sign-in` question, whose second option takes the work back to this machine. Show any
    other step only the engineer can do as the `sign-in` template with Done and Skip. Then run the check.
 
-A typed answer is the place in the engineer's words, passed to each lane as `place.typed`. The pick holds
-for every unit of the repo, and the lanes never move a unit or its checks to another place on their own.
+Record the pick with `ob profile set heavy.place local` for this machine or `pixie` for Pixie, right after
+it: ob's heavy hook reads it, and a later review reads it instead of asking again. A typed answer is the
+place in the engineer's words, passed to each lane as `place.typed`. The pick holds for every unit of the
+repo, and the lanes never move a unit or its checks to another place on their own.
 
 ### 7. Start
 
@@ -510,8 +512,8 @@ the shared files' one writer:
    the environment as soon as the early build is ready, as step 3 sends it.
 3. Send every lane `{"environment": {"name": "<env>", "state": "ready"}}` with `SendMessage`, or the
    failed launch's last lines as `state`, so the lanes run their checks and drivers in parallel. Never
-   hold lanes back to run them one at a time: checks in an environment or on CI don't load this machine,
-   and checks on this machine already wait their turn in its heavy-run queue (`lanes.md`, Heavy runs).
+   hold lanes back to run them one at a time: ob caps no machine's use, and the engineer's place for heavy
+   work says where it runs.
 4. That build is the sitting's last. A program a lane reports missing after it is an open issue for the
    close, with the line that adds it; never edit the spec or a container build again in this sitting.
 
@@ -522,8 +524,8 @@ its check found: put it in the close as the finding's fix.
 **On each lane's return** (its last message, the `LaneReturn` that `<run>/<lane>.json` also holds):
 
 1. Record each `proven` setting with `ob profile set <setting> '<value>'`, as the lane gave it.
-   Add each of its `heavy` patterns with `ob profile set queue.commands '+<pattern>'`: the queue hook
-   refuses a command matching one unless it runs through `ob queue run`, so parallel sessions take turns.
+   Record each of its `shared` resources with `ob profile set shared.resources.<name> '<what>'`, so the
+   next build that runs it knows runs take turns on it.
 2. Copy each of its `files` that belongs to an activity in scope, and every shared file you wrote, from
    the worktree into this checkout at the same path, then run
    `ob skills sync`, which renders each template the lane wrote into `.claude/skills/`, with the generated
@@ -593,7 +595,7 @@ Skip needs no lane, since the lane's return already holds its state; any other a
 
 Start one `Agent` with `run_in_background: true` whose brief runs `/ob:build` for the fix, through a ready
 pull request whose proof was taken where the where-to-check answer said. The brief names the broken command and its output, the
-unit, the where-to-check answer, and that every gate runs through `ob queue run`. When it reports the ready
+unit and the where-to-check answer. When it reports the ready
 pull request, resume the unit's lane with `SendMessage`, naming the fix's branch and its head commit.
 
 Then wait for each resumed lane's return and each fix agent's ready pull request, asking nothing. Record
