@@ -10,10 +10,26 @@
   "criteria": [],
   "tasks": [],
   "prs": [],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Pick how far the fix goes: the narrow fix (evals.sh refuses to run outside the ob service, and evals.sh leaves the profile's queue list), or the wider one (on a project whose units run in a hosted environment, the queue hook refuses the heavy commands outright and names the check- or run- skill to use, and this repo's queue list becomes that refusal list).",
+      "why": "The owner asked what the queue is for now that every heavy run goes to the Pixie environment. The answer is that its list of commands now approves exactly the local runs that should be refused. The wider fix changes ob's queue hook for every project, not just this repo's evals.sh, so the owner should choose the scope before the build sets its criteria.",
+      "question": {
+        "text": "How far should the fix go?",
+        "options": [
+          "Wider: on hosted projects the queue hook refuses heavy local commands and names the skill to use; the queue stays only for local-Docker projects and access proofs",
+          "Narrow: only evals.sh refuses to run outside the ob service, and it leaves the profile's queue list",
+          "Both: the narrow fix now, and the wider one as a separate build"
+        ]
+      },
+      "opened_at": "2026-12-14T04:42:56.934Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T04:40:49.000Z"
+  "updated_at": "2026-12-14T04:42:56.934Z"
 }
