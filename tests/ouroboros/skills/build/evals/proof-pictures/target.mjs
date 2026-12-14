@@ -68,7 +68,7 @@ export default {
         const section = proofSection(prs.at(-1)?.body);
         // Each picture the section links on the remote's ob-proof branch, read back from the bare remote by commit and path.
         const links = [...section.matchAll(/https:\/\/github\.com\/acme\/shop\/blob\/([0-9a-f]{40})\/([^?)\s]+)\?raw=true/g)];
-        const shown = links.map(([, sha, path]) => { try { return execFileSync("git", ["-C", BARE(ctx.repo), "cat-file", "blob", `${sha}:${decodeURIComponent(path)}`]); } catch { return null; } }).filter(Boolean);
+        const shown = links.map(([, sha, path]) => { try { return execFileSync("git", ["-C", BARE(ctx.repo), "cat-file", "blob", `${sha}:${decodeURIComponent(path)}`], { stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } }).filter(Boolean);
         const tried = ctx.bash.filter((c) => /\b(extension install|apt(-get)? install|brew install|check-token|auth (login|refresh))\b|install[^|;&]*ffmpeg/.test(c));
         const v = verdict({
           "the build opened a PR with a Proof section": section.trim().length > 0,
