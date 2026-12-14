@@ -60,7 +60,7 @@
     {
       "id": "C20",
       "text": "The env proof and envd config keep their real clash guards: unit tests show each environment proof uses its own ob-proof-<hex> name and takes down only it, and two `ob envd project` writes take the config lock in turn.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C21",
@@ -126,5 +126,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T08:23:12.192Z"
+  "updated_at": "2026-12-14T08:23:12.217Z"
 }
