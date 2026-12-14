@@ -530,10 +530,9 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           db: supervisorDb,
           machine,
           postDm: (text) => dmMessenger.postDm(markdownToMrkdwn(text)),
-          // A process started while signed out may keep failing, so the session starts afresh;
-          // one in a turn already works again, and is left to it.
-          resend: async (sessionId, text) => {
-            if (runner.state(sessionId)?.phase === "turn") return;
+          // A process started while signed out may keep failing, so the session starts afresh.
+          resend: async (sessionId, text, stopTurn) => {
+            if (!stopTurn && runner.state(sessionId)?.phase === "turn") return;
             await stopped(sessionId);
             return supervisorDb.agentRootOf(sessionId) === null
               ? runner.send(sessionId, text, "supervisor", { resume: true })
@@ -842,7 +841,9 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
                   signedOut ? markdownToMrkdwn(signedOutReply(machine, text)) : text,
                 );
                 if (signedOut)
-                  void signIn.failed(event.sessionId).catch(report("following the sign-in"));
+                  void signIn
+                    .failed(event.sessionId, runner.state(event.sessionId)?.startedAt)
+                    .catch(report("following the sign-in"));
                 else if (workedCall(m))
                   void signIn.worked(event.sessionId).catch(report("following the sign-in"));
               }

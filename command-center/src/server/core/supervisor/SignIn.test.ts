@@ -16,6 +16,7 @@ const setup = (over: Partial<SignInDeps> = {}) => {
   open.push(db);
   const posted: string[] = [];
   const resent: { sessionId: string; text: string }[] = [];
+  const stoppedTurns: string[] = [];
   let now = 1_000_000;
   const deps: SignInDeps = {
     db,
@@ -24,8 +25,9 @@ const setup = (over: Partial<SignInDeps> = {}) => {
       posted.push(text);
       return Promise.resolve({ channel: "D1", id: String(posted.length) });
     },
-    resend: (sessionId, text) => {
+    resend: (sessionId, text, stopTurn) => {
       resent.push({ sessionId, text });
+      if (stopTurn) stoppedTurns.push(sessionId);
       return Promise.resolve();
     },
     probe: () => Promise.resolve(false),
@@ -38,6 +40,7 @@ const setup = (over: Partial<SignInDeps> = {}) => {
     deps,
     posted,
     resent,
+    stoppedTurns,
     signIn: new SignIn(deps),
     tick: (ms: number) => (now += ms),
   };
@@ -118,6 +121,26 @@ describe("SignIn", () => {
     await signIn.worked();
     await signIn.failed();
     expect(posted.filter((t) => t === signedOutDm("alienware"))).toHaveLength(2);
+  });
+
+  it("starts a session afresh, with no new lapse, when its process started before Claude Code worked again", async () => {
+    const { signIn, posted, resent, stoppedTurns, tick } = setup();
+    const startedAt = 1_000_000;
+    await signIn.failed("s1", startedAt);
+    tick(1_000);
+    await signIn.worked("s2");
+    await signIn.failed("s1", startedAt);
+    expect(posted).toEqual([
+      signedOutDm("alienware"),
+      worksAgainMessage("alienware", { summary: false, sessions: 1 }),
+    ]);
+    expect(resent).toEqual([
+      { sessionId: "s1", text: MISSED_TURN },
+      { sessionId: "s1", text: MISSED_TURN },
+    ]);
+    expect(stoppedTurns).toEqual(["s1"]);
+    await signIn.failed("s3", startedAt + 2_000);
+    expect(posted.at(-1)).toBe(signedOutDm("alienware"));
   });
 
   it("probes only while signed out, and a probe that works ends the lapse", async () => {

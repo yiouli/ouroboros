@@ -18,8 +18,11 @@ export type SignInDeps = {
   /** The machine's name in Slack. */
   machine: string;
   postDm: (text: string) => Promise<{ channel: string; id: string }>;
-  /** Passes the supervisor's message to a session, resuming it when no process runs it. */
-  resend: (sessionId: string, text: string) => Promise<unknown>;
+  /**
+   * Starts the session afresh with the supervisor's message. A session in a turn is left to it,
+   * unless `stopTurn`.
+   */
+  resend: (sessionId: string, text: string, stopTurn: boolean) => Promise<unknown>;
   /** One cheap Claude call: true when it worked, false when the sign-in was refused, null otherwise. */
   probe: () => Promise<boolean | null>;
   log: (msg: string) => void;
@@ -37,6 +40,8 @@ export class SignIn {
   private readonly deps: SignInDeps;
   private signedOut: boolean;
   private lastTry: number;
+  /** When a call last worked again after a lapse in this process; 0 before. */
+  private workedAt = 0;
   private queue: Promise<void> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | undefined;
 
@@ -47,11 +52,19 @@ export class SignIn {
     this.lastTry = row?.sent_at ?? 0;
   }
 
-  /** A call failed because Claude Code is signed out; `sessionId` is the session whose turn failed. */
-  failed(sessionId?: string): Promise<void> {
+  /**
+   * A call failed because Claude Code is signed out; `sessionId` is the session whose turn failed,
+   * and `startedAt` when its process started. A process started before Claude Code worked again
+   * keeps the sign-in it started with, so it starts afresh instead of opening a new lapse.
+   */
+  failed(sessionId?: string, startedAt?: number): Promise<void> {
     return this.serial(async () => {
       const { db } = this.deps;
       const now = this.now();
+      if (sessionId !== undefined && startedAt !== undefined && startedAt < this.workedAt) {
+        await this.resendTo(sessionId, true);
+        return;
+      }
       this.lastTry = now;
       if (sessionId !== undefined && !this.missed().some((m) => m.sessionId === sessionId))
         db.addOutbox("signin_session", JSON.stringify({ sessionId }), now);
@@ -84,6 +97,7 @@ export class SignIn {
       if (!this.signedOut) return;
       const { db } = this.deps;
       this.signedOut = false;
+      this.workedAt = this.now();
       const told = db.openSent("signin");
       for (const row of told) db.closeSent(row.id);
       const summaries = db.outbox("summary_sdlc");
@@ -94,15 +108,7 @@ export class SignIn {
       const missed = this.missed();
       db.removeOutbox(missed.map((m) => m.id));
       const others = missed.filter((m) => m.sessionId !== sessionId);
-      for (const m of others) {
-        try {
-          await this.deps.resend(m.sessionId, MISSED_TURN);
-        } catch (error) {
-          this.deps.log(
-            `[Supervisor] couldn't pass a missed message on to ${m.sessionId}: ${errorText(error)}`,
-          );
-        }
-      }
+      for (const m of others) await this.resendTo(m.sessionId, false);
       // The owner never got the signed-out message, so there is nothing to take back.
       if (told.length === 0) return;
       const text = worksAgainMessage(this.deps.machine, {
@@ -134,6 +140,16 @@ export class SignIn {
   stop(): void {
     if (this.timer !== undefined) clearInterval(this.timer);
     this.timer = undefined;
+  }
+
+  private async resendTo(sessionId: string, stopTurn: boolean): Promise<void> {
+    try {
+      await this.deps.resend(sessionId, MISSED_TURN, stopTurn);
+    } catch (error) {
+      this.deps.log(
+        `[Supervisor] couldn't pass a missed message on to ${sessionId}: ${errorText(error)}`,
+      );
+    }
   }
 
   private missed(): { id: number; sessionId: string }[] {
