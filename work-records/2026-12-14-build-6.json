@@ -43,7 +43,7 @@
     {
       "id": "T1",
       "title": "Overview data carries each build's status message card: Reports.overview() returns groups of { row, card } with the card read from the stored status message. Done when Reports.test.ts shows a build with a status message gets its card and one without gets null.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -62,5 +62,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T07:30:12.700Z"
+  "updated_at": "2026-12-14T07:37:14.261Z"
 }
