@@ -69,7 +69,7 @@
     {
       "id": "T3",
       "title": "T3 Web app: the failed turn shows the shared words. Done when a component test shows them.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T4",
@@ -98,5 +98,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T01:49:07.515Z"
+  "updated_at": "2026-12-14T01:49:07.541Z"
 }
