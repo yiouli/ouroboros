@@ -31,7 +31,7 @@
     {
       "id": "C4",
       "text": "C4 check-command-center's lint, format, typecheck and test checks pass on the branch, and the tests pass again on main after the merge.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -62,5 +62,5 @@
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-14T17:23:52.788Z"
+  "updated_at": "2026-12-14T17:29:37.879Z"
 }
