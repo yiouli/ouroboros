@@ -4,7 +4,7 @@
   "sessions": [
     "cb4fb2e2-1417-4d0b-913c-aa344c003131"
   ],
-  "stage": "understanding",
+  "stage": "setting_criteria",
   "requirements": "Problem: the supervisor posts the work overview inline in the owner's Slack direct messages in two places: under the morning summary, and when the owner asks how the work is going (the show_overview tool). An inline overview goes stale, so the supervisor keeps editing the newest one after each snapshot, and older ones stay outdated. Goal: no inline overview anywhere in the direct messages. The morning summary ends with only the \"Open status dashboard\" button, and show_overview posts that same button in the thread instead of the overview. A click opens the live overview in a modal, as /ob-status does today. Consequences: the code that edits the posted overview after each snapshot goes away, since nothing inline is left to edit. This replaces the earlier decision (GH-36-D2) that only the morning summary gets the button. Users: the owner, in Slack. Out of scope: the modal's content, /ob-status, the web app's project overview, and deleting overviews posted before this change (they stay in Slack, no longer edited).",
   "designs": [],
   "criteria": [],
@@ -15,5 +15,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T00:32:11.717Z"
+  "updated_at": "2026-12-14T00:32:15.059Z"
 }
