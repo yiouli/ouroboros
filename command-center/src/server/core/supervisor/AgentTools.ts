@@ -2,6 +2,7 @@ import type { WorkCard } from "@pixie/command-center-relay";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ConverseOptions } from "../runner/SessionRunner.ts";
+import { errorText } from "./common.ts";
 import { sessionOf } from "./events.ts";
 import { isWatchPoint, type OwnerThreads, WATCH_POINTS } from "./OwnerThreads.ts";
 import type { WorkKey } from "./Snapshot.ts";
@@ -243,7 +244,7 @@ const TOOLS: Tool[] = [
       try {
         return ok(await deps.updates.check());
       } catch (err) {
-        return refused(`The check failed: ${(err as Error).message}`);
+        return refused(`The check failed: ${errorText(err)}`);
       }
     },
   },
@@ -267,7 +268,7 @@ const TOOLS: Tool[] = [
             )
           : refused(`Not started: ${r.message ?? "ob gave no reason"}`);
       } catch (err) {
-        return refused(`Not started: ${(err as Error).message}`);
+        return refused(`Not started: ${errorText(err)}`);
       }
     },
   },

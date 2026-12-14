@@ -180,7 +180,7 @@ export class FileWatcherService extends Context.Tag("FileWatcherService")<
           if (!(yield* Ref.get(isWatchingRef))) return;
           const { claudeProjectsDirPath } = yield* context.claudeCodePaths;
           const wanted = new Set(yield* syncService.matchingFolders());
-          for (const folder of [...folderWatches.keys()]) {
+          for (const folder of Array.from(folderWatches.keys())) {
             if (!wanted.has(folder)) yield* unwatchFolder(folder);
           }
           for (const folder of wanted) yield* watchFolder(claudeProjectsDirPath, folder);
@@ -252,7 +252,7 @@ export class FileWatcherService extends Context.Tag("FileWatcherService")<
             yield* Fiber.interrupt(watcherFiber);
             yield* Ref.set(watcherFiberRef, null);
           }
-          for (const folder of [...folderWatches.keys()]) yield* unwatchFolder(folder);
+          for (const folder of Array.from(folderWatches.keys())) yield* unwatchFolder(folder);
 
           yield* Ref.set(isWatchingRef, false);
         });

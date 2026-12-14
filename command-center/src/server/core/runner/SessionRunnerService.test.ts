@@ -595,19 +595,18 @@ describe("runner routes: the plugin's approval round trip", () => {
     await runner.send(S1, "from Slack", "chat");
     await runner.send(S2, "from the web app", "web");
     spawned[1]?.result();
-    expect(runner.list()).toEqual([
-      expect.objectContaining({
-        sessionId: S1,
-        pid: spawned[0]?.pid,
-        origin: "chat",
-        state: expect.objectContaining({ phase: "turn" }),
-      }),
-      expect.objectContaining({
-        sessionId: S2,
-        pid: spawned[1]?.pid,
-        origin: "web",
-        state: expect.objectContaining({ phase: "idle" }),
-      }),
+    expect(
+      runner
+        .list()
+        .map(({ sessionId, pid, origin, state }) => ({
+          sessionId,
+          pid,
+          origin,
+          phase: state.phase,
+        })),
+    ).toEqual([
+      { sessionId: S1, pid: spawned[0]?.pid, origin: "chat", phase: "turn" },
+      { sessionId: S2, pid: spawned[1]?.pid, origin: "web", phase: "idle" },
     ]);
   });
 

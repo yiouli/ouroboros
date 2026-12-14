@@ -1,3 +1,5 @@
+/* oxlint-disable no-restricted-imports */
+/* Exception: like the rest of the supervisor, ob's updates read the plugin's files outside any Effect fiber. */
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";

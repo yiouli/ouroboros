@@ -13,6 +13,7 @@ const fakeOb = (stdout: string, code = 0, stderr = "") => {
     `#!/bin/sh\n[ "$1 $2" = "context browser" ] || exit 64\nprintf '%s' '${stdout}'\nprintf '%s' '${stderr}' >&2\nexit ${code}\n`,
   );
   chmodSync(ob, 0o755);
+  // oxlint-disable-next-line node/no-process-env -- the stand-in ob runs with the test's environment
   return projectReader({ ob: () => ob, env: process.env, stateDir: dir });
 };
 
