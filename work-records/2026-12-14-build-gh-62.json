@@ -45,10 +45,25 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/65"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Approve merging pull request #65 (https://github.com/yiouli/ouroboros/pull/65) into dev, either by replying \"Merge #65\" so the build merges it, or by merging it yourself on GitHub.",
+      "why": "The change is built and proven on its branch, and the pull request targets dev, where agents normally merge their own work. The permission check refused the build's `gh pr merge 65`, so the merge waits on you. Until it merges, the build can't do its last step, which re-checks the merged dev and runs the lookup there.",
+      "question": {
+        "text": "May the build merge pull request #65 (context lookups print the text of the decision that replaces a listed one) into dev?",
+        "options": [
+          "Merge #65 into dev",
+          "Hold it for my review"
+        ]
+      },
+      "opened_at": "2026-12-14T04:24:09.316Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 4,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T04:22:58.681Z"
+  "updated_at": "2026-12-14T04:24:09.316Z"
 }
