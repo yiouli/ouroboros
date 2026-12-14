@@ -17,6 +17,8 @@ export interface Desired {
   specDigest: string | null;
   /** Services `env_rebuild` asked to force-build in this generation. */
   forceBuild: string[];
+  /** The services env_up asked for; absent runs them all (GH-1149). */
+  services?: string[];
   /** Set by env_down; cleared never (destroy is terminal). */
   destroy: boolean;
   /** Set by env_sleep, cleared by env_up. */

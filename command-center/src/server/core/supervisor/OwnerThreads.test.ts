@@ -6,12 +6,18 @@ import { FakeMessenger } from "@pixie/command-center-relay/testing";
 import { describe, expect, it } from "vitest";
 import type { MirrorEntry } from "../chat/threads/transcriptEntries.ts";
 import type { SupervisorSendOutcome } from "../runner/SessionRunner.ts";
-import type { WriterInput, WriterOutput } from "./ai.ts";
-import type { SupervisorEvent } from "./events.ts";
-import { OwnerThreads, PASSING_ON } from "./OwnerThreads.ts";
+import type { Route, RouteInput, WriterInput, WriterOutput } from "./ai.ts";
+import { pieces, type SupervisorEvent } from "./events.ts";
+import {
+  ABANDON_WORDS,
+  FROM_BUILD,
+  OwnerThreads,
+  RESUME_WORDS,
+  SUPERVISOR_ASKS,
+} from "./OwnerThreads.ts";
 import { Reports } from "./Reports.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
-import type { SessionFacts, Snapshot, WorkFacts } from "./Snapshot.ts";
+import type { Blocker, SessionFacts, Snapshot, WorkFacts } from "./Snapshot.ts";
 import { SupervisorDb } from "./SupervisorDb.ts";
 
 const MINUTE = 60_000;
@@ -92,6 +98,8 @@ type Options = {
   agentFails?: (text: string) => boolean;
   /** What a message between Claude Code sessions answers: null once sent, else why not. */
   peers?: string | null;
+  /** The router's label for each message, null when it fails; the supervisor unless a test says. */
+  route?: (input: RouteInput) => Route | null;
 };
 
 const setup = (o: Options = {}) => {
@@ -109,14 +117,18 @@ const setup = (o: Options = {}) => {
   db.saveSnapshot(snapshot, () => T0);
   const logged: string[] = [];
   const toAgent: { sessionId: string; text: string; first: boolean }[] = [];
-  const sent: { sessionId: string; text: string; options: unknown }[] = [];
+  const sent: { sessionId: string; text: string; origin: string; options: unknown }[] = [];
+  /** The owner's words recorded for each session's dive. */
+  const deliveries: { sessionId: string; text: string }[] = [];
   const abandoned: { dir: string; workId: string }[] = [];
   const tookOver: string[] = [];
   const typed: { sessionId: string; text: string }[] = [];
   const started: { dir: string; firstMessage: string }[] = [];
   const toPeer: { sessionId: string; text: string }[] = [];
   const stopped: string[] = [];
-  const answered: [string, string, boolean][] = [];
+  const routed: RouteInput[] = [];
+  /** Each redraw after an answer changed: the build, then each of its blockers' answer state. */
+  const answered: string[][] = [];
   let agents = 0;
   const owner = new OwnerThreads({
     projects: () => [
@@ -127,7 +139,15 @@ const setup = (o: Options = {}) => {
       started.push(s);
       return Promise.resolve({ sessionId: "new-session" });
     },
+    recordDelivery: (sessionId, text) => deliveries.push({ sessionId, text }),
+    route: (input) => {
+      routed.push(input);
+      return Promise.resolve(
+        o.route === undefined ? { to: "supervisor", work: null, blocker: null } : o.route(input),
+      );
+    },
     requests: {
+      open: () => o.typed !== undefined && o.typed !== "none",
       typed: (sessionId, text) => {
         typed.push({ sessionId, text });
         return Promise.resolve(o.typed ?? "none");
@@ -159,8 +179,8 @@ const setup = (o: Options = {}) => {
           },
         }),
     runner: {
-      send: async (sessionId, text, _origin, options) => {
-        sent.push({ sessionId, text, options });
+      send: async (sessionId, text, origin, options) => {
+        sent.push({ sessionId, text, origin, options });
         return o.send ? o.send(sessionId, text) : "sent";
       },
       inTurn: () => o.inTurn ?? false,
@@ -174,8 +194,9 @@ const setup = (o: Options = {}) => {
       return Promise.resolve(o.peers ?? null);
     },
     entries: (sessionId) => o.entries?.[sessionId] ?? [],
-    answered: (key, openedAt, on) => {
-      answered.push([key, openedAt, on]);
+    answerChanged: (key) => {
+      const blockers = pieces(db.loadSnapshot() ?? snapshot).get(key)?.work?.blockers ?? [];
+      answered.push([key, ...blockers.map((b) => db.answerOf(key, b.opened_at)?.state ?? "open")]);
       return Promise.resolve();
     },
   });
@@ -187,6 +208,8 @@ const setup = (o: Options = {}) => {
     logged,
     toAgent,
     sent,
+    deliveries,
+    routed,
     abandoned,
     tookOver,
     typed,
@@ -236,12 +259,15 @@ const ownerSays = (w: World, text: string, root?: string): IncomingMessage =>
 /** The owner's words the agent got, without what the supervisor put before them. */
 const ownerWords = (w: World) => w.toAgent.map((a) => a.text.split("The owner wrote:\n\n")[1]);
 
-/** The owner's words passed on to the session working on GH-717, as the agent's send_to_session does. */
-const passOn = (w: World, words: string, root = tsAt(T0)) => {
-  const found = w.owner.pieceOf("GH-717");
-  if (found === null) throw new Error("no GH-717 in the snapshot");
-  return w.owner.passOn(words, root, found.piece);
-};
+/** The owner's words typed for GH-717 in an action's dialog on its status message `root`. */
+const passOn = (w: World, words: string, root = tsAt(T0), openedAt?: string) =>
+  w.owner.typed({
+    person: { id: "U0OWNER" },
+    at: { channel: "D0OWNER", id: root },
+    workKey: "work:w1",
+    ...(openedAt === undefined ? {} : { openedAt }),
+    text: words,
+  });
 
 describe("OwnerThreads: each thread's supervisor agent (GH-1099)", () => {
   it("starts a thread's agent with the owner's message, and gives the next reply in the thread to the same agent", async () => {
@@ -306,7 +332,7 @@ describe("OwnerThreads: each thread's supervisor agent (GH-1099)", () => {
     });
     await w.owner.message(ownerSays(w, "how far along is it?", root));
     expect(w.toAgent[0]?.text).toBe(
-      "This thread is under the supervisor's message about GH-717 (work key work:w1).\n\nThe owner wrote:\n\nhow far along is it?",
+      `This thread is under the supervisor's message about GH-717 (work key work:w1).\n\nThe owner wrote:\n\nhow far along is it?`,
     );
   });
 
@@ -584,22 +610,15 @@ describe("OwnerThreads: a check mark on the owner's reply once the session has i
   });
 });
 
-describe("OwnerThreads: the owner's words passed on to a session", () => {
-  it("passes them on to the session working on that work, unchanged, and says they were delivered", async () => {
+describe("OwnerThreads: the owner's words reach the session unchanged (owner-replies design)", () => {
+  it("sends exactly the owner's words as typed input, records them for the dive, and says they were delivered (teeth)", async () => {
     const w = setup();
     const root = await reportThread(w);
-    expect(await passOn(w, "Only under needs you.", root)).toBe(true);
+    await passOn(w, "Only under needs you.", root);
     expect(w.sent).toEqual([
-      {
-        sessionId: "s1",
-        text: expect.stringContaining(
-          "\n\nOnly under needs you.\n\nAnswer in one short paragraph",
-        ) as unknown,
-        options: { resume: true },
-      },
+      { sessionId: "s1", text: "Only under needs you.", origin: "chat", options: { resume: true } },
     ]);
-    expect(w.sent[0]?.text.startsWith(PASSING_ON)).toBe(true);
-    expect(PASSING_ON).toBe("From the command center's supervisor, passing on the owner's words");
+    expect(w.deliveries).toEqual([{ sessionId: "s1", text: "Only under needs you." }]);
     expect(replies(w.messenger)).toEqual([[root, expect.stringMatching(/delivered/i)]]);
   });
 
@@ -617,7 +636,8 @@ describe("OwnerThreads: the owner's words passed on to a session", () => {
       send: () =>
         Promise.reject({ kind: "folder_missing", detail: "the folder of session s1 is gone" }),
     });
-    expect(await passOn(failed, "go with B")).toBe(false);
+    await passOn(failed, "go with B");
+    expect(failed.deliveries).toEqual([]);
     expect(replies(failed.messenger)[0]?.[1]).toMatch(/couldn't/i);
     expect(replies(failed.messenger)[0]?.[1]).toContain("the folder of session s1 is gone");
   });
@@ -626,44 +646,17 @@ describe("OwnerThreads: the owner's words passed on to a session", () => {
   const decisionCheck = (w: World) =>
     w.db.checksOf("s1").find((c) => c.reason === "owner_decision");
 
-  it("messages a session only a work record lists, held by a live terminal, and waits for its answer (SV-R53)", async () => {
+  it("messages a session only a work record lists, held by a live terminal, with the same words, and waits for its answer (SV-R53)", async () => {
     const w = setup({
       snapshot: snap([session({ origin: "work_record", process: "elsewhere" })], [work()]),
       send: () => terminal,
     });
     const root = await reportThread(w);
-    expect(await passOn(w, "Merge", root)).toBe(true);
-    expect(w.toPeer).toEqual([{ sessionId: "s1", text: w.sent[0]?.text }]);
-    expect(w.toPeer[0]?.text).toContain("\n\nMerge\n\nAnswer in one short paragraph");
+    await passOn(w, "Merge", root);
+    expect(w.toPeer).toEqual([{ sessionId: "s1", text: "Merge" }]);
     expect(decisionCheck(w)?.thread).toBe(root);
+    expect(decisionCheck(w)?.text).toBe("Merge");
     expect(replies(w.messenger)).toEqual([[root, "Delivered to the session working on GH-717."]]);
-  });
-
-  it("resumes a session only a work record lists whose process exited, and delivers the words (SV-R55)", async () => {
-    const w = setup({
-      snapshot: snap([session({ origin: "work_record", process: null })], [work()]),
-    });
-    expect(await passOn(w, "Merge")).toBe(true);
-    expect(w.sent).toEqual([
-      {
-        sessionId: "s1",
-        text: expect.stringContaining("Merge") as unknown,
-        options: { resume: true },
-      },
-    ]);
-    expect(w.toPeer).toEqual([]);
-    expect(decisionCheck(w)).toBeDefined();
-    expect(replies(w.messenger)[0]?.[1]).toBe("Delivered to the session working on GH-717.");
-  });
-
-  it("messages a command center session another program now runs, as a message between sessions", async () => {
-    const w = setup({
-      snapshot: snap([session({ process: "elsewhere" })], [work()]),
-      send: () => terminal,
-    });
-    expect(await passOn(w, "go with B")).toBe(true);
-    expect(w.toPeer).toHaveLength(1);
-    expect(replies(w.messenger)[0]?.[1]).toBe("Delivered to the session working on GH-717.");
   });
 
   it("takes a session over when the message between sessions fails, and delivers the words (SV-R26)", async () => {
@@ -677,7 +670,7 @@ describe("OwnerThreads: the owner's words passed on to a session", () => {
       },
       peers: "no live Claude Code session to message",
     });
-    expect(await passOn(w, "Merge")).toBe(true);
+    await passOn(w, "Merge");
     expect(w.tookOver).toEqual(["s1"]);
     expect(w.sent).toHaveLength(2);
     expect(decisionCheck(w)).toBeDefined();
@@ -692,33 +685,192 @@ describe("OwnerThreads: the owner's words passed on to a session", () => {
       takeOver: () =>
         Promise.reject(new Error("the session's terminal was still running after 15 seconds")),
     });
-    expect(await passOn(w, "go with B")).toBe(false);
+    await passOn(w, "go with B");
     expect(decisionCheck(w)).toBeUndefined();
     expect(replies(w.messenger)[0]?.[1]).toBe(
       "I couldn't pass it on to the session working on GH-717: the command center couldn't take it over from its terminal: the session's terminal was still running after 15 seconds.",
     );
   });
 
-  it("sends an approval only the owner can give to the session's dive, never passing it on", async () => {
-    const w = setup({ snapshot: snap([session({ status: "needs_approval" })], [work()]) });
-    await passOn(w, "yes, allow it");
+  it("gives words for a session with an open question to the question, the way a dive's answer does", async () => {
+    const w = setup({ typed: "answered" });
+    const root = await reportThread(w);
+    await passOn(w, "The staging one.", root);
+    expect(w.typed).toEqual([{ sessionId: "s1", text: "The staging one." }]);
     expect(w.sent).toEqual([]);
-    expect(replies(w.messenger)[0]?.[1]).toContain("Dive in");
-    expect(replies(w.messenger)[0]?.[1]).toMatch(/approv/i);
+    expect(replies(w.messenger).at(-1)).toEqual([
+      root,
+      expect.stringContaining("answered the session's question"),
+    ]);
   });
 
-  it("passes on words that mention merging or landing while the session waits for no approval", async () => {
-    for (const words of [
-      "don't merge until the tests pass",
-      "hold off landing",
-      "merge the two tickets into one design",
-    ]) {
-      const w = setup();
-      await passOn(w, words);
-      expect(w.sent).toHaveLength(1);
-      expect(w.sent[0]?.text).toContain(`\n\n${words}\n\n`);
-      expect(replies(w.messenger)[0]?.[1]).toMatch(/delivered/i);
+  it("sends words to a session that needs approval but holds no request the owner can answer, as the dive would", async () => {
+    const w = setup({ snapshot: snap([session({ status: "needs_approval" })], [work()]) });
+    await passOn(w, "yes, allow it");
+    expect(w.sent.map((m) => m.text)).toEqual(["yes, allow it"]);
+  });
+});
+
+describe("OwnerThreads: the owner's answer to a blocker (owner-replies design)", () => {
+  const first: Blocker = {
+    needs: "Pick the database",
+    question: { text: "Which database?", options: ["Staging", "A copy of production"] },
+    opened_at: "2026-11-22T13:50:00.000Z",
+    cleared_at: null,
+  };
+  const second: Blocker = {
+    needs: "Approve the deploy window",
+    opened_at: "2026-11-22T13:55:00.000Z",
+    cleared_at: null,
+  };
+
+  it("sends words typed in a blocker's dialog alone with one blocker open, marking it answered, then delivered", async () => {
+    const w = setup({ snapshot: snap([session()], [work({ blockers: [first] })]) });
+    await passOn(w, "Use the staging database", tsAt(T0), first.opened_at);
+    expect(w.sent.map((m) => m.text)).toEqual(["Use the staging database"]);
+    expect(w.answered).toEqual([
+      ["work:w1", "sent"],
+      ["work:w1", "delivered"],
+    ]);
+    expect(w.db.answerOf("work:w1", first.opened_at)?.words).toBe("Use the staging database");
+  });
+
+  it("names the blocker in one line before the words when the build has several open", async () => {
+    const w = setup({ snapshot: snap([session()], [work({ blockers: [first, second] })]) });
+    await passOn(w, "Saturday night", tsAt(T0), second.opened_at);
+    expect(w.sent.map((m) => m.text)).toEqual([
+      'Re: your blocker "Approve the deploy window":\n\nSaturday night',
+    ]);
+    expect(w.answered.at(-1)).toEqual(["work:w1", "open", "delivered"]);
+  });
+
+  it("opens the blocker again everywhere when the words don't reach the session", async () => {
+    const w = setup({
+      snapshot: snap([session()], [work({ blockers: [first] })]),
+      send: () => "not_running",
+    });
+    await passOn(w, "Use the staging database", tsAt(T0), first.opened_at);
+    expect(w.answered).toEqual([
+      ["work:w1", "sent"],
+      ["work:w1", "open"],
+    ]);
+    expect(w.db.answerOf("work:w1", first.opened_at)).toBeNull();
+  });
+});
+
+describe("OwnerThreads: where the owner's message goes (owner-replies design, Routing)", () => {
+  const toSession: Route = { to: "session", work: null, blocker: null };
+  const first: Blocker = {
+    needs: "Pick the database",
+    question: { text: "Which database?", options: ["Staging", "A copy of production"] },
+    opened_at: "2026-11-22T13:50:00.000Z",
+    cleared_at: null,
+  };
+  const second: Blocker = {
+    needs: "Approve the deploy window",
+    opened_at: "2026-11-22T13:55:00.000Z",
+    cleared_at: null,
+  };
+
+  it("gives a reply in a build's thread to its session as typed, never to the agent, when the router says so (teeth)", async () => {
+    const w = setup({ route: () => toSession });
+    const root = await reportThread(w);
+    const reply = ownerSays(w, "go with staging", root);
+    await w.owner.message(reply);
+    expect(w.sent.map((m) => [m.text, m.origin])).toEqual([["go with staging", "chat"]]);
+    expect(w.toAgent).toEqual([]);
+    expect(w.routed[0]).toMatchObject({ place: "build_thread", message: "go with staging" });
+    expect(w.routed[0]?.builds.map((b) => b.key)).toEqual(["work:w1"]);
+  });
+
+  it("keeps a build's thread the build's after the agent asked a question there", async () => {
+    const w = setup({ route: () => toSession });
+    const root = await reportThread(w);
+    expect(await w.owner.ask("Which one?", ["A", "B"], root)).toBe(true);
+    await w.owner.message(ownerSays(w, "go with staging", root));
+    expect(w.routed[0]?.place).toBe("build_thread");
+    expect(w.sent.map((m) => m.text)).toEqual(["go with staging"]);
+  });
+
+  it("gives a reply in a build's thread to its session when the router fails, or the supervisor is off", async () => {
+    for (const w of [setup({ route: () => null }), setup({ enabled: { on: false } })]) {
+      const root = await reportThread(w);
+      await w.owner.message(ownerSays(w, "go with staging", root));
+      expect(w.sent.map((m) => m.text)).toEqual(["go with staging"]);
+      expect(w.toAgent).toEqual([]);
     }
+  });
+
+  it("gives a reply in a build's thread the router sends to the supervisor to the agent, after saying in the thread that the supervisor answers it", async () => {
+    const w = setup();
+    const root = await reportThread(w);
+    await w.owner.message(ownerSays(w, "what else is running on this machine?", root));
+    expect(w.sent).toEqual([]);
+    expect(replies(w.messenger).at(-1)).toEqual([root, FROM_BUILD]);
+    expect(w.toAgent[0]?.text).toContain(
+      "The owner wrote:\n\nwhat else is running on this machine?",
+    );
+    expect(w.toAgent[0]?.text).not.toContain(FROM_BUILD);
+  });
+
+  it("marks answered the blocker the router numbers for a thread reply, and none when it numbers none", async () => {
+    const one = setup({
+      snapshot: snap([session()], [work({ blockers: [first] })]),
+      route: () => ({ ...toSession, blocker: 1 }),
+    });
+    await one.owner.message(ownerSays(one, "Staging", await reportThread(one)));
+    expect(one.db.answerOf("work:w1", first.opened_at)?.words).toBe("Staging");
+    const several = setup({
+      snapshot: snap([session()], [work({ blockers: [first, second] })]),
+      route: () => ({ ...toSession, blocker: 2 }),
+    });
+    await several.owner.message(ownerSays(several, "Saturday", await reportThread(several)));
+    expect(several.db.answerOf("work:w1", second.opened_at)?.words).toBe("Saturday");
+    expect(several.db.answerOf("work:w1", first.opened_at)).toBeNull();
+    expect(several.sent[0]?.text).toBe('Re: your blocker "Approve the deploy window":\n\nSaturday');
+    const unsure = setup({
+      snapshot: snap([session()], [work({ blockers: [first, second] })]),
+      route: () => toSession,
+    });
+    await unsure.owner.message(ownerSays(unsure, "hmm, wait", await reportThread(unsure)));
+    expect(unsure.sent[0]?.text).toBe("hmm, wait");
+    expect(unsure.answered).toEqual([]);
+  });
+
+  it("gives a direct message to the agent unless the router names a build in progress it answers", async () => {
+    const w = setup({
+      route: (i) => (i.message.includes("GH-717") ? { ...toSession, work: "work:w1" } : null),
+    });
+    await w.owner.message(ownerSays(w, "how is it going?"));
+    expect(w.toAgent).toHaveLength(1);
+    expect(w.routed[0]).toMatchObject({ place: "direct_message" });
+    expect(w.routed[0]?.builds.map((b) => b.key)).toEqual(["work:w1"]);
+    await w.owner.message(ownerSays(w, "GH-717: use staging"));
+    expect(w.toAgent).toHaveLength(1);
+    expect(w.sent.map((m) => m.text)).toEqual(["GH-717: use staging"]);
+    const unknown = setup({ route: () => ({ ...toSession, work: "work:w9" }) });
+    await unknown.owner.message(ownerSays(unknown, "GH-600: ship it"));
+    expect(unknown.sent).toEqual([]);
+    expect(unknown.toAgent).toHaveLength(1);
+  });
+});
+
+describe("OwnerThreads: the supervisor agent's own question to a session", () => {
+  it("sends it as the supervisor's, never as the owner's words, and waits for the answer in the thread", async () => {
+    const w = setup();
+    const found = w.owner.pieceOf("GH-717");
+    if (found === null) throw new Error("no GH-717 in the snapshot");
+    expect(await w.owner.askSession("Why SQLite?", "root-1", found.piece)).toBe(true);
+    expect(w.sent).toEqual([
+      {
+        sessionId: "s1",
+        text: `${SUPERVISOR_ASKS}:\n\nWhy SQLite?\n\nAnswer in one short paragraph, which the supervisor reads. Then carry on.`,
+        origin: "supervisor",
+        options: { resume: true },
+      },
+    ]);
+    expect(w.deliveries).toEqual([]);
+    expect(w.db.checksOf("s1")[0]).toMatchObject({ reason: "owner_question", thread: "root-1" });
   });
 });
 
@@ -837,12 +989,12 @@ describe("OwnerThreads: a click on a blocker's option (GH-1017)", () => {
       at,
     });
     expect(w.sent).toHaveLength(1);
-    expect(w.sent[0]?.text).toContain(PASSING_ON);
-    expect(w.sent[0]?.text).toContain(
-      "The owner answered your blocker's question: A copy of production. Call work_unblock and carry on.",
-    );
+    expect(w.sent[0]).toMatchObject({ text: "A copy of production", origin: "chat" });
     expect(settled).toEqual(["_You picked A copy of production._"]);
-    expect(w.answered).toEqual([["work:w1", blocker.opened_at, true]]);
+    expect(w.answered).toEqual([
+      ["work:w1", "sent"],
+      ["work:w1", "delivered"],
+    ]);
   });
 
   it("settles the click with the buttons back, and lists the blocker again, when the pick can't reach the session", async () => {
@@ -859,8 +1011,8 @@ describe("OwnerThreads: a click on a blocker's option (GH-1017)", () => {
     });
     expect(settled).toEqual([null]);
     expect(w.answered).toEqual([
-      ["work:w1", blocker.opened_at, true],
-      ["work:w1", blocker.opened_at, false],
+      ["work:w1", "sent"],
+      ["work:w1", "open"],
     ]);
     expect(replies(w.messenger).at(-1)).toEqual([
       root,
@@ -926,9 +1078,7 @@ describe("OwnerThreads: a click in a blockers reply (quiet-slack design)", () =>
       at: reply,
     });
     expect(settled).toEqual(["_You picked A copy of production._"]);
-    expect(w.sent[0]?.text).toContain(
-      "The owner answered your blocker's question: A copy of production.",
-    );
+    expect(w.sent[0]?.text).toBe('Re: your blocker "Which database?":\n\nA copy of production');
     expect(w.messenger.posts.find((p) => p.at.id === reply.id)?.message.kind).toBe("blockers");
     expect(replies(w.messenger).at(-1)).toEqual([root, expect.stringContaining("Delivered")]);
   });
@@ -941,7 +1091,17 @@ describe("OwnerThreads: Resume and Abandon (GH-1135)", () => {
     expect(
       await click(w, { person: { id: "U0OWNER" }, action: "resume", value: "work:w1", at }),
     ).toEqual(["_You resumed it._"]);
-    expect(w.sent).toHaveLength(1);
+    expect(w.sent).toEqual([
+      { sessionId: "s1", text: RESUME_WORDS, origin: "chat", options: { resume: true } },
+    ]);
+  });
+
+  it("tells the session of Abandon in the owner's own words, with no supervisor wrapper", async () => {
+    const w = setup({ snapshot: snap([session({ status: "idle" })], [work()]) });
+    const at = await w.messenger.postDm("Session can't be got going.");
+    await click(w, { person: { id: "U0OWNER" }, action: "abandon", value: "work:w1", at });
+    expect(w.sent.map((m) => [m.text, m.origin])).toEqual([[ABANDON_WORDS, "chat"]]);
+    expect(ABANDON_WORDS).toBe("I abandoned this work. Stop working on it, and end your turn.");
   });
 
   it("settles Abandon with the buttons back when ob can't drop the build", async () => {
@@ -992,10 +1152,11 @@ describe("OwnerThreads: a build's action dialog (status-card design)", () => {
       at,
     });
     expect(settled).toEqual(["_You picked A copy of production._"]);
-    expect(w.answered).toEqual([["work:w1", blocker.opened_at, true]]);
-    expect(w.sent[0]?.text).toContain(
-      "The owner answered your blocker's question: A copy of production.",
-    );
+    expect(w.answered).toEqual([
+      ["work:w1", "sent"],
+      ["work:w1", "delivered"],
+    ]);
+    expect(w.sent[0]?.text).toBe("A copy of production");
     expect(w.messenger.posts.find((p) => p.at.id === at.id)?.message).toEqual({
       kind: "notice",
       text: "card",

@@ -145,6 +145,11 @@ export class Approvals {
     this.requests.addCopy(requestId, await this.messenger.post(build, message));
   }
 
+  /** Whether the session waits on a request the owner can answer. */
+  open(sessionId: string): boolean {
+    return this.requests.all().some((r) => r.session_id === sessionId);
+  }
+
   /**
    * The owner's words typed under a session's open request (GH-1017): an open question takes them as
    * its answer; an open permission is denied, so the caller passes the words on to the session.

@@ -878,6 +878,21 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
     expect(textOf(closed?.blocks as any[])).toContain("It works again.");
   });
 
+  it("shows an answered blocker with the owner's words and no buttons, on the status message, the blockers reply and the dialog", () => {
+    const sent = { ...pick, item: { ...pick.item, answered: { words: "Staging", delivered: false } } };
+    const delivered = { ...pick, item: { ...pick.item, answered: { words: "Staging", delivered: true } } };
+    const cardBlocks = renderMessage({ kind: "workCard", card: { ...card, actions: [delivered] } })[0]?.blocks as any[];
+    expect(textOf(cardBlocks)).toContain("_Answered: “Staging”. Waiting for the session._");
+    expect(textOf(cardBlocks)).not.toContain("*Waiting on you*");
+    const reply = renderMessage({ kind: "blockers", mention: ALICE, name: "GH-1090", blockers: [sent.item] })[0]?.blocks as any[];
+    expect(textOf(reply)).toContain("_Answered: “Staging”. Passing it on…_");
+    expect(reply.some((b) => b.type === "actions")).toBe(false);
+    const dialog = renderAction({ at: { channel: DM, id: "1" }, workKey: "work:w1", name: "GH-1090", action: delivered, dive: null }) as any;
+    expect(textOf(dialog.blocks)).toContain("_Answered: “Staging”. Waiting for the session._");
+    expect(dialog.blocks.some((b: any) => b.type === "actions" || b.type === "input")).toBe(false);
+    expect(dialog.submit).toBeUndefined();
+  });
+
   it("numbers the blockers only when there are several, since a blocker's actions are often a numbered list", () => {
     const [only] = renderMessage({ kind: "blockers", mention: ALICE, name: "GH-1090", blockers: [{ actions: "1. Run /ob:hello\n2. Add a remote", why: null, question: null }] });
     const blocks = only?.blocks as any[];

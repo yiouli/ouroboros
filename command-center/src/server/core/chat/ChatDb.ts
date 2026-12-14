@@ -198,13 +198,16 @@ const toThread = (row: Record<string, unknown>): ThreadRow => ({
 /** How long a delivered text's echo in the transcript is recognized by its text (design §11.2). */
 const ECHO_WINDOW_MS = 5 * 60_000;
 /**
- * The same for a supervisor message, which may wait behind a long turn before the session takes
+ * The same for a message from the supervisor or from the owner elsewhere in Slack, which may wait behind a long turn before the session takes
  * it; its text names the time it was sent, so a day's window can't match an older one.
  */
 const SUPERVISOR_ECHO_WINDOW_MS = 24 * 60 * 60_000;
 
-/** Who delivered a text to a session: its channel, or the command center's supervisor. */
-export type DeliveryOrigin = "chat" | "supervisor";
+/**
+ * Who delivered a text to a session: its channel; the owner, from a build's status message, its
+ * thread or its dialog in Slack; or the command center's supervisor.
+ */
+export type DeliveryOrigin = "chat" | "owner" | "supervisor";
 
 /** The chat_threads and deliveries tables: one direct-message thread per session and person. */
 export class Threads {
@@ -393,12 +396,13 @@ export class Threads {
     const row = this.db
       .prepare(
         `SELECT origin FROM deliveries WHERE session_id = ? AND text_hash = ?
-           AND delivered_at >= CASE origin WHEN 'supervisor' THEN ? ELSE ? END
-         ORDER BY origin = 'supervisor' DESC LIMIT 1`,
+           AND delivered_at >= CASE origin WHEN 'chat' THEN ? ELSE ? END
+         ORDER BY origin = 'supervisor' DESC, origin = 'owner' DESC LIMIT 1`,
       )
-      .get(sessionId, hashText(text), now - SUPERVISOR_ECHO_WINDOW_MS, now - ECHO_WINDOW_MS);
+      .get(sessionId, hashText(text), now - ECHO_WINDOW_MS, now - SUPERVISOR_ECHO_WINDOW_MS);
     if (row === undefined) return null;
-    return row["origin"] === "supervisor" ? "supervisor" : "chat";
+    const origin = row["origin"];
+    return origin === "supervisor" || origin === "owner" ? origin : "chat";
   }
 }
 

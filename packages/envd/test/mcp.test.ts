@@ -103,7 +103,7 @@ describe("each tool's arguments (design §5.1)", () => {
   const props = (name: string) => Object.keys(TOOLS.find((t) => t.name === name)!.inputSchema.properties).sort();
   const required = (name: string) => [...(TOOLS.find((t) => t.name === name)!.inputSchema.required ?? [])].sort();
   it.each([
-    ["env_up", ["hold", "name", "project", "public", "runtime", "wait_seconds", "worktree"], []],
+    ["env_up", ["hold", "name", "project", "public", "runtime", "services", "wait_seconds", "worktree"], []],
     ["env_wait", ["env", "timeout_seconds", "until"], ["env"]],
     ["env_status", ["env"], []],
     ["env_logs", ["env", "grep", "service", "since", "tail"], ["env", "service"]],
@@ -127,6 +127,7 @@ describe("each tool's arguments (design §5.1)", () => {
   it.each([
     ["env_up", { wait_seconds: 30, name: "n" }, { method: "env.up", params: { worktree: WT, name: "n", waitSeconds: 30 } }],
     ["env_up", { project: "acme-api" }, { method: "env.up", params: { worktree: WT, project: "acme-api" } }],
+    ["env_up", { services: ["site", "api"] }, { method: "env.up", params: { worktree: WT, services: ["site", "api"] } }],
     ["env_wait", { env: "e1", until: "sleeping", timeout_seconds: 9 }, { method: "env.wait", params: { env: "e1", until: "sleeping", timeoutSeconds: 9 } }],
     ["env_sql", { env: "e1", query: "select 1" }, { method: "env.sql", params: { env: "e1", query: "select 1" } }],
     ["env_sql", { env: "e1", query: "delete", write: true, db: "app", service: "pg" }, { method: "env.sql", params: { env: "e1", query: "delete", write: true, db: "app", service: "pg" } }],
@@ -158,7 +159,8 @@ describe("the pixie-env skill carries the working rules the instructions leave o
 
 describe("the CLI has the same verbs as the tools (design §5.1, §11.2)", () => {
   it.each([
-    ["env_up", {}, ["up"]], ["env_up", { project: "acme-api", runtime: "ec2" }, ["up", "--runtime", "ec2", "--project", "acme-api"]], ["env_wait", { env: "e1" }, ["wait", "e1"]], ["env_status", { env: "e1" }, ["status", "e1"]],
+    ["env_up", {}, ["up"]], ["env_up", { project: "acme-api", runtime: "ec2" }, ["up", "--runtime", "ec2", "--project", "acme-api"]],
+    ["env_up", { services: ["site", "api"] }, ["up", "--services", "site,api"]], ["env_wait", { env: "e1" }, ["wait", "e1"]], ["env_status", { env: "e1" }, ["status", "e1"]],
     ["env_logs", { env: "e1", service: "api" }, ["logs", "e1", "--service", "api"]],
     ["env_logs", { env: "e1", service: "api", tail: 50, grep: "ERROR" }, ["logs", "e1", "--service", "api", "--tail", "50", "--grep", "ERROR"]], ["env_exec", { env: "e1", service: "api", argv: ["ls"] }, ["exec", "e1", "api", "--", "ls"]],
     ["env_sql", { env: "e1", query: "select 1" }, ["sql", "e1", "--", "select 1"]],

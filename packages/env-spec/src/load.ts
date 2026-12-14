@@ -44,6 +44,8 @@ export interface LoadedSpec {
   findings: Finding[];
   /** The repo has a `.env`; compose stops reading it once `--env-file` is passed, so the compiler passes it explicitly. */
   hasDotEnv: boolean;
+  /** Set by `selectServices`: the services `pixie-env up --services` asked for, with what they depend on, sorted. */
+  selected?: string[];
   /** sha256 over every loaded file's path and content. */
   contentDigest: string;
 }

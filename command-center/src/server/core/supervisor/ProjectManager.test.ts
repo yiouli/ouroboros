@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { MirrorEntry } from "../chat/threads/transcriptEntries.ts";
-import { PASSING_ON } from "./OwnerThreads.ts";
 import {
   type Conversation,
   NOTHING,
+  PASSING_ON,
   ProjectManager,
   RECORDED,
   runFailure,
