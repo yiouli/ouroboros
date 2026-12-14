@@ -231,23 +231,24 @@ const LayerImpl = Effect.gen(function* () {
         } else if (event.type === "request") {
           handleRequest(event);
         } else if (event.type === "request_closed") {
-          // Answered in a chat thread, or cancelled: the web app's copy of the request closes too.
+          // Answered in a chat thread, or cancelled, as when its turn ended without it (GH-1149):
+          // the web app's copy of the request closes too.
           const kind = kinds.get(event.requestId);
           kinds.delete(event.requestId);
           const answer = event.answer;
-          if (kind === "permission" && answer !== null && "allow" in answer)
+          if (kind === "permission")
             Effect.runFork(
               permissionService.respondToPermissionRequest({
                 permissionRequestId: event.requestId,
-                decision: answer.allow ? "allow" : "deny",
+                decision: answer !== null && "allow" in answer && answer.allow ? "allow" : "deny",
               }),
             );
           // Chat about this answers nothing, but the web app's copy closes all the same.
-          if (kind === "question" && answer !== null && !("allow" in answer))
+          if (kind === "question" && (answer === null || !("allow" in answer)))
             Effect.runFork(
               ccvAskUserQuestionService.respondToQuestion({
                 questionRequestId: event.requestId,
-                answers: "answers" in answer ? answer.answers : {},
+                answers: answer !== null && "answers" in answer ? answer.answers : {},
                 annotations: {},
               }),
             );
