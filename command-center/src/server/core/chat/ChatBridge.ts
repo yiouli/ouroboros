@@ -535,7 +535,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             if (!stopTurn && runner.state(sessionId)?.phase === "turn") return;
             await stopped(sessionId);
             return supervisorDb.agentRootOf(sessionId) === null
-              ? runner.send(sessionId, text, "supervisor", { resume: true })
+              ? runner.send(sessionId, text, "supervisor")
               : runner.send(sessionId, text, "chat", { dir: agentDir, converse: SUPERVISOR_AGENT });
           },
           probe: () =>
