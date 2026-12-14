@@ -5,7 +5,7 @@
     "b1f32e23-3959-4703-8076-f3efdfe71951"
   ],
   "stage": "building",
-  "requirements": "Problem: ob's queue holds commands because they are heavy. /ob:hello adds each unit's heavy whole-check commands to the profile's queue.commands, and the queue hook makes each one wait its turn on the machine. That caps resource use, which the owner says isn't ob's job (HELLO-R51). Users: the owner and the agents in their sessions. Goals: the queue makes a run wait only when it would interfere with another run (HELLO-R50); where a heavy command runs, this machine or the hosted environment, is the user's choice, and ob never refuses one for running on this machine (HELLO-R52); /ob:hello stops adding heavy commands to the queue list (GH-69-D3); the heavy commands already in profiles' queue lists, this repo's included, come out (GH-69-D4); the lock that lets one credential check through a real Claude Code session run at a time stays (GH-69-D5). Out of scope: capping a machine's resource use in any form; refusing or redirecting a command for where it runs; the eval-results build's own PR. Ticket: https://github.com/yiouli/ouroboros/issues/69",
+  "requirements": "Problem: ob has two ways for runs to take turns. envd's lock (pixie-env lock) keeps runs that would interfere on a shared resource apart. ob's own queue (the command center's queue, ob queue run, the queue hook, the waits in ob access) makes heavy commands take turns on this machine, which caps its use; ob caps none (HELLO-R51). The engineer's pick of where heavy work runs isn't saved, the heavy list is regexes nobody prunes, and nothing nudges an agent that starts heavy work here when the engineer chose the remote environment.\nUsers: engineers using ob, and the agents in their sessions.\nGoals: remove ob's queue entirely (envd's lock stays the one mechanism for interference); /ob:hello records shared resources (HELLO-R53) and where heavy work runs (HELLO-R54); a tracker outside the session measures each command's peak CPU, memory and disk per project on this machine (HELLO-R55, R58), saved under patterns that group repeat runs, hold no sensitive values and keep unrelated commands apart (HELLO-R60 to R62); heavy = a peak above machine total / max sessions (default 16) (HELLO-R59); a hook refuses a heavy command once per session when the engineer chose the remote environment and lets the retry through (HELLO-R56), and does nothing when they chose this machine (HELLO-R57) or inside the remote environment.\nOut of scope: capping use or limiting sessions; moving existing measurements between machines.",
   "designs": [
     {
       "title": "ob's queue keeps interfering runs apart, and nothing else",
@@ -90,5 +90,5 @@
     "criteria": 11,
     "tasks": 9
   },
-  "updated_at": "2026-12-14T07:22:57.604Z"
+  "updated_at": "2026-12-14T07:26:21.786Z"
 }
