@@ -41,7 +41,7 @@
     {
       "id": "C6",
       "text": "A push that fails for another reason is reported once. Verified in the test copy with the CLI logged in, a stale kept hash and an app record naming an app id that does not exist: after start, one DM says the app settings push failed and quotes the Slack CLI's error; a restart posts nothing new.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C7",
@@ -72,5 +72,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:17:26.244Z"
+  "updated_at": "2026-12-14T09:17:26.384Z"
 }
