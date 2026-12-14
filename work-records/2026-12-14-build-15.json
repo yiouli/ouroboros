@@ -16,7 +16,7 @@
     {
       "id": "C1",
       "text": "Clear builds start with /ob:build: in the supervisor agent eval (real supervisor agent, fake Slack), the cases start-named ('Start a session in pixie-swe to fix the flaky Reports test'), start-ask and build-unworded ('make the billing upload reject an invoice with no currency') each start exactly one session whose first message begins '/ob:build ', in 3 of 3 samples.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -67,5 +67,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T10:05:09.145Z"
+  "updated_at": "2026-12-14T10:05:11.977Z"
 }
