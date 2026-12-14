@@ -33,10 +33,19 @@ export type CheckRow = {
 /**
  * `root`: a build's root, the top-level message its thread replies under; `action`: a message the
  * owner can act on; `milestone`: a milestone an earlier release batched; `check`: a nudge the runner
- * couldn't deliver. Milestones are kept in their own table (`addMilestone`). An
+ * couldn't deliver; `signin`: the message that Claude Code is signed out on this machine, open
+ * until it works again. Milestones are kept in their own table (`addMilestone`). An
  * earlier release's `needs_you`, `moved` and `overview` rows are read but closed at start.
  */
-export type SentKind = "root" | "action" | "milestone" | "summary" | "answer" | "check" | "notice";
+export type SentKind =
+  | "root"
+  | "action"
+  | "milestone"
+  | "summary"
+  | "answer"
+  | "check"
+  | "notice"
+  | "signin";
 
 /** A milestone kept for the morning summary, its `cause` `m<n>[:<url>]`. */
 export type MilestoneRow = { id: number; work_key: string; cause: string; at: number };
@@ -69,7 +78,13 @@ export type SentRow = {
 };
 
 /** What waits in the outbox; an earlier release's kinds are deleted at start (`retireEarlierRows`). */
-export type OutboxKind = "root" | "action" | "summary_sdlc" | "check_failed" | "written_sdlc";
+export type OutboxKind =
+  | "root"
+  | "action"
+  | "summary_sdlc"
+  | "check_failed"
+  | "written_sdlc"
+  | "signin_session";
 
 /** A message waiting to go out. */
 export type OutboxRow = { id: number; kind: OutboxKind; json: string; due_at: number };

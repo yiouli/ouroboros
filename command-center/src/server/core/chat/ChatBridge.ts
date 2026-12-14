@@ -9,6 +9,7 @@ import {
   type ActivityView,
   AppSettingsLogin,
   type Logger,
+  markdownToMrkdwn,
   type MessageRef,
   type Messenger,
   type MessengerHandlers,
@@ -20,6 +21,7 @@ import {
   WebMessengerApi,
 } from "@pixie/command-center-relay";
 import { Context, Effect, Layer, Runtime } from "effect";
+import { isSignedOutMessage, signedOutReply } from "../../../lib/signed-out/signedOut.ts";
 import { EventBus } from "../events/services/EventBus.ts";
 import { configuredProjectId } from "../project/functions/matchProject.ts";
 import { ProjectRepository } from "../project/infrastructure/ProjectRepository.ts";
@@ -37,13 +39,14 @@ import {
   SUPERVISOR_AGENT,
   SUPERVISOR_AGENT_NAME,
 } from "../supervisor/AgentTools.ts";
-import { Ai, spawnClaude } from "../supervisor/ai.ts";
+import { Ai, probeSignIn, spawnClaude } from "../supervisor/ai.ts";
 import { Checks } from "../supervisor/Checks.ts";
 import { OwnerThreads } from "../supervisor/OwnerThreads.ts";
 import { sendToPeer } from "../supervisor/peers.ts";
 import { ProjectManager, runFailure } from "../supervisor/ProjectManager.ts";
 import { type ProjectOverview, Reports } from "../supervisor/Reports.ts";
 import { loadSupervisorSettings, obCommand } from "../supervisor/settings.ts";
+import { SignIn } from "../supervisor/SignIn.ts";
 import { obCommands, runOb, SnapshotCollector, type WorkKey } from "../supervisor/Snapshot.ts";
 import { Supervisor } from "../supervisor/Supervisor.ts";
 import { SupervisorDb } from "../supervisor/SupervisorDb.ts";
@@ -103,6 +106,17 @@ const readOrNull = (read: (file: string) => string | null, file: string): string
   } catch {
     return null;
   }
+};
+
+/**
+ * Whether a stream-json assistant message came from a model call that went through: no error, and
+ * not a placeholder Claude Code wrote itself (its model `<synthetic>`).
+ */
+const workedCall = (m: Record<string, unknown>): boolean => {
+  const message: unknown = m["message"];
+  const model =
+    typeof message === "object" && message !== null && "model" in message ? message.model : null;
+  return m["error"] === undefined && model !== "<synthetic>";
 };
 
 /** The text blocks of a stream-json assistant message, joined; "" for one of tool calls only. */
@@ -296,7 +310,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
         statusLine = status;
         const entriesOf = (sessionId: string, uuid: string | null) => {
           const found = lastEntry.get(sessionId);
-          return found ? readEntriesAfter(found.filePath, uuid) : [];
+          return found ? readEntriesAfter(found.filePath, uuid, machine) : [];
         };
         const originOf = (sessionId: string) =>
           runner.state(sessionId)?.origin === "web" ? ("web" as const) : ("terminal" as const);
@@ -313,7 +327,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           status,
           entriesAfter: (sessionId, uuid) => {
             const found = lastEntry.get(sessionId);
-            return found ? readEntriesAfter(found.filePath, uuid) : [];
+            return found ? readEntriesAfter(found.filePath, uuid, machine) : [];
           },
           originOf,
         });
@@ -336,7 +350,10 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           open: async (row) => {
             const found = await chatSession(row.session_id);
             lastEntry.set(row.session_id, found);
-            await catchUp.recap(row, found === null ? [] : contextWindowEntries(found.filePath));
+            await catchUp.recap(
+              row,
+              found === null ? [] : contextWindowEntries(found.filePath, machine),
+            );
             await approvals.copyWaiting(row, runner.openRequests(row.session_id));
             await interruptions.owed(row.session_id);
           },
@@ -512,16 +529,54 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           info: (msg: string) => Runtime.runFork(runtime)(Effect.logInfo(msg)),
           warn: (msg: string) => Runtime.runFork(runtime)(Effect.logWarning(msg)),
         };
+        const dmMessenger = messenger;
+        // Ends the session's process, when the runner runs one, once it has exited.
+        const stopped = (sessionId: string) =>
+          new Promise<void>((resolve) => {
+            if (runner.state(sessionId) === null) return resolve();
+            const off = runner.subscribe((e) => {
+              if (e.type !== "exited" || e.sessionId !== sessionId) return;
+              off();
+              resolve();
+            });
+            runner.stop(sessionId);
+          });
+        const agentDir = join(launch.stateDir, "supervisor", "agent");
+        // Whether Claude Code is signed out on this machine, which the owner hears of in a direct
+        // message (SV-R78). A session that missed a message gets the supervisor's word once it
+        // works again; a supervisor agent's thread as the owner's next message there.
+        const signIn = new SignIn({
+          db: supervisorDb,
+          machine,
+          postDm: (text) => dmMessenger.postDm(markdownToMrkdwn(text)),
+          // A process started while signed out may keep failing, so the session starts afresh.
+          resend: async (sessionId, text, stopTurn) => {
+            if (!stopTurn && runner.state(sessionId)?.phase === "turn") return;
+            await stopped(sessionId);
+            return supervisorDb.agentRootOf(sessionId) === null
+              ? runner.send(sessionId, text, "supervisor")
+              : runner.send(sessionId, text, "chat", { dir: agentDir, converse: SUPERVISOR_AGENT });
+          },
+          probe: () =>
+            probeSignIn({
+              claudeCommand: () => runner.claudeCommand(),
+              cwd: join(launch.stateDir, "supervisor"),
+              env: sessionEnv(obEnv, desktopEnv()),
+            }),
+          log: supervisorLog.warn,
+        });
+        signIn.start();
+        cleanups.push(() => signIn.stop());
         // The writer: one-shot claude calls in <state dir>/supervisor, never through the runner.
         const ai = new Ai({
           claudeCommand: () => runner.claudeCommand(),
           cwd: join(launch.stateDir, "supervisor"),
           env: sessionEnv(obEnv, desktopEnv()),
           log: supervisorLog.warn,
+          signIn,
         });
         // The owner's questions and decisions reach a session as the supervisor's message,
         // resuming it when no process runs it, as a typed message would.
-        const dmMessenger = messenger;
         const supervisorMessenger = {
           postDm: dmMessenger.postDm.bind(dmMessenger),
           post: dmMessenger.post.bind(dmMessenger),
@@ -566,7 +621,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             newSessionId: () => crypto.randomUUID(),
             stop: (sessionId) => runner.stop(sessionId),
             send: async (sessionId, text, first) => {
-              const dir = join(launch.stateDir, "supervisor", "agent");
+              const dir = agentDir;
               mkdirSync(dir, { recursive: true });
               if (first)
                 await runner.start({
@@ -796,7 +851,21 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
                 void ownerThreads
                   ?.agentStarted(event.sessionId, m["agents"].map(String))
                   .catch(report("checking a supervisor agent's definition"));
-              if (m["type"] === "assistant") lastText.set(event.sessionId, assistantText(m));
+              if (m["type"] === "assistant") {
+                // A turn that failed on the sign-in says what the owner's direct message says (SV-R80).
+                const signedOut = isSignedOutMessage(m);
+                const text = assistantText(m);
+                lastText.set(
+                  event.sessionId,
+                  signedOut ? markdownToMrkdwn(signedOutReply(machine, text)) : text,
+                );
+                if (signedOut)
+                  void signIn
+                    .failed(event.sessionId, runner.state(event.sessionId)?.startedAt)
+                    .catch(report("following the sign-in"));
+                else if (workedCall(m))
+                  void signIn.worked(event.sessionId).catch(report("following the sign-in"));
+              }
               return;
             }
             // Not at the result message: for a queued message, the runner starts the next turn before it.
