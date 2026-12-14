@@ -48,7 +48,7 @@
     {
       "id": "T2",
       "title": "Dashboard renders cards and its clicks stack: the Slack messenger draws each card's blocks in the overview modal, reads the clicked build's status message from the block id, pushes Open, Details and Dive in on top, and redraws an open dashboard when a status message it shows is edited. Done when slack-messenger.test.ts covers rendering, the Open click's status message and push, Details push, and the redraw.",
-      "state": "pending"
+      "state": "verifying"
     },
     {
       "id": "T3",
@@ -62,5 +62,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T07:37:14.261Z"
+  "updated_at": "2026-12-14T07:37:20.768Z"
 }
