@@ -4,7 +4,7 @@
   "sessions": [
     "c535098e-c375-4cf1-ae54-582e5035a4fa"
   ],
-  "stage": "planning_tasks",
+  "stage": "building",
   "requirements": "Problem: CI in yiouli/ouroboros checks only envd (packages/envd, env-spec, verify), only on pull requests into main, and skips its suites when no envd file changed. ob (ob-cli, ouroboros-engine, the plugin harness) and the command center (and its relay) have no CI at all, so their lint, type and test failures pile up unseen. That limit came from Actions minutes running short (CI-R1, GH-16-D1); the repo is now public, so standard runners cost nothing, and the owner wants CI on everything.\nUsers: the owner and the agents whose pull requests land in dev and main.\nGoals: every unit's hosted-runner checks run in GitHub Actions on every pull request (any base, drafts included), on every push to dev and main, and by hand. ob: typecheck, vitest for ob-cli and ob-engine, and the plugin harness (tests/ouroboros/run-all.sh, less what needs a real claude). Command center: lint, format, typecheck and tests for it and its relay. envd: as today, without the changed-files skip. The bundle check and docker e2e stay. The checks are green on the branch, fixing what fails today, so a red run means a new break.\nBuilds on PR #49 (dev/main release flow): this work stacks on its branch build/trunk-release-flow.\nOut of scope: evals and e2e suites that start real Claude Code sessions or need secrets (tests/ouroboros/evals.sh, e2e/, verify's hosted env, supervisor evals); changing main's required-checks ruleset (owner's setting; I will name what to add).",
   "designs": [
     {
@@ -72,5 +72,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T00:56:44.563Z"
+  "updated_at": "2026-12-14T01:06:41.104Z"
 }
