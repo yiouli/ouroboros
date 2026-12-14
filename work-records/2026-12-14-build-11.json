@@ -26,7 +26,7 @@
     {
       "id": "C3",
       "text": "No spam on retries. Verified in the test copy while a login DM is open: restart the copy twice. The bot's top-level messages containing `slackauthticket` in the test user's DM, read with the bot token through `conversations.history`, stay at one.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -72,5 +72,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:17:25.909Z"
+  "updated_at": "2026-12-14T09:17:25.996Z"
 }
