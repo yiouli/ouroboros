@@ -150567,6 +150567,31 @@ import { mkdirSync as mkdirSync10, writeFileSync as writeFileSync8 } from "node:
 import { homedir as homedir3 } from "node:os";
 import { join as join19 } from "node:path";
 
+// src/lib/signed-out/signedOut.ts
+var signedOutHeadline = (machine) => `**Claude Code is signed out on ${machine}**, so the command center can't run Claude there. Run \`claude auth login\` on ${machine} to sign it in again.`;
+var SIGNED_OUT_NEXT = "Until then sessions can't answer and the morning summary waits. Once it works again, what waited goes out and the sessions get the messages they missed.";
+var signedOutMessage = (machine) => `${signedOutHeadline(machine)}
+${SIGNED_OUT_NEXT}`;
+var signedOutDm = (machine) => `:warning: ${signedOutMessage(machine)}`;
+var signedOutReply = (machine, claudeText) => {
+  const quoted2 = claudeText.trim().split("\n").map((line2) => `> ${line2}`).join("\n");
+  return `${signedOutDm(machine)}
+
+${quoted2}`;
+};
+var worksAgainMessage = (machine, late) => {
+  const parts2 = [
+    ...late.summary ? ["The morning summary that waited goes out now"] : [],
+    ...late.sessions > 0 ? [
+      `${late.sessions === 1 ? "1 session gets" : `${late.sessions} sessions get`} the messages they missed`
+    ] : []
+  ];
+  const rest = parts2.length === 0 ? "" : ` ${parts2.join(", and ")}.`;
+  return `:white_check_mark: **Claude Code works again on ${machine}.**${rest}`;
+};
+var isSignedOutMessage = (message) => message["error"] === "authentication_failed";
+var isSignedOutResult = (printed) => printed["is_error"] === true && (printed["api_error_status"] === 401 || String(printed["result"]).startsWith("Failed to authenticate"));
+
 // src/server/core/events/services/EventBus.ts
 var layerImpl = Effect_exports.sync(() => {
   const listenersMap = /* @__PURE__ */ new Map();
@@ -154463,9 +154488,10 @@ var sessionStatus = (s, live) => {
 // src/server/core/chat/threads/transcriptEntries.ts
 import { closeSync as closeSync2, fstatSync as fstatSync2, openSync as openSync2, readSync as readSync2 } from "node:fs";
 var SYNTHETIC_MODEL = "<synthetic>";
-var errorReply = (error64, text3) => {
+var errorReply = (error64, text3, machine) => {
+  if (error64 === "authentication_failed") return signedOutReply(machine, text3);
   const quoted2 = text3.split("\n").map((line2) => `> ${line2}`).join("\n");
-  const headline = error64 === "authentication_failed" ? ":warning: **Claude Code could not sign in on this machine**, so this session cannot answer. Check its sign-in there with `claude auth status`, sign in again with `claude auth login` if it has expired, then send your message again." : error64 === "rate_limit" ? (
+  const headline = error64 === "rate_limit" ? (
     // Claude Code's own words, quoted below, say when the limit resets (GH-670).
     ":no_entry_sign: **The Claude Code account on this machine hit its usage limit**, so this session cannot answer until the limit resets. Send your message again after that."
   ) : ":warning: **Claude Code could not answer.**";
@@ -154473,7 +154499,7 @@ var errorReply = (error64, text3) => {
 
 ${quoted2}`;
 };
-var toMirrorEntries = (conversations) => conversations.flatMap((c) => {
+var toMirrorEntries = (conversations, machine = "this machine") => conversations.flatMap((c) => {
   if (!("uuid" in c) || typeof c.uuid !== "string") return [];
   const { uuid: uuid5 } = c;
   const written = "timestamp" in c && typeof c.timestamp === "string" ? Date.parse(c.timestamp) : Number.NaN;
@@ -154483,7 +154509,9 @@ var toMirrorEntries = (conversations) => conversations.flatMap((c) => {
     const isError = c.isApiErrorMessage === true;
     const isPlaceholder = !isError && c.message.model === SYNTHETIC_MODEL;
     if (text3 === "" || isPlaceholder) return [{ uuid: uuid5, kind: "other", ...when6 }];
-    return [{ uuid: uuid5, kind: "reply", text: isError ? errorReply(c.error, text3) : text3, ...when6 }];
+    return [
+      { uuid: uuid5, kind: "reply", text: isError ? errorReply(c.error, text3, machine) : text3, ...when6 }
+    ];
   }
   if (c.type === "user") {
     const text3 = typedText(c);
@@ -154514,7 +154542,7 @@ var completeLines2 = (buffer4, atStart) => {
   const newline = buffer4.indexOf(10);
   return newline < 0 ? "" : buffer4.subarray(newline + 1).toString("utf8");
 };
-var readTranscriptTail = (filePath, uuid5) => {
+var readTranscriptTail = (filePath, uuid5, machine) => {
   let fd;
   try {
     fd = openSync2(filePath, "r");
@@ -154551,7 +154579,7 @@ var readTranscriptTail = (filePath, uuid5) => {
       if (bytesRead >= MAX_BYTES || bytesRead >= TAIL_BYTES && lineStartSeen) break;
     }
     const conversations = parseJsonl(completeLines2(Buffer.concat(chunks3), position === 0));
-    const all9 = toMirrorEntries(conversations);
+    const all9 = toMirrorEntries(conversations, machine);
     const lastTyped = all9.findLastIndex((e) => e.kind === "user");
     const entries2 = uuid5 !== null ? entriesAfter(all9, uuid5) : lastTyped < 0 ? all9 : all9.slice(lastTyped);
     const first2 = entries2[0];
@@ -154562,9 +154590,9 @@ var readTranscriptTail = (filePath, uuid5) => {
     closeSync2(fd);
   }
 };
-var readEntriesAfter = (filePath, uuid5) => readTranscriptTail(filePath, uuid5).entries;
+var readEntriesAfter = (filePath, uuid5, machine) => readTranscriptTail(filePath, uuid5, machine).entries;
 var COMPACT_BOUNDARY = Buffer.from('"compact_boundary"');
-var contextWindowEntries = (filePath) => {
+var contextWindowEntries = (filePath, machine) => {
   let fd;
   try {
     fd = openSync2(filePath, "r");
@@ -154597,7 +154625,8 @@ var contextWindowEntries = (filePath) => {
       (c) => c.type === "system" && "subtype" in c && c.subtype === "compact_boundary"
     );
     return toMirrorEntries(
-      conversations.slice(boundary + 1).filter((c) => !("isCompactSummary" in c && c.isCompactSummary === true))
+      conversations.slice(boundary + 1).filter((c) => !("isCompactSummary" in c && c.isCompactSummary === true)),
+      machine
     );
   } finally {
     closeSync2(fd);
@@ -155636,6 +155665,7 @@ var deliver = async (deps, sessionId, text3, resume2) => {
 import { spawn as spawnChild } from "node:child_process";
 import { mkdirSync as mkdirSync6, readFileSync as readFileSync7 } from "node:fs";
 var WRITER_MODEL = "sonnet";
+var PROBE_MODEL = "haiku";
 var AI_TIMEOUT_MS = 12e4;
 var SUMMARY_TIMEOUT_MS = 3e5;
 var aiArgs = (model, prompt, schema) => [
@@ -155839,6 +155869,29 @@ var parseOutput = (stdout3, schema) => {
   const checked = schema.safeParse(reply);
   return checked.success ? { ok: true, value: checked.data } : { ok: false, error: `the reply doesn't fit: ${checked.error.message}` };
 };
+var signedOut = (stdout3) => {
+  try {
+    const printed = JSON.parse(stdout3);
+    return typeof printed === "object" && printed !== null && isSignedOutResult({ ...printed });
+  } catch {
+    return false;
+  }
+};
+var probeSignIn = async (deps) => {
+  mkdirSync6(deps.cwd, { recursive: true });
+  const result = await (deps.spawn ?? spawnClaude2)(
+    deps.claudeCommand(),
+    aiArgs(PROBE_MODEL, "Reply with the single word ok."),
+    {
+      cwd: deps.cwd,
+      input: "ok",
+      timeoutMs: AI_TIMEOUT_MS,
+      ...deps.env === void 0 ? {} : { env: deps.env }
+    }
+  );
+  if (signedOut(result.stdout)) return false;
+  return result.code === 0 && !result.timedOut ? true : null;
+};
 var loadPrompt = () => readFileSync7(new URL("./prompts/writer.md", import.meta.url), "utf8");
 var ROUTER_MODEL = "haiku";
 var ROUTE_TIMEOUT_MS = 2e4;
@@ -155930,8 +155983,12 @@ var Ai = class {
         ...this.deps.env === void 0 ? {} : { env: this.deps.env }
       });
       const why = result.timedOut ? "timed out" : result.code !== 0 ? `exited ${result.code}: ${result.stderr.trim().slice(0, 300)}` : null;
+      if (signedOut(result.stdout)) await this.deps.signIn?.failed();
       const parsed2 = why === null ? parseOutput(result.stdout, writerOutputSchema) : null;
-      if (parsed2?.ok === true) return parsed2.value;
+      if (parsed2?.ok === true) {
+        await this.deps.signIn?.worked();
+        return parsed2.value;
+      }
       log5(`[Supervisor] the writer's call ${attempt} of 2 failed: ${why ?? parsed2?.error}`);
     }
     return null;
@@ -158512,6 +158569,135 @@ var ProjectManager = class {
   }
 };
 
+// src/server/core/supervisor/SignIn.ts
+var PROBE_MS = 10 * 6e4;
+var MISSED_TURN = "Claude Code was signed out on this machine, so your last turn failed before you could answer. It works again now: answer the owner's latest messages above.";
+var MACHINE_KEY3 = "machine";
+var SignIn = class {
+  deps;
+  signedOut;
+  lastTry;
+  /** When a call last worked again after a lapse in this process; 0 before. */
+  workedAt = 0;
+  queue = Promise.resolve();
+  timer;
+  constructor(deps) {
+    this.deps = deps;
+    const row = deps.db.openSent("signin")[0];
+    this.signedOut = row !== void 0;
+    this.lastTry = row?.sent_at ?? 0;
+  }
+  /**
+   * A call failed because Claude Code is signed out; `sessionId` is the session whose turn failed,
+   * and `startedAt` when its process started. A process started before Claude Code worked again
+   * keeps the sign-in it started with, so it starts afresh instead of opening a new lapse.
+   */
+  failed(sessionId, startedAt) {
+    return this.serial(async () => {
+      const { db } = this.deps;
+      const now = this.now();
+      if (sessionId !== void 0 && startedAt !== void 0 && startedAt < this.workedAt) {
+        await this.resendTo(sessionId, true);
+        return;
+      }
+      this.lastTry = now;
+      if (sessionId !== void 0 && !this.missed().some((m) => m.sessionId === sessionId))
+        db.addOutbox("signin_session", JSON.stringify({ sessionId }), now);
+      this.signedOut = true;
+      if (db.hasOpenSent(MACHINE_KEY3, "signin")) return;
+      const text3 = signedOutDm(this.deps.machine);
+      try {
+        const at = await this.deps.postDm(text3);
+        db.addSent({
+          workKey: MACHINE_KEY3,
+          kind: "signin",
+          channel: at.channel,
+          ts: at.id,
+          sentAt: now,
+          text: text3
+        });
+      } catch (error64) {
+        this.deps.log(`[Supervisor] couldn't say Claude Code is signed out: ${errorText2(error64)}`);
+      }
+    });
+  }
+  /**
+   * A call worked: when Claude Code was signed out, it works again. `sessionId` is the session whose
+   * turn went through, which needs no word of what it missed.
+   */
+  worked(sessionId) {
+    if (!this.signedOut) return Promise.resolve();
+    return this.serial(async () => {
+      if (!this.signedOut) return;
+      const { db } = this.deps;
+      this.signedOut = false;
+      this.workedAt = this.now();
+      const told = db.openSent("signin");
+      for (const row of told) db.closeSent(row.id);
+      const summaries = db.outbox("summary_sdlc");
+      db.deferOutbox(
+        summaries.map((r) => r.id),
+        this.now()
+      );
+      const missed = this.missed();
+      db.removeOutbox(missed.map((m) => m.id));
+      const others = missed.filter((m) => m.sessionId !== sessionId);
+      for (const m of others) await this.resendTo(m.sessionId, false);
+      if (told.length === 0) return;
+      const text3 = worksAgainMessage(this.deps.machine, {
+        summary: summaries.length > 0,
+        sessions: others.length
+      });
+      try {
+        await this.deps.postDm(text3);
+      } catch (error64) {
+        this.deps.log(`[Supervisor] couldn't say Claude Code works again: ${errorText2(error64)}`);
+      }
+    });
+  }
+  /** While signed out, a probe every {@link PROBE_MS} since the last call that tried. */
+  async probeIfDue() {
+    if (!this.signedOut || this.now() - this.lastTry < PROBE_MS) return;
+    this.lastTry = this.now();
+    const works = await this.deps.probe();
+    if (works === true) await this.worked();
+  }
+  start() {
+    if (this.timer !== void 0) return;
+    this.timer = setInterval(() => void this.probeIfDue(), 6e4);
+    this.timer.unref();
+  }
+  stop() {
+    if (this.timer !== void 0) clearInterval(this.timer);
+    this.timer = void 0;
+  }
+  async resendTo(sessionId, stopTurn) {
+    try {
+      await this.deps.resend(sessionId, MISSED_TURN, stopTurn);
+    } catch (error64) {
+      this.deps.log(
+        `[Supervisor] couldn't pass a missed message on to ${sessionId}: ${errorText2(error64)}`
+      );
+    }
+  }
+  missed() {
+    return this.deps.db.outbox("signin_session").flatMap((row) => {
+      const parsed2 = JSON.parse(row.json);
+      const sessionId = typeof parsed2 === "object" && parsed2 !== null && "sessionId" in parsed2 ? parsed2.sessionId : void 0;
+      return typeof sessionId === "string" ? [{ id: row.id, sessionId }] : [];
+    });
+  }
+  serial(run7) {
+    const next4 = this.queue.then(run7);
+    this.queue = next4.catch(() => {
+    });
+    return next4;
+  }
+  now() {
+    return this.deps.now?.() ?? Date.now();
+  }
+};
+
 // src/server/core/supervisor/Supervisor.ts
 var SNAPSHOT_MS = 6e4;
 var Supervisor = class {
@@ -160477,6 +160663,11 @@ var readOrNull = (read3, file2) => {
     return null;
   }
 };
+var workedCall = (m) => {
+  const message = m["message"];
+  const model = typeof message === "object" && message !== null && "model" in message ? message.model : null;
+  return m["error"] === void 0 && model !== "<synthetic>";
+};
 var assistantText = (m) => {
   const message = m["message"];
   if (typeof message !== "object" || message === null || !("content" in message)) return "";
@@ -160606,7 +160797,7 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
     statusLine = status3;
     const entriesOf = (sessionId, uuid5) => {
       const found2 = lastEntry.get(sessionId);
-      return found2 ? readEntriesAfter(found2.filePath, uuid5) : [];
+      return found2 ? readEntriesAfter(found2.filePath, uuid5, machine) : [];
     };
     const originOf = (sessionId) => runner.state(sessionId)?.origin === "web" ? "web" : "terminal";
     const catchUp = new CatchUp({
@@ -160622,7 +160813,7 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
       status: status3,
       entriesAfter: (sessionId, uuid5) => {
         const found2 = lastEntry.get(sessionId);
-        return found2 ? readEntriesAfter(found2.filePath, uuid5) : [];
+        return found2 ? readEntriesAfter(found2.filePath, uuid5, machine) : [];
       },
       originOf
     });
@@ -160642,7 +160833,10 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
       open: async (row) => {
         const found2 = await chatSession(row.session_id);
         lastEntry.set(row.session_id, found2);
-        await catchUp.recap(row, found2 === null ? [] : contextWindowEntries(found2.filePath));
+        await catchUp.recap(
+          row,
+          found2 === null ? [] : contextWindowEntries(found2.filePath, machine)
+        );
         await approvals.copyWaiting(row, runner.openRequests(row.session_id));
         await interruptions.owed(row.session_id);
       },
@@ -160790,13 +160984,43 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
       info: (msg) => Runtime_exports.runFork(runtime5)(Effect_exports.logInfo(msg)),
       warn: (msg) => Runtime_exports.runFork(runtime5)(Effect_exports.logWarning(msg))
     };
+    const dmMessenger = messenger;
+    const stopped2 = (sessionId) => new Promise((resolve5) => {
+      if (runner.state(sessionId) === null) return resolve5();
+      const off = runner.subscribe((e) => {
+        if (e.type !== "exited" || e.sessionId !== sessionId) return;
+        off();
+        resolve5();
+      });
+      runner.stop(sessionId);
+    });
+    const agentDir = join19(launch3.stateDir, "supervisor", "agent");
+    const signIn = new SignIn({
+      db: supervisorDb,
+      machine,
+      postDm: (text3) => dmMessenger.postDm(markdownToMrkdwn(text3)),
+      // A process started while signed out may keep failing, so the session starts afresh.
+      resend: async (sessionId, text3, stopTurn) => {
+        if (!stopTurn && runner.state(sessionId)?.phase === "turn") return;
+        await stopped2(sessionId);
+        return supervisorDb.agentRootOf(sessionId) === null ? runner.send(sessionId, text3, "supervisor") : runner.send(sessionId, text3, "chat", { dir: agentDir, converse: SUPERVISOR_AGENT });
+      },
+      probe: () => probeSignIn({
+        claudeCommand: () => runner.claudeCommand(),
+        cwd: join19(launch3.stateDir, "supervisor"),
+        env: sessionEnv(obEnv, desktopEnv())
+      }),
+      log: supervisorLog.warn
+    });
+    signIn.start();
+    cleanups.push(() => signIn.stop());
     const ai = new Ai({
       claudeCommand: () => runner.claudeCommand(),
       cwd: join19(launch3.stateDir, "supervisor"),
       env: sessionEnv(obEnv, desktopEnv()),
-      log: supervisorLog.warn
+      log: supervisorLog.warn,
+      signIn
     });
-    const dmMessenger = messenger;
     const supervisorMessenger = {
       postDm: dmMessenger.postDm.bind(dmMessenger),
       post: dmMessenger.post.bind(dmMessenger),
@@ -160835,7 +161059,7 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
         newSessionId: () => crypto.randomUUID(),
         stop: (sessionId) => runner.stop(sessionId),
         send: async (sessionId, text3, first2) => {
-          const dir3 = join19(launch3.stateDir, "supervisor", "agent");
+          const dir3 = agentDir;
           mkdirSync10(dir3, { recursive: true });
           if (first2)
             await runner.start({
@@ -161036,7 +161260,18 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
           const m = event.message;
           if (m["type"] === "system" && m["subtype"] === "init" && Array.isArray(m["agents"]))
             void ownerThreads?.agentStarted(event.sessionId, m["agents"].map(String)).catch(report2("checking a supervisor agent's definition"));
-          if (m["type"] === "assistant") lastText.set(event.sessionId, assistantText(m));
+          if (m["type"] === "assistant") {
+            const signedOut2 = isSignedOutMessage(m);
+            const text3 = assistantText(m);
+            lastText.set(
+              event.sessionId,
+              signedOut2 ? markdownToMrkdwn(signedOutReply(machine, text3)) : text3
+            );
+            if (signedOut2)
+              void signIn.failed(event.sessionId, runner.state(event.sessionId)?.startedAt).catch(report2("following the sign-in"));
+            else if (workedCall(m))
+              void signIn.worked(event.sessionId).catch(report2("following the sign-in"));
+          }
           return;
         }
         if (event.type === "turn_ended") {
