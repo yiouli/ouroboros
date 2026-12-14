@@ -15,8 +15,8 @@ export interface Messenger {
   update(at: MessageRef, message: ChatMessage): Promise<void>;
   /** Deletes a message the bot posted; one already gone, or in a channel the bot left, counts as deleted. */
   delete(at: MessageRef): Promise<void>;
-  /** A thread's messages, the root first, each with whether the bot posted it. */
-  replies(thread: ThreadRef): Promise<{ at: MessageRef; byBot: boolean }[]>;
+  /** A thread's messages, the root first, each with whether the bot posted it and its text, Slack's markup made plain. */
+  replies(thread: ThreadRef): Promise<{ at: MessageRef; byBot: boolean; text: string }[]>;
   /** Unpins a message; one no longer pinned, or in a channel the bot left, counts as unpinned. Only the clean-up of the dashboards the command center pinned uses it. */
   unpin(at: MessageRef): Promise<void>;
   /** Marks a person's message as not delivered: a reaction on it and the reason in its thread. */

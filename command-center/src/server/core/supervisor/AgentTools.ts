@@ -26,6 +26,7 @@ export type AgentToolsDeps = {
     | "postDashboard"
     | "postCard"
     | "offerDive"
+    | "thread"
     | "watch"
     | "watchesOf"
     | "cancelWatch"
@@ -172,6 +173,13 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "read_thread",
+    description:
+      "Read this whole thread as Slack holds it, the root first: every post by the owner and by the supervisor, including what the command center posted here without telling you, such as a build's answer. Read it before writing a build's brief.",
+    args: z.object({}),
+    run: async (deps, root) => ok(await deps.owner.thread(root)),
+  },
+  {
     name: "start_session",
     description:
       "Start a new Claude Code session in a project, and post that it started with Dive in. kind build runs /ob:build with the task: for any work that changes a project's files, such as a feature, a fix or a design to build. kind session starts a plain session with the task as its first message: only for work that is clearly not a build, such as an investigation or an operation on this machine. When you can't tell which, ask the owner with ask_choice and start nothing. Ask which project with ask_choice when the owner named none.",
@@ -180,7 +188,11 @@ const TOOLS: Tool[] = [
       kind: z
         .enum(["build", "session"])
         .describe("build for work that changes a project's files; session for other work"),
-      task: z.string().describe("The work to do: the owner's task, in their words"),
+      task: z
+        .string()
+        .describe(
+          "The session's brief, standing alone, written from the whole thread: the goal; the owner's request quoted in their words; what was found or proposed; each question the owner answered with the answer beside it; what was decided and what is open; every ticket, name, file and link mentioned. Never the owner's last message alone.",
+        ),
     }),
     run: async (deps, root, a) => {
       const project = String(a["project"]);

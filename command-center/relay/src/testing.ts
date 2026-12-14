@@ -40,13 +40,13 @@ export class FakeMessenger implements Messenger {
     this.deleted.push(at);
     this.posts = this.posts.filter((p) => p.at.channel !== at.channel || p.at.id !== at.id);
   }
-  /** A thread's root and the posts under it; the bot posted every one but those a test adds to `incoming`. */
+  /** A thread's root and the posts under it, with their text; the bot posted every one but those a test adds to `incoming`. */
   async replies(thread: ThreadRef) {
     this.record("replies", thread);
-    const root = this.posts.filter((p) => p.at.channel === thread.channel && p.at.id === thread.root);
-    const bot = [...root, ...this.posts.filter((p) => p.thread.channel === thread.channel && p.thread.root === thread.root)].map((p) => ({ at: p.at, byBot: true, ts: p.at.id }));
-    const people = this.incoming.filter((m) => m.thread.channel === thread.channel && m.thread.root === thread.root).map((m) => ({ at: m.at, byBot: false, ts: m.at.id }));
-    return [...bot, ...people].sort((a, b) => compareTs(a.ts, b.ts)).map(({ at, byBot }) => ({ at, byBot }));
+    const inThread = (at: MessageRef, root: string | undefined) => at.channel === thread.channel && (at.id === thread.root || root === thread.root);
+    const bot = this.posts.filter((p) => inThread(p.at, p.thread.root)).map((p) => ({ at: p.at, byBot: true, text: "text" in p.message ? p.message.text : `[${p.message.kind}]` }));
+    const people = this.incoming.filter((m) => inThread(m.at, m.thread.root)).map((m) => ({ at: m.at, byBot: false, text: m.text }));
+    return [...bot, ...people].sort((a, b) => compareTs(a.at.id, b.at.id));
   }
   /** Each live conversation opened, by its thread; a post to one lands in `posts` like any other. */
   lives: { thread: ThreadRef; live: { sessionId: string; name: string }; push: boolean }[] = [];

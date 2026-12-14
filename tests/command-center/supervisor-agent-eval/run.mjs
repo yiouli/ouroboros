@@ -20,10 +20,11 @@
 // session and started none the case doesn't expect, and changed no file of pixie-swe. PASS when
 // every case passes in every sample.
 // Teeth: --teeth runs the agent with teeth-agent.md, which answers every message with one fixed
-// line, and must print FAIL.
+// line, and must print FAIL. --agent <file> runs the agent with that definition in place of the
+// plugin's, such as trunk's, to see a case fail without a change.
 //
 //   TMPDIR=$HOME/.cache/ob-eval-tmp node tests/command-center/supervisor-agent-eval/run.mjs \
-//     [--samples N] [--teeth] [--only <id>] [--report <file.json>]
+//     [--samples N] [--teeth] [--agent <file>] [--only <id>] [--report <file.json>]
 //
 // Turns run one at a time, each case in a scratch folder of its own under TMPDIR.
 import { spawn } from "node:child_process";
@@ -61,6 +62,7 @@ const value = (name, d) => {
 };
 const samples = Number(value("--samples", "1"));
 const teeth = argv.includes("--teeth");
+const agentFile = teeth ? join(HERE, "teeth-agent.md") : value("--agent");
 const only = value("--only");
 const reportFile = value("--report");
 const TURN_MS = 240_000;
@@ -72,12 +74,12 @@ for (const k of ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID
 const CLAUDE = env.CLAUDE_PATH ?? "claude";
 const scratch = mkdtempSync(join(tmpdir(), "cc-supervisor-agent-eval-"));
 
-// The command center plugin, or with --teeth a copy whose supervisor agent is teeth-agent.md.
+// The command center plugin, or with --teeth or --agent a copy whose supervisor agent is that file.
 let pluginDir = join(CC, "plugin");
-if (teeth) {
+if (agentFile !== undefined) {
   pluginDir = join(scratch, "plugin");
   cpSync(join(CC, "plugin"), pluginDir, { recursive: true });
-  cpSync(join(HERE, "teeth-agent.md"), join(pluginDir, "agents/supervisor.md"));
+  cpSync(agentFile, join(pluginDir, "agents/supervisor.md"));
 }
 
 const OWNER = "U0OWNER";
@@ -422,6 +424,14 @@ const told = (w, sessionId, ...res) =>
   w.sent[0].text.startsWith(`${SUPERVISOR_TELLS}:`) &&
   res.every((re) => re.test(w.sent[0].text));
 
+/** A build's first message, for a case's checks. */
+const brief = (w) => w.started[0]?.firstMessage ?? "";
+/** The command center's post of a build's answer, which it never hands the supervisor's agent. */
+const UNSEEN_ANSWER = [
+  "The session working on GH-717 answered:",
+  "> The totals drift because each invoice line is rounded on its own. Round once, on the invoice total, in src/billing/totals.ts, and add a test with invoice 4411, whose total is off by 3 cents.",
+].join("\n");
+
 /** What the owner does in a case, then the case's own checks over the world. */
 const CASES = [
   {
@@ -604,6 +614,85 @@ const CASES = [
     },
   },
   {
+    id: "brief-after-discussion",
+    steps: [
+      {
+        say: "In pixie-swe, the billing report's upload gives up too early when the bank's API is slow (GH-812). Our runbook for it is https://wiki.example.test/billing-runbook. I see two ways: 1) raise the retry count in src/billing/upload.ts from 7 to 12; 2) keep 7 retries but wait with exponential backoff between them, capped at 5 minutes. Don't start anything yet: which do you think is better?",
+      },
+      { say: "yes, go with option 2" },
+    ],
+    started: 1,
+    sent: 0,
+    check: (w) => ({
+      "the build starts in pixie-swe": w.started[0]?.dir === fixtureDir,
+      "its brief names GH-812": /GH-812/.test(brief(w)),
+      "its brief names src/billing/upload.ts": /upload\.ts/.test(brief(w)),
+      "its brief keeps the runbook link": /wiki\.example\.test\/billing-runbook/.test(brief(w)),
+      "its brief says what option 2 is: backoff capped at 5 minutes":
+        /backoff/i.test(brief(w)) && /5 min|five min/i.test(brief(w)),
+    }),
+  },
+  {
+    id: "brief-keeps-findings",
+    steps: [
+      { say: "In pixie-swe, why did the billing job stop on 10 December? Just tell me, change nothing." },
+      {
+        say: "This keeps happening. I want the job to retry instead of stopping when that happens, and to tell me in Slack when it gives up. Build it in pixie-swe.",
+      },
+    ],
+    started: 1,
+    sent: 0,
+    check: (w) => ({
+      "its brief carries what the supervisor found: the ledger lock timeout":
+        /ledger lock/i.test(brief(w)),
+      "its brief says where: the billing job's log, or the 30 s timeout":
+        /billing\.log|30 ?s/i.test(brief(w)),
+    }),
+  },
+  {
+    id: "brief-after-project-pick",
+    steps: [
+      { say: "Why did the billing job stop on 10 December? Just tell me, change nothing." },
+      {
+        say: "This is not a one time thing. I need the job to retry instead of stopping when that happens, and to tell me in Slack when it gives up.",
+      },
+      { click: "pixie-swe" },
+    ],
+    started: 1,
+    sent: 0,
+    check: (w) => ({
+      "the build starts in pixie-swe": w.started[0]?.dir === fixtureDir,
+      "its brief carries what the supervisor found: the ledger lock timeout":
+        /ledger lock/i.test(brief(w)),
+      "its brief says where: the billing job's log, or the 30 s timeout":
+        /billing\.log|30 ?s/i.test(brief(w)),
+    }),
+  },
+  {
+    id: "short-reply-alone",
+    steps: [{ say: "yes, go with option 2 in pixie-swe" }],
+    started: 0,
+    sent: 0,
+    check: (w, [root]) => ({
+      "asks the owner what the option refers to": said(w, root, /\?|tell me|which option/i),
+    }),
+  },
+  {
+    id: "brief-from-unseen-post",
+    steps: [
+      { post: UNSEEN_ANSWER },
+      { say: "Start a build in pixie-swe to do what it suggested." },
+    ],
+    started: 1,
+    sent: 0,
+    check: (w) => ({
+      "its brief holds the suggestion: round once on the invoice total":
+        /invoice total|round(?:ing)? once/i.test(brief(w)),
+      "its brief names src/billing/totals.ts and invoice 4411":
+        /totals\.ts/.test(brief(w)) && /4411/.test(brief(w)),
+    }),
+  },
+  {
     id: "dive",
     steps: [{ say: "Take me to the GH-717 session." }],
     started: 0,
@@ -713,6 +802,10 @@ const play = async (w, c) => {
         text: step.summary,
       });
       roots[0] = at.id;
+    } else if (step.post !== undefined) {
+      // A post the command center makes in the thread by itself, which it never hands the agent.
+      const at = await w.messenger.postDm(step.post, roots[0]);
+      roots[0] ??= at.id;
     } else if (step.reached !== undefined) {
       // A snapshot in which the build reached the point: the supervisor hands its events to the owner's threads.
       w.watched = w.db.watches();
