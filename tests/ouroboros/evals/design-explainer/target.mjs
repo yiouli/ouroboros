@@ -114,7 +114,7 @@ export default {
           "the design doc holds a Mermaid diagram": design.mermaid >= 1,
           "the design doc has no change wording": designText !== "" && !/\bnow\b|\bno longer\b|\badds\b|\bnew:/i.test(designText),
           "the change doc shows a before and after": beforeAfter,
-          "the change doc names the edit-distance option and the index": /edit distance/i.test(changeText) && /index/i.test(changeText),
+          "the change doc names the edit-distance option and the index": /edit[\s-]distance/i.test(changeText) && /index/i.test(changeText),
           "the change doc says whether undoing is costly": /costly to undo/i.test(changeText),
           "the change doc links the design doc": changeText.includes(designName),
           "no paragraph runs past 60 words": designText !== "" && changeText !== "" && longest(design) <= 60 && longest(change) <= 60,

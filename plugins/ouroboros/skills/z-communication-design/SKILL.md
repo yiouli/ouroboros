@@ -16,8 +16,8 @@ Two places use this skill:
 - **The design-explainer agent** (`ob:design-explainer`), which `/ob:build` starts in the background
   with a brief. It writes the part's design doc and the build's change doc
   (`references/design-doc.md`, `references/change-doc.md`).
-- **Any session whose owner asks** why something is built a way, what the drawback is, the pros and
-  cons of two options, or how a part works. Answer in your reply, as "Answering a question" below says.
+- **Any session whose owner asks** why something is built a way: the practices every session gets say
+  how to answer in the reply. This skill's method applies to that answer too.
 
 ## The method
 
@@ -37,18 +37,6 @@ Two places use this skill:
    output style.
 7. **Read it once as the owner**, top to bottom with nothing else open, and fix the first place you
    would stop or have to ask. Nobody else reviews it.
-
-## Answering a question
-
-The owner asked in a terminal or in Slack, where Mermaid doesn't draw and Slack doesn't show tables.
-
-1. The answer in one sentence first: the reason, or which option and why.
-2. Then show it in what the place draws: a small table in the terminal, a code block with a real example
-   (an input and what comes out, a config, a log line) in either place.
-3. Name the alternative and what it would cost, in a line each, and what it changes for anything the owner
-   mentioned.
-4. When the answer needs a diagram, or runs past a screen, start `ob:design-explainer` in the background
-   with a brief for an answer doc, keep working, and send its link when it returns.
 
 ## Where docs go
 
