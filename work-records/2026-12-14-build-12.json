@@ -38,7 +38,7 @@
     {
       "id": "T1",
       "title": "read_thread tool: the relay's Messenger.replies returns each message's text; OwnerThreads.thread(root) gives the thread's posts as owner/supervisor with text; the supervisor's read_thread tool returns them. Done when new unit tests in relay and OwnerThreads/AgentTools pass, having failed first.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -57,5 +57,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:32:06.325Z"
+  "updated_at": "2026-12-14T09:33:47.935Z"
 }
