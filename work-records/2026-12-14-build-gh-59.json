@@ -42,7 +42,7 @@
     {
       "id": "C6",
       "text": "C6 Status line reasons (CC-40): 'every session slot is busy' shows only when max_running is full; a message held for a restart with a new setting, a running rename, the take-over question and a take-over in progress each show their own text. Verified by unit tests of DeliveryRouter and the relay's status text, plus the C2 screenshot.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C7",
@@ -83,5 +83,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T03:31:15.569Z"
+  "updated_at": "2026-12-14T03:31:15.595Z"
 }
