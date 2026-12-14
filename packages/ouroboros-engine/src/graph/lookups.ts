@@ -105,7 +105,6 @@ async function walk(driver: Driver, starts: string[], links: string[], up: boole
   return reached;
 }
 
-/** The nodes reached, grouped by entity type in the ontology's order, each with its chain; the inferred ones last. */
 interface Replacement { mark: string; lines: string[] }
 
 /**
@@ -122,6 +121,7 @@ async function replaced(driver: Driver, ids: string[]): Promise<Map<string, Repl
   }));
 }
 
+/** The nodes reached, grouped by entity type in the ontology's order, each with its chain; the inferred ones last. */
 async function report(driver: Driver, o: Ontology, all: Map<string, Reached>, up: boolean, cap = Infinity): Promise<string[]> {
   const reached = new Map([...all].sort((a, b) => a[1].chain.length - b[1].chain.length).slice(0, cap));
   const nodes = await nodesById(driver, [...reached.keys()]);
