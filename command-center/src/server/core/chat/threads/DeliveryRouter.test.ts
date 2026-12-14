@@ -35,6 +35,17 @@ class FakeClaude extends EventEmitter<ProcessEvents> implements SessionProcess {
   kill() {}
 }
 
+type Calls = { calls: { method: string; args: unknown[] }[] };
+
+/** Each status line the router set, in order. */
+const statuses = (messenger: Calls): string[] =>
+  messenger.calls.flatMap((c) => {
+    const line = c.args[1];
+    return c.method === "setStatus" && typeof line === "object" && line !== null && "status" in line
+      ? [String(line.status)]
+      : [];
+  });
+
 const setup = (
   o: {
     failResume?: boolean;
@@ -419,10 +430,6 @@ describe("DeliveryRouter: a session another process runs idle (GH-59)", () => {
     kind: "interactive",
     busy: false,
   };
-  const statuses = (messenger: { calls: { method: string; args: unknown[] }[] }) =>
-    messenger.calls
-      .filter((c) => c.method === "setStatus")
-      .map((c) => (c.args[1] as { status: string }).status);
 
   it("takes it over without asking and delivers the message as typed input (CC-39)", async () => {
     let listed = [idle];
@@ -461,12 +468,7 @@ describe("DeliveryRouter: a session another process runs idle (GH-59)", () => {
 });
 
 describe("DeliveryRouter: why a message waits (CC-40)", () => {
-  const lastStatus = (messenger: { calls: { method: string; args: unknown[] }[] }) =>
-    (
-      messenger.calls.findLast((c) => c.method === "setStatus")?.args[1] as
-        | { status: string }
-        | undefined
-    )?.status;
+  const lastStatus = (messenger: Calls) => statuses(messenger).at(-1);
 
   it("says every session slot is busy only when every place under the cap is mid-turn", async () => {
     const { router, messenger, runner } = setup({ maxRunning: 1 });

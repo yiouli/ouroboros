@@ -89,7 +89,9 @@ const typeIn = async (
           not: `it is mid-turn in a ${runs}, outside the command center; dive in to stop it and send them, or reply again once its turn ends`,
         };
     } catch (error) {
-      return { not: `the command center couldn't take it over from its ${runs}: ${errorText(error)}` };
+      return {
+        not: `the command center couldn't take it over from its ${runs}: ${errorText(error)}`,
+      };
     }
     const again = await runner.send(sessionId, text, "chat");
     return typeof again === "object"

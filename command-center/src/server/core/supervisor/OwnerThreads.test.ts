@@ -639,9 +639,7 @@ describe("OwnerThreads: the owner's words reach the session unchanged (owner-rep
     const w = setup();
     const root = await reportThread(w);
     await passOn(w, "Only under needs you.", root);
-    expect(w.sent).toEqual([
-      { sessionId: "s1", text: "Only under needs you.", origin: "chat" },
-    ]);
+    expect(w.sent).toEqual([{ sessionId: "s1", text: "Only under needs you.", origin: "chat" }]);
     expect(w.deliveries).toEqual([{ sessionId: "s1", text: "Only under needs you." }]);
     expect(replies(w.messenger)).toEqual([[root, expect.stringMatching(/delivered/i)]]);
   });
@@ -1121,9 +1119,7 @@ describe("OwnerThreads: Resume and Abandon (GH-1135)", () => {
     expect(
       await click(w, { person: { id: "U0OWNER" }, action: "resume", value: "work:w1", at }),
     ).toEqual(["_You resumed it._"]);
-    expect(w.sent).toEqual([
-      { sessionId: "s1", text: RESUME_WORDS, origin: "chat" },
-    ]);
+    expect(w.sent).toEqual([{ sessionId: "s1", text: RESUME_WORDS, origin: "chat" }]);
   });
 
   it("tells the session of Abandon in the owner's own words, with no supervisor wrapper", async () => {

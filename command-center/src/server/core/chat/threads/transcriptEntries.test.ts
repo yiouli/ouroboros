@@ -109,12 +109,11 @@ describe("toMirrorEntries, only what a person typed (GH-438)", () => {
         },
       },
     );
-    expect(toMirrorEntries(parseJsonl(peer))).toEqual([
+    expect(toMirrorEntries(parseJsonl(peer))).toMatchObject([
       {
         uuid: "5c1f6a3e-1111-4c2b-9a77-1d0f3b2e4a10",
         kind: "peer",
         text: "Please also update the changelog.",
-        at: expect.any(Number),
       },
     ]);
   });

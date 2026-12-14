@@ -52,7 +52,9 @@ export const answerAfter = (
 ): { text: string; at: number | undefined } | null => {
   // Sent between sessions, the check is a peer entry; written by an older command center, a user
   // entry between turns or a queued message mid-turn.
-  const asked = entries.findLastIndex((e) => e.kind !== "reply" && e.kind !== "other" && e.text.includes(text.trim()));
+  const asked = entries.findLastIndex(
+    (e) => e.kind !== "reply" && e.kind !== "other" && e.text.includes(text.trim()),
+  );
   if (asked < 0) return null;
   const reply = entries.slice(asked + 1).find((e) => e.kind === "reply");
   return reply?.kind === "reply" ? { text: reply.text, at: reply.at } : null;

@@ -133,8 +133,7 @@ const setup = (o: RunnerWorld = {}) => {
         return Promise.resolve("taken_over");
       },
       resumeIdle: (sessionId, opened) => {
-        if (o.resumeFails !== undefined)
-          throw { kind: "folder_missing", detail: o.resumeFails };
+        if (o.resumeFails !== undefined) throw { kind: "folder_missing", detail: o.resumeFails };
         resumed.push(sessionId);
         running = true;
         opened();
@@ -256,7 +255,9 @@ describe("sending checks", () => {
     const w = setup();
     const notices = await w.checks.raise([stall], snap(T0, [session()], [work()]), T0);
     expect(notices).toEqual([]);
-    expect(w.sent).toEqual([{ sessionId: "s1", text: noMovementText(T0, "GH-717", T0 - 2 * HOUR) }]);
+    expect(w.sent).toEqual([
+      { sessionId: "s1", text: noMovementText(T0, "GH-717", T0 - 2 * HOUR) },
+    ]);
     expect(w.resumed).toEqual([]);
     const [row] = w.db.checksOf("s1");
     expect(row).toMatchObject({
@@ -293,7 +294,9 @@ describe("sending checks", () => {
     expect(notices).toEqual([]);
     expect(w.tookOver).toEqual(["s1"]);
     expect(w.resumed).toEqual(["s1"]);
-    expect(w.sent).toEqual([{ sessionId: "s1", text: noMovementText(T0, "GH-717", T0 - 2 * HOUR) }]);
+    expect(w.sent).toEqual([
+      { sessionId: "s1", text: noMovementText(T0, "GH-717", T0 - 2 * HOUR) },
+    ]);
     expect(w.db.checksOf("s1")).toEqual([
       expect.objectContaining({ reason: "no_movement", outcome: "delivered" }),
     ]);
