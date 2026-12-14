@@ -73,7 +73,7 @@
     {
       "id": "T5",
       "title": "T5 Prove catching on a throwaway draft stacked PR (C2, C4), then close it.",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T6",
@@ -89,5 +89,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T01:28:46.173Z"
+  "updated_at": "2026-12-14T01:38:08.170Z"
 }
