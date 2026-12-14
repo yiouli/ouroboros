@@ -31,7 +31,7 @@
     {
       "id": "C19",
       "text": "/ob:build hands its design to the explainer in the background and keeps going: in an eval of /ob:build on a fixture whose request has two real options (2 of 3 samples passing), the session's events show an Agent call to ob:design-explainer with run_in_background not false, the build makes at least 3 more tool calls after it, work_design is called, and the PR description points at the change doc (docs/<area>/changes/<date>-<slug>.md).",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C20",
@@ -67,5 +67,5 @@
     "criteria": 20,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T09:21:52.932Z"
+  "updated_at": "2026-12-14T10:01:19.155Z"
 }
