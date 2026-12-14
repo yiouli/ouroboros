@@ -48,7 +48,7 @@
     {
       "id": "T3",
       "title": "T3 Verify in Slack as the test user (morning summary triggered by supervisor.yaml, the on-request answer, both modals), open the PR with proof, merge, and re-run checks and the driver on main.",
-      "state": "verifying"
+      "state": "done"
     }
   ],
   "prs": [
@@ -75,5 +75,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T04:40:13.285Z"
+  "updated_at": "2026-12-14T04:40:13.456Z"
 }
