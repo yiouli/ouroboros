@@ -5,7 +5,7 @@
     "0ad82414-7aa0-4124-aaa6-4c12ef613a6f"
   ],
   "stage": "understanding",
-  "requirements": "",
+  "requirements": "Problem: /ob:build's proof tooling breaks for agents. host-proof.sh uploads through the third-party `gh image` extension, which must be installed and needs a browser session token; clips and slideshows need ffmpeg; and the script refuses any public repository. Agents stall on installs, sign-ins and the refusal instead of posting proof.\n\nUsers: agents running /ob:build (on the owner's machine, other engineers' machines and Pixie's hosted environments), and the owner reading the Proof section.\n\nGoals: posting a picture needs only what a build already has: git with push access to the repo, gh signed in, and node. No extension, no ffmpeg, no browser token, no refusal for public repos. Recording a walk produces something the PR shows inline, also without ffmpeg. The proof guide tells agents the one way to do it, short.\n\nDecisions: pictures go to an `ob-proof` branch of the same repository with plain git, and the PR links them by commit, so they share the code's visibility. A recorded walk becomes an animated PNG slideshow of the screens the scenario snaps, assembled in plain Node, instead of a GIF through ffmpeg. The MP4 and --slides options go.\n\nOut of scope: the verify package's own ffmpeg-based clip checks, and the eval stand-ins beyond what the new upload path needs.",
   "designs": [],
   "criteria": [],
   "tasks": [],
@@ -15,5 +15,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T07:55:48.198Z"
+  "updated_at": "2026-12-14T07:57:53.786Z"
 }
