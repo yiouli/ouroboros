@@ -188,11 +188,12 @@ export function workForSession(session: string | undefined, state = workState())
 
 /**
  * Starts a build's record at the understanding stage, or returns the build this session already has in flight,
- * so a resumed session picks up where it left off.
+ * so a resumed session picks up where it left off. A ticket that build doesn't hold yet becomes its ticket.
  */
 export function startWork(ticket: string | undefined, state = workState(), now = new Date(), session = process.env.CLAUDE_CODE_SESSION_ID, kindGiven: unknown = "build"): WorkRecord {
   const kind = needOneOf(KINDS, kindGiven, "kind");
   const held = workForSession(session, state);
+  if (held && ticket && held.ticket !== ticket) return onBuild({ state, now, session }, (rec) => { rec.ticket = ticket; return rec; });
   if (held) return held;
   // Another machine may have just started a build with the same id.
   sync(state, true);

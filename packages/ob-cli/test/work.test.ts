@@ -48,6 +48,15 @@ describe("a build's work record", () => {
     expect(startWork("GH-2", s, T2, "a").id).not.toBe(first.id);
   });
 
+  it("records a ticket given to the build in flight after it started, and keeps it when a later call gives none", () => {
+    const s = state();
+    const first = startWork(undefined, s, T0, "a");
+    expect(startWork("GH-7", s, T1, "a")).toMatchObject({ id: first.id, ticket: "GH-7", updated_at: T1.toISOString() });
+    expect(getWork(first.id, s).ticket).toBe("GH-7");
+    expect(startWork(undefined, s, T2, "a")).toMatchObject({ ticket: "GH-7", updated_at: T1.toISOString() });
+    expect(startWork("GH-8", s, T2, "a").ticket).toBe("GH-8");
+  });
+
   it("records each moment of a build on the calling session's build, stamping the time", () => {
     const s = state();
     const { id } = startWork(undefined, s, T0, "a");
