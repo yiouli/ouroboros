@@ -8,8 +8,10 @@ A software engineer for one codebase, as a Claude Code plugin. You reach it thro
 | `/ob:hello` | Onboards the agent onto a project like a new teammate: asks what to set up in one quick round, sets each part up in the background without asking, then asks everything left in one second round |
 | `/ob:command-center` | Starts the command center, the web page of this machine's Claude Code sessions with each project's Slack channel inside it, and says where to open it. `/ob:hello` sets it up |
 
-One step comes with them, which no one calls by hand: `z-communication-confirm-request` says back
-the requirements an owner's message moved and records them in the context store. ob's writing
+Two steps come with them, which no one calls by hand: `z-communication-confirm-request` says back
+the requirements an owner's message moved and records them in the context store, and
+`z-communication-design` explains a design to the owner in pictures, tables and examples, through the
+`design-explainer` agent that `/ob:build` starts in the background. ob's writing
 standard is in `guidance/writing/`.
 
 ## Install
