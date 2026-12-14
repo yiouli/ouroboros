@@ -1,5 +1,9 @@
 # CI on every unit, every pull request, every push to dev and main
 
+Superseded on 2026-12-14: the owner closed the dev and main release flow (pull request #49) for trunk-based
+deployment on main. Pull request #53 carries this workflow with pushes to main only, and pull request #55 holds the
+test and lint fixes its ob job needs. What follows about dev and the bundle check no longer applies.
+
 The repository is public, so GitHub's standard runners cost nothing. CI no longer saves minutes: it runs every
 unit's checks that fit a hosted runner, every time. This replaces CI-R1 and GH-16-D1, which held CI to pull
 requests into main while the repository was private and its Actions minutes ran short.
