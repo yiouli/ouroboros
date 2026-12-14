@@ -4,7 +4,7 @@
   "sessions": [
     "c535098e-c375-4cf1-ae54-582e5035a4fa"
   ],
-  "stage": "building",
+  "stage": "delivering",
   "requirements": "Revised after the owner closed PR #49 (dev/main release flow) in favor of trunk-based deployment on main, and opened PR #53 (build/trunk-cd), which carries the same ci workflow as this build: four jobs (unit, docker-e2e, ob, command-center) on every pull request and every push to main, and the command center's lint and format fixes.\n#53's own ci run fails the ob job at its Unit tests and plugin harness steps, which no change in #53 touches: nine ob-cli tests and the plugin's skills lint fell behind the code while no CI ran them. The envd unit suite and the Docker suite also each flaked once.\nThis build now delivers, as one pull request into main (#55), the fixes #53 lacks: the ob-cli tests, the skills lint and confirm-request suite, the build skill's stale profile field, and the envd wait test's timing race. It does not repeat the workflow or the command center fixes, which #53 holds. PR #51 (stacked on the closed #49) is closed.\nOut of scope: the workflow itself and the trunk change (#53's); evals and suites needing real Claude sessions or secrets; main's required-checks ruleset (the owner's setting). The Docker suite's rare IMG-12 flake is reported, not fixed.",
   "designs": [
     {
@@ -64,5 +64,5 @@
     "criteria": 9,
     "tasks": 9
   },
-  "updated_at": "2026-12-14T01:28:32.864Z"
+  "updated_at": "2026-12-14T01:29:03.152Z"
 }
