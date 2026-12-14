@@ -48,7 +48,7 @@
     {
       "id": "T1",
       "title": "T1 Code: start_session takes a required kind (build runs /ob:build, session runs the task alone); send_to_session delivers the supervisor's message for the owner through deliver; unit tests for both. Done when the supervisor's unit tests, lint, format and type check pass.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -67,5 +67,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:41:59.437Z"
+  "updated_at": "2026-12-14T09:41:59.534Z"
 }
