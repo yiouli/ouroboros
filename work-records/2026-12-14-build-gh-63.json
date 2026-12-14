@@ -17,7 +17,7 @@
     {
       "id": "C6",
       "text": "A Slack reply the command center passed into another session can be quoted. In the ob service of this worktree's Pixie environment, a build session's transcript holds the owner's reply as a program prompt, and a command center state folder's chat.db records that delivery (origin chat). Running the real `ob context record` from a different session, with a node whose `said` is a sentence of the reply, prints \"recorded 1 node and 0 links\", and the node is in the environment's graph. The same holds for a reply that opens with the \"Re: your blocker\" line, quoting the owner's sentence.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C7",
@@ -63,5 +63,5 @@
     "criteria": 10,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T04:35:40.640Z"
+  "updated_at": "2026-12-14T04:36:31.498Z"
 }
