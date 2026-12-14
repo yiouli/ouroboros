@@ -486,7 +486,7 @@ describe("Supervisor", () => {
     let collected = 0;
     const inner = collector({
       ob: fakeOb([]),
-      live: () => live({ runner: () => running(T0 - 20 * MINUTE) }),
+      live: () => live({ runner: () => running(T0 - 10 * MINUTE) }),
     });
     const supervisor = new Supervisor({
       collector: {
@@ -530,7 +530,7 @@ describe("Supervisor", () => {
     const supervisor = new Supervisor({
       collector: collector({
         ob: fakeOb([]),
-        live: () => live({ runner: () => running(T0 - 20 * MINUTE) }),
+        live: () => live({ runner: () => running(T0 - 10 * MINUTE) }),
       }),
       db,
       settings: () => ({ ...DEFAULT_SETTINGS, morningSummary: "off" }),

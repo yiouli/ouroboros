@@ -24,7 +24,7 @@ export type SupervisorSettings = {
 export const DEFAULT_SETTINGS: SupervisorSettings = {
   enabled: true,
   morningSummary: "08:30",
-  stallHours: 2,
+  stallHours: 0.25,
   answerMinutes: 30,
 };
 
