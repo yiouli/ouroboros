@@ -68,7 +68,7 @@
     {
       "id": "T4",
       "title": "T4 Trunk to main: profile trunk main; source-control, deploy-ob, deploy-command-center, check-ob, check-command-center describe the new flow. Done when grep finds no dev branch mention.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T5",
@@ -89,5 +89,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T01:28:27.055Z"
+  "updated_at": "2026-12-14T01:28:46.078Z"
 }
