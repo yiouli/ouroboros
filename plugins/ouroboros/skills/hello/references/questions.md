@@ -342,8 +342,8 @@ One message, in this order, after the machine check and once the setup's pull re
    engineer's, the exact step. For example: "1. web's signed-in pages need a Stripe test key: run
    `pixie-env secret set STRIPE_KEY` in your own terminal, then `/ob:hello` again."
 3. **The setup's pull request**: its link and what it holds. For example: "The setup is in one pull
-   request: #214. It holds the project profile, `.ouroboros/profile.yaml`, and 6 skills under
-   `.claude/skills/`."
+   request: #214. It holds the project profile, `.ouroboros/profile.yaml`, and 6 skills, as templates
+   under `.ouroboros/skills/` and rendered under `.claude/skills/`."
 
 Then the `save` question, alone in its prompt.
 

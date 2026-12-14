@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
-import { applyHeader, END, header, main, setField, skillSpecs, syncFails, syncSkills, type Applied, type SyncOptions } from "../src/index.js";
+import { END, header, main, setField, skillSpecs, syncFails, syncSkills } from "../src/index.js";
 import { profileDirWith } from "./helpers.js";
 
 const PROFILE = `schema_version: 6
@@ -36,10 +36,13 @@ function project(profile = PROFILE): { dir: string; root: string } {
 
 const skill = (root: string, name: string) => join(root, ".claude", "skills", name, "SKILL.md");
 const readSkill = (root: string, name: string) => readFileSync(skill(root, name), "utf8");
+const template = (root: string, name: string) => join(root, ".ouroboros", "skills", name, "SKILL.md");
+const readTemplate = (root: string, name: string) => readFileSync(template(root, name), "utf8");
 const statuses = (lines: { status: string; file: string }[]) => Object.fromEntries(lines.map((l) => [l.file, l.status]));
 
 /** The text after the end marker: the maintained procedure. */
 const procedureOf = (text: string) => text.slice(text.indexOf(END) + END.length);
+const START_MARK = "<!-- ob:generated";
 
 const PROCEDURE = `
 
@@ -54,22 +57,16 @@ const PROCEDURE = `
 - <!-- not a marker --> the port is 8080\r
 `;
 
-/**
- * Whether regenerating a skill after its slice changes keeps its procedure byte for byte, with the given way
- * of putting a header on a file. Returns the procedure before and after.
- */
-function regenerate(apply?: (text: string, head: string) => Applied): { before: string; after: string; header: string } {
+/** Re-renders run-api after its slice changes, with a hand-kept procedure in its template. Returns the template body and the rendered file. */
+function regenerate(): { body: string; text: string } {
   const { dir, root } = project();
   syncSkills({ dir });
-  const file = skill(root, "run-api");
+  const file = template(root, "run-api");
   writeFileSync(file, readFileSync(file, "utf8").replace(/\n## Run \(agent path\)[\s\S]*$/, "") + PROCEDURE);
-  const before = procedureOf(readFileSync(file, "utf8"));
   setField("units.api.run.launch", "make serve", { dir });
-  const opts: SyncOptions = { dir };
-  if (apply) opts.apply = apply;
-  syncSkills(opts);
-  const text = readFileSync(file, "utf8");
-  return { before, after: procedureOf(text), header: text.slice(0, text.indexOf(END)) };
+  syncSkills({ dir });
+  const t = readFileSync(file, "utf8");
+  return { body: t.slice(t.indexOf("\n---\n", 4) + 5), text: readSkill(root, "run-api") };
 }
 
 afterEach(() => { delete process.env.OB_PROFILE_DIR; });
@@ -78,13 +75,9 @@ describe("ob skills sync", () => {
   it("writes each skill whose slice has a value, with a generated header and empty procedure headings", () => {
     const { dir, root } = project();
     const lines = syncSkills({ dir });
-    expect(statuses(lines)).toEqual({
-      ".claude/skills/run-api/SKILL.md": "written",
-      ".claude/skills/deploy-api/SKILL.md": "written",
-      ".claude/skills/deploy-web/SKILL.md": "written",
-      ".claude/skills/tickets/SKILL.md": "written",
-      ".claude/skills/docs/SKILL.md": "written",
-    });
+    const written = ["run-api", "deploy-api", "deploy-web", "tickets", "docs"].flatMap((n) => [`.ouroboros/skills/${n}/SKILL.md`, `.claude/skills/${n}/SKILL.md`]);
+    expect(statuses(lines)).toEqual(Object.fromEntries(written.map((f) => [f, "written"])));
+    expect(readTemplate(root, "run-api")).toMatch(/^---\nname: run-api\ndescription: Run, start[^\n]*\n---\n\n\n## Run \(agent path\)\n\n## Gotchas\n\n## Troubleshooting\n$/);
     expect(existsSync(skill(root, "run-web"))).toBe(false);
     expect(existsSync(skill(root, "check-api"))).toBe(false);
     expect(existsSync(skill(root, "observe-api"))).toBe(false);
@@ -116,25 +109,17 @@ describe("ob skills sync", () => {
     expect(new Set(syncSkills({ dir }).map((l) => l.status))).toEqual(new Set(["unchanged"]));
   });
 
-  it("regenerating keeps the procedure byte for byte", () => {
+  it("re-rendering after a slice changes rewrites the header and keeps the template's body byte for byte", () => {
     const r = regenerate();
-    expect(r.header).toContain("| Launch | `make serve` |");
-    expect(r.after).toBe(r.before);
+    expect(r.text).toContain("| Launch | `make serve` |");
+    expect(procedureOf(r.text)).toBe(r.body);
+    expect(r.body).toContain(PROCEDURE);
   });
 
-  it("the byte-for-byte check has teeth: a sync that rewrites the body fails it", () => {
-    const rewritesBody = (text: string, head: string): Applied => {
-      const real = applyHeader(text, head);
-      return real.kind === "refused" ? real : { kind: "managed", text: `${head}\n\n## Run (agent path)\n\n## Gotchas\n\n## Troubleshooting\n` };
-    };
-    const r = regenerate(rewritesBody);
-    expect(r.header).toContain("| Launch | `make serve` |");
-    expect(r.after).not.toBe(r.before);
-  });
-
-  it("refuses a file whose markers are damaged, naming it, and never writes it", () => {
+  it("refuses a file with no template whose markers are damaged, naming it, and never writes it or a template", () => {
     const { dir, root } = project();
     syncSkills({ dir });
+    rmSync(template(root, "run-api"));
     const good = readSkill(root, "run-api");
     const start = good.slice(good.indexOf("<!-- ob:generated"), good.indexOf("-->") + 3);
     const damaged: Record<string, string> = {
@@ -150,6 +135,7 @@ describe("ob skills sync", () => {
       expect(line.status, why).toBe("refused");
       expect(line.reason, why).toBeTruthy();
       expect(readSkill(root, "run-api"), why).toBe(text);
+      expect(existsSync(template(root, "run-api")), why).toBe(false);
     }
   });
 
@@ -169,8 +155,10 @@ describe("ob skills sync", () => {
     setField("units.api.observe.logs.check.call", "kubectl logs deploy/api", { dir });
     out.length = 0;
     expect(main(["skills", "sync", "--check"], io)).toBe(1);
+    expect(out).toContain("missing  .ouroboros/skills/observe-api/SKILL.md");
     expect(out).toContain("missing  .claude/skills/observe-api/SKILL.md");
     expect(existsSync(skill(root, "observe-api"))).toBe(false);
+    expect(existsSync(template(root, "observe-api"))).toBe(false);
   });
 
   it("adopts a hand-written skill: the header goes on top and its whole body is kept", () => {
@@ -183,16 +171,16 @@ describe("ob skills sync", () => {
     const text = readSkill(root, "run-api");
     expect(text.startsWith("---\nname: run-api\ndescription: \"Hand-written: build and drive api.\"\n---\n")).toBe(true);
     expect(procedureOf(text)).toBe(`\n${body}`);
+    expect(readTemplate(root, "run-api")).toBe(`---\nname: run-api\ndescription: "Hand-written: build and drive api."\n---\n\n${body}`);
     expect(syncSkills({ dir }).find((l) => l.file.includes("run-api"))!.status).toBe("unchanged");
   });
 
-  it("keeps a skill's own description on every later sync, and generates one only for a new file", () => {
+  it("takes a skill's description from its template, and generates one only for a new template", () => {
     const { dir, root } = project();
     syncSkills({ dir });
-    const first = readSkill(root, "run-api");
-    expect(first).toMatch(/^---\nname: run-api\ndescription: Run, start/);
-    writeFileSync(skill(root, "run-api"), first.replace(/^description: .*$/m, "description: Builds and drives the API through make"));
-    expect(syncSkills({ dir }).find((l) => l.file.includes("run-api"))!.status).toBe("unchanged");
+    expect(readSkill(root, "run-api")).toMatch(/^---\nname: run-api\ndescription: Run, start/);
+    writeFileSync(template(root, "run-api"), readTemplate(root, "run-api").replace(/^description: .*$/m, "description: Builds and drives the API through make"));
+    expect(syncSkills({ dir }).find((l) => l.file === ".claude/skills/run-api/SKILL.md")!.status).toBe("updated");
     expect(readSkill(root, "run-api")).toContain("description: Builds and drives the API through make\n");
   });
 
@@ -209,13 +197,17 @@ describe("ob skills sync", () => {
     expect(existsSync(skill(root, "deploy-web"))).toBe(true);
   });
 
-  it("leaves a hand-written check skill byte for byte, and reports nothing for it", () => {
+  it("makes a hand-written check skill's template from it, and leaves the skill byte for byte", () => {
     const { dir, root } = project();
     const text = "---\nname: check-api\ndescription: Test and lint the api unit.\n---\n\n## Run the checks\n\n```bash\ngo test ./...   \n```\n";
     mkdirSync(dirname(skill(root, "check-api")), { recursive: true });
     writeFileSync(skill(root, "check-api"), text);
     const lines = syncSkills({ dir });
-    expect(lines.filter((l) => l.file.includes("check-api"))).toEqual([]);
+    expect(lines.filter((l) => l.file.includes("check-api"))).toEqual([
+      { status: "written", file: ".ouroboros/skills/check-api/SKILL.md" },
+      { status: "unchanged", file: ".claude/skills/check-api/SKILL.md" },
+    ]);
+    expect(readTemplate(root, "check-api")).toBe(text);
     expect(syncFails(lines)).toBe(false);
     expect(syncFails(syncSkills({ dir, check: true }))).toBe(false);
     expect(readSkill(root, "check-api")).toBe(text);
@@ -228,14 +220,14 @@ describe("ob skills sync", () => {
     writeFileSync(skill(root, "check-api"), text);
     syncSkills({ dir });
     const lines = syncSkills({ dir });
-    expect(lines.filter((l) => l.file.includes("check-api"))).toEqual([]);
+    expect(lines.filter((l) => l.file.includes("check-api"))).toEqual([{ status: "unchanged", file: ".claude/skills/check-api/SKILL.md" }]);
     expect(lines.map((l) => l.status)).not.toContain("orphaned");
     expect(syncFails(lines)).toBe(false);
     expect(syncFails(syncSkills({ dir, check: true }))).toBe(false);
     expect(readSkill(root, "check-api")).toBe(text);
   });
 
-  it("ob profile set re-syncs the affected skills and prints what changed", () => {
+  it("ob profile set re-renders every skill and prints what changed", () => {
     const { dir, root } = project();
     process.env.OB_PROFILE_DIR = dir;
     const out: string[] = [];
@@ -243,31 +235,85 @@ describe("ob skills sync", () => {
     const io = { out: (s: string) => out.push(s), err: (s: string) => err.push(s) };
     expect(main(["profile", "set", "units.api.run.launch", "make serve"], io)).toBe(0);
     expect(out).toContain("skill written  .claude/skills/run-api/SKILL.md");
-    // Only the unit's skills: the web unit's and the project's are not written by this set.
-    expect(existsSync(skill(root, "deploy-web"))).toBe(false);
-    expect(existsSync(skill(root, "tickets"))).toBe(false);
+    expect(out).toContain("skill written  .claude/skills/tickets/SKILL.md");
     expect(readSkill(root, "run-api")).toContain("`make serve`");
     out.length = 0;
     expect(main(["profile", "set", "units.api.run.launch", "make run"], io)).toBe(0);
-    expect(out).toContain("skill updated  .claude/skills/run-api/SKILL.md");
+    expect(out).toEqual([expect.stringContaining("units.api.run.launch"), "skill updated  .claude/skills/run-api/SKILL.md"]);
+    writeFileSync(template(root, "tickets"), `${readTemplate(root, "tickets")}\nPull requests target {{profile:source_control.trunk}}.\n`);
     out.length = 0;
-    expect(main(["profile", "set", "source_control.check.call", "gh repo view acme/x --json viewerPermission"], io)).toBe(0);
-    expect(out).toEqual([expect.stringContaining("source_control.check.call"), "skill written  .claude/skills/source-control/SKILL.md"]);
-    out.length = 0;
-    expect(main(["profile", "set", "source_control.trunk", "main"], io)).toBe(0);
-    expect(out.some((l) => l.startsWith("skill "))).toBe(false);
+    expect(main(["profile", "set", "source_control.trunk", "dev"], io)).toBe(0);
+    expect(out).toEqual([expect.stringContaining("source_control.trunk"), "skill updated  .claude/skills/tickets/SKILL.md"]);
+    expect(readSkill(root, "tickets")).toContain("Pull requests target dev.");
+    expect(err).toEqual([]);
   });
 
-  it("a refusal during ob profile set warns and the set still succeeds", () => {
+  it("a refusal during ob profile set warns, keeps the skill, and the set still succeeds", () => {
     const { dir, root } = project();
     process.env.OB_PROFILE_DIR = dir;
     syncSkills({ dir });
-    writeFileSync(skill(root, "run-api"), readSkill(root, "run-api").replace(END, ""));
+    const before = readSkill(root, "run-api");
+    writeFileSync(template(root, "run-api"), `${readTemplate(root, "run-api")}\nUse {{profile:units.api.run.nope}}.\n`);
     const out: string[] = [];
     const err: string[] = [];
     expect(main(["profile", "set", "units.api.run.build", "make all"], { out: (s) => out.push(s), err: (s) => err.push(s) })).toBe(0);
-    expect(err.join("\n")).toMatch(/warning: skill not synced: refused {2}\.claude\/skills\/run-api\/SKILL\.md/);
+    expect(err.join("\n")).toMatch(/warning: skill not synced: refused {2}\.claude\/skills\/run-api\/SKILL\.md .*units\.api\.run\.nope/);
+    expect(readSkill(root, "run-api")).toBe(before);
     expect(readFileSync(join(dir, "profile.yaml"), "utf8")).toContain("make all");
+  });
+});
+
+describe("ob skills sync, from templates (docs/ob/skill-templates.md)", () => {
+  /** A project whose run-api and check-api templates hold the given lines. */
+  function withTemplates(lines: string): { dir: string; root: string } {
+    const p = project();
+    setField("source_control.trunk", "main", { dir: p.dir });
+    syncSkills({ dir: p.dir });
+    writeFileSync(template(p.root, "run-api"), `${readTemplate(p.root, "run-api")}${lines}`);
+    mkdirSync(dirname(template(p.root, "check-api")), { recursive: true });
+    writeFileSync(template(p.root, "check-api"), `---\nname: check-api\ndescription: Test the api unit.\n---\n${lines}`);
+    return p;
+  }
+
+  it("fills each placeholder: a setting, a unit's value and a list", () => {
+    const { dir, root } = withTemplates("Trunk {{profile:source_control.trunk}}; launch `{{profile:units.api.run.launch}}`; needs {{profile:units.api.run.prerequisites}}; adapter {{profile:tickets.adapter}}.\n");
+    const lines = syncSkills({ dir });
+    expect(statuses(lines)[".claude/skills/check-api/SKILL.md"]).toBe("written");
+    const want = "Trunk main; launch `make run`; needs go 1.23; adapter builtin:github.\n";
+    expect(readSkill(root, "check-api")).toBe(`---\nname: check-api\ndescription: Test the api unit.\n---\n${want}`);
+    expect(readSkill(root, "run-api").endsWith(want)).toBe(true);
+    expect(readSkill(root, "run-api")).toContain("| Launch | `make run` |");
+    expect(syncFails(syncSkills({ dir, check: true }))).toBe(false);
+  });
+
+  it("refuses a placeholder naming an unset path, a tree or a personal setting, keeps the old file, and fails --check", () => {
+    for (const [path, why] of [["source_control.nope", "doesn't set"], ["units.api.run", "more than one value"], ["communication.reader", "personal setting"]] as const) {
+      const { dir, root } = project();
+      syncSkills({ dir });
+      const before = readSkill(root, "run-api");
+      writeFileSync(template(root, "run-api"), `${readTemplate(root, "run-api")}See {{profile:${path}}}.\n`);
+      if (path === "communication.reader") setField(path, "an engineer", { dir });
+      const line = syncSkills({ dir }).find((l) => l.file === ".claude/skills/run-api/SKILL.md")!;
+      expect(line.status, path).toBe("refused");
+      expect(line.reason, path).toContain(`{{profile:${path}}}`);
+      expect(line.reason, path).toContain(why);
+      expect(readSkill(root, "run-api"), path).toBe(before);
+      expect(syncFails(syncSkills({ dir, check: true })), path).toBe(true);
+    }
+  });
+
+  it("moves a skill written before templates over with the same bytes", () => {
+    const { dir, root } = project();
+    syncSkills({ dir });
+    writeFileSync(template(root, "run-api"), readTemplate(root, "run-api") + PROCEDURE);
+    syncSkills({ dir });
+    const rendered = readSkill(root, "run-api");
+    rmSync(template(root, "run-api"));
+    const lines = syncSkills({ dir });
+    expect(statuses(lines)[".ouroboros/skills/run-api/SKILL.md"]).toBe("written");
+    expect(statuses(lines)[".claude/skills/run-api/SKILL.md"]).toBe("unchanged");
+    expect(readSkill(root, "run-api")).toBe(rendered);
+    expect(readTemplate(root, "run-api")).not.toContain(START_MARK);
   });
 });
 

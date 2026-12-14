@@ -288,3 +288,52 @@ describe("ob hook ingest", () => {
     expect(s.runs).toEqual([]);
   });
 });
+
+describe("ob hook skills (docs/ob/skill-templates.md)", () => {
+  const edit = (event: string, file: string) => ({ hook_event_name: event, tool_name: "Edit", tool_input: { file_path: file } });
+
+  /** A repository set up for ob whose check-api skill is rendered from a template naming the trunk. */
+  function rendered(): { root: string; tpl: string; out: string } {
+    const root = fixtureRepo();
+    mkdirSync(join(root, ".ouroboros/skills/check-api"), { recursive: true });
+    writeFileSync(join(root, ".ouroboros/profile.yaml"), "schema_version: 8\nsource_control:\n  trunk: main\nunits:\n  api:\n    paths: ['api/**']\n");
+    const tpl = join(root, ".ouroboros/skills/check-api/SKILL.md");
+    writeFileSync(tpl, "---\nname: check-api\ndescription: Test api.\n---\nBranch from {{profile:source_control.trunk}}.\n");
+    expect(hook("skills", edit("PostToolUse", tpl), root).code).toBe(0);
+    return { root, tpl, out: join(root, ".claude/skills/check-api/SKILL.md") };
+  }
+
+  it("refuses an edit of a rendered skill whose template exists, naming the template, and allows other files", () => {
+    const { root, out } = rendered();
+    const r = hook("skills", edit("PreToolUse", out), root);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain(".ouroboros/skills/check-api/SKILL.md");
+    expect(r.err).toContain("{{profile:source_control.trunk}}");
+    expect(hook("skills", edit("PreToolUse", join(root, ".claude/skills/other/SKILL.md")), root).code).toBe(0);
+    expect(hook("skills", edit("PreToolUse", join(root, "README.md")), root).code).toBe(0);
+  });
+
+  it("renders after an edit of a template or the profile, and says which skill changed", () => {
+    const { root, tpl, out } = rendered();
+    writeFileSync(tpl, readFileSync(tpl, "utf8") + "Run the tests.\n");
+    const r = hook("skills", edit("PostToolUse", tpl), root);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out).hookSpecificOutput.additionalContext).toBe("ob rendered .claude/skills/check-api/SKILL.md from its template.");
+    expect(readFileSync(out, "utf8")).toBe("---\nname: check-api\ndescription: Test api.\n---\nBranch from main.\nRun the tests.\n");
+    const profile = join(root, ".ouroboros/profile.yaml");
+    writeFileSync(profile, readFileSync(profile, "utf8").replace("trunk: main", "trunk: dev"));
+    expect(hook("skills", edit("PostToolUse", profile), root).code).toBe(0);
+    expect(readFileSync(out, "utf8")).toContain("Branch from dev.");
+  });
+
+  it("returns a template it can't render to the agent as an error, and keeps the old skill", () => {
+    const { root, tpl, out } = rendered();
+    const before = readFileSync(out, "utf8");
+    writeFileSync(tpl, readFileSync(tpl, "utf8") + "See {{profile:source_control.nope}}.\n");
+    const r = hook("skills", edit("PostToolUse", tpl), root);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("refused  .claude/skills/check-api/SKILL.md");
+    expect(r.err).toContain("{{profile:source_control.nope}}");
+    expect(readFileSync(out, "utf8")).toBe(before);
+  });
+});

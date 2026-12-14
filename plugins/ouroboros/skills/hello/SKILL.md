@@ -30,7 +30,8 @@ end, two things exist:
 
 - **the project's profile**, `.ouroboros/profile.yaml`: the facts ob's code acts on, such as each unit's
   launch command and the ticket adapter;
-- **the project's skills** in `.claude/skills/`, one for each activity the engineer picked: how to run,
+- **the project's skills**, written as templates in `.ouroboros/skills/` and rendered by ob into
+  `.claude/skills/`, one for each activity the engineer picked: how to run,
   check, deploy and observe each unit, and how to reach the tickets, the docs and the repository. Each one
   was run for real in this sitting, so the first `/ob:build` can use it as it is.
 
@@ -221,7 +222,7 @@ Learn enough to ask the first question within about a minute: read fast sources 
    bash "${CLAUDE_SKILL_DIR}/scripts/machine.sh"
    git remote get-url origin
    git ls-files
-   ls .claude/skills/ 2>/dev/null
+   ls .claude/skills/ .ouroboros/skills/ 2>/dev/null
    ```
 
 4. From `git ls-files`, read the files `survey.md` names (manifests, workspace files, deploy files,
@@ -476,9 +477,9 @@ becomes an open issue for the close, with its message.
   issue templates, and the no-ticket fallback; and `docs`' procedure (with Document sharing picked): where
   the team's documents live and how to read and share one, from the proven docs check.
 
-Every command a procedure gives was run in this sitting and worked. Write each skill to
-`.claude/skills/<name>/SKILL.md` in this checkout, refining one that is already there (`skills.md`), then
-run `ob skills sync`.
+Every command a procedure gives was run in this sitting and worked. Write each skill's template to
+`.ouroboros/skills/<name>/SKILL.md` in this checkout, naming each profile value as `{{profile:<path>}}` and
+refining a template that is already there (`skills.md`), then run `ob skills sync`, which renders it.
 
 **Run the headless proofs** of what step 3 proved, naming only those, such as
 `ob access prove source_control tickets docs --headless`. *Why:* a later session runs without this
@@ -524,8 +525,8 @@ its check found: put it in the close as the finding's fix.
    refuses a command matching one unless it runs through `ob queue run`, so parallel sessions take turns.
 2. Copy each of its `files` that belongs to an activity in scope, and every shared file you wrote, from
    the worktree into this checkout at the same path, then run
-   `ob skills sync`, which puts each skill's generated header over the procedure the lane wrote. A
-   `check-<unit>` skill has no header: it stays as the lane wrote it. Read it once: an agent at work
+   `ob skills sync`, which renders each template the lane wrote into `.claude/skills/`, with the generated
+   header over its procedure. A `check-<unit>` skill has no header: it renders as the lane wrote it. Read it once: an agent at work
    picks its checks from this catalog by cost, so each check's row must say what it costs in time and
    resources and where it runs (`references/skills.md`). Have the lane add what a row lacks, from what
    it saw when it proved that check.
@@ -619,7 +620,7 @@ status message in Slack turns Delivered. Then:
 
    ```bash
    git switch -c ob/setup-<nonce>
-   git add .ouroboros/profile.yaml .gitignore .claude/skills/<each skill the sitting wrote or refined> <each other file the lanes returned in files>
+   git add .ouroboros/profile.yaml .gitignore .ouroboros/skills/<each skill the sitting wrote or refined> .claude/skills/<the same skills> <each other file the lanes returned in files>
    git commit -m "<the repo's commit type for tooling>: set ob up for <project>"
    git push -u origin ob/setup-<nonce>
    gh pr create --base <trunk> --title "Set ob up for <project>" --body-file <run>/pr.md
@@ -642,7 +643,7 @@ status message in Slack turns Delivered. Then:
       the code already gets wrong (the checks' findings), each skip, each detected system with no
       supported tool, each workspace package no unit ships, and each fix pull request with its state.
    3. **The setup's pull request**: its link, and what it holds: `.ouroboros/profile.yaml`, `.gitignore`,
-      the skills in `.claude/skills/` with their count, and each other file the lanes wrote.
+      the skills, as templates in `.ouroboros/skills/` and rendered in `.claude/skills/`, with their count, and each other file the lanes wrote.
 6. **Ask the `save` question**, right after the close message, and act on the answer:
 
    | Answer | Do |

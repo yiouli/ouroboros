@@ -2,10 +2,11 @@
 
 A lane sets up one unit of the project while the main session of `/ob:hello` writes the project's own
 skills. For each activity the engineer picked, the lane finds the unit's facts, proves them with
-`ob access prove`, and writes the activity's skill: its procedure and, for Run, the driver that drives the
-running unit. The main session records the facts in the profile and generates each skill's header from
-them. The check skill is the exception: the lane writes it whole, with its commands inside, and the profile
-holds nothing of it. A lane never asks the engineer and never writes the profile. An item that needs a choice only the
+`ob access prove`, and writes the activity's skill as a template, `.ouroboros/skills/<name>/SKILL.md`: its
+procedure, naming each profile value as `{{profile:<path>}}`, and, for Run, the driver that drives the
+running unit. The main session records the facts in the profile and renders each skill, with its header
+generated from them. The check skill is the exception: the lane writes its template whole, with its commands
+inside, and the profile holds nothing of it. A lane never asks the engineer and never writes the profile. An item that needs a choice only the
 engineer can make, or a step only they can do, is **parked**: the lane records what is needed and why, and
 carries on with everything that doesn't depend on it. **Park only what you cannot work out**: when the
 repo, this machine or a run of your own can settle a thing, settle it, and say what you chose in the skill. The lane works in two phases (The phases, below):
