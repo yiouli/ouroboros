@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  check, compile, computeDigests, hasErrors, loadSpec, planBuilds, SpecError, type CompiledEnv, type DataSpec, type SpecFs, type TreeReader,
+  check, compile, computeDigests, hasErrors, loadSpec, planBuilds, selectServices, SpecError, type CompiledEnv, type DataSpec, type SpecFs, type TreeReader,
 } from "@pixie/env-spec";
 import { StepError } from "../protocol/jobs.js";
 import type { EnvPayload } from "../protocol/jobs.js";
@@ -70,13 +70,21 @@ export class EnvCompiler {
   private async compileFrom(envId: string, generation: number, p: EnvPayload, worktree: string): Promise<CompiledEnv> {
     const project = this.deps.projects().find((x) => x.name === p.project);
     if (!project) throw new StepError({ code: "policy", message: `project ${p.project} is not in the operator profile`, retryable: false });
-    const spec = await loadSpec({ repoRoot: worktree, ...(project.spec ? { externalSpec: project.spec } : {}) }, this.deps.specFs).catch((err) => {
+    let spec = await loadSpec({ repoRoot: worktree, ...(project.spec ? { externalSpec: project.spec } : {}) }, this.deps.specFs).catch((err) => {
       throw new StepError({ code: "policy", message: err instanceof SpecError ? err.message : `can't read the environment spec: ${(err as Error).message}`, retryable: false });
     });
     const findings = check(spec, { allow: project.allow });
     if (hasErrors(findings)) {
       const list = findings.filter((f) => f.level === "error").map((f) => `${spec.specPath}: ${f.path}: ${f.message}`).join("\n");
       throw new StepError({ code: "policy", message: `the environment spec has errors:\n${list}`, retryable: false });
+    }
+    // env_up's --services: every later step reads the narrowed spec (GH-1149).
+    if (p.select) {
+      try {
+        spec = selectServices(spec, p.select);
+      } catch (err) {
+        throw new StepError({ code: "policy", message: (err as Error).message, retryable: false });
+      }
     }
     const dataOutputs: Record<string, Record<string, string>> = {};
     for (const d of Object.values(spec.xenv.data)) {

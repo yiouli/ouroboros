@@ -29,6 +29,10 @@ export const TOOLS: ToolDef[] = [
         runtime: { type: "string", enum: ["local-compose", "ec2"] },
         project: { type: "string", description: "The project in envd's config, when several projects name this worktree's repo. Default: the worktree's own." },
         wait_seconds: { type: "number", maximum: 600 },
+        services: {
+          type: "array", items: { type: "string" },
+          description: "Start only these compose services and what they depend on, when the task needs no others; a later env_up with another list changes it. Default: every service.",
+        },
         public: {
           type: "boolean",
           description: "true gives the project's public routes their internet addresses; false takes them away. You may ask whenever you choose; " +
@@ -42,7 +46,7 @@ export const TOOLS: ToolDef[] = [
         },
       },
     },
-    toCall: (a, cwd) => call("env.up", { worktree: a.worktree ?? cwd, ...opt("name", a.name), ...opt("runtime", a.runtime), ...opt("project", a.project), ...opt("waitSeconds", a.wait_seconds), ...opt("hold", a.hold), ...(typeof a.public === "boolean" ? { public: a.public } : {}) }),
+    toCall: (a, cwd) => call("env.up", { worktree: a.worktree ?? cwd, ...opt("name", a.name), ...opt("runtime", a.runtime), ...opt("project", a.project), ...opt("waitSeconds", a.wait_seconds), ...opt("hold", a.hold), ...(Array.isArray(a.services) && a.services.length ? { services: a.services } : {}), ...(typeof a.public === "boolean" ? { public: a.public } : {}) }),
   },
   {
     name: "env_wait",

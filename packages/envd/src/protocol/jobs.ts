@@ -41,6 +41,8 @@ export interface EnvPayload {
   dataOutputs?: Record<string, Record<string, string>>;
   /** Public routes' token and domain while public access is on (design §9.5): the compile writes the addresses from it. */
   public?: { token: string; domain: string };
+  /** The services the env's last env_up asked for, which the compile narrows the spec to (GH-1149). */
+  select?: string[];
 }
 
 export interface JobPayloads {

@@ -138,13 +138,22 @@ const movedAt = (piece: Piece): number =>
  * the build works; stopped on the owner, Waiting on You, or Error when the supervisor's manual-dive blocker
  * is all that stops it; otherwise In Progress, while the supervisor still nudges it.
  */
-export const workStateOf = (key: WorkKey, all: Map<WorkKey, Piece>): WorkState => {
+export const workStateOf = (
+  key: WorkKey,
+  all: Map<WorkKey, Piece>,
+  db: Pick<SupervisorDb, "answerOf">,
+): WorkState => {
   const piece = all.get(key);
   const stage = piece?.work?.stage;
   if (stage === "delivered") return "delivered";
   if (stage === "abandoned") return "abandoned";
   if (piece === undefined || !isHalted(key, all)) return "in_progress";
-  return stopsOf(piece).every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
+  // A blocker the owner answered waits on the session, not on the owner.
+  const waiting = stopsOf(piece).filter(
+    (s) => s.kind !== "need" || db.answerOf(key, s.blocker.opened_at) === null,
+  );
+  if (waiting.length === 0) return "in_progress";
+  return waiting.every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
 };
 
 /** The work's name as the status message shows it: its ticket, else its title, and the title beside a ticket. */
@@ -381,6 +390,7 @@ const blockersMessageSchema = z.object({
           ),
         })
         .nullable(),
+      answered: z.object({ words: z.string(), delivered: z.boolean() }).optional(),
     }),
   ),
 });
@@ -440,9 +450,6 @@ export class Reports {
   } | null = null;
   private draining: Promise<void> | null = null;
 
-  /** Blockers the owner picked an option of, as `<work key> <opened_at>`, left off their status message while the pick is passed on (GH-1135). */
-  private readonly answered = new Set<string>();
-
   constructor(deps: ReportsDeps) {
     this.deps = deps;
     // A failed-nudge flag an earlier release left open becomes the blocker at the first snapshot.
@@ -468,11 +475,39 @@ export class Reports {
     }
   }
 
-  /** Leaves a blocker the owner answered off its build's status message, or puts it back, and redraws the status messages now. */
-  async answer(key: WorkKey, openedAt: string, on: boolean): Promise<void> {
-    if (on) this.answered.add(`${key} ${openedAt}`);
-    else this.answered.delete(`${key} ${openedAt}`);
-    await this.refreshCards(pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT), this.now());
+  /**
+   * The owner's answer to one of the build's blockers changed: redraws every place that shows its
+   * blockers now, its status message, its blockers reply and the overview.
+   */
+  async answerChanged(key: WorkKey): Promise<void> {
+    const all = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
+    await this.refreshCards(all, this.now());
+    await this.refreshReplies(all, key);
+    await this.refreshOverview();
+  }
+
+  /** Edits each halted build's open blockers reply, or only `only`'s, when what it lists changed. */
+  private async refreshReplies(all: Map<WorkKey, Piece>, only?: WorkKey): Promise<void> {
+    const { db } = this.deps;
+    for (const row of db.openSent("action")) {
+      if (!isHaltCause(row.cause) || (only !== undefined && row.work_key !== only)) continue;
+      const key = row.work_key;
+      if (!isWorkKey(key)) continue;
+      const piece = all.get(key);
+      const shown = row.text === null ? null : parseRow(row.text, blockersMessageSchema);
+      if (piece === undefined || shown === null) continue;
+      const blockers = (await this.actionsOf(key, piece)).map((a) => a.item);
+      if (blockers.length === 0) continue;
+      const message: ChatMessage = { ...shown, blockers };
+      const json = JSON.stringify(message);
+      if (json === row.text) continue;
+      try {
+        await this.deps.messenger.update({ channel: row.channel, id: row.ts }, message);
+        db.setSentText(row.id, json);
+      } catch (error) {
+        this.deps.log(`[Supervisor] couldn't edit a blockers reply: ${errorText(error)}`);
+      }
+    }
   }
 
   private now(): number {
@@ -610,7 +645,7 @@ export class Reports {
     const root = this.deps.db.roots().find((r) => r.work_key === key);
     return {
       ...namesOf(piece),
-      state: workStateOf(key, all),
+      state: workStateOf(key, all, this.deps.db),
       progress: `${STAGE_WORDS[w.stage]}${w.tasks.length === 0 ? "" : ` ${done}/${w.tasks.length} tasks`}`,
       movedAt: movedAt(piece),
       thread: root === undefined ? null : { channel: root.channel, id: root.ts },
@@ -703,12 +738,18 @@ export class Reports {
     }
     await this.recordStuck(all);
     this.closeEnded(all);
+    db.keepAnswers(
+      new Set(
+        [...all].flatMap(([key, p]) => openBlockers(p.work).map((b) => `${key} ${b.opened_at}`)),
+      ),
+    );
     this.recordAsks(all, now);
     if (morning)
       db.addOutbox("summary_sdlc", JSON.stringify({ input: await this.summary(all, now) }), now);
     await this.sendRoots(all, now);
     for (const h of halts) await this.halt(h.key, h.at, all, now);
     await this.refreshCards(all, now);
+    await this.refreshReplies(all);
     await this.refreshOverview();
     await this.sendWritten(all, now);
     await this.sendCheckFailures(all, now);
@@ -861,7 +902,7 @@ export class Reports {
     const n = milestone === null ? null : Number(/^m(\d)/.exec(milestone.cause)?.[1]);
     return {
       workKey: key,
-      state: workStateOf(key, all),
+      state: workStateOf(key, all, db),
       ...namesOf(piece),
       stage: w.kind === "setup" && w.stage === "building" ? "Setting up" : STAGE_WORDS[w.stage],
       progress: progressOf(w),
@@ -1005,30 +1046,38 @@ export class Reports {
   /** What each thing stopping a build asks of the owner, for its status message and its blockers reply. */
   private async actionsOf(key: WorkKey, piece: Piece): Promise<CardAction[]> {
     const actions: CardAction[] = [];
-    const push = (kind: CardAction["kind"], title: string, item: BlockerItem) =>
-      actions.push({ kind, title, item });
+    const push = (kind: CardAction["kind"], title: string, item: BlockerItem, openedAt?: string) =>
+      actions.push({ kind, title, item, ...(openedAt === undefined ? {} : { openedAt }) });
     for (const stop of stopsOf(piece)) {
       if (stop.kind === "need") {
         const b = stop.blocker;
-        if (this.answered.has(`${key} ${b.opened_at}`)) continue;
+        const answer = this.deps.db.answerOf(key, b.opened_at);
         const first = (b.question?.text ?? b.needs).split("\n").find((l) => l.trim() !== "") ?? "";
-        push("need", markdownToMrkdwn(first.trim().slice(0, ACTION_TITLE_CHARS)), {
-          actions: markdownToMrkdwn(b.needs),
-          why: b.why === undefined ? null : markdownToMrkdwn(b.why),
-          question:
-            b.question === undefined
-              ? null
-              : {
-                  text: markdownToMrkdwn(b.question.text),
-                  // The value names the blocker, so a click finds it among the reply's others.
-                  options: b.question.options.map((label, i) => ({
-                    action: `answer_${i}`,
-                    label,
-                    value: `${key} ${b.opened_at}`,
-                    ...(i === 0 ? { style: "primary" as const } : {}),
-                  })),
-                },
-        });
+        push(
+          "need",
+          markdownToMrkdwn(first.trim().slice(0, ACTION_TITLE_CHARS)),
+          {
+            actions: markdownToMrkdwn(b.needs),
+            why: b.why === undefined ? null : markdownToMrkdwn(b.why),
+            question:
+              b.question === undefined
+                ? null
+                : {
+                    text: markdownToMrkdwn(b.question.text),
+                    // The value names the blocker, so a click finds it among the reply's others.
+                    options: (answer === null ? b.question.options : []).map((label, i) => ({
+                      action: `answer_${i}`,
+                      label,
+                      value: `${key} ${b.opened_at}`,
+                      ...(i === 0 ? { style: "primary" as const } : {}),
+                    })),
+                  },
+            ...(answer === null
+              ? {}
+              : { answered: { words: answer.words, delivered: answer.state === "delivered" } }),
+          },
+          b.opened_at,
+        );
       } else if (stop.kind === "request") {
         const name = escapeMrkdwn(stop.session.title);
         const limited = stop.session.status === "usage_limit";

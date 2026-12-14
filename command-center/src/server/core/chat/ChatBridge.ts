@@ -385,7 +385,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           activity: (_workKey: string): ActivityView | null => null,
           action: (_at: MessageRef, _index: number): ActionView | null => null,
           overview: (): Overview | null => null,
-          answered: async (_key: WorkKey, _openedAt: string, _on: boolean): Promise<void> => {},
+          answerChanged: async (_key: WorkKey): Promise<void> => {},
         };
         handlers = {
           // Read at once from the supervisor's database: Slack opens a modal only within 3 seconds.
@@ -558,8 +558,14 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           owners: launch.owners,
           // A reply under a session's open request answers it (GH-1017).
           requests: {
+            open: (sessionId) => approvals.open(sessionId),
             typed: (sessionId, text, person) => approvals.typed(sessionId, text, person),
           },
+          // Where an owner's message goes: a build's session or the supervisor agent (owner-replies design).
+          route: (input) => ai.route(input),
+          // The owner's words from Slack outside a dive: its dive shows them as the owner's.
+          recordDelivery: (sessionId, text) =>
+            conversations.recordDelivery(sessionId, text, Date.now(), "owner"),
           // Abandon under Session can't be got going: the ob the supervisor runs drops the build.
           abandon: async (dir, workId) => {
             const ob = obCommand(loadSupervisorSettings(launch.stateDir).settings);
@@ -575,7 +581,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             return { sessionId };
           },
           overview: () => summaries.overview(),
-          answered: (key, openedAt, on) => summaries.answered(key, openedAt, on),
+          answerChanged: (key) => summaries.answerChanged(key),
         });
         {
           const owner = ownerThreads;
@@ -619,7 +625,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           summaries.action = (at, index) => reports.actionView(at, index);
           summaries.overview = () => reports.overview();
           projectOverview = (projectDir) => reports.projectOverview(projectDir);
-          summaries.answered = (key, openedAt, on) => reports.answer(key, openedAt, on);
+          summaries.answerChanged = (key) => reports.answerChanged(key);
           // The supervisor agents' tools act through the paths above, in each agent's thread (GH-1099).
           agentTools = {
             rootOf: (sessionId) => supervisorDb.agentRootOf(sessionId),

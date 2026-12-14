@@ -35,10 +35,11 @@ and the `CLAUDE_CODE_OAUTH_TOKEN` secret. For each case, `hosted/driver.mjs` run
    `--max-replies` (5) the case ends as stalled. There is no judge;
 6. packs the results into `/work/<id>/out.tgz`.
 
-`run.mjs` on this machine runs `pixie-env up`, which also syncs this worktree's current code into the
-environment. It then starts every case's driver at once (or `--parallel N` at a time), polls their status,
-and copies each case's results out as it finishes. `pixie-env exec` redacts secret-looking text in what it
-prints, so results come out as hex chunks checked by their sha256.
+The evals' shared remote runner, `tests/ouroboros/hosted/run.mjs`, does the rest from this machine. It runs
+`pixie-env up`, which rebuilds the `ob` image from this worktree's code, and runs `hosted/setup.sh` there once. It
+then starts every case's driver at once (or `--parallel N` at a time), polls their status, and copies each case's
+results out as it finishes. `pixie-env exec` redacts secret-looking text in what it prints, so results come out as
+hex chunks checked by their sha256.
 
 ## Running
 
@@ -46,8 +47,8 @@ prints, so results come out as hex chunks checked by their sha256.
 pixie-env ls                                   # signed in to the hosted service
 pixie-env secret list                          # lists CLAUDE_CODE_OAUTH_TOKEN; else:
 pixie-env secret set CLAUDE_CODE_OAUTH_TOKEN   # a `claude setup-token` token, then pixie-env up again
-node tests/ouroboros/hello-bench/run.mjs --case sqlnoir   # one case
-node tests/ouroboros/hello-bench/run.mjs                  # all 20, at once
+node tests/ouroboros/hosted/run.mjs hello-bench --case sqlnoir   # one case
+node tests/ouroboros/hosted/run.mjs hello-bench                  # all 20, at once
 pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600   # when finished
 ```
 

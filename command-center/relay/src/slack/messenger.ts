@@ -1,6 +1,7 @@
 import type {
   ActionView,
   ActivityView,
+  BlockerItem,
   DiveTarget,
   Overview,
   WorkCard,
@@ -159,10 +160,10 @@ const ACTION_DIALOG = "cc_action";
 /** The fields of a view Slack takes back in views.update; the rest, such as its id, hash and state, it sets itself. */
 const VIEW_FIELDS = ["type", "callback_id", "title", "submit", "close", "private_metadata", "clear_on_close", "notify_on_close"];
 /** The build and status message an action dialog came from, read from its private metadata. */
-const dialogOf = (view: any): { at: MessageRef; workKey: string } => {
+const dialogOf = (view: any): { at: MessageRef; workKey: string; openedAt?: string } => {
   try {
     const saved = JSON.parse(String(view.private_metadata ?? "{}"));
-    return { at: { channel: String(saved.channel ?? ""), id: String(saved.id ?? "") }, workKey: String(saved.workKey ?? "") };
+    return { at: { channel: String(saved.channel ?? ""), id: String(saved.id ?? "") }, workKey: String(saved.workKey ?? ""), ...(typeof saved.openedAt === "string" ? { openedAt: saved.openedAt } : {}) };
   } catch {
     return { at: { channel: "", id: "" }, workKey: "" };
   }
@@ -455,10 +456,11 @@ function workCardMessage(card: WorkCard): Rendered {
   const percent = total === 0 ? 0 : Math.round((done / total) * 100);
   const filled = Math.round((percent / 100) * BAR);
   const blocks: unknown[] = [{ type: "section", text: { type: "mrkdwn", text: `${mark} *${word}*   ${workName(card)}` } }];
-  if (card.actions.length > 0) blocks.push({ type: "section", text: { type: "mrkdwn", text: "*Waiting on you*" } });
-  card.actions.slice(0, MAX_CARD_ACTIONS).forEach((a, i) =>
-    blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(`• ${a.title}`, MAX_TEXT) }, accessory: { type: "button", action_id: ACTION.action, text: { type: "plain_text", text: "Open" }, value: String(i) } }),
-  );
+  if (card.actions.some((a) => a.item.answered === undefined)) blocks.push({ type: "section", text: { type: "mrkdwn", text: "*Waiting on you*" } });
+  card.actions.slice(0, MAX_CARD_ACTIONS).forEach((a, i) => {
+    blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(`• ${a.title}`, MAX_TEXT) }, accessory: { type: "button", action_id: ACTION.action, text: { type: "plain_text", text: "Open" }, value: String(i) } });
+    if (a.item.answered !== undefined) blocks.push(answeredLine(a.item.answered));
+  });
   const more = card.actions.length - MAX_CARD_ACTIONS;
   if (more > 0) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `and ${more} more` }] });
   blocks.push({ type: "section", text: { type: "mrkdwn", text: `${"▰".repeat(filled)}${"▱".repeat(BAR - filled)}  *${percent}%*  ${escapeMrkdwn(card.stage)}` } });
@@ -479,6 +481,12 @@ const optionButtons = (options: DmButton[]): unknown => ({
   elements: options.slice(0, 25).map((o) => ({ type: "button", action_id: `${DM_BUTTON}${o.action}`, text: { type: "plain_text", text: truncate(o.label, 75) }, value: o.value, ...(o.style === undefined ? {} : { style: o.style }) })),
 });
 
+/** The line an answered blocker shows in place of its buttons. */
+const answeredLine = (a: NonNullable<BlockerItem["answered"]>): unknown => ({
+  type: "context",
+  elements: [{ type: "mrkdwn", text: truncate(`_Answered: “${escapeMrkdwn(a.words)}”. ${a.delivered ? "Waiting for the session." : "Passing it on…"}_`, MAX_TEXT) }],
+});
+
 /** One action's dialog: what to do and why, then how to do it here: the question's options, Dive in for a session's prompt, or words to send the session. */
 export function renderAction(view: ActionView): unknown {
   const { kind, item } = view.action;
@@ -489,16 +497,17 @@ export function renderAction(view: ActionView): unknown {
   if (item.why !== null) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: truncate(item.why, MAX_TEXT) }] });
   if (item.question !== null) {
     blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(item.question.text, MAX_TEXT) } });
-    if (item.question.options.length > 0) blocks.push(optionButtons(item.question.options));
+    if (item.answered === undefined && item.question.options.length > 0) blocks.push(optionButtons(item.question.options));
   }
+  if (item.answered !== undefined) blocks.push(answeredLine(item.answered));
   if (kind === "request" && view.dive !== null) blocks.push({ type: "actions", elements: [diveButton(view.dive)] });
-  const reply = kind === "need";
+  const reply = kind === "need" && item.answered === undefined;
   if (reply)
     blocks.push({ type: "input", block_id: ACTION.actionReply, label: { type: "plain_text", text: "Tell the session" }, element: { type: "plain_text_input", action_id: ACTION.actionReply, multiline: true } });
   return {
     type: "modal",
     callback_id: ACTION_DIALOG,
-    private_metadata: JSON.stringify({ ...view.at, workKey: view.workKey }),
+    private_metadata: JSON.stringify({ ...view.at, workKey: view.workKey, ...(view.action.openedAt === undefined ? {} : { openedAt: view.action.openedAt }) }),
     title: { type: "plain_text", text: "Action needed" },
     close: { type: "plain_text", text: "Close" },
     ...(reply ? { submit: { type: "plain_text", text: "Send" } } : {}),
@@ -557,9 +566,9 @@ function blockersMessage(message: Extract<ChatMessage, { kind: "blockers" }>): R
   message.blockers.slice(0, MAX_BLOCKERS).forEach((b, i) => {
     blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(several ? `*Blocker ${i + 1}*\n${b.actions}` : b.actions, MAX_TEXT) } });
     if (b.why !== null) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: truncate(b.why, MAX_TEXT) }] });
-    if (b.question === null) return;
-    blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(b.question.text, MAX_TEXT) } });
-    if (message.closed === undefined && b.question.options.length > 0)
+    if (b.question !== null) blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(b.question.text, MAX_TEXT) } });
+    if (message.closed === undefined && b.answered !== undefined) blocks.push(answeredLine(b.answered));
+    else if (message.closed === undefined && b.question !== null && b.question.options.length > 0)
       blocks.push(optionButtons(b.question.options));
   });
   const left = message.blockers.length - MAX_BLOCKERS;

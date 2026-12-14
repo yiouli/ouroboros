@@ -9,6 +9,7 @@ export { check, checkRendered, renderedHostPaths, hasErrors, CAP_ADD_ALLOWLIST, 
 export { envKey, envSlug, isDnsLabel, isHostname, SLUG_BASE_MAX } from "./identity.js";
 export { envDomain, formatVars, hostAliases, interpolate, routeHost, routeUrl, tokenName, tokenVars, type TokenInput } from "./tokens.js";
 export { activeServices, buildDigest, buildInputs, computeDigests, imageRef } from "./digest.js";
+export { selectServices } from "./select.js";
 export { pinImages, type ImagePin } from "./pin.js";
 export { baseImageMb, estimateEnv, type ContextFile, type EnvEstimate, type EnvNeed, type VmNeed } from "./estimate.js";
 export { compile, compileVars, summarize, edgeCaddyfile, planBuilds, COMPILED_FILES, EDGE_IMAGE, EDGE_PORT, EDGE_SERVICE, type TokenContext } from "./compile.js";

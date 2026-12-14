@@ -101,6 +101,7 @@ export function compile(spec: LoadedSpec, ctx: CompileContext): CompiledEnv {
     sync: x.sync,
     lifecycle: x.lifecycle,
     services: active,
+    ...(spec.selected ? { selected: spec.selected } : {}),
     specDigest: spec.contentDigest,
   };
 }
