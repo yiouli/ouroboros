@@ -52,7 +52,7 @@
     {
       "id": "C8",
       "text": "C8 check-command-center: lint, format and typecheck show no new findings on the changed files, and the command center's and relay's test suites pass in the environment.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -83,5 +83,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T03:31:15.622Z"
+  "updated_at": "2026-12-14T03:31:15.648Z"
 }
