@@ -49,12 +49,43 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 CI and deploy workflows: ci.yml runs four jobs on every PR and push to main with the bundle build step; bundles.yml deploys on ci's success on main. Done when this build's PR runs all four jobs (red where the trunk is red).",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 Fix the ob checks that fail on the trunk: ob-cli unit tests and the plugin harness. Done when the ob job passes on the PR.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 Fix the command center's lint and format findings. Done when the command-center job passes on the PR.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "T4 Trunk to main: profile trunk main; source-control, deploy-ob, deploy-command-center, check-ob, check-command-center describe the new flow. Done when grep finds no dev branch mention.",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "T5 Prove catching on a throwaway draft stacked PR (C2, C4), then close it.",
+      "state": "pending"
+    },
+    {
+      "id": "T6",
+      "title": "T6 Merge, require the four jobs in main's ruleset, retarget/close PRs on dev and #51, delete dev, watch the first deploy on main (C1, C5, C6).",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 7,
-    "tasks": 0
+    "tasks": 6
   },
-  "updated_at": "2026-12-14T00:57:02.107Z"
+  "updated_at": "2026-12-14T00:57:02.191Z"
 }
