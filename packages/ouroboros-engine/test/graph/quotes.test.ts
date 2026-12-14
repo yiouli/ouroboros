@@ -1,12 +1,14 @@
 // The check behind `ob context record`'s quotes: whether a person typed or answered the words in a session of
-// the project, and whether the command center relay carried the owner's words to a session. Claude Code's
+// the project, or the command center passed them into one as the owner's Slack reply. Claude Code's
 // session files are written under a test CLAUDE_CONFIG_DIR, with the shape Claude Code writes and made-up sentences.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { personSaid, relayedWords } from "../../src/graph/quotes.ts";
+import { personSaid } from "../../src/graph/quotes.ts";
 
 // ---- session files as Claude Code writes them ----------------------------------------------------
 
@@ -95,6 +97,7 @@ function project(repo = false): string {
 function said(root: string, quote: string, env: NodeJS.ProcessEnv = {}): boolean {
   const base: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: NOWHERE, HOME: NOWHERE };
   delete base.CLAUDE_CODE_SESSION_ID;
+  delete base.PIXIE_RELAY_STATE_DIR;
   return personSaid({ root, cwd: root, env: { ...base, ...env } }, quote);
 }
 
@@ -264,56 +267,52 @@ describe("the sessions it reads", () => {
   });
 });
 
-describe("an owner's message the command center relay carried", () => {
-  const R1 = "5c4d3e2f-1a0b-4c9d-8e7f-6a5b4c3d2e1f";
-  const R2 = "6d5e4f3a-2b1c-4d0e-9f8a-7b6c5d4e3f2a";
-  const message = "Keep the shelf to twenty items a page.\nAnd no paging controls yet.";
+describe("an owner's Slack reply the command center passed into a session", () => {
+  const reply = "Keep the shelf to twenty items a page.\nAnd no paging controls yet.";
   const words = "Keep the shelf to twenty items a page.";
-  /** The relay's prompt: the command center submits the owner's message between two lines of tags. */
-  const relayPrompt = (n: number, text: string) => ({ ...submitted(n, `<owner-message>\n${text}\n</owner-message>`), cwd: "/relay", sessionId: R1 });
-  /** The peer message the relay sends on: the session's own entry, with the owner's words in its body. */
-  const peer = (n: number, body: string, name = "relay-73") => user(n, `Another Claude session sent a message:\n<cross-session-message from="uds:/run/user/1000/cc-socks/3278694.sock" from-name="${name}" from-mode="prompting">\n${body}\n</cross-session-message>`, {
-    isMeta: true, origin: { kind: "peer", from: "uds:/run/user/1000/cc-socks/3278694.sock", verifiedPeerPid: 3278694, name, fromMode: "prompting", body }, promptSource: "system", turnOrigin: "peer", ...turn(n),
-  });
-  /** The relay's own folder under a state folder of the test's own, with its sessions kept under `config`. */
-  function relay(config: string, sessions: Record<string, Entry[]>): string {
-    const state = realpathSync(mkdtempSync(join(tmpdir(), "ob-relay-state-")));
-    const dir = join(config, "projects", slug(join(state, "relay")));
-    mkdirSync(dir, { recursive: true });
-    for (const [id, list] of Object.entries(sessions)) writeFileSync(join(dir, `${id}.jsonl`), `${list.map((e) => JSON.stringify(e)).join("\n")}\n`);
+  /** A command center state folder whose chat.db records each delivery, as `ChatDb.recordDelivery` writes it. */
+  function delivered(rows: { session: string; text: string; origin: string }[]): string {
+    const state = realpathSync(mkdtempSync(join(tmpdir(), "ob-cc-state-")));
+    const db = new DatabaseSync(join(state, "chat.db"));
+    db.exec("CREATE TABLE deliveries (session_id TEXT NOT NULL, entry_uuid TEXT, text_hash TEXT NOT NULL, delivered_at INTEGER NOT NULL, origin TEXT NOT NULL DEFAULT 'chat')");
+    for (const r of rows) db.prepare("INSERT INTO deliveries VALUES (?, NULL, ?, ?, ?)").run(r.session, createHash("sha256").update(r.text.trim()).digest("hex"), Date.parse(at(1)), r.origin);
+    db.close();
     return state;
   }
-  const relayed = (root: string, env: NodeJS.ProcessEnv, session?: string) => relayedWords({ root, cwd: root, env: { ...process.env, CLAUDE_CODE_SESSION_ID: "", ...env } }, words, session);
 
-  it("finds the relay's prompt that carried the words, in the named session or the one the check runs in", () => {
+  it("holds the owner's words in a session other than the check's, once the command center's log records them as the owner's", () => {
     const root = project();
-    const config = keeps(root, { [S1]: [typed(1, "Build the shelf."), peer(5, message)] });
-    const state = relay(config, { [R1]: [relayPrompt(4, message), assistant(5, "Passing it on.")] });
-    const best = { session: R1, entry: uuid(4), at: Date.parse(at(4)), text: message, quote: words };
-    expect(relayed(root, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: state }, S1)).toEqual({ best });
-    expect(relayed(root, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: state, CLAUDE_CODE_SESSION_ID: S1 })).toEqual({ best });
+    const config = keeps(root, { [S1]: [typed(1, "Build the shelf."), assistant(2, "Building."), submitted(3, reply)] });
+    for (const origin of ["chat", "owner"]) {
+      const state = delivered([{ session: S1, text: reply, origin }]);
+      expect(said(root, words, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: state })).toBe(true);
+      expect(said(root, words, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: state, CLAUDE_CODE_SESSION_ID: S2 })).toBe(true);
+    }
   });
 
-  it("takes the relay's prompt at or before the peer message, never a later one", () => {
+  it("holds the owner's words after the line that names the blocker they answer, and not that line", () => {
     const root = project();
-    const config = keeps(root, { [S1]: [peer(5, message)] });
-    const state = relay(config, { [R1]: [relayPrompt(3, message)], [R2]: [{ ...relayPrompt(7, message), sessionId: R2 }] });
-    expect(relayed(root, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: state }, S1)).toMatchObject({ best: { session: R1, entry: uuid(3) } });
+    const question = "Which page size should the shelf use?";
+    const text = `Re: your blocker "${question}":\n\n${reply}`;
+    const config = keeps(root, { [S1]: [submitted(1, text)] });
+    const state = delivered([{ session: S1, text, origin: "owner" }]);
+    expect(said(root, words, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: state })).toBe(true);
+    expect(said(root, question, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: state })).toBe(false);
   });
 
-  it("says why when the words are only in the peer message, in no relay's peer message, or no session is named", () => {
+  it("never holds them in a program's prompt the log doesn't record as the owner's words for that session", () => {
     const root = project();
-    const config = keeps(root, { [S1]: [peer(5, message)] });
-    const later = relay(config, { [R1]: [relayPrompt(4, "Something else entirely."), relayPrompt(8, message)] });
-    expect(relayed(root, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: later }, S1)).toMatchObject({ why: expect.stringMatching(/no prompt of the relay's sessions holds the quote/) });
-    const none = realpathSync(mkdtempSync(join(tmpdir(), "ob-relay-state-")));
-    expect(relayed(root, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: none }, S1)).toMatchObject({ why: expect.stringMatching(/no prompt of the relay's sessions holds the quote/) });
-    // A typed prompt, another peer's message and a relay's other message hold it, or nothing does.
-    const other = project();
-    const kept = keeps(other, { [S1]: [typed(1, message), peer(2, message, "builder"), peer(5, "Something else entirely.")] });
-    const state = relay(kept, { [R1]: [relayPrompt(4, message)] });
-    expect(relayed(other, { CLAUDE_CONFIG_DIR: kept, PIXIE_RELAY_STATE_DIR: state }, S1)).toMatchObject({ why: expect.stringMatching(/no peer message from the relay in session/) });
-    expect(relayed(other, { CLAUDE_CONFIG_DIR: kept, PIXIE_RELAY_STATE_DIR: state }, S2)).toMatchObject({ why: expect.stringMatching(/keeps no session 7a1e0c55/) });
-    expect(relayed(other, { CLAUDE_CONFIG_DIR: kept, PIXIE_RELAY_STATE_DIR: state })).toMatchObject({ why: expect.stringMatching(/names no session/) });
+    const config = keeps(root, { [S1]: [submitted(1, reply)], [S3]: [submitted(2, `You judge the owner's message:\n${reply}`)] });
+    for (const rows of [
+      [],
+      [{ session: S1, text: reply, origin: "supervisor" }],
+      [{ session: S2, text: reply, origin: "chat" }],
+      [{ session: S1, text: "Something else entirely.", origin: "chat" }],
+    ]) expect(said(root, words, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: delivered(rows) })).toBe(false);
+    // The judge's prompt copies the words the log records for S1, and is still no one's words.
+    const copied = keeps(project(), { [S3]: [submitted(2, `You judge the owner's message:\n${reply}`)] });
+    expect(said(root, words, { CLAUDE_CONFIG_DIR: copied, PIXIE_RELAY_STATE_DIR: delivered([{ session: S1, text: reply, origin: "chat" }]) })).toBe(false);
+    // Without the command center's database, nothing records them.
+    expect(said(root, words, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: realpathSync(mkdtempSync(join(tmpdir(), "ob-cc-none-"))) })).toBe(false);
   });
 });
