@@ -54,10 +54,18 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/73"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "1. Open https://github.com/yiouli/ouroboros/pull/73 and read its Proof section.\n2. Merge it with \"Create a merge commit\". Leave the build/cleanup branch in place: the build removes it with the new step and shows the result.\n3. Reply here that it is merged.",
+      "why": "ob's merge guard lets only the owner merge into main, so the build cannot merge #73 itself. CI passed on all four checks, the hermetic suite passes, and the eval passes 3 of 3 with the step and 0 of 3 without. The last criterion stays open until the merge: running the step for real on this build's own branch, worktree and Pixie environment. The guard also told me to merge into dev, but dev no longer exists and the profile names main as the trunk.",
+      "opened_at": "2026-12-14T09:15:22.828Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:09:41.507Z"
+  "updated_at": "2026-12-14T09:15:22.828Z"
 }
