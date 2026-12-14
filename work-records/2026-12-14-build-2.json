@@ -5,7 +5,7 @@
     "c535098e-c375-4cf1-ae54-582e5035a4fa"
   ],
   "stage": "building",
-  "requirements": "Problem: CI in yiouli/ouroboros checks only envd (packages/envd, env-spec, verify), only on pull requests into main, and skips its suites when no envd file changed. ob (ob-cli, ouroboros-engine, the plugin harness) and the command center (and its relay) have no CI at all, so their lint, type and test failures pile up unseen. That limit came from Actions minutes running short (CI-R1, GH-16-D1); the repo is now public, so standard runners cost nothing, and the owner wants CI on everything.\nUsers: the owner and the agents whose pull requests land in dev and main.\nGoals: every unit's hosted-runner checks run in GitHub Actions on every pull request (any base, drafts included), on every push to dev and main, and by hand. ob: typecheck, vitest for ob-cli and ob-engine, and the plugin harness (tests/ouroboros/run-all.sh, less what needs a real claude). Command center: lint, format, typecheck and tests for it and its relay. envd: as today, without the changed-files skip. The bundle check and docker e2e stay. The checks are green on the branch, fixing what fails today, so a red run means a new break.\nBuilds on PR #49 (dev/main release flow): this work stacks on its branch build/trunk-release-flow.\nOut of scope: evals and e2e suites that start real Claude Code sessions or need secrets (tests/ouroboros/evals.sh, e2e/, verify's hosted env, supervisor evals); changing main's required-checks ruleset (owner's setting; I will name what to add).",
+  "requirements": "Revised after the owner closed PR #49 (dev/main release flow) in favor of trunk-based deployment on main, and opened PR #53 (build/trunk-cd), which carries the same ci workflow as this build: four jobs (unit, docker-e2e, ob, command-center) on every pull request and every push to main, and the command center's lint and format fixes.\n#53's own ci run fails the ob job at its Unit tests and plugin harness steps, which no change in #53 touches: nine ob-cli tests and the plugin's skills lint fell behind the code while no CI ran them. The envd unit suite and the Docker suite also each flaked once.\nThis build now delivers, as one pull request into main (#55), the fixes #53 lacks: the ob-cli tests, the skills lint and confirm-request suite, the build skill's stale profile field, and the envd wait test's timing race. It does not repeat the workflow or the command center fixes, which #53 holds. PR #51 (stacked on the closed #49) is closed.\nOut of scope: the workflow itself and the trunk change (#53's); evals and suites needing real Claude sessions or secrets; main's required-checks ruleset (the owner's setting). The Docker suite's rare IMG-12 flake is reported, not fixed.",
   "designs": [
     {
       "title": "CI on every unit, every pull request, every push to dev and main",
@@ -69,5 +69,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:22:19.355Z"
+  "updated_at": "2026-12-14T01:22:19.698Z"
 }
