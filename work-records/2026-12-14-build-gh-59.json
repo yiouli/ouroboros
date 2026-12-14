@@ -8,13 +8,54 @@
   "stage": "understanding",
   "requirements": "Problem: on 2026-12-13 the owner's Slack message in a session's channel, for a session an idle terminal held, waited on the \"Stop it and send / Cancel\" take-over question under a status line saying \"Queued: every session slot is busy\" while only 2 of 16 slots were in use. Separately, the supervisor's deliver() writes into the runner's process first and uses a message between Claude Code sessions only when another program holds the session.\n\nUsers: the owner (Slack session channels, build threads) and the supervisor (nudges, checks, its own questions to sessions).\n\nGoals:\n1. Owner channel messages (CC-39, CC-30, CC-41): for a session another process runs, take it over without asking when that process is idle and deliver as typed input; ask the existing take-over question only when it is mid-turn. Never use a message between sessions.\n2. Supervisor messages (SV-R66, GH-59-D6): always a message between Claude Code sessions. When another process runs the session idle, take it over and resume it in the command center first; when nothing runs it, resume it (only when the caller asks for a resume, as today); when another process runs it mid-turn, send the message between sessions without asking or stopping it.\n3. One shared take-over step (GH-59-D5): is the other process mid-turn; stop it when idle; the callers decide what to do when it is mid-turn. The two deliveries otherwise keep separate code.\n4. CC-40: Slack's status line names the true reason a message waits: every slot busy (only when the max_running cap is really full), waiting on the take-over question, the take-over in progress, a restart for a new setting, or a running rename.\n\nDecision of mine (flagged to the owner): the owner's replies in a build's thread (PR #45, delivered as typed input with the \"chat\" origin through deliver()) are owner messages, so they keep going as typed input and never as a message between sessions (the owner's words in GH-59-S3). They use the shared take-over step; when the other process is mid-turn the thread says so instead of asking the take-over question. SV-R66's phrase \"the owner's replies\" dates from when the supervisor relayed them.\n\nOut of scope: the web app's busy_elsewhere refusal, Resume/Abandon's explicit take-over, the take-over question's wording.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "C1 Owner message, idle elsewhere: in the test copy, a session runs as an idle `claude --bg` (or terminal) process; the Slack test user types a message in that session's dive. No take-over question is posted; `claude agents` no longer lists the other process; the session's transcript gets the exact words as a typed user message (no cross-session-message wrapper); the status line ends Working or Idle. Verified in Slack as the test user (screenshot) plus the container's transcript and `claude agents --json`.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "C2 Owner message, mid-turn elsewhere: same set-up but the other process is mid-turn (running a long command). The dive gets the existing Stop it and send / Cancel question, and the status line reads the take-over reason, not 'every session slot is busy'. Verified with a Slack screenshot.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "C3 Supervisor message, idle elsewhere: the supervisor asks a session (ask_session from the test user's DM) that an idle other process runs. The other process is stopped, the command center resumes the session, and its transcript gets the question inside a cross-session-message; the thread says it was delivered. Verified from the transcript, `claude agents --json` and the Slack thread.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "C4 Supervisor message, run by the command center or by nothing: the supervisor's question to a session the command center's runner runs, and to one nothing runs, reaches it as a cross-session-message (never as typed input). Verified from the transcripts.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "C5 Supervisor message, mid-turn elsewhere (GH-59-D6): goes as a message between sessions without asking and without stopping the other process. Verified by unit test with the runner's agent listing faked, and from the real run if the set-up allows.",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "C6 Status line reasons (CC-40): 'every session slot is busy' shows only when max_running is full; a message held for a restart with a new setting, a running rename, the take-over question and a take-over in progress each show their own text. Verified by unit tests of DeliveryRouter and the relay's status text, plus the C2 screenshot.",
+      "status": "pending"
+    },
+    {
+      "id": "C7",
+      "text": "C7 Owner build-thread reply, idle elsewhere: an owner reply in a build's thread for a session an idle other process runs is taken over and delivered as typed input, never as a message between sessions; mid-turn elsewhere, the thread says it couldn't pass it on because the session is mid-turn elsewhere. Verified by unit tests of OwnerThreads.",
+      "status": "pending"
+    },
+    {
+      "id": "C8",
+      "text": "C8 check-command-center: lint, format and typecheck show no new findings on the changed files, and the command center's and relay's test suites pass in the environment.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 8,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T02:09:38.173Z"
+  "updated_at": "2026-12-14T02:09:56.562Z"
 }
