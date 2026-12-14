@@ -54,10 +54,26 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/57"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Either merge pull request #57 (https://github.com/yiouli/ouroboros/pull/57) yourself, or tell me to merge it. Once it is in main, I rerun the checks and the Slack run on main and deliver.",
+      "why": "The permission check refused my merge of #57 into main. Without the merge, delivery can't be verified on main. Every criterion already passed on the branch, in Slack as the test user.",
+      "question": {
+        "text": "May I merge pull request #57 (the work overview only in a modal) into main?",
+        "options": [
+          "Yes, merge it and verify on main",
+          "I'll merge it myself",
+          "Hold it: I want changes first"
+        ]
+      },
+      "opened_at": "2026-12-14T01:30:44.546Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T01:30:44.460Z"
+  "updated_at": "2026-12-14T01:30:44.546Z"
 }
