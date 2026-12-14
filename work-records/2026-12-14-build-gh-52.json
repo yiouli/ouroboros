@@ -49,7 +49,7 @@
     {
       "id": "T2",
       "title": "T2: call it from hosted/run.mjs, build-bench/run.mjs (removing repo/) and evals.sh; open the PR (C5)",
-      "state": "pending"
+      "state": "verifying"
     },
     {
       "id": "T3",
@@ -63,5 +63,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T01:06:26.112Z"
+  "updated_at": "2026-12-14T01:06:43.761Z"
 }
