@@ -31,7 +31,7 @@
     {
       "id": "C4",
       "text": "The supervisor sends a worker session information: the eval cases pass-on, summary-pick and more-info (send GH-731's session a drive link and a brand color) each deliver exactly one message to the right session, starting 'From the command center's supervisor, for the owner:' and holding the owner's facts, and the thread says 'Delivered to the session', in 3 of 3 samples.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -67,5 +67,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T10:00:06.001Z"
+  "updated_at": "2026-12-14T10:04:06.795Z"
 }
