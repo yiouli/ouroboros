@@ -8,13 +8,34 @@
   "stage": "setting_criteria",
   "requirements": "Problem: the command center shows a session as \"needs approval\" after the session has moved on. Seen on the GH-1149 session (77aa7749) on 2026-12-14. At 20:05 it asked a question (AskUserQuestion). At 20:25, Claude Code cancelled the command center plugin's question handler at its 20-minute hook limit, and the session went on. The session runner's open request was never answered, cancelled or closed. ChatBridge's `waiting` set keeps the session id until a request_closed or exited event, so sessionStatus() keeps returning needs_approval for as long as the process lives. That can be up to idleEndHours after the turn ends. Users: the owner, who reads the status in Slack (status line, supervisor reports) and in the web app's session list. Goal: once the turn that asked has ended, no request from that turn stays open, so the status follows what the session really does. Out of scope: Claude Code's 20-minute hook limit, the supervisor's headline status (a separate build), and a `waiting` set that drops a session when only one of its two open requests closes.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "A session runner unit test passes: a session opens a question request in a turn, the turn ends with no answer, and the runner then emits request_closed with answer null for it and openRequests() for the session is empty. The same test fails on main.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "A session status unit test passes: with the runner's events wired the way ChatBridge wires them, a session whose turn ended with an unanswered request has status waiting_for_input, not needs_approval. Verified by the test run printing it as passed. The same test fails on main.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "In the command center running in this worktree's environment on Pixie's hosted service, a session started from the web app opens a question request with its own session token (curl to /api/runner/requests from a Bash call) and ends its turn without anyone answering. After the turn ends, the session's status is 'Waiting for input' in the web app's sessions list and in the sessions API, not 'Needs approval'. Verified with a screenshot and the API's JSON.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "A request that is still being asked mid-turn keeps the session at 'needs approval': the existing tests for answering a request from Slack and the web app still pass, and the command center's test suite has no new failures against main.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 4,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T20:36:22.345Z"
+  "updated_at": "2026-12-14T20:36:42.217Z"
 }
