@@ -10,6 +10,10 @@
     {
       "title": "ob's queue keeps interfering runs apart, and nothing else",
       "url": "https://github.com/yiouli/ouroboros/blob/ob-records/docs/ob/gh-69-queue-interference-only.md"
+    },
+    {
+      "title": "ob drops its queue, measures what sessions run, and nudges heavy work to the remote environment",
+      "url": "https://github.com/yiouli/ouroboros/blob/ob-records/docs/ob/gh-69-drop-queue-measure-usage.md"
     }
   ],
   "criteria": [
@@ -90,5 +94,5 @@
     "criteria": 11,
     "tasks": 9
   },
-  "updated_at": "2026-12-14T07:26:21.786Z"
+  "updated_at": "2026-12-14T07:26:21.859Z"
 }
