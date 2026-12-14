@@ -59,10 +59,18 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/55"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "1. Review and merge pull request #55 (https://github.com/yiouli/ouroboros/pull/55) into main. Its CI jobs (unit, docker-e2e) pass.\n2. Merge #53 once its command center Lint step passes (it fails only on oxlint's warning cap, 37 warnings, 0 errors).\nThen tell this session, and it checks the first ci run on main's push.",
+      "why": "Merging into main ships to every user of the plugin, so it needs your approval. Until #55 merges, #53's ob job stays red. The final check on main's own push run can't happen before the merge. Everything else is done and proven on throwaway branches.",
+      "opened_at": "2026-12-14T01:29:16.788Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 9,
     "tasks": 9
   },
-  "updated_at": "2026-12-14T01:29:03.152Z"
+  "updated_at": "2026-12-14T01:29:16.788Z"
 }
