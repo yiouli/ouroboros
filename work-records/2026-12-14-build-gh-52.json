@@ -60,10 +60,18 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/66"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Review and merge https://github.com/yiouli/ouroboros/pull/66 into dev. Then I check the saving again on dev with one graded eval run.",
+      "why": "The final check runs on the merged branch, and only the owner merges. Every criterion already passed on the branch: a hosted hello-bench case and a graded eval each landed in yiouli/ob-eval-results.",
+      "opened_at": "2026-12-14T04:29:46.952Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T04:29:38.566Z"
+  "updated_at": "2026-12-14T04:29:46.952Z"
 }
