@@ -21,7 +21,7 @@
     {
       "id": "C2",
       "text": "C2 The other headline cases stay as they are: a working session reads In Progress; a stopped session with nothing blocking it reads In Progress; the supervisor's manual-dive blocker alone reads Error; a delivered build reads Delivered. Verified by Reports.test.ts and events.test.ts passing with check-command-center.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -52,5 +52,5 @@
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-14T16:31:22.428Z"
+  "updated_at": "2026-12-14T16:31:22.477Z"
 }
