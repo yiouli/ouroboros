@@ -44,7 +44,7 @@
     {
       "id": "T1",
       "title": "T1 Quote check: accept the owner's words of a passed-on Slack reply in any session of the project, and remove relayedWords with the record fields relayed and session. Done when the engine's quote and record tests for both pass (and fail before), and C1, C2, C3's code part hold.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -63,5 +63,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T04:11:06.336Z"
+  "updated_at": "2026-12-14T04:11:08.785Z"
 }
