@@ -151219,6 +151219,7 @@ var NEW_SESSION_EFFORT = "medium";
 var RECHECK_IDLE_MS = 1e4;
 var TAKE_OVER_TIMINGS = { pollMs: 500, killAfterMs: 1e4, giveUpAfterMs: 15e3 };
 var COMMAND_TIMEOUT_MS = 6e4;
+var ABANDON_AFTER_MS = 1e4;
 var SessionRunner = class {
   entries = /* @__PURE__ */ new Map();
   lastTurnEndedAt = null;
@@ -151665,6 +151666,7 @@ var SessionRunner = class {
       waiters: []
     });
     this.emit({ type: "request", sessionId, requestId, request: request2 });
+    this.awaitPoll(requestId);
     return requestId;
   }
   /**
@@ -151674,6 +151676,7 @@ var SessionRunner = class {
   async poll(token, requestId, waitMs) {
     const pending3 = this.pending.get(requestId);
     if (pending3 === void 0 || pending3.token !== token) return "unknown";
+    clearTimeout(pending3.unpolled);
     if (pending3.answer === null && !pending3.gone) {
       await new Promise((resolve5) => {
         const done12 = () => {
@@ -151688,9 +151691,22 @@ var SessionRunner = class {
       this.pending.delete(requestId);
       return "gone";
     }
-    if (pending3.answer === null) return "pending";
+    if (pending3.answer === null) {
+      this.awaitPoll(requestId);
+      return "pending";
+    }
     this.pending.delete(requestId);
     return pending3.answer;
+  }
+  /** Closes the request, with no answer, unless its hook polls it again in time. */
+  awaitPoll(requestId) {
+    const pending3 = this.pending.get(requestId);
+    if (pending3 === void 0) return;
+    pending3.unpolled = setTimeout(() => {
+      this.pending.delete(requestId);
+      this.closeRequest(requestId, pending3, null);
+    }, this.config.abandonAfterMs ?? ABANDON_AFTER_MS);
+    pending3.unpolled.unref?.();
   }
   /** The session's requests still waiting for an answer, oldest first (design §13.2). */
   openRequests(sessionId) {
@@ -151701,17 +151717,21 @@ var SessionRunner = class {
     const pending3 = this.pending.get(requestId);
     if (pending3 === void 0 || pending3.answer !== null || pending3.gone) return false;
     pending3.answer = answer2;
-    for (const wake of pending3.waiters.splice(0)) wake();
-    this.emit({ type: "request_closed", sessionId: pending3.sessionId, requestId, answer: answer2 });
+    this.closeRequest(requestId, pending3, answer2);
     return true;
   }
   cancelRequests(sessionId) {
     for (const [requestId, pending3] of this.pending) {
       if (pending3.sessionId !== sessionId || pending3.answer !== null) continue;
       pending3.gone = true;
-      for (const wake of pending3.waiters.splice(0)) wake();
-      this.emit({ type: "request_closed", sessionId, requestId, answer: null });
+      this.closeRequest(requestId, pending3, null);
     }
+  }
+  /** Wakes the request's polls and tells the request closed. */
+  closeRequest(requestId, pending3, answer2) {
+    clearTimeout(pending3.unpolled);
+    for (const wake of pending3.waiters.splice(0)) wake();
+    this.emit({ type: "request_closed", sessionId: pending3.sessionId, requestId, answer: answer2 });
   }
   /** The processes `maxRunning` counts: every one but the supervisor agents'. */
   running() {
@@ -163075,18 +163095,18 @@ var LayerImpl19 = Effect_exports.gen(function* () {
           const kind = kinds.get(event.requestId);
           kinds.delete(event.requestId);
           const answer2 = event.answer;
-          if (kind === "permission" && answer2 !== null && "allow" in answer2)
+          if (kind === "permission")
             Effect_exports.runFork(
               permissionService.respondToPermissionRequest({
                 permissionRequestId: event.requestId,
-                decision: answer2.allow ? "allow" : "deny"
+                decision: answer2 !== null && "allow" in answer2 && answer2.allow ? "allow" : "deny"
               })
             );
-          if (kind === "question" && answer2 !== null && !("allow" in answer2))
+          if (kind === "question" && (answer2 === null || !("allow" in answer2)))
             Effect_exports.runFork(
               ccvAskUserQuestionService.respondToQuestion({
                 questionRequestId: event.requestId,
-                answers: "answers" in answer2 ? answer2.answers : {},
+                answers: answer2 !== null && "answers" in answer2 ? answer2.answers : {},
                 annotations: {}
               })
             );
