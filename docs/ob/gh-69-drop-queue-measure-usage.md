@@ -29,9 +29,11 @@ Two places used the queue to avoid a real clash, and each gets its own fix:
 - `ob envd project` and `ob envd restart` both rewrite envd's config file and restart envd. They take a
   file lock of their own beside the config file (`<state>/config.yaml.lock`, the pattern of
   `withRecordsLock`), so two never rewrite it at once.
-- The environment proof brings up `ob-proof` and, when `up` printed nothing, takes down every
-  `ob-proof-*` environment it finds. Two proofs at once would take down each other's. Each proof now names
-  its environment `ob-proof-<6 random hex>`, and takes down only that name.
+- The environment proof runs the unit's launch and waits for its ready URL. Two proofs of one unit at once
+  would clash on its port, or pass on the other's server. Each unit's proof takes a file lock on this machine
+  (`<state>/access/launch-<unit>.lock`). Proofs of different units still run at once.
+
+Both use one helper, `withFileLock` (`lock.ts`), which the records worktree's lock now uses too.
 
 Schema version 9 drops `queue.commands`; its migration removes the setting from a version 8 profile.
 
@@ -62,8 +64,8 @@ ob's PreToolUse hook on Bash starts `ob usage watch` detached and returns at onc
    10 s. Not found means nothing is recorded.
 2. Samples that shell's whole process tree every second until the shell exits: memory as the tree's summed
    resident size, CPU as the tree's CPU seconds over the interval (in cores), and disk as the tree's read
-   and write bytes over the interval (`/proc/<pid>/io`). It keeps each one's peak. On macOS, `ps` gives
-   memory and CPU, and disk isn't measured.
+   and write bytes over the interval (`/proc/<pid>/io`). It keeps each one's peak. Only Linux is measured
+   for now: elsewhere the watcher records nothing, so the hook never nudges there.
 3. On exit, raises the stored peaks for the command's pattern, and adds one to its run count.
 
 A command that ends before the first sample records nothing. That is fine: it can't be heavy.
@@ -79,9 +81,11 @@ it, so parallel watchers never lose a peak. Numbers measured here never leave th
 
 - Leading `VAR=value` assignments and wrappers (`env`, `time`, `nice`, `timeout <n>`, `sudo`) are dropped.
 - The program's base name, such as `pnpm` from `/usr/bin/pnpm`.
-- Then the first word that isn't a flag, when it is a plain lowercase word (letters, digits, `-`, `_`, `:`,
-  `.`, at most 24 characters, no run of 4 or more digits): `pnpm test`, `make lint`, `git status`. After
-  `run`, `exec` or `x`, one more such word: `pnpm run build`.
+- Then the first plain word (lowercase letters, digits, `-`, `_`, `:`, `.`, at most 24 characters, no run
+  of 4 or more digits), past flags and a long flag's value, up to `--`: `pnpm test`, `make lint`, `git status`.
+  A long flag takes the word after it as its value when that word isn't plain, or when another plain word
+  follows, so `pnpm --filter web test` is `pnpm test` and `pnpm --no-bail test` is too. After `run`, `exec` or
+  `x`, one more such word: `pnpm run build`.
 - For an interpreter (`bash`, `sh`, `node`, `python`, `python3`, `tsx`), its script instead, when it is a
   path inside the repo made of plain path characters: `bash tests/ouroboros/evals.sh`.
 
@@ -119,7 +123,7 @@ The same PreToolUse hook on Bash, before starting the watcher, guides (HELLO-R56
   `run-<unit>` skills, and saying that the same command again runs it here. The second time it lets the
   call through, with the same words as context, as the send guard does.
 
-A refused call isn't measured. A command that runs in the environment, such as `pixie-env exec …`, is
+A refused call isn't measured, and inside the remote environment the hook neither nudges nor measures. A command that runs in the environment, such as `pixie-env exec …`, is
 measured too, and stays light, since its work happens elsewhere.
 
 ## What it doesn't do
@@ -128,3 +132,6 @@ measured too, and stays light, since its work happens elsewhere.
 - A command never measured is never refused: the first run of a new heavy command goes through and teaches
   ob.
 - Commands from a session that isn't in an ob project, and from ob's own nested sessions, aren't measured.
+- A secret passed as a plain lowercase word, such as `mysql -p hunter`, would be kept as the pattern's
+  second word. Tokens ob's redaction knows, long words, words with 4 or more digits in a row, quoted text,
+  paths and every flag's value are never kept.
