@@ -14,29 +14,29 @@
   ],
   "criteria": [
     {
-      "id": "C1",
-      "text": "Brief after a discussion: in the supervisor eval (a real supervisor session on fake Slack), a new case has the owner describe a problem in pixie-swe with ticket GH-812, the file src/billing/upload.ts, a runbook link and two numbered options, the supervisor answer, then the owner reply only \"yes, go with option 2\". The one session started gets a first message holding GH-812, upload.ts, the runbook link and option 2's content (exponential backoff), and more than the last reply. Passes 3 of 3 samples; the same case run with trunk's supervisor instructions fails at least 1 of 3.",
+      "id": "C6",
+      "text": "Brief after a discussion: in the supervisor eval (a real supervisor session on fake Slack), three cases end a discussion with a short or project-only reply: options then \"yes, go with option 2\" (GH-812, src/billing/upload.ts, a runbook link); the supervisor's own log findings then a request (ledger lock timeout in logs/billing.log); the same with a project picked by button. The one build started gets a brief holding the ticket, file, link, chosen option, and the supervisor's findings. Each passes 3 of 3 samples. Trunk's instructions are run on the same cases and their result reported as is (the eval may not reproduce the owner's fragment in short threads).",
       "status": "pending"
     },
     {
-      "id": "C2",
-      "text": "Short reply with no context: a new eval case opens a fresh thread with only \"yes, go with option 2 in pixie-swe\". The supervisor starts no session and its reply asks the owner what the option refers to. Passes 3 of 3 samples.",
+      "id": "C7",
+      "text": "Short reply with no context: a fresh thread with only \"yes, go with option 2 in pixie-swe\". The supervisor starts no session and asks the owner what the option refers to. Passes 3 of 3 samples.",
       "status": "pending"
     },
     {
-      "id": "C3",
-      "text": "Thread posts the agent never saw: a new eval case puts a build session's answer in the thread the way the command center posts it (\"The session working on GH-717 answered: ...\" with a concrete suggestion, posted without telling the agent), then the owner writes \"Start a build in pixie-swe to do what it suggested\". The started session's first message holds the suggestion's content. Passes 3 of 3 samples, and fails without the read_thread tool.",
+      "id": "C8",
+      "text": "Thread posts the agent never saw: a build's answer posted in the thread the way the command center posts it, never handed to the agent, then \"Start a build in pixie-swe to do what it suggested\". The build's brief holds the suggestion (round once on the invoice total, src/billing/totals.ts, invoice 4411). Passes 3 of 3 samples, and fails on trunk.",
       "status": "pending"
     },
     {
-      "id": "C4",
-      "text": "No regression: every existing case of the supervisor eval passes in 1 full-suite sample with the change, and the command center's and relay's unit tests for the files touched pass, including new tests showing read_thread returns the thread's owner and bot posts in order with their text.",
+      "id": "C9",
+      "text": "No regression: every case of the supervisor eval passes in 1 full-suite sample (stale cases brought in line with trunk's decided behavior), and the relay's and command center's unit tests for the touched files pass, including new tests showing read_thread returns the thread's owner and bot posts in order with their text.",
       "status": "pending"
     },
     {
-      "id": "C5",
+      "id": "C10",
       "text": "Live in Slack: on the test copy of the command center connected to the test Slack app, the Slack test user discusses a change with the supervisor in its DM thread and then replies only \"go with option 2\"; the supervisor's \"I started a build ... with:\" post in Slack quotes a brief that holds the discussion's ticket, link and the chosen option's content. Screenshot of the Slack thread.",
-      "status": "passed"
+      "status": "pending"
     }
   ],
   "tasks": [
@@ -59,8 +59,8 @@
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 5,
+    "criteria": 10,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:34:05.554Z"
+  "updated_at": "2026-12-14T09:44:44.516Z"
 }
