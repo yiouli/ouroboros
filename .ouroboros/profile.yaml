@@ -3,7 +3,7 @@ project:
   name: ouroboros
   repo: yiouli/ouroboros
 source_control:
-  trunk: dev
+  trunk: main
   check:
     call: gh repo view yiouli/ouroboros --json viewerPermission
     expect: WRITE|MAINTAIN|ADMIN

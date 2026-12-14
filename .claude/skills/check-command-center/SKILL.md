@@ -71,9 +71,9 @@ The package's own `CLAUDE.md` also asks for `pnpm gatecheck check` (the same fou
 
 ## Gotchas
 
-- **CI runs no check for the command center.** The bundles workflow (`.github/workflows/bundles.yml`) rebuilds
-  the bundle in `plugins/ouroboros/command-center/` after a merge. A red lint, format or type check never blocks a
-  merge, which is how the findings above piled up.
+- **CI's `command-center` job runs the lint, format, type check and tests on every pull request**, and `main`
+  takes no merge until it passes. The bundles workflow (`.github/workflows/bundles.yml`) rebuilds the bundle in
+  `plugins/ouroboros/command-center/` once ci passes after a merge.
 - **`pnpm -r` stops at the first failing package.** The relay package's tests run before the command center's,
   so without `--no-bail` a relay failure hides whether the command center's 1,595 tests pass.
 - **Under load the tests time out, not fail.** With vitest's defaults the relay's `launch.test.ts`,

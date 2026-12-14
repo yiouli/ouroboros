@@ -11,7 +11,7 @@ description: Build, typecheck, test and bundle-check the ob unit (the Ouroboros 
 ## Run (agent path)
 
 ob's checks run in this worktree's environment on Pixie's hosted service, in its compose service `ob`, the one
-the run-ob skill launches. CI runs no job for this unit, so the checks are the packages' own scripts. The `ob`
+the run-ob skill launches. CI's `ob` job runs the same checks, the plugin's harness (`tests/ouroboros/run-all.sh`) among them, on every pull request. The `ob`
 image holds the repo at `/repo` with pnpm and both packages' dependencies installed
 (`packages/ob-cli/env/Dockerfile`), so nothing is installed or built on this machine. Each command above starts
 with the launch, `pixie-env up --wait 1800`, which takes about 7 s when the environment is already up and current,
@@ -32,7 +32,7 @@ and many minutes when the `ob` image has to rebuild. Run them from the worktree 
 `<env>` is the first word of `pixie-env status`'s first line, as the commands above find it.
 
 A change to `packages/ob-cli/src` or `packages/ouroboros-engine/src` reaches the plugin only through the bundles,
-which the bundles workflow (`.github/workflows/bundles.yml`) rebuilds and commits to `main` after the merge:
+which the bundles workflow (`.github/workflows/bundles.yml`) rebuilds and commits to `main` once ci passes after the merge:
 don't commit `plugins/ouroboros/bin/` with the change. On a branch the bundle check fails until the bundles are
 rebuilt, so run it after the run-ob skill's Build command, to see the bundles still build and run standalone.
 
