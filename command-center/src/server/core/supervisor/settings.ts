@@ -126,10 +126,10 @@ const PLUGIN_CACHE = /\/\.claude\/plugins\/cache\//;
  * plugin copy's `bin/ob` beside its `command-center/` folder, or, for a command center built in a
  * pixie-swe checkout, that checkout's `plugins/ouroboros/bin/ob`. `ob` on the PATH is the last resort.
  */
-export function obCommand(
+export const obCommand = (
   settings: SupervisorSettings,
   from: string = dirname(fileURLToPath(import.meta.url)),
-): string {
+): string => {
   if (settings.ob !== undefined && !PLUGIN_CACHE.test(settings.ob)) return settings.ob;
   for (let dir = from; ; dir = dirname(dir)) {
     const copy = join(dir, "bin", "ob");
@@ -138,4 +138,4 @@ export function obCommand(
     if (existsSync(checkout)) return checkout;
     if (dirname(dir) === dir) return "ob";
   }
-}
+};
