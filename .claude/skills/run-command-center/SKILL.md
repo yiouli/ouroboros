@@ -56,9 +56,15 @@ Each page is saved as a screenshot in `$TMPDIR/run-command-center-shots/` (`sign
 Then the driver blocks two builds on a question: it writes two of ob's work records into the copy, each with an open
 blocker whose question has the options Staging and A copy of production. The first build works in the session the
 Slack step started, and the second in a session nobody has. `blocker.mjs` waits for each build's status message
-(the supervisor posts it at its next snapshot, within a minute), clicks Open on the blocker and Staging in the
-dialog. It screenshots the dialog right after the click, and one and ten seconds after it, and the status message after the dialog closes
-(`slack-blocker-1-now`, `slack-blocker-1-1s`, `slack-blocker-1-10s`, `slack-blocker-1-card`, and the same for `blocker-2`). The driver
+(the supervisor posts it at its next snapshot, within a minute). The first build's blocker is answered from the status
+dashboard: it clicks "Open status dashboard", finds the build's status message there (`slack-dashboard-cards`),
+clicks Open on its blocker and Staging in the dialog on top, and closes the dialog, which must show the dashboard
+again with the blocker "Answered: “Staging”" (`slack-dashboard-back`, `slack-dashboard-answered`). It then opens
+Details and Dive in from the dashboard and closes each back to it (`slack-dashboard-details`,
+`slack-dashboard-after-details`, `slack-dashboard-dive`, `slack-dashboard-after-dive`). The second build's blocker
+is answered on its status message: Open, then Staging in the dialog. Each pick is screenshotted right after the
+click, and one and ten seconds after it (`slack-blocker-1-now`, `slack-blocker-1-1s`, `slack-blocker-1-10s`, and
+the same for `blocker-2`), and each status message after its dialog closes (`slack-blocker-1-card`, `slack-blocker-2-card`). The driver
 then reads each status message's thread with the bot's token, finding the message by its build's id: the first must say "Delivered to the session", the
 second that the pick couldn't reach its session. The first build's session must then have got exactly `Staging` as
 its latest input, read from its transcript, and its status message must show the blocker as `Answered: “Staging”`.

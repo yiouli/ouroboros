@@ -139,6 +139,13 @@ cc sh -c 'printf %s "$2" > "$1/e2e-blocker-$4-1.json" && printf %s "$3" > "$1/e2
   "$(record "e2e-blocker-$NONCE-1" "$SESSION" "$Q1")" "$(record "e2e-blocker-$NONCE-2" "00000000-0000-4000-8000-0000000dead1" "$Q2")" "$NONCE"
 trap 'cc rm -f "$RECORDS/e2e-blocker-$NONCE-1.json" "$RECORDS/e2e-blocker-$NONCE-2.json" > /dev/null 2>&1 || true; cc_slack "$ENV" off > /dev/null || true' EXIT
 echo "blocked builds: e2e-blocker-$NONCE-1 in session $SESSION, e2e-blocker-$NONCE-2 in no session ($RECORDS)"
+# Once both status messages are up, the bot posts the Open status dashboard button under them, the message the
+# command center posts with its morning summary, so the blocker step finds it at the bottom of the conversation.
+posted() { cc sh -c 'curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" "https://slack.com/api/conversations.history?channel=$1&limit=20" | jq -r "[.messages[] | select((.blocks // []) | tostring | contains(\"e2e-blocker-$2-\"))] | length"' _ "$DM" "$NONCE" 2>/dev/null; }
+for _ in $(seq 1 90); do [ "$(posted)" = 2 ] && break; sleep 2; done
+[ "$(posted)" = 2 ] || fail "the supervisor posted no status message for both blocked builds within 3 minutes"
+cc sh -c 'curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" -H "Content-Type: application/json; charset=utf-8" https://slack.com/api/chat.postMessage -d "{\"channel\":\"$1\",\"text\":\"Open status dashboard\",\"blocks\":[{\"type\":\"actions\",\"elements\":[{\"type\":\"button\",\"action_id\":\"cc_dashboard\",\"text\":{\"type\":\"plain_text\",\"text\":\"Open status dashboard\"}}]}]}" | jq -e .ok' _ "$DM" > /dev/null \
+  || fail "the bot couldn't post the Open status dashboard button"
 node .claude/skills/run-command-center/blocker.mjs "$TEAM" "$DM" "$STATE" "$CHANNEL_KIND" "$SHOTS" "$Q1" "$Q2" || fail "the blocker step failed (above)"
 # What the supervisor replied in each status message's thread, read with the bot's token. A status message is found
 # by its build's id, which its Details button holds: an answered blocker may leave the message.

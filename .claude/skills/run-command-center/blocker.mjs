@@ -46,9 +46,9 @@ try {
     console.log(`slack ${name}: picked "Staging" for "${question}"`);
   };
   const dashboard = page.getByRole("dialog").filter({ hasText: "Work overview" });
-  /** Closes the dialog on top, and expects the dashboard under it. */
+  /** Clicks Close on the dialog on top, which Slack draws as the button back to the dialog under it, and expects the dashboard. */
   const backToDashboard = async (name) => {
-    await page.getByRole("dialog").last().getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("dialog").last().locator('[data-qa="wizard_modal_back"]').click();
     await expectShown(dashboard, name, `slack ${name}: closing the dialog didn't show the dashboard again`, 10_000);
     await page.waitForTimeout(1_000);
     await shot(name);
@@ -69,26 +69,38 @@ try {
       continue;
     }
     await shot(`${name}-message`);
-    await page.getByRole("button", { name: "Open status dashboard" }).last().click();
-    // The build's part of the dashboard: the nearest block of it that holds both its blocker and its buttons.
-    const build = dashboard.getByText(question).first().locator('xpath=ancestor::*[.//button[normalize-space()="Details"]][1]');
-    await expectShown(build, "dashboard-cards", `slack dashboard: no "Work overview" with "${question}" and a Details button within 30 s`);
+    // drive.sh had the bot post an Open status dashboard button under the status messages.
+    const open = page.getByRole("button", { name: "Open status dashboard" }).last();
+    await open.scrollIntoViewIfNeeded();
+    await open.click();
+    // The dashboard names each build's blocks after its status message, `<channel>/<ts>~<n>`, so its buttons are found by that name.
+    // Slack marks a block's buttons with its id, not the block itself: the blocker's Open is the nearest button to its text.
+    const blocker = dashboard.getByText(question).first();
+    await expectShown(blocker, "dashboard-cards", `slack dashboard: no "Work overview" with "${question}" within 30 s`);
+    const prefix = await blocker.evaluate((el) => {
+      for (let at = el; at !== null; at = at.parentElement) {
+        const id = at.querySelector("button[data-qa-block-id]")?.getAttribute("data-qa-block-id");
+        if (id) return `${id.split("~")[0]}~`;
+      }
+      return "none~";
+    });
+    const button = (action) => dashboard.locator(`button[data-qa-action-id="${action}"][data-qa-block-id^="${prefix}"]`);
     await page.waitForTimeout(1_000);
     await shot("dashboard-cards");
     console.log(`slack dashboard: shows build ${i + 1}'s status message with its blocker "${question}"`);
-    await build.getByRole("button", { name: "Open", exact: true }).click();
+    await button("cc_action_open").click();
     await pickStaging(name, question);
     await backToDashboard("dashboard-back");
     const answered = dashboard.getByText("Answered: “Staging”");
     await expectShown(answered, "dashboard-answered", "slack dashboard: no \"Answered: “Staging”\" on the dashboard within 30 s");
     await shot("dashboard-answered");
     console.log('slack dashboard: Close on the dialog shows the dashboard again, with the blocker "Answered: “Staging”"');
-    await build.getByRole("button", { name: "Details", exact: true }).click();
+    await button("cc_activity").click();
     await expectShown(page.getByRole("dialog").filter({ hasText: "Completion criteria" }), "dashboard-details", "slack dashboard: Details showed no dialog within 30 s");
     await shot("dashboard-details");
     await backToDashboard("dashboard-after-details");
     console.log("slack dashboard: Details opens on top of the dashboard, and Close returns to it");
-    await build.getByRole("button", { name: "Dive in", exact: true }).click();
+    await button("cc_dive").click();
     await expectShown(page.getByRole("dialog").filter({ hasText: "Live conversation" }), "dashboard-dive", "slack dashboard: Dive in showed no live conversation within 30 s");
     await page.waitForTimeout(2_000);
     await shot("dashboard-dive");
