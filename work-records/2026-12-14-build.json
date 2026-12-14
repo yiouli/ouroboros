@@ -31,7 +31,7 @@
     {
       "id": "C4",
       "text": "Nothing edits an overview message after a snapshot any more: the per-snapshot overview refresh and the stored overview rows are gone from the code, and unit tests cover the button message from both the morning summary and show_overview. Verified by check-command-center's typecheck and tests on the changed packages passing, and by the diff.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -57,5 +57,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T01:20:36.989Z"
+  "updated_at": "2026-12-14T01:21:36.226Z"
 }
