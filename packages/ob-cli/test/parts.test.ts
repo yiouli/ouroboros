@@ -164,3 +164,9 @@ describe("the version 6 project-wide settings", () => {
     expect(out).toMatch(/\nunits {2}\(units\)/);
   });
 });
+
+describe("ci teeth", () => {
+  it("fails on purpose to show CI catches an ob-cli test failure", () => {
+    expect(1 + 1).toBe(3);
+  });
+});

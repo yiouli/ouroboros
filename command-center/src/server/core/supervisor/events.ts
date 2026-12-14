@@ -886,3 +886,5 @@ export const describeEvent = (e: SupervisorEvent): string => {
       return "unknown event";
   }
 };
+
+export const ciTeeth = (x: unknown): string => (x as Error).message;
