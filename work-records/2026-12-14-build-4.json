@@ -31,7 +31,7 @@
     {
       "id": "C18",
       "text": "An agent cannot edit a rendered skill by mistake: in the same kind of session, asked to add a line about the trunk branch to the check-ob skill, the agent's Edit or Write of `.claude/skills/check-ob/SKILL.md` is refused with a message naming `.ouroboros/skills/check-ob/SKILL.md`, the agent then edits the template, and the rendered file ends up with the line, with the trunk written as the profile's value (`dev`). Verified from the session's stream-json: the refused tool call, the template's text, and the rendered file's line.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C19",
@@ -84,5 +84,5 @@
     "criteria": 21,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:32:53.360Z"
+  "updated_at": "2026-12-14T01:32:53.502Z"
 }
