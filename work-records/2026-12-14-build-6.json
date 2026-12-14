@@ -39,12 +39,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Overview data carries each build's status message card: Reports.overview() returns groups of { row, card } with the card read from the stored status message. Done when Reports.test.ts shows a build with a status message gets its card and one without gets null.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Dashboard renders cards and its clicks stack: the Slack messenger draws each card's blocks in the overview modal, reads the clicked build's status message from the block id, pushes Open, Details and Dive in on top, and redraws an open dashboard when a status message it shows is edited. Done when slack-messenger.test.ts covers rendering, the Open click's status message and push, Details push, and the redraw.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "Prove it in Slack: extend the run-command-center driver's blocker step to answer from the dashboard, screenshot each step, and open the PR with the proof.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 5,
-    "tasks": 0
+    "tasks": 3
   },
-  "updated_at": "2026-12-14T07:30:09.913Z"
+  "updated_at": "2026-12-14T07:30:09.981Z"
 }
