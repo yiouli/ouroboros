@@ -53,7 +53,7 @@
     {
       "id": "T1",
       "title": "The command center pushes waiting app settings itself, DMs the owner a /slackauthticket ticket once when the Slack CLI's login lapsed, and finishes the login and push from the code replied in the thread (relay AppSettingsLogin, ChatBridge wiring, unit tests, README)",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -72,5 +72,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:39:29.526Z"
+  "updated_at": "2026-12-14T09:44:12.085Z"
 }
