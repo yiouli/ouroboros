@@ -21,7 +21,7 @@
     {
       "id": "C16",
       "text": "A profile change re-renders every skill that names it: with this repo's templates naming the trunk as `{{profile:source_control.trunk}}`, `ob profile set source_control.trunk main` prints an `updated` line for deploy-ob and source-control, and `git diff .claude/skills` shows only `dev` turned into `main` in those two files' trunk sentences. Setting it back to `dev` leaves `git diff .claude/skills` empty. Verified by the same run, output and diff shown.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C17",
@@ -84,5 +84,5 @@
     "criteria": 21,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:32:53.137Z"
+  "updated_at": "2026-12-14T01:32:53.219Z"
 }
