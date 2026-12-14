@@ -52,19 +52,24 @@
   ],
   "tasks": [
     {
-      "id": "T4",
-      "title": "Quote check: a program prompt of another session counts as the owner's words when the command center's delivery log records it as theirs (without a Re: your blocker line); remove relayedWords and the record fields relayed and session. Done when the engine's quote and record tests for both pass, having failed first.",
-      "state": "done"
+      "id": "T7",
+      "title": "Engine: the quote check reads OB_OWNER_SESSIONS instead of chat.db, with tests",
+      "state": "pending"
     },
     {
-      "id": "T5",
-      "title": "Project manager: the z-project-manager skill gives every owner message as said, and its sync eval gains a scenario where the owner's correction is a Slack reply the command center delivered into the build's session. Done when that scenario passes in the ob service and fails with the trunk's engine.",
-      "state": "done"
+      "id": "T8",
+      "title": "Command center: name the owner's sessions in the project manager's run, with a test",
+      "state": "pending"
     },
     {
-      "id": "T6",
-      "title": "Verify end to end and open the pull request: run ob context record for real in the ob service, run check-ob, open the PR with a Proof section, merge, re-run the checks on main.",
-      "state": "verifying"
+      "id": "T9",
+      "title": "Eval: the reply scenario names the build's session",
+      "state": "pending"
+    },
+    {
+      "id": "T10",
+      "title": "Verify end to end and in the evals, then update the pull request",
+      "state": "pending"
     }
   ],
   "prs": [
@@ -88,7 +93,7 @@
   ],
   "issued": {
     "criteria": 17,
-    "tasks": 6
+    "tasks": 10
   },
-  "updated_at": "2026-12-14T19:08:19.154Z"
+  "updated_at": "2026-12-14T19:08:19.203Z"
 }
