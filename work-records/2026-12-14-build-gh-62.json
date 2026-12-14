@@ -59,11 +59,25 @@
       },
       "opened_at": "2026-12-14T04:24:09.316Z",
       "cleared_at": "2026-12-14T07:33:13.130Z"
+    },
+    {
+      "id": "B2",
+      "needs": "Merge pull request #65 into main yourself on GitHub: https://github.com/yiouli/ouroboros/pull/65 . Then reply \"merged\" so the build re-checks main.",
+      "why": "Your answer was to merge #65 into dev, but dev no longer exists. Pull request #67 landed dev in main and deleted it, the profile's trunk is now main, and GitHub moved #65 onto main. ob's merge guard lets only you merge into main, by hand, so the build's merge was refused. #65 merges cleanly and all four CI checks pass. Until it merges, the build can't do its last step, which re-checks the merged main and runs the lookup there.",
+      "question": {
+        "text": "dev is gone and #65 now targets main, which only you can merge. Will you merge #65 into main on GitHub?",
+        "options": [
+          "I'll merge #65 into main now",
+          "Hold #65 for now"
+        ]
+      },
+      "opened_at": "2026-12-14T07:33:50.257Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 4,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T07:33:13.130Z"
+  "updated_at": "2026-12-14T07:33:50.257Z"
 }
