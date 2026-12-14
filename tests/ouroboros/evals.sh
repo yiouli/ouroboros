@@ -11,11 +11,14 @@
 # short of its pass count gets as many samples again, the call made on all of them.
 # Targets live in tests/ouroboros/skills/<skill>/evals/<target>/ and tests/ouroboros/evals/<target>/.
 # Needs a logged-in Claude Code; makes model calls.
+# Each report folder is also saved to the private results repo, yiouli/ob-eval-results, under evals/<target>/<time>/.
 # This is not the harness: tests/ouroboros/run-all.sh proves scripts and layout, not behavior.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 ENGINE="$REPO/plugins/ouroboros/bin/ob-engine"
+# Every report folder this run writes is saved to the private results repo at the end (lib/save-results.mjs).
+STARTED="$(mktemp)"
 
 # The names asked for (targets or skills), and the flags the engine targets honor.
 names=(); all=0; samples=""; model="${OB_EVAL_MODEL:-sonnet}"; noteeth=0; scenarios=0; broken=0; args=("$@")
@@ -78,4 +81,8 @@ if [ $all = 1 ] || [ ${#plugin_names[@]} -gt 0 ]; then
 else
   plugin_rc=0
 fi
+find "$HERE/.reports" -mindepth 2 -maxdepth 2 -type d -newer "$STARTED" 2>/dev/null | while read -r d; do
+  node "$HERE/lib/save-results.mjs" "$d" "evals/$(basename "$(dirname "$d")")/$(basename "$d")"
+done
+rm -f "$STARTED"
 [ $engine_failed = 0 ] && [ $plugin_rc = 0 ]

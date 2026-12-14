@@ -28,6 +28,7 @@ import { makeJudge } from "./lib/judge.mjs";
 import { limitsFor } from "./lib/limits.mjs";
 import { captureChanges } from "./lib/capture.mjs";
 import { baseTime, packagesAt } from "./lib/packages.mjs";
+import { resultsPath, saveResults } from "../lib/save-results.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CACHE = join(homedir(), ".cache/ob-build-bench");
@@ -104,6 +105,9 @@ for (const c of picked) {
     if (box && !opt.keep) box.stop();
   }
   writeFileSync(join(runDir, "result.json"), JSON.stringify(result, null, 1) + "\n");
+  // Only the results stay on this machine: the checkout goes once changes.patch holds the agent's change.
+  if (!opt.keep) try { rmSync(join(runDir, "repo"), { recursive: true, force: true }); } catch (e) { log(`checkout not removed: ${e.message}`); }
+  saveResults(runDir, resultsPath("build-bench", runDir), { say: log });
   summary.push(result);
   writeFileSync(join(outRoot, "summary.json"), JSON.stringify(summary, null, 1) + "\n");
 }
