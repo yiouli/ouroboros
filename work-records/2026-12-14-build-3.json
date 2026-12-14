@@ -78,7 +78,7 @@
     {
       "id": "T6",
       "title": "T6 Merge, require the four jobs in main's ruleset, retarget/close PRs on dev and #51, delete dev, watch the first deploy on main (C1, C5, C6).",
-      "state": "pending"
+      "state": "done"
     }
   ],
   "prs": [
@@ -105,5 +105,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T04:40:08.248Z"
+  "updated_at": "2026-12-14T04:49:49.482Z"
 }
