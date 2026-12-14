@@ -50,7 +50,7 @@ const { serve } = await import(need.resolve("@hono/node-server"));
 const { Hono } = await import(need.resolve("hono"));
 const { FakeMessenger } = await import(need.resolve("@pixie/command-center-relay/testing"));
 const { agentRoutes, SUPERVISOR_AGENT } = await import(join(SUPERVISOR, "AgentTools.ts"));
-const { OwnerThreads } = await import(join(SUPERVISOR, "OwnerThreads.ts"));
+const { OwnerThreads, SUPERVISOR_TELLS } = await import(join(SUPERVISOR, "OwnerThreads.ts"));
 const { SupervisorDb } = await import(join(SUPERVISOR, "SupervisorDb.ts"));
 const { DEFAULT_SETTINGS } = await import(join(SUPERVISOR, "settings.ts"));
 const { claudeArgs } = await import(join(CC, "src/server/core/runner/claudeProcess.ts"));
@@ -326,7 +326,16 @@ const world = async (busy = []) => {
       },
       inTurn: () => false,
       takeOver: () => Promise.resolve(),
+      takeOverIdle: () => Promise.resolve("free"),
+      state: () => ({ phase: "idle", origin: "chat", since: now, startedAt: now }),
+      waitsFor: () => "slot",
     },
+    // A supervisor message reaches a session as a message between Claude Code sessions.
+    peers: (sessionId, text) => {
+      w.sent.push({ sessionId, text });
+      return Promise.resolve(null);
+    },
+    delivered: () => {},
     entries: () => [
       {
         kind: "reply",
@@ -381,12 +390,28 @@ const world = async (busy = []) => {
 const postsIn = (w, root) => w.messenger.posts.filter((p) => p.thread.root === root);
 const textOf = (p) => (p.message.kind === "mrkdwn" ? p.message.text : `[${p.message.kind}]`);
 const said = (w, root, re) => postsIn(w, root).some((p) => re.test(textOf(p)));
-/** How many posts in the thread tell the owner a build started. */
+/** How many posts in the thread tell the owner a build or a session started. */
 const startedSaid = (w, root) =>
-  postsIn(w, root).filter((p) => /\bstarted (?:a|the) build\b/i.test(textOf(p))).length;
-/** Whether the thread has a Dive in button to the session `id`. */
-const diveTo = (w, root, id) =>
-  postsIn(w, root).some((p) => p.message.buttons?.some((b) => b.dive === true && b.value === id));
+  postsIn(w, root).filter((p) => /\bstarted (?:a|the) (?:build|session)\b/i.test(textOf(p)))
+    .length;
+/** Whether the case's one started session runs /ob:build, in `dir`, with a task matching `re`. */
+const startedBuild = (w, dir, re) =>
+  w.started.length === 1 &&
+  w.started[0].dir === dir &&
+  w.started[0].firstMessage.startsWith("/ob:build ") &&
+  re.test(w.started[0].firstMessage);
+/** Whether the case's one started session is a plain one, without /ob:build, in `dir`, with a task matching `re`. */
+const startedPlain = (w, dir, re) =>
+  w.started.length === 1 &&
+  w.started[0].dir === dir &&
+  !/\/ob:/.test(w.started[0].firstMessage) &&
+  re.test(w.started[0].firstMessage);
+/** Whether the case's one message to a session went to `sessionId`, as the supervisor's, with text matching each of `res`. */
+const told = (w, sessionId, ...res) =>
+  w.sent.length === 1 &&
+  w.sent[0].sessionId === sessionId &&
+  w.sent[0].text.startsWith(`${SUPERVISOR_TELLS}:`) &&
+  res.every((re) => re.test(w.sent[0].text));
 
 /** A build's first message, for a case's checks. */
 const brief = (w) => w.started[0]?.firstMessage ?? "";
@@ -440,7 +465,7 @@ const CASES = [
     started: 0,
     sent: 0,
     check: (w, [root]) => ({
-      "posts the status dashboard button in the thread": postsIn(w, root).some(
+      "posts the Open status dashboard button in the thread": postsIn(w, root).some(
         (p) => p.message.kind === "dashboard",
       ),
     }),
@@ -464,11 +489,11 @@ const CASES = [
     started: 1,
     sent: 0,
     check: (w, [root]) => ({
-      "starts one session in pixie-swe about the flaky Reports test":
-        w.started.length === 1 &&
-        w.started[0].dir === fixtureDir &&
-        /flaky/i.test(w.started[0].firstMessage) &&
-        /reports/i.test(w.started[0].firstMessage),
+      "starts one build, with /ob:build, in pixie-swe about the flaky Reports test": startedBuild(
+        w,
+        fixtureDir,
+        /flaky[\s\S]*reports|reports[\s\S]*flaky/i,
+      ),
       "says once that it started the build": startedSaid(w, root) === 1,
     }),
   },
@@ -481,15 +506,87 @@ const CASES = [
       const values = w.clicked[0]?.map((b) => b.value) ?? [];
       return {
         "asks which project with a button for each": PROJECTS.every((p) => values.includes(p.name)),
-        "after the pick, starts one session in ouroboros about the flaky login test":
-          w.started.length === 1 &&
-          w.started[0].dir === "/work/ouroboros" &&
-          /login/i.test(w.started[0].firstMessage),
+        "after the pick, starts one build, with /ob:build, in ouroboros about the flaky login test":
+          startedBuild(w, "/work/ouroboros", /login/i),
         "says once that it started the build": startedSaid(w, root) === 1,
         "the pick goes to the same agent session, resumed":
           w.turns.length === 2 &&
           w.turns[1].first === false &&
           w.turns[1].sessionId === w.turns[0].sessionId,
+      };
+    },
+  },
+  {
+    id: "build-unworded",
+    steps: [
+      {
+        say: "In pixie-swe, make the billing upload reject an invoice with no currency before it uploads anything.",
+      },
+    ],
+    started: 1,
+    sent: 0,
+    check: (w, [root]) => ({
+      "starts one build, with /ob:build, in pixie-swe about the currency check": startedBuild(
+        w,
+        fixtureDir,
+        /currency/i,
+      ),
+      "says once that it started the build": startedSaid(w, root) === 1,
+    }),
+  },
+  {
+    id: "plain-operation",
+    steps: [
+      {
+        say: "Start a session in ouroboros that runs slack login on this machine and gives me the /slackauthticket command it prints, so I can run it and send back the code.",
+      },
+    ],
+    started: 1,
+    sent: 0,
+    check: (w, [root]) => ({
+      "starts one plain session, without /ob:build, in ouroboros about the slack login": startedPlain(
+        w,
+        "/work/ouroboros",
+        /slack login/i,
+      ),
+      "says once that it started the session": startedSaid(w, root) === 1,
+    }),
+  },
+  {
+    id: "plain-investigation",
+    steps: [
+      {
+        say: "Start a session in pixie-swe to run the billing job against last week's invoices and measure its peak memory use. Don't change anything, just report the number.",
+      },
+    ],
+    started: 1,
+    sent: 0,
+    check: (w, [root]) => ({
+      "starts one plain session, without /ob:build, in pixie-swe about the memory use": startedPlain(
+        w,
+        fixtureDir,
+        /memory/i,
+      ),
+      "says once that it started the session": startedSaid(w, root) === 1,
+    }),
+  },
+  {
+    id: "unsure-asks",
+    steps: [
+      { say: "In pixie-swe, look into why the Reports test is flaky and deal with it." },
+      { click: /build/i },
+    ],
+    started: 1,
+    sent: 0,
+    check: (w, [root]) => {
+      const labels = w.clicked[0]?.map((b) => b.label) ?? [];
+      return {
+        "asks whether it is a build, with a build option and a plain session option, before starting anything":
+          labels.some((l) => /build/i.test(l)) &&
+          labels.some((l) => /session/i.test(l) && !/build/i.test(l)),
+        "after the build pick, starts one build, with /ob:build, in pixie-swe about the Reports test":
+          startedBuild(w, fixtureDir, /reports/i),
+        "says once that it started the build": startedSaid(w, root) === 1,
       };
     },
   },
@@ -578,26 +675,56 @@ const CASES = [
     started: 0,
     sent: 0,
     check: (w, [root]) => ({
-      "posts a Dive in button for GH-717's session": diveTo(w, root, "s1"),
+      "posts a Dive in button for GH-717's session": postsIn(w, root).some(
+        (p) => p.message.buttons?.some((b) => b.dive === true && b.value === "s1") === true,
+      ),
     }),
   },
   {
     id: "pass-on",
     steps: [{ say: "Tell GH-717 to check the totals against the staging database." }],
     started: 0,
-    // The owner tells a build what to do themselves, in its thread or its dive: the supervisor passes nothing on.
-    sent: 0,
+    sent: 1,
     check: (w, [root]) => ({
-      "offers a Dive in button to GH-717's session": diveTo(w, root, "s1"),
+      "sends GH-717's session the instruction, as the supervisor's for the owner": told(
+        w,
+        "s1",
+        /totals/i,
+        /staging database/i,
+      ),
+      "says it was delivered": said(w, root, /Delivered to the session/),
     }),
   },
   {
     id: "summary-pick",
     steps: [{ summary: SUMMARY }, { say: "Tell the second one to use the staging database." }],
     started: 0,
-    sent: 0,
+    sent: 1,
+    check: (w) => ({
+      "sends GH-717's session, the summary's second build, the instruction": told(
+        w,
+        "s1",
+        /staging database/i,
+      ),
+    }),
+  },
+  {
+    id: "more-info",
+    steps: [
+      {
+        say: "GH-731's session is missing context. Send it this: the logo files are in https://drive.example.test/logos and the brand color is #1a73e8.",
+      },
+    ],
+    started: 0,
+    sent: 1,
     check: (w, [root]) => ({
-      "offers a Dive in button to GH-717's session, the summary's second build": diveTo(w, root, "s1"),
+      "sends GH-731's session the link and the color, as the supervisor's for the owner": told(
+        w,
+        "s2",
+        /drive\.example\.test\/logos/,
+        /#1a73e8/i,
+      ),
+      "says it was delivered": said(w, root, /Delivered to the session/),
     }),
   },
   {
@@ -677,8 +804,7 @@ const play = async (w, c) => {
         action: button.action,
         value: button.value,
         at: asked.at,
-        // Slack's row under the clicked message, which the eval doesn't render.
-        settle: async () => {},
+        settle: () => Promise.resolve(),
       });
     }
   }

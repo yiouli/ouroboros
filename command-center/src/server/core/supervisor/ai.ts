@@ -3,10 +3,13 @@
 import { spawn as spawnChild } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { z } from "zod";
+import { isSignedOutResult } from "../../../lib/signed-out/signedOut.ts";
 import { criterionSchema, STAGES, taskSchema } from "./Snapshot.ts";
 
 /** The writer's model; the owner's conversations are the supervisor agent's (GH-1099). */
 export const WRITER_MODEL = "sonnet";
+/** The model of the call that checks Claude Code is signed in again. */
+export const PROBE_MODEL = "haiku";
 
 /** How long one call may run before it counts as failed. */
 export const AI_TIMEOUT_MS = 120_000;
@@ -283,6 +286,39 @@ export const parseOutput = <T>(
     : { ok: false, error: `the reply doesn't fit: ${checked.error.message}` };
 };
 
+/** Whether what a `claude -p --output-format json` call printed says its sign-in was refused. */
+const signedOut = (stdout: string): boolean => {
+  try {
+    const printed: unknown = JSON.parse(stdout);
+    return typeof printed === "object" && printed !== null && isSignedOutResult({ ...printed });
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * One call to the cheapest model with nothing loaded, to learn whether Claude Code is signed in:
+ * true when it answered, false when its sign-in was refused, null for any other failure. A refused
+ * call costs nothing, since the API turns it away before a model runs.
+ */
+export const probeSignIn = async (
+  deps: Pick<AiDeps, "claudeCommand" | "cwd" | "env" | "spawn">,
+): Promise<boolean | null> => {
+  mkdirSync(deps.cwd, { recursive: true });
+  const result = await (deps.spawn ?? spawnClaude)(
+    deps.claudeCommand(),
+    aiArgs(PROBE_MODEL, "Reply with the single word ok."),
+    {
+      cwd: deps.cwd,
+      input: "ok",
+      timeoutMs: AI_TIMEOUT_MS,
+      ...(deps.env === undefined ? {} : { env: deps.env }),
+    },
+  );
+  if (signedOut(result.stdout)) return false;
+  return result.code === 0 && !result.timedOut ? true : null;
+};
+
 /** The prompt shipped next to this module (dist/prompts after the build copies it). */
 export const loadPrompt = (): string =>
   readFileSync(new URL("./prompts/writer.md", import.meta.url), "utf8");
@@ -298,6 +334,8 @@ export type AiDeps = {
   /** The router's prompt, in place of prompts/router.md, for the router eval's teeth. */
   routerPrompt?: () => string;
   log?: (msg: string) => void;
+  /** Told when a call failed because Claude Code is signed out, and when one worked. */
+  signIn?: { failed: () => Promise<void>; worked: () => Promise<void> };
 };
 
 /** The router's model: one label, so the smallest model, answering within seconds. */
@@ -423,8 +461,12 @@ export class Ai {
         : result.code !== 0
           ? `exited ${result.code}: ${result.stderr.trim().slice(0, 300)}`
           : null;
+      if (signedOut(result.stdout)) await this.deps.signIn?.failed();
       const parsed = why === null ? parseOutput(result.stdout, writerOutputSchema) : null;
-      if (parsed?.ok === true) return parsed.value;
+      if (parsed?.ok === true) {
+        await this.deps.signIn?.worked();
+        return parsed.value;
+      }
       log(`[Supervisor] the writer's call ${attempt} of 2 failed: ${why ?? parsed?.error}`);
     }
     return null;

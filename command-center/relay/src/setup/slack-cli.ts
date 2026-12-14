@@ -43,10 +43,10 @@ export async function requireSlackCli(ctx: SetupContext): Promise<SlackCli> {
  * Runs the Slack CLI non-interactively: no update check, no colors, standard input closed. A
  * `SLACK_CONFIG_DIR` (where the CLI keeps its login) is created first: the CLI fails on a missing one.
  */
-export function slack(ctx: SetupContext, cli: SlackCli, args: string[]) {
+export function slack(ctx: SetupContext, cli: SlackCli, args: string[], opts: { cwd?: string } = {}) {
   const configDir = ctx.env.SLACK_CONFIG_DIR;
   if (configDir && !existsSync(configDir)) mkdirSync(configDir, { recursive: true, mode: 0o700 });
-  return ctx.exec(cli.path, [...args, "--skip-update", "--no-color"], { input: "", env: ctx.env, timeoutMs: 120_000 });
+  return ctx.exec(cli.path, [...args, "--skip-update", "--no-color"], { cwd: opts.cwd, input: "", env: ctx.env, timeoutMs: 120_000 });
 }
 
 /** The ticket in `slack login --no-prompt` output (`/slackauthticket <ticket>`). */

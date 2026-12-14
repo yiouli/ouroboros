@@ -41,6 +41,8 @@ const MACHINE_KEY = "machine";
 /** The supervisor's own question to a session opens with this, so the session knows who asks. */
 export const SUPERVISOR_ASKS = "From the command center's supervisor, asking for itself";
 const ASK_TAIL = "Answer in one short paragraph, which the supervisor reads. Then carry on.";
+/** The supervisor's message to a session, on the owner's behalf, opens with this. */
+export const SUPERVISOR_TELLS = "From the command center's supervisor, for the owner";
 
 /**
  * The owner's words as a session gets them: unchanged, after one line naming the blocker they
@@ -527,6 +529,35 @@ export class OwnerThreads {
     return false;
   }
 
+  /**
+   * The supervisor agent's message to the session working on `piece`, on the owner's behalf: an
+   * instruction or more information. Says under `root` whether it was delivered.
+   */
+  async tellSession(message: string, root: string, piece: Piece): Promise<boolean> {
+    const name = dmNameOf(piece);
+    const session = sessionOf(piece);
+    const runner = this.deps.runner;
+    if (session === undefined || runner === undefined) {
+      await this.post(`No session works on ${name}, so I couldn't pass it on.`, root);
+      return false;
+    }
+    const outcome = await deliver(
+      { runner, peers: this.deps.peers, delivered: this.deps.delivered, log: this.deps.log },
+      session.id,
+      `${SUPERVISOR_TELLS}:\n\n${message}`,
+      true,
+    );
+    if (outcome === "sent" || outcome === "queued") {
+      await this.post(`Delivered to the session working on ${name}.`, root);
+      return true;
+    }
+    await this.post(
+      `I couldn't pass it on to the session working on ${name}: ${whyNot(outcome)}.`,
+      root,
+    );
+    return false;
+  }
+
   /** Watches the build `key` reach `point` for the agent of the thread `root`; the watch's id. */
   watch(root: string, key: WorkKey, point: WatchPoint): number {
     return this.deps.db.addWatch(root, key, point, this.now());
@@ -588,15 +619,20 @@ export class OwnerThreads {
   }
 
   /**
-   * Starts a build in the project named `picked`, a session whose first message is `/ob:build <task>`
-   * (GH-37), and posts under `root` that it started, with Dive in; asks which project when none is
-   * named so. The new session's id, or null.
+   * Starts a session in the project named `picked` and posts under `root` that it started, with Dive
+   * in; asks which project when none is named so. A build's first message is `/ob:build <task>`
+   * (GH-37), a plain session's the task alone. The new session's id, or null.
    */
-  async startIn(picked: string, task: string, root: string): Promise<string | null> {
+  async startIn(
+    picked: string,
+    kind: "build" | "session",
+    task: string,
+    root: string,
+  ): Promise<string | null> {
     const projects = this.deps.projects?.() ?? [];
     const startSession = this.deps.startSession;
     if (startSession === undefined || projects.length === 0) {
-      await this.post("No project is set up on this machine, so I can't start a build.", root);
+      await this.post(`No project is set up on this machine, so I can't start a ${kind}.`, root);
       return null;
     }
     const project = projects.find((p) => p.name === picked || p.dir === picked);
@@ -609,18 +645,21 @@ export class OwnerThreads {
     }
     let sessionId: string;
     try {
-      ({ sessionId } = await startSession({ dir: project.dir, firstMessage: `/ob:build ${task}` }));
+      const firstMessage = kind === "build" ? `/ob:build ${task}` : task;
+      ({ sessionId } = await startSession({ dir: project.dir, firstMessage }));
     } catch (error) {
-      await this.post(`I couldn't start the build: ${errorText(error)}.`, root);
+      await this.post(`I couldn't start the ${kind}: ${errorText(error)}.`, root);
       return null;
     }
     const quoted = escapeMrkdwn(task)
       .split("\n")
       .map((l) => `> ${l}`)
       .join("\n");
-    await this.post(`I started a build in *${escapeMrkdwn(project.name)}* with:\n${quoted}`, root, [
-      { action: "dive", label: "Dive in", value: sessionId, dive: true },
-    ]);
+    await this.post(
+      `I started a ${kind} in *${escapeMrkdwn(project.name)}* with:\n${quoted}`,
+      root,
+      [{ action: "dive", label: "Dive in", value: sessionId, dive: true }],
+    );
     return sessionId;
   }
 

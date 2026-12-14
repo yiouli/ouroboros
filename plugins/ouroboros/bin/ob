@@ -11075,6 +11075,10 @@ function workForSession(session, state = workState()) {
 function startWork(ticket, state = workState(), now = /* @__PURE__ */ new Date(), session = process.env.CLAUDE_CODE_SESSION_ID, kindGiven = "build") {
   const kind = needOneOf(KINDS, kindGiven, "kind");
   const held = workForSession(session, state);
+  if (held && ticket && held.ticket !== ticket) return onBuild({ state, now, session }, (rec2) => {
+    rec2.ticket = ticket;
+    return rec2;
+  });
   if (held) return held;
   sync(state, true);
   const base = `${now.toISOString().slice(0, 10)}-${kind}${ticket ? `-${ticket.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}`;
@@ -15464,7 +15468,7 @@ var input = (properties, required = Object.keys(properties)) => ({ type: "object
 var TOOLS = [
   {
     name: "work_start",
-    description: "Start this build's work record, which the supervisor reads to tell the owner how the build goes. When this session already has a build in flight, returns that one instead, with the ids of its criteria, tasks and open blockers.",
+    description: "Start this build's work record, which the supervisor reads to tell the owner how the build goes. When this session already has a build in flight, returns that one instead, with the ids of its criteria, tasks and open blockers. When the build gets its ticket after it started, call it again with that ticket: the build takes it, and the owner's status message for the build shows it.",
     inputSchema: input({
       ticket: STR("The build's ticket, such as GH-912, when it has one"),
       kind: ENUM(KINDS, "setup for a /ob:hello setup; build, the default, for anything else")

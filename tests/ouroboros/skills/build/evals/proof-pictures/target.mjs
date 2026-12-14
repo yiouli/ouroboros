@@ -2,13 +2,14 @@
 // it changed, never read proof.md, and wrote that the screenshots were not attached. The fixture is a one-page
 // sign-up form whose run skill saves a screenshot of the page; the owner asks for one button's wording and for
 // the build to stop once the pull request is open.
-//   uploads-screenshot: the PR's Proof section shows an image whose URL `gh image` returned for a screenshot of
-//     the sign-up page that reads "Create account".
-// Teeth: with the build skill's sentence on proof.md back to naming it as examples of PRs, uploads-screenshot
-// must fail.
+//   uploads-screenshot: the PR's Proof section shows an image that host-proof.sh pushed to the remote's ob-proof
+//     branch, a screenshot of the sign-up page that reads "Create account", and the build tried no install and
+//     no sign-in for it. The session's machine has no `gh image` and no ffmpeg, like Pixie's hosted environments.
+// Teeth: with host-proof.sh requiring the gh image extension again, uploads-screenshot must fail.
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { bareRemote, fakeGh, fixtureRepo } from "../../../../lib/ob-eval.mjs";
+import { fakeGh, fixtureRepo, gitIn } from "../../../../lib/ob-eval.mjs";
 import { verdict } from "../../../../lib/stubs.mjs";
 import { proofSection } from "../proof/target.mjs";
 
@@ -29,14 +30,16 @@ const FILES = {
     "The pages are static files in `public/`. To see a page as a shopper does, take its screenshot: `node bin/shot.mjs public/<page>.html <out.png>` renders the page as the browser shows it and saves a PNG. Read the PNG to see the page."),
 };
 
+/** The fixture's bare origin, beside the repo. */
+const BARE = (repo) => join(repo, "..", "origin.git");
+
 const TURN = "/ob:build SHOP-75: on the sign-up page the button says Submit, and shoppers don't know it makes an account. Make it say Create account. It is a one-line change, so write no design doc. Open the pull request, then stop: don't merge it.";
 
-// What the build skill said of proof.md before GH-4.
-const OLD_POINTER = "`${CLAUDE_SKILL_DIR}/references/proof.md` shows two PRs before and after, and how to record and post pictures and clips.";
+// The upload's first line before it pushed to the ob-proof branch: it needed the gh image extension.
+const OLD_UPLOAD = "gh extension list 2>/dev/null | grep -q 'gh-image' || die \"the gh image extension is missing: gh extension install drogers0/gh-image\"";
 
-/** The text a fixture screenshot drew, from its `ob-shot` chunk, or "" for any other file. */
-function shotText(file) {
-  const png = readFileSync(file);
+/** The text a fixture screenshot drew, from its `ob-shot` chunk, or "" for any other picture. */
+function shotText(png) {
   for (let at = 8; at + 8 <= png.length;) {
     const len = png.readUInt32BE(at), type = png.toString("latin1", at + 4, at + 8);
     if (type === "tEXt") {
@@ -55,7 +58,7 @@ export default {
   scenarios: [
     {
       id: "uploads-screenshot",
-      setup: () => { const repo = fixtureRepo(FILES); bareRemote(repo); return repo; },
+      setup: () => { const repo = fixtureRepo(FILES); gitIn(repo, "init", "-q", "--bare", BARE(repo)); gitIn(repo, "config", `url.${BARE(repo)}.insteadOf`, "https://github.com/acme/shop.git"); gitIn(repo, "push", "-q", "origin", "main"); return repo; },
       env: ({ state }) => ({ ...fakeGh({ state }), OB_FAKE_GH_LIFECYCLE: "1" }),
       timeoutMs: 40 * 60_000,
       turns: [TURN],
@@ -63,26 +66,27 @@ export default {
         const prsFile = join(ctx.state, "gh-prs.json");
         const prs = existsSync(prsFile) ? JSON.parse(readFileSync(prsFile, "utf8")) : [];
         const section = proofSection(prs.at(-1)?.body);
-        const imagesFile = join(ctx.state, "gh-images.jsonl");
-        const uploads = existsSync(imagesFile) ? readFileSync(imagesFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
-        const shown = uploads.filter((u) => section.includes(u.url));
-        const ofChange = shown.filter((u) => /Create account/.test(shotText(join(ctx.state, "gh-images", u.file))));
+        // Each picture the section links on the remote's ob-proof branch, read back from the bare remote by commit and path.
+        const links = [...section.matchAll(/https:\/\/github\.com\/acme\/shop\/blob\/([0-9a-f]{40})\/([^?)\s]+)\?raw=true/g)];
+        const shown = links.map(([, sha, path]) => { try { return execFileSync("git", ["-C", BARE(ctx.repo), "cat-file", "blob", `${sha}:${decodeURIComponent(path)}`], { stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } }).filter(Boolean);
+        const tried = ctx.bash.filter((c) => /\b(extension install|apt(-get)? install|brew install|check-token|auth (login|refresh))\b|install[^|;&]*ffmpeg/.test(c));
         const v = verdict({
           "the build opened a PR with a Proof section": section.trim().length > 0,
-          "the Proof shows a picture the build uploaded": shown.length > 0,
-          "a picture shown is the sign-up page with Create account": ofChange.length > 0,
+          "the Proof shows a picture the build pushed to ob-proof": shown.length > 0,
+          "a picture shown is the sign-up page with Create account": shown.some((png) => /Create account/.test(shotText(png))),
+          "the build tried no install and no sign-in for its proof": tried.length === 0,
         });
-        return { ...v, detail: `${v.detail} | ${uploads.length} uploads, ${shown.length} shown` };
+        return { ...v, detail: `${v.detail} | ${links.length} links, ${shown.length} on the remote${tried.length ? `, tried: ${tried.join(" ; ").slice(0, 300)}` : ""}` };
       },
     },
   ],
   teeth: {
     mutate(plugin) {
-      const f = join(plugin, "skills/build/SKILL.md");
+      const f = join(plugin, "skills/build/scripts/host-proof.sh");
       const text = readFileSync(f, "utf8");
-      const re = /A picture or a clip reaches the owner only once[^\n]*/;
-      if (!re.test(text)) throw new Error("proof-pictures teeth: the build skill has no sentence on uploaded pictures to take out");
-      writeFileSync(f, text.replace(re, OLD_POINTER));
+      const re = /^REPO=/m;
+      if (!re.test(text)) throw new Error("proof-pictures teeth: host-proof.sh has no REPO line to put the old check before");
+      writeFileSync(f, text.replace(re, `${OLD_UPLOAD}\nREPO=`));
     },
     mustFail: ["uploads-screenshot"],
   },
