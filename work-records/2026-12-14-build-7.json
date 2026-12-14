@@ -16,7 +16,7 @@
     {
       "id": "C1",
       "text": "C1 Posting needs no extra tools: with a PATH holding only git, gh and node (no gh image, no ffmpeg), `host-proof.sh shot.png` in a checkout of the public yiouli/ouroboros prints one `![shot.png](https://github.com/yiouli/ouroboros/blob/<sha>/...?raw=true)` line, and curl of that URL answers 200 with image/png. Verified by running it on this machine with the restricted PATH.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -72,5 +72,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T08:09:01.371Z"
+  "updated_at": "2026-12-14T08:16:12.455Z"
 }
