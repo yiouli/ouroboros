@@ -1,0 +1,19 @@
+{
+  "id": "2026-12-14-build-9",
+  "machine": "alienware",
+  "sessions": [
+    "44fff5c7-7251-4dde-8810-40281ce51a63"
+  ],
+  "stage": "understanding",
+  "requirements": "",
+  "designs": [],
+  "criteria": [],
+  "tasks": [],
+  "prs": [],
+  "blockers": [],
+  "issued": {
+    "criteria": 0,
+    "tasks": 0
+  },
+  "updated_at": "2026-12-14T08:33:38.878Z"
+}
