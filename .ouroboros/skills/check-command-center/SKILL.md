@@ -2,17 +2,41 @@
 name: check-command-center
 description: Install, build, lint, format-check, typecheck and test the command center (command-center/ and its relay package), for the whole unit or one file. Use when asked to check, test, lint, typecheck, format or build the command center or its Slack relay, or before pushing a command-center change.
 ---
-| Check | Command | Targeted |
+| Check | Whole: a step of CI's `command-center` job | One file or package: in the Pixie environment |
 | --- | --- | --- |
-| lint | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" command-center -- pnpm --filter @pixie/command-center lint:oxlint` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" command-center -- pnpm --filter @pixie/command-center exec oxlint --ignore-path .gitignore <files>` |
-| format | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" command-center -- pnpm --filter @pixie/command-center lint:oxfmt` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" command-center -- pnpm --filter @pixie/command-center exec oxfmt --ignore-path .gitignore --check <files>` |
-| typecheck | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" command-center -- pnpm --filter "@pixie/command-center..." typecheck` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" command-center -- pnpm --filter <pkg> typecheck` |
-| test | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" command-center -- pnpm --filter "@pixie/command-center..." --no-bail exec vitest run --testTimeout=30000 --maxWorkers=4` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" command-center -- pnpm --filter <pkg> exec vitest run --testTimeout=30000 <files>` |
+| lint | `Lint` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" command-center -- pnpm --filter @pixie/command-center exec oxlint --ignore-path .gitignore <files>` |
+| format | `Format` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" command-center -- pnpm --filter @pixie/command-center exec oxfmt --ignore-path .gitignore --check <files>` |
+| typecheck | `Type check` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" command-center -- pnpm --filter <pkg> typecheck` |
+| test | `Unit tests` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" command-center -- pnpm --filter <pkg> exec vitest run --testTimeout=30000 <files>` |
 
-## Where they run
+The `command-center` job builds the relay package first (step `Build, the relay package first`), then runs the four
+checks, each even after another fails. It takes about 1.5 minutes on GitHub. Each one-file form runs in the
+`command-center` service of this worktree's environment on Pixie's hosted service, in 1 to 4 s once it is up.
 
-The checks run in the command center's service of the repo's one environment on Pixie's hosted service, the
-environment `run-command-center` launches. Each command above starts with that launch, `pixie-env up --wait 1800`,
+## Whole checks: GitHub CI
+
+Each whole check is one step of a job in `.github/workflows/ci.yml`. CI runs every job in parallel on GitHub's
+runners on every pull request (drafts too), on every push to main and by hand, so a whole check loads neither this
+machine nor Pixie. main's ruleset requires all four jobs (`unit`, `docker-e2e`, `ob`, `command-center`) to pass
+before a merge. CI checks what is pushed, never the worktree, so commit and push first. From the worktree root:
+
+```bash
+B="$(git branch --show-current)"
+git push -u origin "$B"
+# A pull request for the branch starts CI on each push. Without one, start it by hand:
+gh workflow run ci.yml --ref "$B"
+sleep 5; id="$(gh run list --workflow ci.yml --branch "$B" -L 1 --json databaseId -q '.[0].databaseId')"
+gh run watch "$id" --interval 30 --exit-status > /dev/null; echo "exit $?"   # waits for every job
+gh run view "$id" --json jobs -q '.jobs[] | select(.name=="command-center") | .steps[] | "\(.conclusion)  \(.name)"'
+gh run view "$id" --log-failed   # the output of each failing step
+```
+
+With a pull request open, `gh pr checks --watch` waits for the same jobs and names each one's state.
+
+## One file or package: the Pixie environment
+
+The one-file forms run in the command center's service of the repo's one environment on Pixie's hosted service, the
+environment `run-command-center` launches. Each one-file form above starts with that launch, `pixie-env up --wait 1800`,
 which finds the environment already up and changes nothing, then runs the check with `pixie-env exec` in the
 `command-center` service. The environment stays up afterwards, as `run-command-center` leaves it; take it down only
 as that skill says.
@@ -26,7 +50,7 @@ command center imports. Inside the service, commands run as root in `/repo/comma
 
 From the worktree root, with the environment up, each targeted form takes 1 to 4 s. `<files>` are paths inside the
 package, such as `src/server/hono/routes/authRoutes.ts`, and `<pkg>` is `@pixie/command-center` or
-`@pixie/command-center-relay`. The bundle check has no narrower form: its targeted form is the whole check.
+`@pixie/command-center-relay`. The bundle check runs only in CI's `ob` job, which builds every bundle.
 
 ```bash
 E="$(pixie-env status | awk 'NR==1{print $1}')"
@@ -52,28 +76,12 @@ The package's own `CLAUDE.md` also asks for `pnpm gatecheck check` (the same fou
   (or `ECONNREFUSED`) from any `pixie-env` command is the hosted service, not the check. It came back within
   three minutes; run the check again once `pixie-env ls` answers.
 
-## Failing on main today
+## On main today
 
-- **lint**: 9 errors and about a dozen warnings, mostly in tests: `require-await` in
-  `src/server/core/chat/ArchiveClicks.test.ts` and `SessionBrowser.test.ts`, `no-unsafe-assignment` in
-  `SessionRunnerService.test.ts`, `unbound-method` in `SearchDialog.archived.test.tsx`, an unused parameter in
-  `useIsMobile.test.tsx`, and an unused `oxlint-disable` directive in `src/server/core/search-index/SearchIndex.ts`.
-- **format**: 12 files need `oxfmt`, among them `src/server/core/chat/ArchiveClicks.ts`,
-  `src/server/core/events/services/fileWatcher.ts` and two migration `snapshot.json` files.
-- **typecheck**: at commit 8ff7e5af, in the environment, the command center's `tsgo --noEmit` fails with 31
-  errors: implicit `any` parameters in `src/web/app/projects/[projectId]/work/WorkRecordPage.tsx`, `context/AreaPage.tsx`
-  and `context/ContextTab.tsx`, `Property 'context'` and `'work'` missing on the API client in `context/queries.ts`,
-  a parameter property that `erasableSyntaxOnly` refuses in `src/server/core/project-pages/ProjectReader.ts`, and one
-  missing prop in `MobileSidebar.tsx`. The relay package's typecheck passes.
-- **bundle**: fails in the environment before it compares anything, with `fatal: not a git repository`: the
-  image holds no `.git`, and the check lists the web app's inputs with `git ls-files`. On a branch it fails anyway
-  until the bundle is rebuilt, which the bundles workflow does after the merge.
+Every job of CI passed on main on 2026-12-14 (runs 49336608555 and 49338094446), so a red CI job is your change, or a flaky test the job's log names.
 
 ## Gotchas
 
-- **CI runs no check for the command center.** The bundles workflow (`.github/workflows/bundles.yml`) rebuilds
-  the bundle in `plugins/ouroboros/command-center/` after a merge. A red lint, format or type check never blocks a
-  merge, which is how the findings above piled up.
 - **`pnpm -r` stops at the first failing package.** The relay package's tests run before the command center's,
   so without `--no-bail` a relay failure hides whether the command center's 1,595 tests pass.
 - **Under load the tests time out, not fail.** With vitest's defaults the relay's `launch.test.ts`,

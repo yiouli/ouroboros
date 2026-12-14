@@ -2,28 +2,51 @@
 name: check-ob
 description: Build, typecheck, test and bundle-check the ob unit (the Ouroboros Claude Code plugin in plugins/ouroboros, the ob command in packages/ob-cli and ob-engine in packages/ouroboros-engine). Use when asked to test, typecheck, lint, check or rebuild ob, ob-cli, ob-engine or the plugin's bundles, to run one ob test file, or before pushing a change to them.
 ---
-| Check | Command | Targeted |
+| Check | Whole: a step of CI's `ob` job | One file or package: in the Pixie environment |
 | --- | --- | --- |
-| typecheck | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" ob -- pnpm --filter @pixie/ob-cli --filter @pixie/ouroboros-engine typecheck` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" ob -- pnpm --filter <pkg> typecheck` |
-| test | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" ob -- pnpm --filter @pixie/ob-cli --filter @pixie/ouroboros-engine --no-bail exec vitest run` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" ob -- pnpm --filter <pkg> exec vitest run <files>` |
-| bundle | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" ob -- pnpm --filter @pixie/ob-cli --filter @pixie/ouroboros-engine --no-bail bundle:check` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" ob -- pnpm --filter <pkg> bundle:check` |
+| typecheck | `Type check` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" ob -- pnpm --filter <pkg> typecheck` |
+| test | `Unit tests` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" ob -- pnpm --filter <pkg> exec vitest run <files>` |
+| bundle | `The bundles build and run standalone` | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" ob -- pnpm --filter <pkg> bundle:check` |
+| harness | `The plugin's lint, validation and hermetic suites` (`tests/ouroboros/run-all.sh`) | none: CI only |
 
-## Run (agent path)
+The `ob` job takes about 2 minutes on GitHub and runs every step even after one fails. Each one-file form runs in
+the `ob` service of this worktree's environment on Pixie's hosted service, in seconds once the environment is up.
 
-ob's checks run in this worktree's environment on Pixie's hosted service, in its compose service `ob`, the one
-the run-ob skill launches. CI runs no job for this unit, so the checks are the packages' own scripts. The `ob`
+## Whole checks: GitHub CI
+
+Each whole check is one step of a job in `.github/workflows/ci.yml`. CI runs every job in parallel on GitHub's
+runners on every pull request (drafts too), on every push to main and by hand, so a whole check loads neither this
+machine nor Pixie. main's ruleset requires all four jobs (`unit`, `docker-e2e`, `ob`, `command-center`) to pass
+before a merge. CI checks what is pushed, never the worktree, so commit and push first. From the worktree root:
+
+```bash
+B="$(git branch --show-current)"
+git push -u origin "$B"
+# A pull request for the branch starts CI on each push. Without one, start it by hand:
+gh workflow run ci.yml --ref "$B"
+sleep 5; id="$(gh run list --workflow ci.yml --branch "$B" -L 1 --json databaseId -q '.[0].databaseId')"
+gh run watch "$id" --interval 30 --exit-status > /dev/null; echo "exit $?"   # waits for every job
+gh run view "$id" --json jobs -q '.jobs[] | select(.name=="ob") | .steps[] | "\(.conclusion)  \(.name)"'
+gh run view "$id" --log-failed   # the output of each failing step
+```
+
+With a pull request open, `gh pr checks --watch` waits for the same jobs and names each one's state.
+
+## One file or package: the Pixie environment
+
+The one-file forms run in this worktree's environment on Pixie's hosted service, in its compose service `ob`, the one
+the run-ob skill launches. The `ob`
 image holds the repo at `/repo` with pnpm and both packages' dependencies installed
-(`packages/ob-cli/env/Dockerfile`), so nothing is installed or built on this machine. Each command above starts
+(`packages/ob-cli/env/Dockerfile`), so nothing is installed or built on this machine. Each one-file form above starts
 with the launch, `pixie-env up --wait 1800`, which takes about 7 s when the environment is already up and current,
 and many minutes when the `ob` image has to rebuild. Run them from the worktree root:
 
-1. Typecheck: the typecheck command above. One package's targeted form takes about 2 s and prints only
+1. Typecheck: one package's form takes about 2 s and prints only
    `$ tsc -p tsconfig.json --noEmit` when it passes.
-2. Tests: the test command above, both packages' whole vitest suites (ob-cli 50 files, the engine 39). Each
-   package ends with `Test Files … passed` and a `Tests … passed` line. One file, with its path relative to the
+2. Tests: each package ends with `Test Files … passed` and a `Tests … passed` line. One file, with its path relative to the
    package: `<launch> && pixie-env exec <env> ob -- pnpm --filter @pixie/ob-cli exec vitest run test/parts.test.ts`
    (11 tests in 4 s), or `--filter @pixie/ouroboros-engine … test/rows.test.ts` (14 tests in 2 s).
-3. Bundle check: the bundle command above, about 3 s for each package. It rebuilds `plugins/ouroboros/bin/ob` and
+3. Bundle check: about 3 s for each package. It rebuilds `plugins/ouroboros/bin/ob` and
    `bin/ob-engine` into a temp file, fails with `… is stale or missing` when they differ from what is committed,
    then runs the committed bundle from a folder with no `node_modules`. It passes with
    `bundle up to date and runs standalone (602 KiB)` for ob-cli and `bundle up to date; runs standalone (800 KiB)`
@@ -36,19 +59,9 @@ which the bundles workflow (`.github/workflows/bundles.yml`) rebuilds and commit
 don't commit `plugins/ouroboros/bin/` with the change. On a branch the bundle check fails until the bundles are
 rebuilt, so run it after the run-ob skill's Build command, to see the bundles still build and run standalone.
 
-## What fails on the trunk today
+## On main today
 
-Checked on this machine on 2026-12-01, before the checks moved to the environment, so a red run of these is not
-your change:
-
-- **Seven tests failed**: in ob-cli, `cli.test.ts` (an `--unconfirmed` design.yaml line in `profile context hello`),
-  `context.test.ts` (`fieldsFor hello` lacks `source_control.commit.types`), `profile-live.test.ts` (migrate
-  leaves schema 3, expected 6) and `queue.test.ts` (no "waiting for a held build" line); in the engine,
-  `context/area`, `context/index` and `context/open`, and `context/repo.test.ts` errors at load because it copies
-  the repo's own `.ouroboros/` profile, which this branch does not track.
-- **The bundle check failed on both bundles in a worktree on this machine** only because of the `node_modules`
-  path esbuild writes into the bundles' comments. In the environment, where `node_modules` sits at `/repo`, both
-  bundle checks pass.
+Every job of CI passed on main on 2026-12-14 (runs 49336608555 and 49338094446), so a red CI job is your change, or a flaky test the job's log names.
 
 ## Not checks
 
