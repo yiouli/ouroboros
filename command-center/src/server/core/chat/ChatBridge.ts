@@ -446,6 +446,8 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           directMessage: (m) => {
             // The code Slack gave for the Slack CLI's login, replied in the thread that asked for it.
             if (appSettings.takes(m.thread.root)) {
+              // Handled here, so the supervisor's catch-up after a reconnect doesn't answer it too.
+              supervisorDb.markHandled(m.at.id, m.thread.root ?? null, Date.now());
               void appSettings.reply(m.text).catch(report("finishing the Slack CLI's login"));
               return;
             }
