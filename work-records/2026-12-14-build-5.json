@@ -43,7 +43,7 @@
     {
       "id": "T6",
       "title": "T1 Profile setting and hook wording: `queue.commands` describes commands that interfere with another run, and the hook's refusal says so instead of citing the machine's memory; this repo's `queue.commands` becomes empty. Done when queue-hook unit tests pass in the ob service and C1's hook payloads exit 0 on this machine.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T7",
@@ -83,5 +83,5 @@
     "criteria": 11,
     "tasks": 9
   },
-  "updated_at": "2026-12-14T05:03:46.775Z"
+  "updated_at": "2026-12-14T05:03:51.266Z"
 }
