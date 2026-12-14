@@ -39,11 +39,11 @@ Deploying ob and the command center means committing rebuilt bundles to `main`, 
 serves. `.github/workflows/bundles.yml` now starts on `workflow_run` of `ci` completing on `main`, and only when
 that run passed:
 
-1. It checks out the commit ci tested (`workflow_run.head_sha`).
-2. When `main` has moved past that commit, it stops: the newer commit's own ci run deploys it, so a deploy
-   never ships sources ci has not passed.
-3. Otherwise it rebuilds every bundle, checks they run standalone, and pushes `chore(bundles): rebuild from
-   <sha>` with the deploy key that main's ruleset lets through. Up-to-date bundles push nothing.
+1. It checks out the commit ci tested (`workflow_run.head_sha`), rebuilds every bundle and checks they run
+   standalone. Up-to-date bundles push nothing.
+2. It pushes `chore(bundles): rebuild from <sha>` on top of that commit, with the deploy key that main's ruleset
+   lets through. When `main` has moved past the tested commit the push is refused, and the run stops: the newer
+   commit's own ci run deploys it, so a deploy never ships sources ci has not passed or overwrites newer bundles.
 
 The rebuild commit starts ci again (a deploy-key push starts workflows); that run finds the bundles current, so
 the chain ends there. A red ci on `main` holds every deploy until a fix merges.
