@@ -17,7 +17,7 @@
     {
       "id": "C9",
       "text": "Signed-out direct message: in the test copy on Pixie, with Claude Code's sign-in made to be refused, the copy's owner (the Slack test user) starts a chat in the web app. Within 10 minutes the bot's direct messages hold one new message that says Claude Code is signed out on the copy's machine, naming it, and asks the owner to run `claude auth login` there. Verified by reading the direct messages with the bot's token, and a screenshot as the test user sees them.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C10",
@@ -98,5 +98,5 @@
     "criteria": 16,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:51:27.981Z"
+  "updated_at": "2026-12-14T02:51:28.085Z"
 }
