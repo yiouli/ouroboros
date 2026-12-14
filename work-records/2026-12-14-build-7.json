@@ -36,7 +36,7 @@
     {
       "id": "C5",
       "text": "C5 The ob unit's checks still pass: the build skill's rules suite (tests/ouroboros/skills/build/run.sh) passes with the new tool names.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -72,5 +72,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T08:16:12.480Z"
+  "updated_at": "2026-12-14T08:16:12.506Z"
 }
