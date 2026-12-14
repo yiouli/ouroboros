@@ -15,29 +15,39 @@
   ],
   "criteria": [
     {
-      "id": "C6",
-      "text": "A Slack reply the command center passed into another session can be quoted. In the ob service of this worktree's Pixie environment, a build session's transcript holds the owner's reply as a program prompt, and a command center state folder's chat.db records that delivery (origin chat). Running the real `ob context record` from a different session, with a node whose `said` is a sentence of the reply, prints \"recorded 1 node and 0 links\", and the node is in the environment's graph. The same holds for a reply that opens with the \"Re: your blocker\" line, quoting the owner's sentence.",
-      "status": "passed"
+      "id": "C11",
+      "text": "ob context record accepts a quote of the owner's Slack reply in a build session the command center names in OB_OWNER_SESSIONS, from another session, and the words after a 'Re: your blocker' line: engine unit tests and the end-to-end record run in the Pixie environment",
+      "status": "pending"
     },
     {
-      "id": "C7",
-      "text": "Everything else a program submitted in another session stays refused. In the same setup, `ob context record` refuses, with \"nothing was written: ... no session of this project holds ...\" and exit 1: a sentence of a program prompt the delivery log doesn't record; one the log records only as the supervisor's; the \"Re: your blocker\" line's question; and the reply itself when chat.db is absent.",
-      "status": "passed"
+      "id": "C12",
+      "text": "ob context record still refuses a program prompt in an unnamed session, the supervisor's own message, the blocker line's question, and a judge's copy in another session: engine unit tests and the end-to-end record run",
+      "status": "pending"
     },
     {
-      "id": "C8",
-      "text": "The relay session test is gone. `packages/ouroboros-engine/src/graph/quotes.ts` holds no `relayedWords` and no relay sessions folder; `ob context record` with a node field `relayed` or a document field `session` says record doesn't know that field and writes nothing; the z-project-manager skill no longer mentions `relayed` and tells the agent to give the owner's words as `said`.",
-      "status": "passed"
+      "id": "C13",
+      "text": "The relay session test is gone, and a document with the old relayed or session field is refused: unit tests and the end-to-end record run",
+      "status": "pending"
     },
     {
-      "id": "C9",
-      "text": "The project manager quotes a passed-on Slack reply end to end. A new scenario of the z-project-manager sync eval, where the owner's correction reached the build as a Slack reply the command center delivered into the build's session, passes in the ob service: the project manager, in its own session, records an owner's-words node whose `said` holds the reply's words, and the owner's decision rests on it. The same scenario fails with the trunk's engine.",
-      "status": "passed"
+      "id": "C14",
+      "text": "The command center names the sessions the owner's words came from when it runs the project manager: ownerSessions unit test and the spawn in ChatBridge.ts, with the command center's checks passing",
+      "status": "pending"
     },
     {
-      "id": "C10",
-      "text": "ob's checks pass: check-ob's typecheck and bundle check pass, and its test suites show no failure beyond those check-ob lists as failing on the trunk.",
-      "status": "passed"
+      "id": "C15",
+      "text": "The project manager records a Slack reply passed into the build's session as the owner's quoted words: the sync eval's reply scenario passes, and the whole sync eval passes with its teeth",
+      "status": "pending"
+    },
+    {
+      "id": "C16",
+      "text": "The engine never reads the command center's chat.db: no chat.db or sqlite reference in the engine source or bundle",
+      "status": "pending"
+    },
+    {
+      "id": "C17",
+      "text": "CI passes on the pull request: command-center, docker-e2e, ob and unit",
+      "status": "pending"
     }
   ],
   "tasks": [
@@ -77,8 +87,8 @@
     }
   ],
   "issued": {
-    "criteria": 10,
+    "criteria": 17,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T19:08:19.125Z"
+  "updated_at": "2026-12-14T19:08:19.154Z"
 }
