@@ -72,7 +72,7 @@ rules_suite lanes "$L" "An activity starts only when the one before it is workin
   "OB_ACCESS_DETACH=1" "ob queue run --label" "Fix it now" "leave out an option whose step isn't" \
   "Never search outside the worktree and the main checkout" "Never prove another command in place of the one the repo runs because its program is missing" || fails=$((fails + 1))
 # The skills guide keeps the header boundary and the run-skill generator's rules.
-rules_suite skills "$(dirname "$S")/references/skills.md" "Write a new skill without the markers" "An existing skill is refined, never rewritten" \
+rules_suite skills "$(dirname "$S")/references/skills.md" "A template never copies a profile" "An existing skill is refined, never rewritten" \
   "The procedure never restates a fact" "The driver is the deliverable." "Every code block is a command you ran in this sitting" || fails=$((fails + 1))
 # The survey finds parts in any layout and says which activities apply to each.
 rules_suite survey "$(dirname "$S")/references/survey.md" "A unit is what ships on its own" "go.work" "Cargo workspace" \

@@ -26,6 +26,8 @@ want = sorted([
     ("SessionEnd", "", OB + "ingest", False),
     ("PreToolUse", "Bash|AskUserQuestion|mcp__.*github.*|mcp__.*[Ss]lack.*", OB + "prose-guard", False),
     ("PreToolUse", "Bash", OB + "queue", False),
+    ("PreToolUse", "Edit|Write|MultiEdit", OB + "skills", False),
+    ("PostToolUse", "Edit|Write|MultiEdit", OB + "skills", False),
     ("Stop", "", 'node "${CLAUDE_PLUGIN_ROOT}/hooks/keep-working.mjs"', False),
     ("SessionStart", "startup|resume|clear|compact", OB + "practices", False),
     ("SessionStart", "", OB + "services", False),
