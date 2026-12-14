@@ -37,7 +37,7 @@
     {
       "id": "C5",
       "text": "C5 Supervisor message, mid-turn elsewhere (GH-59-D6): goes as a message between sessions without asking and without stopping the other process. Verified by unit test with the runner's agent listing faked, and from the real run if the set-up allows.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C6",
@@ -83,5 +83,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T03:31:15.545Z"
+  "updated_at": "2026-12-14T03:31:15.569Z"
 }
