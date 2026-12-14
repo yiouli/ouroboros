@@ -16,7 +16,7 @@
     {
       "id": "C6",
       "text": "Brief after a discussion: in the supervisor eval (a real supervisor session on fake Slack), three cases end a discussion with a short or project-only reply: options then \"yes, go with option 2\" (GH-812, src/billing/upload.ts, a runbook link); the supervisor's own log findings then a request (ledger lock timeout in logs/billing.log); the same with a project picked by button. The one build started gets a brief holding the ticket, file, link, chosen option, and the supervisor's findings. Each passes 3 of 3 samples. Trunk's instructions are run on the same cases and their result reported as is (the eval may not reproduce the owner's fragment in short threads).",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C7",
@@ -62,5 +62,5 @@
     "criteria": 10,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:44:44.516Z"
+  "updated_at": "2026-12-14T09:44:49.769Z"
 }
