@@ -72,7 +72,7 @@
     {
       "id": "T10",
       "title": "T-a Remove ob's queue: queue.ts, ob queue, the queue hook, access waits, the command center's queue routes and service, schema v9 migration dropping queue.commands; envd config gets its own file lock; env proof gets a unique name. Tests first. (C12, C20)",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T11",
@@ -124,5 +124,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T07:26:42.928Z"
+  "updated_at": "2026-12-14T07:26:42.954Z"
 }
