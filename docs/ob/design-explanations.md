@@ -11,12 +11,12 @@ flowchart LR
     B5["PR ready"] -->|"brief + diff"| X
     B3 -.->|"carries on at once"| B4["Tasks, building"]
   end
-  subgraph any["Any session"]
-    Q["Owner asks why"] --> A["Answer in the reply<br/>(picture first)"]
+  subgraph any["Any session (the practices)"]
+    Q["Owner asks why"] --> A["Answer in the reply<br/>(table or example first)"]
     A -.->|"too big for a reply"| X
   end
   X["design-explainer agent<br/>(background)"] -->|"ob records save"| R[("ob-records<br/>docs/&lt;area&gt;/")]
-  R -->|"work_design URL"| S["Supervisor's Slack report<br/>and dashboard"]
+  X -->|"work_design"| S["Supervisor's Slack report<br/>and dashboard"]
   R -->|"Design: link"| P["PR description"]
 ```
 
@@ -47,7 +47,8 @@ design: |
 ```
 
 The agent reads the request, the work record (`ob work get`), the project's context (`ob context
-context`) and the diff, then writes both files and returns their URLs.
+context`) and the diff, then writes both files, records the change doc with `work_design` itself, and returns their URLs.
+The build's own steps stay the same whether the agent finishes early, late or never.
 
 ## How it explains
 
@@ -75,5 +76,7 @@ Prose holds only what a picture can't: a reason, a risk, what is not proven.
   if the docs need it.
 - **Two files.** The lasting doc answers "what is it"; reading it from a pile of change docs plus the
   code invites misreading. The change doc answers "what do I decide now".
+- **The rule for a "why" is in the practices.** Every session gets the practices; sessions asked
+  "why" did not load a skill for it on their own.
 - **No bookkeeping.** The context graph records the build's decisions and reasons from its sessions on
   its own, so nothing is written for the explainer's sake.
