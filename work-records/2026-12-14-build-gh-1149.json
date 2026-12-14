@@ -37,7 +37,7 @@
     {
       "id": "C14",
       "text": "After the abandoned-request run in the hosted environment, the session's page shows no question dialog and /api/claude-code/pending-question-requests lists none for the session; on trunk's code the dialog stays. A lifecycle unit test shows a request closed with no answer removes the web app's pending copy, and it fails on trunk's code.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -55,5 +55,5 @@
     "criteria": 14,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T21:21:35.936Z"
+  "updated_at": "2026-12-14T21:21:36.130Z"
 }
