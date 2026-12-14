@@ -7,9 +7,7 @@ can correct: GH-69-D3 to GH-69-D5.
 
 `/ob:hello` adds each unit's heavy whole-check commands to the profile's `queue.commands`. The queue hook then
 makes every matching command wait its turn on the machine. That caps the machine's resource use, which ob
-doesn't do (HELLO-R51). On a project whose heavy work runs in the hosted environment, it also approves local
-runs that belong there. On 2026-12-13 a build ran `pnpm install` and `tests/ouroboros/evals.sh` on the owner's
-machine through `ob queue run`, and helped stall it.
+doesn't do (HELLO-R51). The queue exists to keep runs that would interfere with each other apart (HELLO-R50).
 
 ## Design
 
