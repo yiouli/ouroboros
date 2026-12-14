@@ -21,7 +21,7 @@
     {
       "id": "C2",
       "text": "Clearly non-build work starts a plain session: the eval cases plain-operation (run slack login and hand back the /slackauthticket command) and plain-investigation (measure the billing job's peak memory, change nothing) each start exactly one session whose first message has no '/ob:', in 3 of 3 samples.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -67,5 +67,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:41:59.674Z"
+  "updated_at": "2026-12-14T10:00:06.001Z"
 }
