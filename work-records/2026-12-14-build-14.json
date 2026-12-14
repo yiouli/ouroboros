@@ -43,7 +43,7 @@
     {
       "id": "T2",
       "title": "T2 Step 8 in the build skill, with the rules suite lines and the cleanup eval (seen failing without the step, its teeth); proves C3. Depends on T1.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T3",
@@ -57,5 +57,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T08:58:30.887Z"
+  "updated_at": "2026-12-14T08:58:30.913Z"
 }
