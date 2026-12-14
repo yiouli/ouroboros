@@ -53,7 +53,7 @@
     {
       "id": "T3",
       "title": "Prove it in Slack: extend the run-command-center driver's blocker step to answer from the dashboard, screenshot each step, and open the PR with the proof.",
-      "state": "pending"
+      "state": "verifying"
     }
   ],
   "prs": [],
@@ -62,5 +62,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T08:19:55.916Z"
+  "updated_at": "2026-12-14T08:19:55.947Z"
 }
