@@ -27,7 +27,7 @@
     {
       "id": "C3",
       "text": "C3 Supervisor message, idle elsewhere: the supervisor asks a session (ask_session from the test user's DM) that an idle other process runs. The other process is stopped, the command center resumes the session, and its transcript gets the question inside a cross-session-message; the thread says it was delivered. Verified from the transcript, `claude agents --json` and the Slack thread.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -83,5 +83,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T03:31:15.497Z"
+  "updated_at": "2026-12-14T03:31:15.521Z"
 }
