@@ -2,11 +2,9 @@
 // the project, or the command center passed them into one as the owner's Slack reply. Claude Code's
 // session files are written under a test CLAUDE_CONFIG_DIR, with the shape Claude Code writes and made-up sentences.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { personSaid } from "../../src/graph/quotes.ts";
 
@@ -97,7 +95,7 @@ function project(repo = false): string {
 function said(root: string, quote: string, env: NodeJS.ProcessEnv = {}): boolean {
   const base: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: NOWHERE, HOME: NOWHERE };
   delete base.CLAUDE_CODE_SESSION_ID;
-  delete base.PIXIE_RELAY_STATE_DIR;
+  delete base.OB_OWNER_SESSIONS;
   return personSaid({ root, cwd: root, env: { ...base, ...env } }, quote);
 }
 
@@ -270,49 +268,32 @@ describe("the sessions it reads", () => {
 describe("an owner's Slack reply the command center passed into a session", () => {
   const reply = "Keep the shelf to twenty items a page.\nAnd no paging controls yet.";
   const words = "Keep the shelf to twenty items a page.";
-  /** A command center state folder whose chat.db records each delivery, as `ChatDb.recordDelivery` writes it. */
-  function delivered(rows: { session: string; text: string; origin: string }[]): string {
-    const state = realpathSync(mkdtempSync(join(tmpdir(), "ob-cc-state-")));
-    const db = new DatabaseSync(join(state, "chat.db"));
-    db.exec("CREATE TABLE deliveries (session_id TEXT NOT NULL, entry_uuid TEXT, text_hash TEXT NOT NULL, delivered_at INTEGER NOT NULL, origin TEXT NOT NULL DEFAULT 'chat')");
-    for (const r of rows) db.prepare("INSERT INTO deliveries VALUES (?, NULL, ?, ?, ?)").run(r.session, createHash("sha256").update(r.text.trim()).digest("hex"), Date.parse(at(1)), r.origin);
-    db.close();
-    return state;
-  }
 
-  it("holds the owner's words in a session other than the check's, once the command center's log records them as the owner's", () => {
+  it("holds the owner's words in a session the command center names, from any session", () => {
     const root = project();
     const config = keeps(root, { [S1]: [typed(1, "Build the shelf."), assistant(2, "Building."), submitted(3, reply)] });
-    for (const origin of ["chat", "owner"]) {
-      const state = delivered([{ session: S1, text: reply, origin }]);
-      expect(said(root, words, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: state })).toBe(true);
-      expect(said(root, words, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: state, CLAUDE_CODE_SESSION_ID: S2 })).toBe(true);
-    }
+    expect(said(root, words, { CLAUDE_CONFIG_DIR: config, OB_OWNER_SESSIONS: S1 })).toBe(true);
+    expect(said(root, words, { CLAUDE_CONFIG_DIR: config, OB_OWNER_SESSIONS: ` ${S2} , ${S1} `, CLAUDE_CODE_SESSION_ID: S3 })).toBe(true);
   });
 
   it("holds the owner's words after the line that names the blocker they answer, and not that line", () => {
     const root = project();
     const question = "Which page size should the shelf use?";
-    const text = `Re: your blocker "${question}":\n\n${reply}`;
-    const config = keeps(root, { [S1]: [submitted(1, text)] });
-    const state = delivered([{ session: S1, text, origin: "owner" }]);
-    expect(said(root, words, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: state })).toBe(true);
-    expect(said(root, question, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: state })).toBe(false);
+    const config = keeps(root, { [S1]: [submitted(1, `Re: your blocker "${question}":\n\n${reply}`)] });
+    expect(said(root, words, { CLAUDE_CONFIG_DIR: config, OB_OWNER_SESSIONS: S1 })).toBe(true);
+    expect(said(root, question, { CLAUDE_CONFIG_DIR: config, OB_OWNER_SESSIONS: S1 })).toBe(false);
   });
 
-  it("never holds them in a program's prompt the log doesn't record as the owner's words for that session", () => {
+  it("never holds them in a session the command center doesn't name, nor in the supervisor's own message", () => {
     const root = project();
-    const config = keeps(root, { [S1]: [submitted(1, reply)], [S3]: [submitted(2, `You judge the owner's message:\n${reply}`)] });
-    for (const rows of [
-      [],
-      [{ session: S1, text: reply, origin: "supervisor" }],
-      [{ session: S2, text: reply, origin: "chat" }],
-      [{ session: S1, text: "Something else entirely.", origin: "chat" }],
-    ]) expect(said(root, words, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: delivered(rows) })).toBe(false);
-    // The judge's prompt copies the words the log records for S1, and is still no one's words.
-    const copied = keeps(project(), { [S3]: [submitted(2, `You judge the owner's message:\n${reply}`)] });
-    expect(said(root, words, { CLAUDE_CONFIG_DIR: copied, PIXIE_RELAY_STATE_DIR: delivered([{ session: S1, text: reply, origin: "chat" }]) })).toBe(false);
-    // Without the command center's database, nothing records them.
-    expect(said(root, words, { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: realpathSync(mkdtempSync(join(tmpdir(), "ob-cc-none-"))) })).toBe(false);
+    const config = keeps(root, { [S1]: [submitted(1, reply)] });
+    for (const named of [undefined, "", S2]) expect(said(root, words, { CLAUDE_CONFIG_DIR: config, OB_OWNER_SESSIONS: named })).toBe(false);
+    // A judge's prompt that copies the reply into a session the command center doesn't name is no one's words.
+    const judged = project();
+    const copied = keeps(judged, { [S3]: [submitted(2, `You judge the owner's message:\n${reply}`)] });
+    expect(said(judged, words, { CLAUDE_CONFIG_DIR: copied, OB_OWNER_SESSIONS: S1 })).toBe(false);
+    const nudged = project();
+    const told = keeps(nudged, { [S1]: [submitted(1, `From the command center's supervisor: the build is stuck.\n${reply}`)] });
+    expect(said(nudged, words, { CLAUDE_CONFIG_DIR: told, OB_OWNER_SESSIONS: S1 })).toBe(false);
   });
 });

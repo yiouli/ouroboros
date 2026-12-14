@@ -1,11 +1,9 @@
 // `ob-engine context record` checks the owner's words a node quotes (`said`) before it writes anything: words typed
 // in a session of the project, or a Slack reply the command center passed into one. A quote it accepts goes on to
 // the graph, which these tests leave unset, so an accepted quote ends in "cannot reach the graph".
-import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { contextCli } from "../../src/graph/cli.ts";
 
@@ -14,7 +12,7 @@ const slug = (path: string) => path.replace(/[^A-Za-z0-9]/g, "-");
 const message = "Keep the shelf to twenty items a page.\nAnd no paging controls yet.";
 const said = "Keep the shelf to twenty items a page.";
 
-/** A checkout with the ontology, a build session S1 the command center passed `message` into, and its log of that delivery. */
+/** A checkout with the ontology, and a build session S1 the command center passed `message` into and names as such. */
 function setup() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "ob-record-")));
   mkdirSync(join(root, "context"), { recursive: true });
@@ -24,12 +22,7 @@ function setup() {
   mkdirSync(own, { recursive: true });
   const prompt = { type: "user", isSidechain: false, uuid: "00000000-0000-4000-8000-000000000005", timestamp: "2026-05-02T09:15:44.118Z", sessionId: S1, entrypoint: "sdk-cli", promptSource: "sdk", turnOrigin: "sdk", message: { role: "user", content: message } };
   writeFileSync(join(own, `${S1}.jsonl`), `${JSON.stringify(prompt)}\n`);
-  const state = realpathSync(mkdtempSync(join(tmpdir(), "ob-cc-state-")));
-  const db = new DatabaseSync(join(state, "chat.db"));
-  db.exec("CREATE TABLE deliveries (session_id TEXT NOT NULL, entry_uuid TEXT, text_hash TEXT NOT NULL, delivered_at INTEGER NOT NULL, origin TEXT NOT NULL DEFAULT 'chat')");
-  db.prepare("INSERT INTO deliveries VALUES (?, NULL, ?, ?, 'chat')").run(S1, createHash("sha256").update(message).digest("hex"), Date.parse(prompt.timestamp));
-  db.close();
-  return { root, env: { CLAUDE_CONFIG_DIR: config, PIXIE_RELAY_STATE_DIR: state, OB_STORE_ROOT: root, OB_GRAPH_BOLT: "bolt://127.0.0.1:1" } as NodeJS.ProcessEnv };
+  return { root, env: { CLAUDE_CONFIG_DIR: config, OB_OWNER_SESSIONS: S1, OB_STORE_ROOT: root, OB_GRAPH_BOLT: "bolt://127.0.0.1:1" } as NodeJS.ProcessEnv };
 }
 
 async function record(root: string, env: NodeJS.ProcessEnv, doc: unknown) {
@@ -48,6 +41,13 @@ describe("ob-engine context record, on the owner's Slack reply passed into anoth
     const r = await record(root, env, { nodes: [node({ said })] });
     expect(r.err).toBe("ob context: cannot reach the graph at bolt://127.0.0.1:1");
     expect(r.code).toBe(2);
+  });
+
+  it("refuses the reply when the command center doesn't name the session", async () => {
+    const { root, env } = setup();
+    const r = await record(root, { ...env, OB_OWNER_SESSIONS: "" }, { nodes: [node({ said })] });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(`Q-1: no session of this project holds "${said}" as words a person typed or answered`);
   });
 
   it("refuses words the reply doesn't hold, and writes nothing", async () => {

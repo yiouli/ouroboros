@@ -43,7 +43,7 @@ import { Ai, probeSignIn, spawnClaude } from "../supervisor/ai.ts";
 import { Checks } from "../supervisor/Checks.ts";
 import { OwnerThreads } from "../supervisor/OwnerThreads.ts";
 import { sendToPeer } from "../supervisor/peers.ts";
-import { ProjectManager, runFailure } from "../supervisor/ProjectManager.ts";
+import { ownerSessions, ProjectManager, runFailure } from "../supervisor/ProjectManager.ts";
 import { type ProjectOverview, Reports } from "../supervisor/Reports.ts";
 import { loadSupervisorSettings, obCommand } from "../supervisor/settings.ts";
 import { SignIn } from "../supervisor/SignIn.ts";
@@ -759,7 +759,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
                   cwd: projectDir,
                   input: "",
                   timeoutMs: PROJECT_MANAGER_TIMEOUT_MS,
-                  env: sessionEnv(obEnv, desktopEnv()),
+                  env: { ...sessionEnv(obEnv, desktopEnv()), ...ownerSessions(conversation) },
                 },
               );
               if (done.code !== 0 || done.timedOut)

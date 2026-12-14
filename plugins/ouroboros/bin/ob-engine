@@ -2652,11 +2652,11 @@ var require_connection_holder = __commonJS({
     })();
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -2672,7 +2672,7 @@ var require_connection_holder = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -3114,11 +3114,11 @@ var require_transaction_executor = __commonJS({
     };
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -3134,7 +3134,7 @@ var require_transaction_executor = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -3283,8 +3283,8 @@ var require_transaction_executor = __commonJS({
               }
             }
           };
-          return new Promise(function(resolve5, reject) {
-            _this._executeTransactionInsidePromise(transactionCreator, transactionWork, resolve5, reject, transactionWrapper, context2).catch(reject);
+          return new Promise(function(resolve4, reject) {
+            _this._executeTransactionInsidePromise(transactionCreator, transactionWork, resolve4, reject, transactionWrapper, context2).catch(reject);
           }).catch(function(error) {
             var retryStartTimeMs = Date.now();
             var retryDelayMs = _this._initialRetryDelayMs;
@@ -3304,13 +3304,13 @@ var require_transaction_executor = __commonJS({
           if (elapsedTimeMs > this._maxRetryTimeMs || !(0, error_1.isRetriableError)(error)) {
             return Promise.reject(error);
           }
-          return new Promise(function(resolve5, reject) {
+          return new Promise(function(resolve4, reject) {
             var nextRetryTime = _this._computeDelayWithJitter(retryDelayMs);
             var timeoutId = _this._setTimeout(function() {
               _this._inFlightTimeoutIds = _this._inFlightTimeoutIds.filter(function(id) {
                 return id !== timeoutId;
               });
-              _this._executeTransactionInsidePromise(transactionCreator, transactionWork, resolve5, reject, transactionWrapper, executionContext).catch(reject);
+              _this._executeTransactionInsidePromise(transactionCreator, transactionWork, resolve4, reject, transactionWrapper, executionContext).catch(reject);
             }, nextRetryTime);
             _this._inFlightTimeoutIds.push(timeoutId);
           }).catch(function(error2) {
@@ -3318,7 +3318,7 @@ var require_transaction_executor = __commonJS({
             return _this._retryTransactionPromise(transactionCreator, transactionWork, error2, retryStartTime, nextRetryDelayMs, transactionWrapper, executionContext);
           });
         };
-        TransactionExecutor2.prototype._executeTransactionInsidePromise = function(transactionCreator, transactionWork, resolve5, reject, transactionWrapper, executionContext) {
+        TransactionExecutor2.prototype._executeTransactionInsidePromise = function(transactionCreator, transactionWork, resolve4, reject, transactionWrapper, executionContext) {
           return __awaiter(this, void 0, void 0, function() {
             var tx, txPromise, _a, error_2, wrap, wrappedTx, resultPromise;
             var _this = this;
@@ -3352,7 +3352,7 @@ var require_transaction_executor = __commonJS({
                   wrappedTx = wrap(tx);
                   resultPromise = this._safeExecuteTransactionWork(wrappedTx, transactionWork);
                   resultPromise.then(function(result) {
-                    return _this._handleTransactionWorkSuccess(result, tx, resolve5, reject);
+                    return _this._handleTransactionWorkSuccess(result, tx, resolve4, reject);
                   }).catch(function(error) {
                     return _this._handleTransactionWorkFailure(error, tx, reject);
                   });
@@ -3372,15 +3372,15 @@ var require_transaction_executor = __commonJS({
             return Promise.reject(error);
           }
         };
-        TransactionExecutor2.prototype._handleTransactionWorkSuccess = function(result, tx, resolve5, reject) {
+        TransactionExecutor2.prototype._handleTransactionWorkSuccess = function(result, tx, resolve4, reject) {
           if (tx.isOpen()) {
             tx.commit().then(function() {
-              resolve5(result);
+              resolve4(result);
             }).catch(function(error) {
               reject(error);
             });
           } else {
-            resolve5(result);
+            resolve4(result);
           }
         };
         TransactionExecutor2.prototype._handleTransactionWorkFailure = function(error, tx, reject) {
@@ -3797,8 +3797,8 @@ var require_configured_custom_resolver = __commonJS({
         }
         ConfiguredCustomResolver2.prototype.resolve = function(seedRouter) {
           var _this = this;
-          return new Promise(function(resolve5) {
-            return resolve5(_this._resolverFunction(seedRouter.asHostPort()));
+          return new Promise(function(resolve4) {
+            return resolve4(_this._resolverFunction(seedRouter.asHostPort()));
           }).then(function(resolved) {
             if (!Array.isArray(resolved)) {
               throw new TypeError("Configured resolver function should either return an array of addresses or a Promise resolved with an array of addresses." + // eslint-disable-next-line @typescript-eslint/restrict-template-expressions
@@ -3963,11 +3963,11 @@ var require_pool = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -3983,7 +3983,7 @@ var require_pool = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -4127,7 +4127,7 @@ var require_pool = __commonJS({
                   if (requests == null) {
                     allRequests[key] = [];
                   }
-                  return [4, new Promise(function(resolve5, reject) {
+                  return [4, new Promise(function(resolve4, reject) {
                     var timeoutId = setTimeout(function() {
                       var pendingRequests = allRequests[key];
                       if (pendingRequests != null) {
@@ -4145,7 +4145,7 @@ var require_pool = __commonJS({
                     if (typeof timeoutId === "object") {
                       timeoutId.unref();
                     }
-                    var request = new PendingRequest(key, acquisitionContext, config, resolve5, reject, timeoutId, _this._log);
+                    var request = new PendingRequest(key, acquisitionContext, config, resolve4, reject, timeoutId, _this._log);
                     allRequests[key].push(request);
                     _this._processPendingAcquireRequests(address);
                   })];
@@ -4533,10 +4533,10 @@ var require_pool = __commonJS({
     var PendingRequest = (
       /** @class */
       (function() {
-        function PendingRequest2(key, context2, config, resolve5, reject, timeoutId, log) {
+        function PendingRequest2(key, context2, config, resolve4, reject, timeoutId, log) {
           this._key = key;
           this._context = context2;
-          this._resolve = resolve5;
+          this._resolve = resolve4;
           this._reject = reject;
           this._timeoutId = timeoutId;
           this._log = log;
@@ -5312,11 +5312,11 @@ var require_result = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -5332,7 +5332,7 @@ var require_result = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -5448,11 +5448,11 @@ var require_result = __commonJS({
           } else if (this._error !== null) {
             return Promise.reject(this._error);
           }
-          return new Promise(function(resolve5, reject) {
+          return new Promise(function(resolve4, reject) {
             _this._streamObserverPromise.then(function(observer) {
               return observer.subscribe(_this._decorateObserver({
                 onKeys: function(keys) {
-                  return resolve5(keys);
+                  return resolve4(keys);
                 },
                 onError: function(err) {
                   return reject(err);
@@ -5468,14 +5468,14 @@ var require_result = __commonJS({
           } else if (this._error !== null) {
             return Promise.reject(this._error);
           }
-          return new Promise(function(resolve5, reject) {
+          return new Promise(function(resolve4, reject) {
             _this._streamObserverPromise.then(function(o) {
               o.cancel();
               o.subscribe(_this._decorateObserver({
                 // This type casting is needed since we are defining the number type of
                 // summary in Result template
                 onCompleted: function(summary) {
-                  return resolve5(summary);
+                  return resolve4(summary);
                 },
                 onError: function(err) {
                   return reject(err);
@@ -5487,14 +5487,14 @@ var require_result = __commonJS({
         Result2.prototype._getOrCreatePromise = function() {
           var _this = this;
           if (this._p == null) {
-            this._p = new Promise(function(resolve5, reject) {
+            this._p = new Promise(function(resolve4, reject) {
               var records = [];
               var observer = {
                 onNext: function(record2) {
                   records.push(record2);
                 },
                 onCompleted: function(summary) {
-                  resolve5({ records, summary });
+                  resolve4({ records, summary });
                 },
                 onError: function(error) {
                   reject(error);
@@ -5740,8 +5740,8 @@ var require_result = __commonJS({
           var _this = this;
           function createResolvablePromise() {
             var resolvablePromise = {};
-            resolvablePromise.promise = new Promise(function(resolve5, reject) {
-              resolvablePromise.resolve = resolve5;
+            resolvablePromise.promise = new Promise(function(resolve4, reject) {
+              resolvablePromise.resolve = resolve4;
               resolvablePromise.reject = reject;
             });
             return resolvablePromise;
@@ -6016,11 +6016,11 @@ var require_transaction = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -6036,7 +6036,7 @@ var require_transaction = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -6145,8 +6145,8 @@ var require_transaction = __commonJS({
           this._apiTelemetryConfig = apiTelemetryConfig;
           this._acceptActive = function() {
           };
-          this._activePromise = new Promise(function(resolve5, reject) {
-            _this._acceptActive = resolve5;
+          this._activePromise = new Promise(function(resolve4, reject) {
+            _this._acceptActive = resolve4;
           });
         }
         Transaction2.prototype._begin = function(getBookmarks, txConfig, events) {
@@ -6234,10 +6234,10 @@ var require_transaction = __commonJS({
           });
           this._state = committed.state;
           this._onClose();
-          return new Promise(function(resolve5, reject) {
+          return new Promise(function(resolve4, reject) {
             committed.result.subscribe({
               onCompleted: function() {
-                return resolve5();
+                return resolve4();
               },
               onError: function(error) {
                 return reject(error);
@@ -6256,10 +6256,10 @@ var require_transaction = __commonJS({
           });
           this._state = rolledback.state;
           this._onClose();
-          return new Promise(function(resolve5, reject) {
+          return new Promise(function(resolve4, reject) {
             rolledback.result.subscribe({
               onCompleted: function() {
-                return resolve5();
+                return resolve4();
               },
               onError: function(error) {
                 return reject(error);
@@ -6684,14 +6684,14 @@ var require_transaction_promise = __commonJS({
         TransactionPromise2.prototype._getOrCreateBeginPromise = function() {
           var _this = this;
           if (this._beginPromise == null) {
-            this._beginPromise = new Promise(function(resolve5, reject) {
-              _this._resolve = resolve5;
+            this._beginPromise = new Promise(function(resolve4, reject) {
+              _this._resolve = resolve4;
               _this._reject = reject;
               if (_this._beginError != null) {
                 reject(_this._beginError);
               }
               if (_this._beginMetadata != null) {
-                resolve5(_this._toTransaction());
+                resolve4(_this._toTransaction());
               }
             });
           }
@@ -6765,11 +6765,11 @@ var require_session = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -6785,7 +6785,7 @@ var require_session = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -7261,11 +7261,11 @@ var require_bookmark_manager = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -7281,7 +7281,7 @@ var require_bookmark_manager = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -7529,11 +7529,11 @@ var require_result_transformers = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -7549,7 +7549,7 @@ var require_result_transformers = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -7685,7 +7685,7 @@ var require_result_transformers = __commonJS({
           return __generator(this, function(_a) {
             switch (_a.label) {
               case 0:
-                return [4, new Promise(function(resolve5, reject) {
+                return [4, new Promise(function(resolve4, reject) {
                   var state = { records: [], keys: [] };
                   result.subscribe({
                     onKeys: function(keys) {
@@ -7703,10 +7703,10 @@ var require_result_transformers = __commonJS({
                     },
                     onCompleted: function(summary2) {
                       if (config.collect != null) {
-                        resolve5(config.collect(state.records, summary2, state.keys));
+                        resolve4(config.collect(state.records, summary2, state.keys));
                       } else {
                         var obj = { records: state.records, summary: summary2, keys: state.keys };
-                        resolve5(obj);
+                        resolve4(obj);
                       }
                     },
                     onError: function(error) {
@@ -7779,11 +7779,11 @@ var require_query_executor = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -7799,7 +7799,7 @@ var require_query_executor = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -8031,11 +8031,11 @@ var require_driver = __commonJS({
     };
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -8051,7 +8051,7 @@ var require_driver = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -8538,11 +8538,11 @@ var require_auth_token_manager = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -8558,7 +8558,7 @@ var require_auth_token_manager = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -8799,9 +8799,9 @@ var require_auth_token_manager = __commonJS({
             return __generator(this, function(_a) {
               switch (_a.label) {
                 case 0:
-                  return [4, new Promise(function(resolve5, reject) {
+                  return [4, new Promise(function(resolve4, reject) {
                     _this._scheduleRefreshAuthToken({
-                      onCompleted: resolve5,
+                      onCompleted: resolve4,
                       onError: reject
                     });
                   })];
@@ -10162,7 +10162,7 @@ var require_Observable = __commonJS({
       Observable2.prototype.forEach = function(next, promiseCtor) {
         var _this = this;
         promiseCtor = getPromiseCtor(promiseCtor);
-        return new promiseCtor(function(resolve5, reject) {
+        return new promiseCtor(function(resolve4, reject) {
           var subscriber = new Subscriber_1.SafeSubscriber({
             next: function(value) {
               try {
@@ -10173,7 +10173,7 @@ var require_Observable = __commonJS({
               }
             },
             error: reject,
-            complete: resolve5
+            complete: resolve4
           });
           _this.subscribe(subscriber);
         });
@@ -10195,14 +10195,14 @@ var require_Observable = __commonJS({
       Observable2.prototype.toPromise = function(promiseCtor) {
         var _this = this;
         promiseCtor = getPromiseCtor(promiseCtor);
-        return new promiseCtor(function(resolve5, reject) {
+        return new promiseCtor(function(resolve4, reject) {
           var value;
           _this.subscribe(function(x) {
             return value = x;
           }, function(err) {
             return reject(err);
           }, function() {
-            return resolve5(value);
+            return resolve4(value);
           });
         });
       };
@@ -12298,11 +12298,11 @@ var require_innerFrom = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -12318,7 +12318,7 @@ var require_innerFrom = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -12400,14 +12400,14 @@ var require_innerFrom = __commonJS({
       }, i);
       function verb(n) {
         i[n] = o[n] && function(v) {
-          return new Promise(function(resolve5, reject) {
-            v = o[n](v), settle(resolve5, reject, v.done, v.value);
+          return new Promise(function(resolve4, reject) {
+            v = o[n](v), settle(resolve4, reject, v.done, v.value);
           });
         };
       }
-      function settle(resolve5, reject, d, v) {
+      function settle(resolve4, reject, d, v) {
         Promise.resolve(v).then(function(v2) {
-          resolve5({ value: v2, done: d });
+          resolve4({ value: v2, done: d });
         }, reject);
       }
     };
@@ -13026,7 +13026,7 @@ var require_lastValueFrom = __commonJS({
     var EmptyError_1 = require_EmptyError();
     function lastValueFrom(source, config) {
       var hasConfig = typeof config === "object";
-      return new Promise(function(resolve5, reject) {
+      return new Promise(function(resolve4, reject) {
         var _hasValue = false;
         var _value;
         source.subscribe({
@@ -13037,9 +13037,9 @@ var require_lastValueFrom = __commonJS({
           error: reject,
           complete: function() {
             if (_hasValue) {
-              resolve5(_value);
+              resolve4(_value);
             } else if (hasConfig) {
-              resolve5(config.defaultValue);
+              resolve4(config.defaultValue);
             } else {
               reject(new EmptyError_1.EmptyError());
             }
@@ -13061,16 +13061,16 @@ var require_firstValueFrom = __commonJS({
     var Subscriber_1 = require_Subscriber();
     function firstValueFrom(source, config) {
       var hasConfig = typeof config === "object";
-      return new Promise(function(resolve5, reject) {
+      return new Promise(function(resolve4, reject) {
         var subscriber = new Subscriber_1.SafeSubscriber({
           next: function(value) {
-            resolve5(value);
+            resolve4(value);
             subscriber.unsubscribe();
           },
           error: reject,
           complete: function() {
             if (hasConfig) {
-              resolve5(config.defaultValue);
+              resolve4(config.defaultValue);
             } else {
               reject(new EmptyError_1.EmptyError());
             }
@@ -19373,11 +19373,11 @@ var require_result_rx = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -19393,7 +19393,7 @@ var require_result_rx = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -20925,12 +20925,12 @@ var require_node_channel = __commonJS({
         };
         NodeChannel2.prototype.close = function() {
           var _this = this;
-          return new Promise(function(resolve5, reject) {
+          return new Promise(function(resolve4, reject) {
             var cleanup = function() {
               if (!_this._conn.destroyed) {
                 _this._conn.destroy();
               }
-              resolve5();
+              resolve4();
             };
             if (_this._open) {
               _this._open = false;
@@ -20993,15 +20993,15 @@ var require_node_host_name_resolver = __commonJS({
           return _super !== null && _super.apply(this, arguments) || this;
         }
         NodeHostNameResolver2.prototype.resolve = function(address) {
-          return new Promise(function(resolve5) {
+          return new Promise(function(resolve4) {
             dns_1.default.lookup(address.host(), { all: true }, function(error, resolvedTo) {
               if (error) {
-                resolve5([address]);
+                resolve4([address]);
               } else {
                 var resolvedAddresses = resolvedTo.map(function(a) {
                   return address.resolveWith(a.address);
                 });
-                resolve5(resolvedAddresses);
+                resolve4(resolvedAddresses);
               }
             });
           });
@@ -21019,11 +21019,11 @@ var require_node_client_certificates_loader = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -21039,7 +21039,7 @@ var require_node_client_certificates_loader = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -21136,12 +21136,12 @@ var require_node_client_certificates_loader = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     var fs_1 = __importDefault(__require("fs"));
     function readFile(file) {
-      return new Promise(function(resolve5, reject) {
+      return new Promise(function(resolve4, reject) {
         return fs_1.default.readFile(file, function(err, data) {
           if (err) {
             return reject(err);
           }
-          return resolve5(data);
+          return resolve4(data);
         });
       });
     }
@@ -21718,13 +21718,13 @@ var require_handshake = __commonJS({
           break;
         }
       }
-      return new Promise(function(resolve5, reject) {
+      return new Promise(function(resolve4, reject) {
         try {
           var selectionBuffer = (0, channel_1.alloc)(5);
           selectionBuffer.writeInt32(minor << 8 | major);
           selectionBuffer.writeVarInt(capabilites);
           channel.write(selectionBuffer);
-          resolve5({
+          resolve4({
             protocolVersion: Number(major + "." + minor),
             capabilites,
             consumeRemainingBuffer: function(consumer) {
@@ -21757,7 +21757,7 @@ var require_handshake = __commonJS({
     }
     function initialHandshake(channel, log) {
       var _this = this;
-      return new Promise(function(resolve5, reject) {
+      return new Promise(function(resolve4, reject) {
         var handshakeErrorHandler = function(error) {
           reject(error);
         };
@@ -21768,7 +21768,7 @@ var require_handshake = __commonJS({
         channel.onmessage = function(buffer) {
           try {
             var protocolVersion = parseNegotiatedResponse(buffer, log);
-            resolve5({
+            resolve4({
               protocolVersion,
               capabilites: 0,
               buffer,
@@ -27688,11 +27688,11 @@ var require_connection_channel = __commonJS({
     })();
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -27708,7 +27708,7 @@ var require_connection_channel = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -27978,7 +27978,7 @@ var require_connection_channel = __commonJS({
                   return [2, _a.sent()];
                 case 2:
                   if (!waitReAuth) return [3, 4];
-                  return [4, new Promise(function(resolve5, reject) {
+                  return [4, new Promise(function(resolve4, reject) {
                     _this._protocol.logoff({
                       onError: reject
                     });
@@ -27986,7 +27986,7 @@ var require_connection_channel = __commonJS({
                       authToken,
                       onError: reject,
                       onComplete: function() {
-                        return resolve5(_this);
+                        return resolve4(_this);
                       },
                       flush: true
                     });
@@ -28004,7 +28004,7 @@ var require_connection_channel = __commonJS({
         ChannelConnection2.prototype._initialize = function(userAgent, boltAgent, authToken) {
           var _this = this;
           var self = this;
-          return new Promise(function(resolve5, reject) {
+          return new Promise(function(resolve4, reject) {
             _this._protocol.initialize({
               userAgent,
               boltAgent,
@@ -28042,7 +28042,7 @@ var require_connection_channel = __commonJS({
                   }
                   _this._ssrCallback((_a = _this.SSREnabledHint) !== null && _a !== void 0 ? _a : false, "OPEN");
                 }
-                resolve5(self);
+                resolve4(self);
               }
             });
           });
@@ -28112,7 +28112,7 @@ var require_connection_channel = __commonJS({
         };
         ChannelConnection2.prototype.resetAndFlush = function() {
           var _this = this;
-          return new Promise(function(resolve5, reject) {
+          return new Promise(function(resolve4, reject) {
             _this._reset({
               onError: function(error) {
                 if (_this._isBroken) {
@@ -28123,7 +28123,7 @@ var require_connection_channel = __commonJS({
                 }
               },
               onComplete: function() {
-                resolve5();
+                resolve4();
               }
             });
           });
@@ -28538,11 +28538,11 @@ var require_authentication_provider = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -28558,7 +28558,7 @@ var require_authentication_provider = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -28693,11 +28693,11 @@ var require_liveness_check_provider = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -28713,7 +28713,7 @@ var require_liveness_check_provider = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -28840,11 +28840,11 @@ var require_client_certificate_holder = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -28860,7 +28860,7 @@ var require_client_certificate_holder = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -29010,11 +29010,11 @@ var require_connection_provider_pooled = __commonJS({
     })();
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -29030,7 +29030,7 @@ var require_connection_provider_pooled = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -29492,11 +29492,11 @@ var require_connection_provider_direct = __commonJS({
     })();
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -29512,7 +29512,7 @@ var require_connection_provider_direct = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -29682,8 +29682,8 @@ var require_connection_provider_direct = __commonJS({
         };
         DirectConnectionProvider2.prototype.getNegotiatedProtocolVersion = function() {
           var _this = this;
-          return new Promise(function(resolve5, reject) {
-            _this._hasProtocolVersion(resolve5).catch(reject);
+          return new Promise(function(resolve4, reject) {
+            _this._hasProtocolVersion(resolve4).catch(reject);
           });
         };
         DirectConnectionProvider2.prototype.supportsTransactionConfig = function() {
@@ -29948,7 +29948,7 @@ var require_rediscovery = __commonJS({
         };
         Rediscovery2.prototype._requestRawRoutingTable = function(connection, session, database, routerAddress, impersonatedUser) {
           var _this = this;
-          return new Promise(function(resolve5, reject) {
+          return new Promise(function(resolve4, reject) {
             connection.protocol().requestRoutingInformation({
               routingContext: _this._routingContext,
               databaseName: database,
@@ -29959,7 +29959,7 @@ var require_rediscovery = __commonJS({
                 database: session._database,
                 afterComplete: session._onComplete
               },
-              onCompleted: resolve5,
+              onCompleted: resolve4,
               onError: reject
             });
           });
@@ -30061,11 +30061,11 @@ var require_connection_provider_routing = __commonJS({
     })();
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -30081,7 +30081,7 @@ var require_connection_provider_routing = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -30477,8 +30477,8 @@ var require_connection_provider_routing = __commonJS({
         };
         RoutingConnectionProvider2.prototype.getNegotiatedProtocolVersion = function() {
           var _this = this;
-          return new Promise(function(resolve5, reject) {
-            _this._hasProtocolVersion(resolve5).catch(reject);
+          return new Promise(function(resolve4, reject) {
+            _this._hasProtocolVersion(resolve4).catch(reject);
           });
         };
         RoutingConnectionProvider2.prototype.verifyAuthentication = function(_a2) {
@@ -31108,11 +31108,11 @@ var require_lib3 = __commonJS({
     "use strict";
     var __awaiter = exports && exports.__awaiter || function(thisArg, _arguments, P, generator) {
       function adopt(value) {
-        return value instanceof P ? value : new P(function(resolve5) {
-          resolve5(value);
+        return value instanceof P ? value : new P(function(resolve4) {
+          resolve4(value);
         });
       }
-      return new (P || (P = Promise))(function(resolve5, reject) {
+      return new (P || (P = Promise))(function(resolve4, reject) {
         function fulfilled(value) {
           try {
             step2(generator.next(value));
@@ -31128,7 +31128,7 @@ var require_lib3 = __commonJS({
           }
         }
         function step2(result) {
-          result.done ? resolve5(result.value) : adopt(result.value).then(fulfilled, rejected);
+          result.done ? resolve4(result.value) : adopt(result.value).then(fulfilled, rejected);
         }
         step2((generator = generator.apply(thisArg, _arguments || [])).next());
       });
@@ -39147,7 +39147,7 @@ import { join as join7 } from "node:path";
 var import_neo4j_driver3 = __toESM(require_lib3(), 1);
 import { execFileSync as execFileSync4 } from "node:child_process";
 import { readFileSync as readFileSync7 } from "node:fs";
-import { join as join6, resolve as resolve3 } from "node:path";
+import { join as join6, resolve as resolve2 } from "node:path";
 
 // ../ob-cli/src/profile.ts
 var import_yaml = __toESM(require_dist(), 1);
@@ -40044,7 +40044,7 @@ function partOf(path, values) {
 import { execFileSync as execFileSync3 } from "node:child_process";
 import { readdirSync, readFileSync as readFileSync4, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join as join4, resolve as resolve2 } from "node:path";
+import { join as join4 } from "node:path";
 
 // ../ob-cli/src/session.ts
 import { spawnSync } from "node:child_process";
@@ -40115,7 +40115,6 @@ function quoteIn(text2, quote) {
   if (!words.length) return null;
   return new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+")).exec(text2)?.[0] ?? null;
 }
-var LIMIT = "A sentence can be quoted only on the machine that holds its session, and only while Claude Code still keeps that session.";
 var NEVER = {
   agent: "what an agent wrote",
   sidechain: "a helper agent's own conversation",
@@ -40144,7 +40143,7 @@ function answers(result) {
     }];
   });
 }
-function readEntry(e, marked, own) {
+function readEntry(e, marked, own, owner) {
   const none = (other) => ({ words: [], other });
   if (e.type === "assistant") return none(NEVER.agent);
   if (e.type !== "user") return none("");
@@ -40162,7 +40161,10 @@ function readEntry(e, marked, own) {
   if (e.isMeta) return none(NEVER.added);
   const text2 = userText(e);
   if (!text2.trim()) return none("");
-  if (marked ? e.turnOrigin === "sdk" : e.entrypoint === "sdk-cli") return own ? { words: [{ kind: "said", text: text2, via: "sdk" }], other: "" } : none(NEVER.program);
+  if (marked ? e.turnOrigin === "sdk" : e.entrypoint === "sdk-cli") {
+    if (own) return { words: [{ kind: "said", text: text2, via: "sdk" }], other: "" };
+    return owner && !text2.startsWith(SUPERVISOR) ? { words: [{ kind: "said", text: text2.replace(BLOCKER_LINE, ""), via: "sdk" }], other: "" } : none(NEVER.program);
+  }
   if (!marked || e.turnOrigin === "human") return { words: [{ kind: "said", text: text2 }], other: "" };
   return none(NEVER.unmarked);
 }
@@ -40210,7 +40212,7 @@ function sessionFiles(folders) {
   return out.sort((a, b) => b.changed - a.changed || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 var SPOKEN = /"type"\s*:\s*"(?:user|assistant)"/;
-function findSaid(files, quote, own) {
+function findSaid(files, quote, own, owners) {
   const pins = [...new Set(quote.match(/[A-Za-z0-9]+/g) ?? [])].sort((a, b) => b.length - a.length).slice(0, 3);
   const keep = (line) => SPOKEN.test(line) && (line.includes('"turnOrigin"') || pins.every((p) => line.includes(p)));
   const elsewhere = [];
@@ -40230,7 +40232,7 @@ function findSaid(files, quote, own) {
     const marked = all.some((e) => e.type === "user" && typeof e.turnOrigin === "string");
     let other = "";
     for (const e of all.reverse()) {
-      const read = readEntry(e, marked, s.id === own);
+      const read = readEntry(e, marked, s.id === own, owners.has(s.id));
       for (const w of read.words) {
         const found = quoteIn(w.text, quote);
         if (found !== null) return { said: { ...w, session: s.id, ...isText(e.uuid) ? { entry: e.uuid } : {}, ...isText(e.timestamp) && !Number.isNaN(Date.parse(e.timestamp)) ? { at: e.timestamp } : {}, quote: found }, elsewhere, unread };
@@ -40242,53 +40244,11 @@ function findSaid(files, quote, own) {
   return { elsewhere, unread };
 }
 function personSaid(c, quote) {
-  return Boolean(findSaid(sessionFiles(sessionFolders(c).folders), quote, c.env.CLAUDE_CODE_SESSION_ID || void 0).said);
+  const owners = new Set((c.env.OB_OWNER_SESSIONS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+  return Boolean(findSaid(sessionFiles(sessionFolders(c).folders), quote, c.env.CLAUDE_CODE_SESSION_ID || void 0, owners).said);
 }
-function relayFolder(c) {
-  const home = c.env.HOME || homedir();
-  const set = c.env.PIXIE_RELAY_STATE_DIR;
-  const state = set ? set === "~" ? home : set.startsWith("~/") ? join4(home, set.slice(2)) : set : join4(home, ".pixie-relay");
-  return join4(resolve2(state), "relay");
-}
-var OWNER_MESSAGE = /^<owner-message>\n([\s\S]*?)\n<\/owner-message>$/m;
-var timeOf = (e) => isText(e.timestamp) && !Number.isNaN(Date.parse(e.timestamp)) ? Date.parse(e.timestamp) : null;
-function relayedWords(c, quote, named) {
-  const session = named ?? (c.env.CLAUDE_CODE_SESSION_ID || void 0);
-  if (!session) return { why: "the command names no session: give --session <id>, or run it in the session the relayed message reached" };
-  const { config, folders } = sessionFolders(c);
-  const own = sessionFiles(folders).find((f2) => f2.id === session);
-  if (!own) return { why: `Claude Code keeps no session ${session} of this project under ${join4(config, "projects")}. ${LIMIT}` };
-  let peers = [];
-  try {
-    peers = entries(own.file).filter((e) => e.type === "user" && isObject(e.origin) && e.origin.kind === "peer" && typeof e.origin.name === "string" && e.origin.name.startsWith("relay-") && isText(e.origin.body) && quoteIn(e.origin.body, quote) !== null).map((e) => timeOf(e) ?? own.changed).sort((a, b) => b - a);
-  } catch {
-    return { why: `session ${session}'s file could not be read` };
-  }
-  if (!peers.length) return { why: `no peer message from the relay in session ${session} holds the quote word for word` };
-  const latest = peers[0];
-  const relayDir = join4(config, "projects", projectSlug(relayFolder(c)));
-  let best;
-  for (const f2 of sessionFiles([relayDir])) {
-    let all;
-    try {
-      all = entries(f2.file, (line) => line.includes("owner-message") && SPOKEN.test(line));
-    } catch {
-      continue;
-    }
-    for (const e of all) {
-      if (e.type !== "user" || e.promptSource !== "sdk" || e.isSidechain || !isText(e.uuid)) continue;
-      const when = timeOf(e);
-      if (when === null || when > latest || best && when <= best.at) continue;
-      const content = e.message?.content;
-      const raw = typeof content === "string" ? content : Array.isArray(content) ? content.filter(isObject).filter((b) => b.type === "text").map((b) => String(b.text ?? "")).join("\n") : "";
-      const owner = OWNER_MESSAGE.exec(raw)?.[1];
-      const found = owner === void 0 ? null : quoteIn(owner, quote);
-      if (owner !== void 0 && found !== null && peers.some((p) => when <= p)) best = { session: f2.id, entry: e.uuid, at: when, text: owner, quote: found };
-    }
-  }
-  if (!best) return { why: `no prompt of the relay's sessions holds the quote word for word between its owner-message lines, at or before the peer message, under ${relayDir}. ${LIMIT}` };
-  return { best };
-}
+var SUPERVISOR = "From the command center's supervisor";
+var BLOCKER_LINE = /^Re: your blocker "[^\n]*":\n\n/;
 
 // src/graph/ontology.ts
 var import_yaml2 = __toESM(require_dist(), 1);
@@ -40490,8 +40450,8 @@ async function ingestPart(o, chunk, recorded) {
 var Refused = class extends Error {
 };
 var BY = ["agent", "worker", "inferred"];
-var DOC_FIELDS = ["session", "nodes", "links"];
-var NODE_FIELDS = ["type", "id", "text", "name", "said", "relayed", "area"];
+var DOC_FIELDS = ["nodes", "links"];
+var NODE_FIELDS = ["type", "id", "text", "name", "said", "area"];
 var LINK_FIELDS = ["from", "type", "to", "by", "confidence"];
 var UP = 8;
 var DOWN = 2;
@@ -40595,7 +40555,7 @@ function pairProblem(o, type, a, b) {
 async function record(from, io, cwd, env, o) {
   let doc;
   try {
-    doc = JSON.parse(from ? readFileSync7(resolve3(cwd, from), "utf8") : (io.stdin ?? (() => readFileSync7(0, "utf8")))());
+    doc = JSON.parse(from ? readFileSync7(resolve2(cwd, from), "utf8") : (io.stdin ?? (() => readFileSync7(0, "utf8")))());
   } catch (e) {
     throw new Refused(`ob context record: the document is not JSON: ${e.message}`);
   }
@@ -40608,17 +40568,13 @@ async function record(from, io, cwd, env, o) {
     const extra = Object.keys(o2).find((k) => !known2.includes(k));
     if (extra) refuse(`${who} has a field ${extra}, which record doesn't know; ${takes}`);
   };
-  unknown(doc, DOC_FIELDS, "the document", "it takes session, nodes and links");
-  for (const n of nodes) unknown(n, NODE_FIELDS, n.id ?? "a node", "a node takes type, id, text, name, said, relayed and area");
+  unknown(doc, DOC_FIELDS, "the document", "it takes nodes and links");
+  for (const n of nodes) unknown(n, NODE_FIELDS, n.id ?? "a node", "a node takes type, id, text, name, said and area");
   for (const l of links) unknown(l, LINK_FIELDS, `a link from ${l.from}`, "a link takes from, type, to, by and confidence");
   for (const n of nodes) {
     if (!n.id || !n.text?.trim()) refuse(`a node needs an id and a text: ${JSON.stringify(n).slice(0, 120)}`);
     if (!(n.type in o.entities)) refuse(`${n.id}: ${n.type} is not an entity type of the ontology`);
     if (n.said && !personSaid({ root: cwd, cwd, env }, n.said)) refuse(`${n.id}: no session of this project holds "${n.said}" as words a person typed or answered`);
-    if (n.relayed) {
-      const found = relayedWords({ root: cwd, cwd, env }, n.relayed, doc.session);
-      if ("why" in found) refuse(`${n.id}: ${found.why}`);
-    }
   }
   return withGraph(env, async (driver) => {
     const types = new Map(nodes.map((n) => [n.id, n.type]));
@@ -40633,7 +40589,7 @@ async function record(from, io, cwd, env, o) {
     }
     const done = await writeGraph(
       env,
-      nodes.map((n) => ({ id: n.id, type: n.type, name: n.name ?? `${n.id}: ${firstLine(n.text)}`, text: n.text, attributes: { ...n.said ? { said: n.said } : {}, ...n.relayed ? { relayed: n.relayed } : {}, ...n.area ? { area: n.area } : {} } })),
+      nodes.map((n) => ({ id: n.id, type: n.type, name: n.name ?? `${n.id}: ${firstLine(n.text)}`, text: n.text, attributes: { ...n.said ? { said: n.said } : {}, ...n.area ? { area: n.area } : {} } })),
       links.map((l) => ({ source: l.from, target: l.to, type: l.type, fact: `${l.from} ${l.type} ${l.to}`, attributes: { by: l.by ?? "agent", confidence: l.confidence ?? 1 } }))
     );
     return `recorded ${done.nodes} node${done.nodes === 1 ? "" : "s"} and ${done.links} link${done.links === 1 ? "" : "s"}`;
@@ -41576,7 +41532,7 @@ import { dirname as dirname5, join as join12 } from "node:path";
 // src/evals/util.ts
 import { execFileSync as execFileSync8 } from "node:child_process";
 import { existsSync as existsSync8, mkdirSync as mkdirSync4, readdirSync as readdirSync4, readFileSync as readFileSync11, writeFileSync as writeFileSync4 } from "node:fs";
-import { dirname as dirname4, isAbsolute as isAbsolute2, join as join11, resolve as resolve4 } from "node:path";
+import { dirname as dirname4, isAbsolute as isAbsolute2, join as join11, resolve as resolve3 } from "node:path";
 var DEFAULTS = {
   SAMPLES: "3",
   TEETH_BASELINE_MAX: "0.34",
@@ -41611,13 +41567,13 @@ function repoRoot2(cwd = process.cwd()) {
   }
 }
 function targetSearchDirs(env = process.env) {
-  if (env.OB_EVAL_TARGETS_DIR) return [resolve4(env.OB_EVAL_TARGETS_DIR)];
+  if (env.OB_EVAL_TARGETS_DIR) return [resolve3(env.OB_EVAL_TARGETS_DIR)];
   const root = repoRoot2();
   return root ? [join11(root, ".ouroboros", "data", "evals", "targets")] : [];
 }
 function resolveTargetDir(target, env = process.env) {
   if (!target) throw new Error("no target given");
-  if (target.includes("/") || isAbsolute2(target)) return resolve4(target);
+  if (target.includes("/") || isAbsolute2(target)) return resolve3(target);
   const candidates = targetSearchDirs(env).map((d) => join11(d, target));
   const found = candidates.find((p) => existsSync8(p));
   if (!found) throw new Error(`no eval target named ${target} (looked in ${candidates.join(", ") || "no targets directory"})`);
@@ -41627,15 +41583,15 @@ function resolveArtifactPath(artifact, targetDir, env = process.env) {
   if (!artifact) return null;
   if (!artifact.startsWith("@skills/")) return isAbsolute2(artifact) ? artifact : join11(targetDir, artifact);
   const rest2 = artifact.slice("@skills/".length);
-  const roots = env.OB_EVAL_SKILLS_DIR ? [resolve4(env.OB_EVAL_SKILLS_DIR)] : [join11(pluginRoot2(), "skills")];
+  const roots = env.OB_EVAL_SKILLS_DIR ? [resolve3(env.OB_EVAL_SKILLS_DIR)] : [join11(pluginRoot2(), "skills")];
   const found = roots.map((r) => join11(r, rest2)).find((p) => existsSync8(p));
   return found ?? join11(roots[0] ?? ".", rest2);
 }
 function pluginRoot2() {
-  return resolve4(dirname4(process.argv[1] ?? "."), "..");
+  return resolve3(dirname4(process.argv[1] ?? "."), "..");
 }
 function reportsDirFor(targetDir, env = process.env) {
-  if (env.OB_EVAL_REPORTS_DIR) return resolve4(env.OB_EVAL_REPORTS_DIR);
+  if (env.OB_EVAL_REPORTS_DIR) return resolve3(env.OB_EVAL_REPORTS_DIR);
   return join11(repoStateDir(), "evals", targetDir.split(/[\\/]/).filter(Boolean).at(-1) ?? "target");
 }
 function nextIndex(reportsDir, prefix = "run") {
@@ -41733,7 +41689,7 @@ var BLINDING_ARGS = [
 function runHeadless({ prompt, model, timeoutSeconds = 180 }) {
   const args = ["-p", prompt, ...BLINDING_ARGS];
   if (model) args.push("--model", model);
-  return new Promise((resolve5) => {
+  return new Promise((resolve4) => {
     const child = spawn("claude", args, { stdio: ["ignore", "pipe", "pipe"], cwd: mkdtempSync(join12(tmpdir(), "ob-eval-cell-")) });
     const startedAt = Date.now();
     let stdout = "";
@@ -41749,7 +41705,7 @@ function runHeadless({ prompt, model, timeoutSeconds = 180 }) {
     child.stderr.on("data", (d) => {
       stderr = (stderr + d).slice(-2e3);
     });
-    const finish2 = (f2) => resolve5({ stdout, timedOut, elapsedMs: Date.now() - startedAt, stderrTail: stderr, ...f2 });
+    const finish2 = (f2) => resolve4({ stdout, timedOut, elapsedMs: Date.now() - startedAt, stderrTail: stderr, ...f2 });
     child.on("error", (error) => {
       clearTimeout(timer);
       finish2({ ok: false, code: -1, error });
@@ -42013,7 +41969,7 @@ import { join as join15, resolve as resolvePath } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
 function drive({ bin, cwd, turns, args = [], env = process.env, timeoutMs = 10 * 6e4 }) {
-  return new Promise((resolve5) => {
+  return new Promise((resolve4) => {
     const events = [];
     const started = Date.now();
     const child = spawn2(bin, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", ...args], { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
@@ -42105,7 +42061,7 @@ function drive({ bin, cwd, turns, args = [], env = process.env, timeoutMs = 10 *
       if (waiting) clearInterval(waiting);
       const answered = lastAnswered ? sent : sent - 1;
       if (!error && (answered < turns.length || code !== 0)) error = `the session ${timedOut ? `timed out after ${timeoutMs}ms` : `ended (exit ${code ?? signal})`} after answering ${Math.min(answered, turns.length)} of ${turns.length} turns`;
-      resolve5({ events, code, stderr, ...error ? { error } : {}, ...timedOut ? { timedOut } : {} });
+      resolve4({ events, code, stderr, ...error ? { error } : {}, ...timedOut ? { timedOut } : {} });
     };
     child.on("close", finish2);
     child.on("exit", (code, signal) => {

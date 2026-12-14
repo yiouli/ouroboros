@@ -5,9 +5,10 @@
  *
  *   - a prompt or a slash command whose `turnOrigin` is `human`;
  *   - a prompt whose `turnOrigin` is `sdk`, which a program submitted, for a command that runs in
- *     that session; in another session, only once the command center's log records it as the
- *     owner's Slack reply it passed into that session: ob's own headless runs submit prompts that
- *     hold copies of other text, an agent's brief among them, so such a prompt says nothing of who wrote it;
+ *     that session, or in a session the command center names in `OB_OWNER_SESSIONS` as one it
+ *     passes the owner's Slack replies into, unless it is the supervisor's own message: ob's own
+ *     headless runs submit prompts that hold copies of other text, an agent's brief among them, so
+ *     any other session's such prompt says nothing of who wrote it;
  *   - an answer of an answered question prompt, with its question and options;
  *   - what the person typed when they refused a tool call in a terminal session.
  *
@@ -18,10 +19,9 @@
  * it counts as a program's when its session ran under one (`entrypoint` is `sdk-cli`).
  */
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { entries, projectSlug, userText, type SessionEntry } from "@pixie/ob-cli/session";
 
 /** Where a check runs: the repository, the folder it was called in, and its environment. */
@@ -73,9 +73,9 @@ function answers(result: Record<string, unknown>): Words[] {
 /**
  * What an entry holds: the words a person said in it, and what its other text is. `marked` says
  * the file holds a `turnOrigin` somewhere, `own` that the command runs in the file's session, and
- * `owners` the program prompts the command center passed into it as the owner's words.
+ * `owner` that the command center passes the owner's Slack replies into it.
  */
-function readEntry(e: SessionEntry, marked: boolean, own: boolean, owners: () => Set<string>): { words: Words[]; other: string } {
+function readEntry(e: SessionEntry, marked: boolean, own: boolean, owner: boolean): { words: Words[]; other: string } {
   const none = (other: string) => ({ words: [], other });
   if (e.type === "assistant") return none(NEVER.agent);
   if (e.type !== "user") return none("");
@@ -97,7 +97,7 @@ function readEntry(e: SessionEntry, marked: boolean, own: boolean, owners: () =>
   // A program submitted the prompt: its turnOrigin says so, or, in a file that holds none, the way its session ran.
   if (marked ? e.turnOrigin === "sdk" : e.entrypoint === "sdk-cli") {
     if (own) return { words: [{ kind: "said", text, via: "sdk" }], other: "" };
-    return owners().has(hashText(text)) ? { words: [{ kind: "said", text: text.replace(BLOCKER_LINE, ""), via: "sdk" }], other: "" } : none(NEVER.program);
+    return owner && !text.startsWith(SUPERVISOR) ? { words: [{ kind: "said", text: text.replace(BLOCKER_LINE, ""), via: "sdk" }], other: "" } : none(NEVER.program);
   }
   if (!marked || e.turnOrigin === "human") return { words: [{ kind: "said", text }], other: "" };
   return none(NEVER.unmarked);
@@ -149,7 +149,7 @@ const SPOKEN = /"type"\s*:\s*"(?:user|assistant)"/;
  * first that holds one, taking its newest such entry. `elsewhere` names up to three sessions
  * that hold the quote only where no person typed it.
  */
-function findSaid(files: SessionFile[], quote: string, own: string | undefined, delivered: (session: string) => Set<string>): { said?: Said; elsewhere: { session: string; what: string }[]; unread: number } {
+function findSaid(files: SessionFile[], quote: string, own: string | undefined, owners: Set<string>): { said?: Said; elsewhere: { session: string; what: string }[]; unread: number } {
   // JSON never escapes a letter or a digit, so a line that holds the quote holds each of its runs of
   // them as it is. A file without the three longest is skipped unread. Of the others, only the lines
   // of a user or an assistant entry that hold them are parsed, and the ones that say whether the file
@@ -165,10 +165,9 @@ function findSaid(files: SessionFile[], quote: string, own: string | undefined, 
       all = entries(s.file, keep);
     } catch { unread++; continue; }
     const marked = all.some((e) => e.type === "user" && typeof e.turnOrigin === "string");
-    const owners = () => delivered(s.id);
     let other = "";
     for (const e of all.reverse()) {
-      const read = readEntry(e, marked, s.id === own, owners);
+      const read = readEntry(e, marked, s.id === own, owners.has(s.id));
       for (const w of read.words) {
         const found = quoteIn(w.text, quote);
         if (found !== null) return { said: { ...w, session: s.id, ...(isText(e.uuid) ? { entry: e.uuid } : {}), ...(isText(e.timestamp) && !Number.isNaN(Date.parse(e.timestamp)) ? { at: e.timestamp } : {}), quote: found }, elsewhere, unread };
@@ -182,45 +181,14 @@ function findSaid(files: SessionFile[], quote: string, own: string | undefined, 
 
 /** Whether a person typed or answered the quote, word for word, in a session of the project that Claude Code still keeps. */
 export function personSaid(c: QuoteContext, quote: string): boolean {
-  let log: Map<string, Set<string>> | undefined;
-  const delivered = (session: string) => (log ??= ownerDeliveries(c)).get(session) ?? new Set<string>();
-  return Boolean(findSaid(sessionFiles(sessionFolders(c).folders), quote, c.env.CLAUDE_CODE_SESSION_ID || undefined, delivered).said);
+  const owners = new Set((c.env.OB_OWNER_SESSIONS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+  return Boolean(findSaid(sessionFiles(sessionFolders(c).folders), quote, c.env.CLAUDE_CODE_SESSION_ID || undefined, owners).said);
 }
 
 
 // ---- the owner's Slack replies the command center passed into a session ----------------------------
 
-/**
- * How the command center keys a delivery in its log: the SHA-256 of the text it sent, trimmed
- * (`hashText` in `command-center/src/server/core/chat/ChatDb.ts`).
- */
-const hashText = (text: string): string => createHash("sha256").update(text.trim()).digest("hex");
+/** How the command center's supervisor opens a message of its own (`ProjectManager.ts`): never the owner's words. */
+const SUPERVISOR = "From the command center's supervisor";
 /** The line the command center puts before the owner's words when they answer one of several open blockers (`ownerText` in `OwnerThreads.ts`). */
 const BLOCKER_LINE = /^Re: your blocker "[^\n]*":\n\n/;
-
-/**
- * The hashes of the prompts the command center passed into each session as the owner's words: the
- * rows of its `deliveries` table whose origin is `chat` or `owner`, in `chat.db` under its state
- * folder, `PIXIE_RELAY_STATE_DIR` or `~/.pixie-relay` (`command-center/relay/src/config.ts`). Empty
- * when the command center keeps no such log here.
- */
-function ownerDeliveries(c: QuoteContext): Map<string, Set<string>> {
-  const home = c.env.HOME || homedir();
-  const set = c.env.PIXIE_RELAY_STATE_DIR;
-  const state = set ? (set === "~" ? home : set.startsWith("~/") ? join(home, set.slice(2)) : set) : join(home, ".pixie-relay");
-  const out = new Map<string, Set<string>>();
-  const file = join(resolve(state), "chat.db");
-  if (!existsSync(file)) return out;
-  try {
-    const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
-    const db = new DatabaseSync(file, { readOnly: true });
-    try {
-      for (const row of db.prepare("SELECT session_id, text_hash FROM deliveries WHERE origin IN ('chat', 'owner')").all()) {
-        const session = String(row.session_id);
-        if (!out.has(session)) out.set(session, new Set());
-        out.get(session)!.add(String(row.text_hash));
-      }
-    } finally { db.close(); }
-  } catch { /* a log this check can't read records nothing */ }
-  return out;
-}

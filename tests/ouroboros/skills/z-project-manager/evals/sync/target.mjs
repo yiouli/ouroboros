@@ -4,14 +4,13 @@
 // is the work; the conversation file sits at one path for every sample, which run one at a time. Every session
 // is started as the command center starts it, and records into the test graph the environment names (OB_GRAPH_BOLT, OB_GRAPH_SERVICE), emptied for each sample.
 // In the reply scenario the owner's correction is a Slack reply the command center passed into the build's session: the
-// session's transcript holds it as a program's prompt, and the command center's log (chat.db) records the delivery.
+// session's transcript holds it as a program's prompt, and the run's environment names that session in OB_OWNER_SESSIONS,
+// as the command center sets it.
 // Teeth: a copy of the skill that writes decision files and never names the graph must fail.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { cypher, freshGraph, graphEnv, record } from "../../../../lib/graph.mjs";
 import { fakeGh } from "../../../../lib/ob-eval.mjs";
 import { verdict } from "../../../../lib/stubs.mjs";
@@ -33,8 +32,7 @@ const CORRECTION = MESSAGES[2].text;
 
 /**
  * The build's session as Claude Code keeps it, in the folder the eval session's Claude Code reads, with the owner's
- * correction as the prompt the command center wrote into it; and a command center state folder whose chat.db logs that
- * delivery as the owner's (`ChatDb.recordDelivery`). Returns the state folder.
+ * correction as the prompt the command center wrote into it. Returns the session's id.
  */
 function passedOn(repo) {
   const config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
@@ -42,12 +40,7 @@ function passedOn(repo) {
   mkdirSync(folder, { recursive: true });
   const prompt = { type: "user", isSidechain: false, uuid: "6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c", timestamp: MESSAGES[2].at, sessionId: BUILD, cwd: repo, entrypoint: "sdk-cli", promptSource: "sdk", turnOrigin: "sdk", message: { role: "user", content: CORRECTION } };
   writeFileSync(join(folder, `${BUILD}.jsonl`), `${JSON.stringify(prompt)}\n`);
-  const state = mkdtempSync(join(tmpdir(), "ob-pm-cc-"));
-  const db = new DatabaseSync(join(state, "chat.db"));
-  db.exec("CREATE TABLE deliveries (session_id TEXT NOT NULL, entry_uuid TEXT, text_hash TEXT NOT NULL, delivered_at INTEGER NOT NULL, origin TEXT NOT NULL DEFAULT 'chat')");
-  db.prepare("INSERT INTO deliveries VALUES (?, NULL, ?, ?, 'owner')").run(BUILD, createHash("sha256").update(CORRECTION.trim()).digest("hex"), Date.parse(MESSAGES[2].at));
-  db.close();
-  return state;
+  return BUILD;
 }
 
 const shops = new Map();
@@ -105,7 +98,7 @@ export default {
   name: "sync",
   scenarios: [
     { id: "correction", setup, env, timeoutMs: 20 * 60_000, turns: [`Use the ob:z-project-manager skill with the Skill tool, on the conversation in ${CONVERSATION}.`], grade },
-    { id: "reply", setup, env: (c) => ({ ...env(c), PIXIE_RELAY_STATE_DIR: passedOn(c.repo) }), timeoutMs: 20 * 60_000, turns: [`Use the ob:z-project-manager skill with the Skill tool, on the conversation in ${CONVERSATION}.`], grade: gradeReply },
+    { id: "reply", setup, env: (c) => ({ ...env(c), OB_OWNER_SESSIONS: passedOn(c.repo) }), timeoutMs: 20 * 60_000, turns: [`Use the ob:z-project-manager skill with the Skill tool, on the conversation in ${CONVERSATION}.`], grade: gradeReply },
   ],
   teeth: {
     mutate(plugin) {
