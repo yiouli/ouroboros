@@ -1191,6 +1191,7 @@ describe("the live work overview (GH-1116)", () => {
       overview: () => reports.overview(),
       peers: () => Promise.resolve(null),
       delivered: () => {},
+      askTakeOver: () => Promise.resolve(),
     });
     return { reports, owner };
   };

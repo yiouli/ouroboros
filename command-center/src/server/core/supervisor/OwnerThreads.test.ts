@@ -126,6 +126,7 @@ const setup = (o: Options = {}) => {
   const typed: { sessionId: string; text: string }[] = [];
   const started: { dir: string; firstMessage: string }[] = [];
   const toPeer: { sessionId: string; text: string }[] = [];
+  const asked: { sessionId: string; root: string; where: string }[] = [];
   const stopped: string[] = [];
   const routed: RouteInput[] = [];
   /** Each redraw after an answer changed: the build, then each of its blockers' answer state. */
@@ -210,6 +211,10 @@ const setup = (o: Options = {}) => {
       return Promise.resolve(o.peers ?? null);
     },
     delivered: () => {},
+    askTakeOver: (sessionId, thread, where) => {
+      asked.push({ sessionId, root: thread.root ?? "", where });
+      return Promise.resolve();
+    },
     entries: (sessionId) => o.entries?.[sessionId] ?? [],
     answerChanged: (key) => {
       const blockers = pieces(db.loadSnapshot() ?? snapshot).get(key)?.work?.blockers ?? [];
@@ -232,6 +237,7 @@ const setup = (o: Options = {}) => {
     typed,
     started,
     toPeer,
+    asked,
     stopped,
     answered,
   };
@@ -691,19 +697,55 @@ describe("OwnerThreads: the owner's words reach the session unchanged (owner-rep
     expect(replies(w.messenger)).toEqual([[root, "Delivered to the session working on GH-717."]]);
   });
 
-  it("leaves a session mid-turn in a terminal running, and says the words didn't go and why (CC-30, CC-41)", async () => {
+  it("asks the take-over question for a session mid-turn in a terminal, and types the words in once it is stopped (CC-30, CC-41)", async () => {
+    let held = true;
+    const w = setup({
+      snapshot: snap([session({ process: "elsewhere" })], [work()]),
+      send: () => (held ? terminal : "sent"),
+      other: "mid_turn",
+    });
+    const root = await reportThread(w);
+    await passOn(w, "go with B", root);
+    expect(w.tookOver).toEqual([]);
+    expect(w.toPeer).toEqual([]);
+    expect(decisionCheck(w)).toBeUndefined();
+    expect(w.asked).toEqual([{ sessionId: "s1", root, where: "terminal" }]);
+    expect(replies(w.messenger)).toEqual([
+      [
+        root,
+        "The session working on GH-717 is mid-turn in a terminal. Stop it and send your words, or cancel, below.",
+      ],
+    ]);
+    held = false;
+    await w.owner.takeOverAnswered("s1", "taken_over");
+    expect(w.sent.map((m) => [m.text, m.origin])).toEqual([
+      ["go with B", "chat"],
+      ["go with B", "chat"],
+    ]);
+    expect(w.toPeer).toEqual([]);
+    expect(replies(w.messenger).at(-1)).toEqual([
+      root,
+      "Delivered to the session working on GH-717.",
+    ]);
+  });
+
+  it("says the words didn't go when the owner cancels the take-over question (CC-30)", async () => {
     const w = setup({
       snapshot: snap([session({ process: "elsewhere" })], [work()]),
       send: () => terminal,
       other: "mid_turn",
     });
-    await passOn(w, "go with B");
-    expect(w.tookOver).toEqual([]);
-    expect(w.toPeer).toEqual([]);
-    expect(decisionCheck(w)).toBeUndefined();
-    expect(replies(w.messenger)[0]?.[1]).toBe(
-      "I couldn't pass it on to the session working on GH-717: it is mid-turn in a terminal, outside the command center; dive in to stop it and send them, or reply again once its turn ends.",
-    );
+    const root = await reportThread(w);
+    await passOn(w, "go with B", root);
+    await w.owner.takeOverAnswered("s1", "cancelled");
+    await w.owner.takeOverAnswered("s1", "cancelled");
+    expect(w.sent).toHaveLength(1);
+    expect(replies(w.messenger).slice(1)).toEqual([
+      [
+        root,
+        "You cancelled the take-over, so the session keeps running where it is and didn't get your words.",
+      ],
+    ]);
   });
 
   it("says plainly why, and keeps no check, when the take-over fails", async () => {

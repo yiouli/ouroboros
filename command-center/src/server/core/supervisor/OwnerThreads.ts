@@ -71,23 +71,21 @@ const WAITS = {
 
 /**
  * The owner's words typed into the session, the way a dive's message goes, never as a message
- * between sessions (CC-41): a session another process runs idle is taken over first (CC-39), one
- * mid-turn there is left running.
+ * between sessions (CC-41): a session another process runs idle is taken over first (CC-39); one
+ * mid-turn there is left running, for the take-over question (CC-30).
  */
 const typeIn = async (
   runner: NonNullable<OwnerThreadsDeps["runner"]>,
   sessionId: string,
   text: string,
-): Promise<"sent" | "queued" | { not: string }> => {
+): Promise<"sent" | "queued" | { mid_turn: "terminal" | "background" } | { not: string }> => {
   try {
     const first = await runner.send(sessionId, text, "chat");
     if (typeof first !== "object") return first;
     const runs = first.held_elsewhere.where === "terminal" ? "terminal" : "background session";
     try {
       if (typeof (await runner.takeOverIdle(sessionId)) === "object")
-        return {
-          not: `it is mid-turn in a ${runs}, outside the command center; dive in to stop it and send them, or reply again once its turn ends`,
-        };
+        return { mid_turn: first.held_elsewhere.where };
     } catch (error) {
       return {
         not: `the command center couldn't take it over from its ${runs}: ${errorText(error)}`,
@@ -161,6 +159,15 @@ export type OwnerThreadsDeps = {
   peers: DeliverDeps["peers"];
   /** Records a supervisor message that reached a session, so its dive shows it as the supervisor's. */
   delivered: DeliverDeps["delivered"];
+  /**
+   * Posts the take-over question the owner's channel messages get, in `thread`; its answer comes
+   * back through {@link OwnerThreads.takeOverAnswered}.
+   */
+  askTakeOver: (
+    sessionId: string,
+    thread: { channel: string; root: string },
+    where: "terminal" | "background",
+  ) => Promise<void>;
   /**
    * The owner's words for a session with an open request (GH-1017): an open question takes them as
    * its answer, an open permission is denied.
@@ -247,6 +254,11 @@ export const ABANDON_WORDS = "I abandoned this work. Stop working on it, and end
  */
 export class OwnerThreads {
   private readonly deps: OwnerThreadsDeps;
+  /** Each session's owner's words waiting on the take-over question, with how to deliver them. */
+  private readonly waiting = new Map<
+    string,
+    { words: string; root: string; piece: Piece; o: Parameters<OwnerThreads["toSession"]>[3] }
+  >();
   private statusFailed = false;
   /** The threads something was posted in since their agent's turn started. */
   private readonly postedIn = new Set<string>();
@@ -860,8 +872,37 @@ export class OwnerThreads {
     const answers = o.answers;
     if (answers !== undefined) await this.answerState(answers, words, "sent");
     const reached = await this.reach(words, root, piece, session.id, runner, o);
+    // Words waiting on the take-over question stay sent until the owner answers it.
+    if (reached === "asked") {
+      this.waiting.set(session.id, { words, root, piece, o });
+      return false;
+    }
     if (answers !== undefined) await this.answerState(answers, words, reached ? "delivered" : null);
     return reached;
+  }
+
+  /**
+   * The owner answered the take-over question asked for words in a build's thread (CC-30): once the
+   * other process stopped they go as typed input; otherwise they go nowhere, and the thread says so.
+   */
+  async takeOverAnswered(
+    sessionId: string,
+    outcome: "taken_over" | "cancelled" | "failed",
+  ): Promise<void> {
+    const w = this.waiting.get(sessionId);
+    if (w === undefined) return;
+    this.waiting.delete(sessionId);
+    if (outcome === "taken_over") {
+      await this.toSession(w.words, w.root, w.piece, w.o);
+      return;
+    }
+    if (w.o.answers !== undefined) await this.answerState(w.o.answers, w.words, null);
+    await this.post(
+      outcome === "cancelled"
+        ? "You cancelled the take-over, so the session keeps running where it is and didn't get your words."
+        : "The command center couldn't take the session over, so it didn't get your words.",
+      w.root,
+    );
   }
 
   /** Records the owner's answer to a blocker, or opens it again with null, and redraws what shows it. */
@@ -883,7 +924,7 @@ export class OwnerThreads {
     sessionId: string,
     runner: NonNullable<OwnerThreadsDeps["runner"]>,
     o: { person?: { id: string }; answers?: { blocker: Blocker }; relay?: boolean },
-  ): Promise<boolean> {
+  ): Promise<boolean | "asked"> {
     const name = dmNameOf(piece);
     if (o.person !== undefined && this.deps.requests?.open(sessionId) === true) {
       const done = await this.deps.requests.typed(sessionId, words, o.person);
@@ -906,6 +947,17 @@ export class OwnerThreads {
           })
         : null;
     const outcome = await typeIn(runner, sessionId, text);
+    if (typeof outcome === "object" && "mid_turn" in outcome) {
+      if (check !== null) this.deps.db.removeCheck(check);
+      const runs = outcome.mid_turn === "terminal" ? "a terminal" : "a background session";
+      await this.post(
+        `The session working on ${name} is mid-turn in ${runs}. Stop it and send your words, or cancel, below.`,
+        root,
+      );
+      const channel = (await this.deps.messenger.ownerDm()).id;
+      await this.deps.askTakeOver(sessionId, { channel, root }, outcome.mid_turn);
+      return "asked";
+    }
     const reached = outcome === "sent" || outcome === "queued";
     if (reached) this.deps.recordDelivery?.(sessionId, text);
     if (check !== null) {

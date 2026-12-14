@@ -52,6 +52,11 @@ export type RouterDeps = {
   waitsFor: (sessionId: string) => "restart" | "rename" | "slot";
   /** Whether the runner's process for the session is mid-turn, so a message waits behind it. */
   inTurn: (sessionId: string) => boolean;
+  /**
+   * Told how a take-over question ended, for the owner's words outside a dive that wait on it
+   * ({@link DeliveryRouter.askTakeOver}).
+   */
+  answered?: (sessionId: string, outcome: "taken_over" | "cancelled" | "failed") => Promise<void>;
   now?: () => number;
 };
 
@@ -202,6 +207,20 @@ export class DeliveryRouter {
     }
   }
 
+  /**
+   * The take-over question for the owner's words outside a dive, such as a reply in a build's
+   * thread, to a session mid-turn in another process (CC-30): one question per session, its answer
+   * going to `answered`.
+   */
+  async askTakeOver(
+    sessionId: string,
+    thread: IncomingMessage["thread"],
+    where: "terminal" | "background",
+  ): Promise<void> {
+    await this.deps.status.override(sessionId, "awaiting_takeover");
+    await this.ask(sessionId, thread, where);
+  }
+
   /** Posts the session's take-over question, unless one is open or being posted. */
   private async ask(
     sessionId: string,
@@ -245,6 +264,7 @@ export class DeliveryRouter {
       for (const m of waiting) await this.undelivered(m, CANCELLED);
       await this.deps.messenger.updateTakeOver(e.at, "cancelled");
       await this.deps.status.override(e.sessionId, null);
+      await this.deps.answered?.(e.sessionId, "cancelled");
       return;
     }
     try {
@@ -257,8 +277,10 @@ export class DeliveryRouter {
       for (const m of waiting) await this.undelivered(m, reason);
       await this.deps.messenger.updateTakeOver(e.at, "failed");
       await this.deps.status.override(e.sessionId, null);
+      await this.deps.answered?.(e.sessionId, "failed");
       return;
     }
+    await this.deps.status.override(e.sessionId, null);
     // Step 1 again for each, oldest first, now that nothing else runs the session.
     for (const m of waiting) {
       this.deps.inbox.releaseTakeOver(m.message_id);
@@ -272,6 +294,7 @@ export class DeliveryRouter {
       );
     }
     await this.deps.messenger.updateTakeOver(e.at, "taken_over");
+    await this.deps.answered?.(e.sessionId, "taken_over");
   }
 
   /**

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ProcessEvents, SessionProcess, UserContent } from "../../runner/claudeProcess.ts";
 import { isRunnerError, type RunningAgent, SessionRunner } from "../../runner/SessionRunner.ts";
 import { Inbox, TakeoverPrompts } from "../ChatDb.ts";
-import { DeliveryRouter, type SendOutcome } from "./DeliveryRouter.ts";
+import { DeliveryRouter, type RouterDeps, type SendOutcome } from "./DeliveryRouter.ts";
 import { OWNER, threadWorld } from "./testWorld.ts";
 
 const S1 = "11111111-1111-4111-8111-111111111111";
@@ -59,6 +59,7 @@ const setup = (
     /** Runs as each message is handed to the runner. */
     onSend?: (text: string) => void;
     maxRunning?: number;
+    answered?: RouterDeps["answered"];
   } = {},
 ) => {
   const world = threadWorld();
@@ -133,6 +134,7 @@ const setup = (
     owners: [OWNER.id],
     send,
     inTurn: (id) => runner.state(id)?.phase === "turn",
+    answered: o.answered,
   });
   runner.subscribe((e) => {
     if (e.type === "turn_started") void router.turnStarted(e.sessionId);
@@ -465,6 +467,43 @@ describe("DeliveryRouter: a session another process runs idle (GH-59)", () => {
     expect(spawned).toHaveLength(0);
     expect(inbox.queuedFor(S1)).toEqual([]);
   });
+});
+
+describe("DeliveryRouter: the take-over question for the owner's words outside a dive (CC-30)", () => {
+  const DM = { channel: "D0OWNER", root: "1700000000.000100" };
+  for (const confirm of [true, false])
+    it(`posts the question where the words were written, and says how it ended (${confirm ? "Stop it and send" : "Cancel"})`, async () => {
+      let listed: RunningAgent[] = [
+        {
+          sessionId: S1,
+          pid: 4242,
+          shortId: "11111111",
+          name: null,
+          cwd: null,
+          kind: "interactive",
+          busy: true,
+        },
+      ];
+      const told: [string, string][] = [];
+      const { router, messenger, prompts } = setup({
+        listed: () => listed,
+        signal: () => {
+          listed = [];
+        },
+        answered: (sessionId, outcome) => {
+          told.push([sessionId, outcome]);
+          return Promise.resolve();
+        },
+      });
+      await router.askTakeOver(S1, DM, "terminal");
+      expect(messenger.takeOvers.map((t) => t.where)).toEqual(["terminal"]);
+      expect(statuses(messenger).at(-1)).toBe("awaiting_takeover");
+      const at = prompts.get(S1);
+      if (at === null) throw new Error("no question was asked");
+      await router.takeOverAnswered({ person: OWNER, sessionId: S1, at, confirm });
+      expect(told).toEqual([[S1, confirm ? "taken_over" : "cancelled"]]);
+      expect(statuses(messenger).at(-1)).not.toBe("awaiting_takeover");
+    });
 });
 
 describe("DeliveryRouter: why a message waits (CC-40)", () => {

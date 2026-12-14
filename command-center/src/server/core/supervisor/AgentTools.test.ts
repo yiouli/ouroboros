@@ -148,6 +148,7 @@ const setup = (
       return Promise.resolve(null);
     },
     delivered: () => {},
+    askTakeOver: () => Promise.resolve(),
     entries: () => [{ kind: "reply", text: "Tests pass; opening the PR.", uuid: "u1", at: T0 }],
   });
   const deps: AgentToolsDeps = {

@@ -337,6 +337,8 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           takeOver: (sessionId) => runner.takeOver(sessionId),
           takeOverIdle: (sessionId) => runner.takeOverIdle(sessionId),
           waitsFor: (sessionId) => runner.waitsFor(sessionId),
+          answered: async (sessionId, outcome) =>
+            ownerThreads?.takeOverAnswered(sessionId, outcome),
           messenger,
           threads,
           inbox,
@@ -567,6 +569,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           },
           peers,
           delivered: supervisorDelivered,
+          askTakeOver: (sessionId, thread, where) => router.askTakeOver(sessionId, thread, where),
           entries: transcriptEntries,
           settings: supervisorSettings,
           owners: launch.owners,
