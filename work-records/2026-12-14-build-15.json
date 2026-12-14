@@ -26,7 +26,7 @@
     {
       "id": "C3",
       "text": "Unsure work is asked about first: in the eval case unsure-asks ('look into why the Reports test is flaky and deal with it') the supervisor posts an ask_choice with a build option and a plain-session option and starts nothing before the pick; after the build pick it starts one /ob:build session, in 3 of 3 samples.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -67,5 +67,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T10:05:11.977Z"
+  "updated_at": "2026-12-14T10:05:12.177Z"
 }
