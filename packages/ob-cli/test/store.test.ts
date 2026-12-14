@@ -76,6 +76,15 @@ describe("ob context, the project's group in the graph", () => {
     const engine = join(mkdtempSync(join(tmpdir(), "ob-store-")), "ob-engine");
     writeFileSync(engine, `#!/usr/bin/env node\nprocess.stdout.write(String(process.env.OB_GRAPH_GROUP));\n`);
     process.env.OB_ENGINE_BIN = engine;
-    expect(run("context", "status").out).toBe("yiouli__pixie-swe");
+    const repo = mkdtempSync(join(tmpdir(), "ob-store-repo-"));
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/shop.app.git"], { cwd: repo });
+    const cwd = process.cwd();
+    process.chdir(repo);
+    try {
+      expect(run("context", "status").out).toBe("acme__shop-app");
+    } finally {
+      process.chdir(cwd);
+    }
   });
 });

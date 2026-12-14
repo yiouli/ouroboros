@@ -36,7 +36,7 @@ Call `work_start` before step 1, with the ticket if there is one. Call `work_sta
    - UX design: flows, screens, states.
    - Other aspects: security, performance, migration, operations.
    - Make the hard design calls.
-   - Write each design to a file, so the owner can open it outside this session. When `ob records path` prints a folder, the project keeps its records on its `ob-records` branch: write the file in the area's folder under that folder's docs folder (the profile's `project.docs_dir`, `docs` unless it says otherwise), run `ob records save <the file>`, and call `work_design` with the URL it prints. Otherwise write it on the build's branch, commit it and push the branch, then call `work_design` with the file's URL on GitHub at that branch.
+   - Write each design to a file, so the owner can open it outside this session. When `ob records path` prints a folder, the project keeps its records on its `ob-records` branch: write the file in the area's folder under that folder's `docs` folder, run `ob records save <the file>`, and call `work_design` with the URL it prints. Otherwise write it on the build's branch, commit it and push the branch, then call `work_design` with the file's URL on GitHub at that branch.
 4. **Break the work into small tasks**
    - Give each task clear completion criteria of its own, each with how it will be verified.
    - Call out the sequence: which task comes first, and which depend on which. Call `work_tasks` with the tasks in that order.

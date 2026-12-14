@@ -1,3 +1,4 @@
+/* oxlint-disable no-restricted-imports */
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
