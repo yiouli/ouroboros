@@ -27,7 +27,7 @@
     {
       "id": "C8",
       "text": "The relay session test is gone. `packages/ouroboros-engine/src/graph/quotes.ts` holds no `relayedWords` and no relay sessions folder; `ob context record` with a node field `relayed` or a document field `session` says record doesn't know that field and writes nothing; the z-project-manager skill no longer mentions `relayed` and tells the agent to give the owner's words as `said`.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C9",
@@ -63,5 +63,5 @@
     "criteria": 10,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T04:36:31.635Z"
+  "updated_at": "2026-12-14T04:36:31.669Z"
 }
