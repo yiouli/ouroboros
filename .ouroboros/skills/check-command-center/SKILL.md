@@ -24,8 +24,9 @@ before a merge. CI checks what is pushed, never the worktree, so commit and push
 B="$(git branch --show-current)"
 git push -u origin "$B"
 # A pull request for the branch starts CI on each push. Without one, start it by hand:
-gh workflow run ci.yml --ref "$B"
-sleep 5; id="$(gh run list --workflow ci.yml --branch "$B" -L 1 --json databaseId -q '.[0].databaseId')"
+t="$(date -u +%FT%TZ)"; gh workflow run ci.yml --ref "$B"
+until id="$(gh run list --workflow ci.yml --branch "$B" --event workflow_dispatch -L 1 --json databaseId,createdAt \
+  -q ".[] | select(.createdAt >= \"$t\") | .databaseId")"; [ -n "$id" ]; do sleep 5; done   # the run shows up in 5 to 30 s
 gh run watch "$id" --interval 30 --exit-status > /dev/null; echo "exit $?"   # waits for every job
 gh run view "$id" --json jobs -q '.jobs[] | select(.name=="command-center") | .steps[] | "\(.conclusion)  \(.name)"'
 gh run view "$id" --log-failed   # the output of each failing step
