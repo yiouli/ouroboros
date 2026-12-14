@@ -8,7 +8,7 @@
   "requirements": "Problem: ob's queue holds commands because they are heavy. /ob:hello adds each unit's heavy whole-check commands to the profile's queue.commands, and the queue hook makes each one wait its turn on the machine. That caps resource use, which the owner says isn't ob's job (HELLO-R51). Users: the owner and the agents in their sessions. Goals: the queue makes a run wait only when it would interfere with another run (HELLO-R50); where a heavy command runs, this machine or the hosted environment, is the user's choice, and ob never refuses one for running on this machine (HELLO-R52); /ob:hello stops adding heavy commands to the queue list (GH-69-D3); the heavy commands already in profiles' queue lists, this repo's included, come out (GH-69-D4); the lock that lets one credential check through a real Claude Code session run at a time stays (GH-69-D5). Out of scope: capping a machine's resource use in any form; refusing or redirecting a command for where it runs; the eval-results build's own PR. Ticket: https://github.com/yiouli/ouroboros/issues/69",
   "designs": [
     {
-      "title": "ob's queue keeps interfering runs apart, and hosted work stays hosted",
+      "title": "ob's queue keeps interfering runs apart, and nothing else",
       "url": "https://github.com/yiouli/ouroboros/blob/ob-records/docs/ob/gh-69-queue-interference-only.md"
     }
   ],
@@ -88,5 +88,5 @@
     "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T05:03:33.823Z"
+  "updated_at": "2026-12-14T05:03:46.707Z"
 }
