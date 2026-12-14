@@ -29,12 +29,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 Replace the inline overview with a button message: the relay's dashboard message kind and its Slack rendering; the morning summary and show_overview post it; refreshOverview, shownOverview and the overview sent kind removed. Done when the relay and command-center unit tests for these paths fail before and pass after, and typecheck passes on the relay and the changed files.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 Update the verification setup: the run-command-center Slack driver waits for the button, clicks it and waits for the modal; the e2e verifier prompt asks for the button. Done when the driver passes against the T1 build in the test copy.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 Verify in Slack as the test user (morning summary triggered by supervisor.yaml, the on-request answer, both modals), open the PR with proof, merge, and re-run checks and the driver on main.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 4,
-    "tasks": 0
+    "tasks": 3
   },
-  "updated_at": "2026-12-14T00:37:23.272Z"
+  "updated_at": "2026-12-14T00:38:21.105Z"
 }
