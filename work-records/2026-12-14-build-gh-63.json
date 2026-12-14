@@ -42,18 +42,18 @@
   ],
   "tasks": [
     {
-      "id": "T1",
-      "title": "T1 Quote check: accept the owner's words of a passed-on Slack reply in any session of the project, and remove relayedWords with the record fields relayed and session. Done when the engine's quote and record tests for both pass (and fail before), and C1, C2, C3's code part hold.",
-      "state": "building"
-    },
-    {
-      "id": "T2",
-      "title": "T2 Project manager: the z-project-manager skill gives passed-on replies as said, and its sync eval gains a scenario where the owner's correction is a passed-on reply in the build's session. Done when that scenario passes in the ob service with the T1 engine and fails with the trunk's engine (C3 skill part, C4).",
+      "id": "T4",
+      "title": "Quote check: a program prompt of another session counts as the owner's words when the command center's delivery log records it as theirs (without a Re: your blocker line); remove relayedWords and the record fields relayed and session. Done when the engine's quote and record tests for both pass, having failed first.",
       "state": "pending"
     },
     {
-      "id": "T3",
-      "title": "T3 Verify end to end and open one pull request: run ob context record for real in the ob service (C1, C2, C3), run check-ob (C5), open the PR with a Proof section, merge, re-run checks on main.",
+      "id": "T5",
+      "title": "Project manager: the z-project-manager skill gives every owner message as said, and its sync eval gains a scenario where the owner's correction is a Slack reply the command center delivered into the build's session. Done when that scenario passes in the ob service and fails with the trunk's engine.",
+      "state": "pending"
+    },
+    {
+      "id": "T6",
+      "title": "Verify end to end and open the pull request: run ob context record for real in the ob service, run check-ob, open the PR with a Proof section, merge, re-run the checks on main.",
       "state": "pending"
     }
   ],
@@ -61,7 +61,7 @@
   "blockers": [],
   "issued": {
     "criteria": 10,
-    "tasks": 3
+    "tasks": 6
   },
-  "updated_at": "2026-12-14T04:15:46.049Z"
+  "updated_at": "2026-12-14T04:15:50.117Z"
 }
