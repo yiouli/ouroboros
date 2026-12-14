@@ -34,12 +34,23 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 Drop the answered-blocker filter from workStateOf, with a Reports.test.ts case that fails first (answered open blocker, no session working, expects waiting_on_you); the unit's tests, lint, format and typecheck pass.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 Add a step to run-command-center's drive.sh: after build 1's session got Staging and went idle, GET /api/overview/<project> lists build 1 as waiting_on_you; the whole driver ends \"run-command-center: driven\", exit 0. Then open the PR with its Proof.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 4,
-    "tasks": 0
+    "tasks": 2
   },
-  "updated_at": "2026-12-14T16:21:50.796Z"
+  "updated_at": "2026-12-14T16:21:50.838Z"
 }
