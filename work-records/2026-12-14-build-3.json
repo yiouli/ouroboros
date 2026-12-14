@@ -4,7 +4,7 @@
   "sessions": [
     "334618dc-caaf-4c1c-b861-11bda2ad32e2"
   ],
-  "stage": "setting_criteria",
+  "stage": "designing",
   "requirements": "Problem: yiouli/ouroboros runs a dev trunk plus a main release branch, set up when CI minutes cost money. The repository is public and GitHub's standard runners are free, so the split only adds drift, back-merges and release PRs. CI also checks only envd today: ob, ob-engine and the command center merge with no check at all.\n\nUsers: the owner and the agents (ob builds) that open and merge PRs; ob's users, who install the plugin from main.\n\nGoals:\n1. Trunk-based on main: the profile's trunk is main, agents branch from main and open PRs into main, and the dev branch no longer exists (after everything on dev has reached main).\n2. Continuous deployment: every merge to main deploys. Deploy here means the bundles workflow rebuilds the plugin's committed bundles and commits them to main, which the marketplace serves. It deploys only a main commit whose CI passed.\n3. CI catches more: it runs every unit's checks (envd, ob, ob-engine, plugin harness, command center) on every PR whatever its base, drafts included, and on every push to main; nothing is skipped by path. PRs also prove the bundles build and run standalone. main's ruleset requires the new jobs.\n4. The project's skills and records (source-control, deploy-ob, deploy-command-center, check-ob, check-command-center, the release-flow design) describe the new flow.\n\nOut of scope: a merge queue (needs an organization-owned repo), the evals that start real Claude Code sessions, changing how machines update the plugin. PR #49 is closed; PR #51's CI work is reused and #51 is closed in favour of this build's PR.",
   "designs": [],
   "criteria": [
@@ -51,5 +51,5 @@
     "criteria": 7,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T00:56:38.203Z"
+  "updated_at": "2026-12-14T00:56:38.289Z"
 }
