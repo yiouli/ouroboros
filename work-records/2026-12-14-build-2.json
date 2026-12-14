@@ -48,7 +48,7 @@
     {
       "id": "T2",
       "title": "ob's tests pass on the runner: fix the 9 failing ob-cli tests (access message, git identity in graph-storage, test-browser in mcp-config, the repo's group name in store). Done when the ob job's Unit tests step passes.",
-      "state": "pending"
+      "state": "verifying"
     },
     {
       "id": "T3",
@@ -72,5 +72,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:07:11.470Z"
+  "updated_at": "2026-12-14T01:07:11.647Z"
 }
