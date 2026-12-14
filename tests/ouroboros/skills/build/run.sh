@@ -8,7 +8,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$HERE/../../../../plugins/ouroboros/skills/build/SKILL.md"
 rules_suite build-work-tools "$S" "Call \`work_start\` before step 1" "Call \`work_stage\` at every stage change" \
   "\`delivered\` once every criterion passed or was skipped by the owner" "Call \`work_requirements\` with it." \
-  "Call \`work_criteria\` with them." "call \`work_design\` with the URL it prints" "Call \`work_tasks\` with the tasks in that order." \
+  "Call \`work_criteria\` with them." "call \`work_design\` with the change doc's GitHub URL" "Call \`work_tasks\` with the tasks in that order." \
   "calling \`work_task\` as each one starts building, starts verifying and is done" "call \`work_verified\` with each whole-build criterion's result" \
   "call \`work_pr\` with it" "Call \`work_block\` with the actions the owner takes to clear it" "call \`work_unblock\` and resume where you were" \
   "Call the tool for each revised decision again" || fails=1
