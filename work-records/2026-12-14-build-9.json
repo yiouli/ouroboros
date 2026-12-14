@@ -39,12 +39,33 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Eval first: tests/ouroboros/evals/design-explainer with scenarios writes-docs (brief → two docs, checks of C7), why-answer (C10), and build-hands-off (C9), plus teeth (C8); see it fail on main for the expected reason (no agent/skill).",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Skill ob:z-communication-design (SKILL.md + references visuals.md, design-doc.md, change-doc.md, diagrams.md) and agent ob:design-explainer; lint clean for both (C6).",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "/ob:build: step 3 hands the brief to the explainer in the background and calls work_design with its URL; step 5 starts it again at PR ready and puts a Design: line in the PR description.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "Run the eval in the hosted environment until it passes 2 of 3, run it with --broken, open the PR with Proof.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 10,
-    "tasks": 0
+    "tasks": 4
   },
-  "updated_at": "2026-12-14T08:37:15.726Z"
+  "updated_at": "2026-12-14T08:37:15.750Z"
 }
