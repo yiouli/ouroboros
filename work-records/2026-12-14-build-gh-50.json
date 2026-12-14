@@ -74,7 +74,7 @@
     {
       "id": "T4",
       "title": "T4 Verify end to end in the test copy on Pixie, with a claude wrapper that refuses the sign-in while a flag file exists, against every whole-build criterion. Open the PR with its proof.",
-      "state": "building"
+      "state": "verifying"
     }
   ],
   "prs": [],
@@ -98,5 +98,5 @@
     "criteria": 16,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:51:22.584Z"
+  "updated_at": "2026-12-14T02:51:27.981Z"
 }
