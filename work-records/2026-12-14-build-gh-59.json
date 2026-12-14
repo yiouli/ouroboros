@@ -74,7 +74,7 @@
     {
       "id": "T4",
       "title": "T4 Real run in the environment with the Slack test app (C1 to C5), checks, one PR with proof",
-      "state": "pending"
+      "state": "verifying"
     }
   ],
   "prs": [],
@@ -83,5 +83,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:32:41.575Z"
+  "updated_at": "2026-12-14T02:32:41.633Z"
 }
