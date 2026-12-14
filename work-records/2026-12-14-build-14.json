@@ -34,12 +34,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 cleanup.sh with its hermetic suite: tests/ouroboros/skills/build/cleanup/run.sh first, seen failing, then the script; proves C1 and C2.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 Step 8 in the build skill, with the rules suite lines and the cleanup eval (seen failing without the step, its teeth); proves C3. Depends on T1.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 One PR for T1 and T2, merged into main, then the step run on this build's own branch for real; proves C4. Depends on T1 and T2.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 4,
-    "tasks": 0
+    "tasks": 3
   },
-  "updated_at": "2026-12-14T08:57:14.834Z"
+  "updated_at": "2026-12-14T08:57:14.860Z"
 }
