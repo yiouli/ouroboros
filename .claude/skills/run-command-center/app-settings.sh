@@ -24,6 +24,7 @@ restart() {
   fail "the copy did not reconnect to Slack within 90 s of a restart"
 }
 SINCE=$(date +%s)
+mkdir -p "$SHOTS"
 # The bot's top-level messages in the direct messages since this step began whose text matches <pattern>, one
 # "<ts> <ticket or ->" a line.
 asks() {
