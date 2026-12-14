@@ -8661,7 +8661,7 @@ function v5ToV6(profile) {
   const parts = isTree(out.parts) ? out.parts : {};
   const { notes: partsNotes, ...named } = parts;
   const units = {};
-  const fill2 = (name2, read3, from) => {
+  const fill3 = (name2, read3, from) => {
     for (const [leaf, to] of Object.entries(V6_UNIT_MOVES)) {
       const value = read3(leaf);
       if (value === void 0 || getPath(units, `${name2}.${to}`) !== void 0) continue;
@@ -8671,8 +8671,8 @@ function v5ToV6(profile) {
   };
   for (const [name2, part] of Object.entries(named)) {
     if (!isTree(part)) continue;
-    fill2(name2, (leaf) => getPath(part, leaf), (leaf) => `parts.${name2}.${leaf}`);
-    fill2(name2, (leaf) => leaf in V5_FALLBACK ? getPath(out, V5_FALLBACK[leaf]) : void 0, (leaf) => V5_FALLBACK[leaf]);
+    fill3(name2, (leaf) => getPath(part, leaf), (leaf) => `parts.${name2}.${leaf}`);
+    fill3(name2, (leaf) => leaf in V5_FALLBACK ? getPath(out, V5_FALLBACK[leaf]) : void 0, (leaf) => V5_FALLBACK[leaf]);
   }
   if (!Object.keys(named).length) {
     const project = String(getPath(out, "project.name") ?? "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
@@ -8680,7 +8680,7 @@ function v5ToV6(profile) {
     const read3 = (leaf) => leaf in V5_FALLBACK ? getPath(out, V5_FALLBACK[leaf]) : void 0;
     if (Object.keys(V5_FALLBACK).some((leaf) => read3(leaf) !== void 0)) {
       setPath(units, `${name2}.paths`, ["**"]);
-      fill2(name2, read3, (leaf) => V5_FALLBACK[leaf]);
+      fill3(name2, read3, (leaf) => V5_FALLBACK[leaf]);
     }
   }
   if (getPath(out, "tracker.kind") === "github") {
@@ -9504,8 +9504,8 @@ function mcpConfig(root = pluginRoot()) {
 }
 
 // src/context.ts
-function readsList(frontmatter) {
-  const lines = frontmatter.split("\n");
+function readsList(frontmatter2) {
+  const lines = frontmatter2.split("\n");
   const at = lines.findIndex((l) => l.startsWith("profile-reads:"));
   if (at < 0) return [];
   const inline = lines[at].slice("profile-reads:".length).trim();
@@ -10470,7 +10470,7 @@ ${values["project.notes"]}`;
 }
 
 // src/cli.ts
-import { isAbsolute as isAbsolute3, join as join23, relative as relative5, resolve as resolve7 } from "node:path";
+import { isAbsolute as isAbsolute3, join as join23, relative as relative6, resolve as resolve7 } from "node:path";
 import { execFileSync as execFileSync7, spawn as spawn8 } from "node:child_process";
 import { existsSync as existsSync26, readFileSync as readFileSync25, rmSync as rmSync8 } from "node:fs";
 
@@ -11255,8 +11255,8 @@ function renderWorkList(records) {
 
 // src/hooks.ts
 import { execFileSync as execFileSync6, spawn as spawn6 } from "node:child_process";
-import { appendFileSync as appendFileSync4, existsSync as existsSync20, mkdirSync as mkdirSync9, readFileSync as readFileSync19, writeFileSync as writeFileSync8 } from "node:fs";
-import { basename as basename5, dirname as dirname10, join as join17, resolve as resolve5 } from "node:path";
+import { appendFileSync as appendFileSync4, existsSync as existsSync22, mkdirSync as mkdirSync10, readFileSync as readFileSync21, writeFileSync as writeFileSync10 } from "node:fs";
+import { basename as basename5, dirname as dirname11, join as join19, relative as relative5, resolve as resolve5 } from "node:path";
 import { homedir as homedir7 } from "node:os";
 import { createHash as createHash3 } from "node:crypto";
 
@@ -12812,9 +12812,310 @@ function servicesStatus(o) {
   return { outdated: plugin.outdated || envd.outdated || command_center.outdated, auto: readAuto(env), plugin, envd, command_center };
 }
 
+// src/skills.ts
+var import_yaml5 = __toESM(require_dist(), 1);
+import { existsSync as existsSync20, mkdirSync as mkdirSync9, readdirSync as readdirSync4, readFileSync as readFileSync20, writeFileSync as writeFileSync9 } from "node:fs";
+import { dirname as dirname10, join as join18, relative as relative4 } from "node:path";
+
+// src/claims.ts
+var import_yaml4 = __toESM(require_dist(), 1);
+import { existsSync as existsSync19, readFileSync as readFileSync19, writeFileSync as writeFileSync8 } from "node:fs";
+import { join as join17, posix } from "node:path";
+var SPEC_FILE = "compose.env.yaml";
+var RESOURCES = ["cpus", "memory_gb", "disk_gb"];
+var footprintOf = (unit, kind) => {
+  const f2 = unit.footprint?.[kind];
+  return Object.fromEntries(RESOURCES.filter((r) => typeof f2?.[r] === "number").map((r) => [r, f2[r]]));
+};
+var flow = (f2) => `{ ${Object.entries(f2).map(([k, v]) => `${k}: ${v}`).join(", ")} }`;
+function setText(text3, path, value) {
+  const doc = (0, import_yaml4.parseDocument)(text3);
+  const node = doc.getIn(path, true);
+  if (node?.range) return text3.slice(0, node.range[0]) + value + text3.slice(node.range[1]);
+  const parent = doc.getIn(path.slice(0, -1), true);
+  const key = path.at(-1);
+  if (!(0, import_yaml4.isMap)(parent) || !parent.range) return setText(text3, path.slice(0, -1), `{ ${key}: ${value} }`);
+  if (parent.flow) {
+    const close = text3.lastIndexOf("}", parent.range[1]);
+    const before = text3.slice(0, close).trimEnd();
+    return `${before}${before.endsWith("{") ? "" : ","} ${key}: ${value} ${text3.slice(close)}`;
+  }
+  const first = parent.items[0]?.key;
+  const indent = first?.range ? first.range[0] - text3.lastIndexOf("\n", first.range[0] - 1) - 1 : 2;
+  const end = parent.range[1] - (text3.slice(0, parent.range[1]).endsWith("\n") ? 1 : 0);
+  return `${text3.slice(0, end)}
+${" ".repeat(indent)}${key}: ${value}${text3.slice(end)}`;
+}
+function syncClaims(values, root, check2 = false) {
+  const file = join17(root, SPEC_FILE);
+  const units = unitsOf2(values);
+  if (!existsSync19(file) || !Object.values(units).some((u) => u.footprint)) return [];
+  const before = readFileSync19(file, "utf8");
+  const runner = {};
+  for (const u of Object.values(units)) {
+    for (const [r, v] of Object.entries(footprintOf(u, "runner"))) runner[r] = Math.max(runner[r] ?? 0, v);
+  }
+  let after = before;
+  if (Object.keys(runner).length) after = setText(after, ["x-env", "runtime", "resources"], flow(runner));
+  const services = (0, import_yaml4.parseDocument)(before).toJS().services ?? {};
+  for (const [name2, svc] of Object.entries(services)) {
+    const build2 = svc?.build;
+    if (build2 === void 0) continue;
+    const context2 = typeof build2 === "string" ? build2 : build2.context ?? ".";
+    const dockerfile = posix.normalize(posix.join(context2, typeof build2 === "object" && build2.dockerfile || "Dockerfile"));
+    const unit = units[partOf(dockerfile, values)];
+    const claim = unit ? footprintOf(unit, "builder") : {};
+    if (!Object.keys(claim).length) continue;
+    if (!(0, import_yaml4.parseDocument)(after).hasIn(["x-env", "build", name2])) after = setText(after, ["x-env", "build", name2], "{ paths: [] }");
+    after = setText(after, ["x-env", "build", name2, "resources"], flow(claim));
+  }
+  if (after === before) return [{ status: "unchanged", file: SPEC_FILE }];
+  if (!check2) writeFileSync8(file, after);
+  return [{ status: check2 ? "stale" : "updated", file: SPEC_FILE }];
+}
+
+// src/skills.ts
+var START = "<!-- ob:generated from .ouroboros/profile.yaml ";
+var START_TAIL = "; ob skills sync rewrites this block -->";
+var END = "<!-- ob:end generated -->";
+function skillFile(root, spec) {
+  return join18(root, ".claude", "skills", spec.name, "SKILL.md");
+}
+var skillsDir = (root) => join18(root, ".claude", "skills");
+var templateFile = (root, name2) => join18(root, ".ouroboros", "skills", name2, "SKILL.md");
+var has2 = (v) => v !== void 0 && v !== null && v !== "" && !(Array.isArray(v) && !v.length) && !(typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
+function cell(v) {
+  const text3 = Array.isArray(v) ? v.map(String).join(", ") : typeof v === "object" && v !== null ? Object.entries(v).map(([k, x]) => `${k}=${String(x)}`).join(", ") : String(v);
+  const flat = text3.replace(/\r?\n/g, " ").replace(/\|/g, "\\|");
+  return flat.includes("`") ? flat : `\`${flat}\``;
+}
+function table(head, rows) {
+  return [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.map((r) => `| ${r.join(" | ")} |`)].join("\n");
+}
+function facts(node, leaves2) {
+  const rows = leaves2.filter(([path]) => has2(getPath2(node ?? {}, path))).map(([path, label]) => [label, cell(getPath2(node, path))]);
+  return rows.length ? table(["Fact", "Value"], rows) : void 0;
+}
+var headings = (...h) => `
+
+${h.map((x) => `## ${x}`).join("\n\n")}
+`;
+var RUN_LEAVES = [
+  ["prerequisites", "Prerequisites"],
+  ["setup", "Setup"],
+  ["build", "Build"],
+  ["config", "Config"],
+  ["launch", "Launch"],
+  ["ready.url", "Ready URL"],
+  ["ready.check", "Ready check"],
+  ["driver.surface", "Surface"],
+  ["driver.command", "Driver"],
+  ["driver.sign_in", "Sign in"],
+  ["driver.seed", "Seed"],
+  ["browser.as", "Test user"],
+  ["browser.check.call", "Test browser check"],
+  ["browser.check.expect", "Test browser expect"]
+];
+var CHECK_LEAVES = [["call", "Call"], ["expect", "Expect"]];
+function skillSpecs(values) {
+  const out = [];
+  for (const [unit, u] of Object.entries(unitsOf2(values))) {
+    const run3 = facts(u.run, RUN_LEAVES);
+    if (run3) out.push({
+      name: `run-${unit}`,
+      unit,
+      slice: `units.${unit}.run`,
+      table: run3,
+      description: `Run, start, build, launch and drive the ${unit} unit, and wait until it is ready. Use when asked to run, start, build, launch, serve, screenshot or try ${unit}.`,
+      procedure: headings("Run (agent path)", "Gotchas", "Troubleshooting")
+    });
+    const deploy = facts(getPath2(u, "deploy.check"), CHECK_LEAVES);
+    if (deploy) out.push({
+      name: `deploy-${unit}`,
+      unit,
+      slice: `units.${unit}.deploy.check`,
+      table: deploy,
+      description: `Deploy the ${unit} unit and check the deploy reached it. Use when asked to deploy, release, ship or roll out ${unit}, or what version of it is deployed.`,
+      procedure: headings("Deploy", "Gotchas", "Troubleshooting")
+    });
+    const kinds = OBSERVE_KINDS.filter((k) => ["call", "expect"].some((l) => has2(getPath2(u, `observe.${k}.check.${l}`))));
+    if (kinds.length) out.push({
+      name: `observe-${unit}`,
+      unit,
+      slice: `units.${unit}.observe`,
+      table: table(["Signal", "Call", "Expect"], kinds.map((k) => [k, ...["call", "expect"].map((l) => {
+        const v = getPath2(u, `observe.${k}.check.${l}`);
+        return has2(v) ? cell(v) : "";
+      })])),
+      description: `Observe the ${unit} unit where it runs, through its logs, traces, metrics or flags. Use when asked for ${unit}'s logs, traces, metrics or flags, or to observe, monitor or debug ${unit} in its deployed environment.`,
+      procedure: headings("Observe", "Gotchas", "Troubleshooting")
+    });
+  }
+  if (has2(values["tickets.adapter"])) out.push({
+    name: "tickets",
+    slice: "tickets.adapter",
+    table: table(["Fact", "Value"], [["Adapter", cell(values["tickets.adapter"])]]),
+    description: "Read and update this project's tickets through its ticket adapter. Use when asked to open, read, update, move, block or link a ticket or issue.",
+    procedure: headings("Use the tickets", "Gotchas", "Troubleshooting")
+  });
+  const project = [
+    ["docs", "docs.check", "Read the team's documents. Use when asked to find, read, search or cite a doc, spec, design or page the team keeps.", "Read the docs"],
+    ["source-control", "source_control.check", "Reach this project's repository on GitHub with the access ob needs. Use when asked to push, open or review a pull request, merge, or check repo access.", "Work with the repository"]
+  ];
+  for (const [name2, slice, description, first] of project) {
+    const rows = CHECK_LEAVES.filter(([l]) => has2(values[`${slice}.${l}`])).map(([l, label]) => [label, cell(values[`${slice}.${l}`])]);
+    if (rows.length) out.push({ name: name2, slice, table: table(["Fact", "Value"], rows), description, procedure: headings(first, "Gotchas", "Troubleshooting") });
+  }
+  return out;
+}
+function header(spec, description = spec.description) {
+  return `---
+name: ${spec.name}
+description: ${yamlLine(description)}
+---
+${START}${spec.slice}${START_TAIL}
+${spec.table}
+${END}`;
+}
+function yamlLine(s) {
+  return /^[A-Za-z][^\n]*$/.test(s) && !/: | #|:$|\s$/.test(s) ? s : JSON.stringify(s);
+}
+function ownDescription(text3) {
+  const m = text3.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/);
+  if (!m) return void 0;
+  try {
+    const d = (0, import_yaml5.parse)(m[1])?.description;
+    return typeof d === "string" && d.trim() ? d.trim() : void 0;
+  } catch {
+    const line = m[1].match(/^description:[ \t]*(.+)$/m)?.[1]?.trim();
+    return line || void 0;
+  }
+}
+function withoutFrontmatter(text3) {
+  const m = text3.match(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/);
+  return m ? text3.slice(m[0].length) : text3;
+}
+var count = (text3, s) => text3.split(s).length - 1;
+function applyHeader(text3, head) {
+  const starts = count(text3, START);
+  const ends = count(text3, END);
+  if (!starts && !ends) {
+    const body = withoutFrontmatter(text3);
+    return { kind: "adopted", text: `${head}
+${body.startsWith("\n") ? "" : "\n"}${body}` };
+  }
+  if (starts !== 1 || ends !== 1) return { kind: "refused", reason: starts === 0 ? "the start marker is missing" : ends === 0 ? "the end marker is missing" : "a marker appears more than once" };
+  const s = text3.indexOf(START);
+  const e = text3.indexOf(END);
+  if (e < s) return { kind: "refused", reason: "the end marker comes before the start marker" };
+  if (!text3.slice(s, e).includes(START_TAIL)) return { kind: "refused", reason: "the start marker is cut short" };
+  if (withoutFrontmatter(text3.slice(0, s)).trim()) return { kind: "refused", reason: "text sits between the frontmatter and the start marker" };
+  return { kind: "managed", text: head + text3.slice(e + END.length) };
+}
+function sliceUnit(text3) {
+  const m = text3.match(/<!-- ob:generated from \.ouroboros\/profile\.yaml units\.([^.;\s]+)/);
+  return m?.[1];
+}
+var PLACEHOLDER = /\{\{profile:([^{}\s]+)\}\}/g;
+function profileValue(values, path) {
+  if (path in values) return { value: values[path], personal: !!FIELDS[path]?.personal };
+  const field = Object.keys(values).find((k) => path.startsWith(`${k}.`));
+  if (!field) return { value: void 0, personal: false };
+  return { value: getPath2(values[field], path.slice(field.length + 1)), personal: !!FIELDS[field]?.personal };
+}
+function fill2(text3, values) {
+  const problems = [];
+  const out = text3.replace(PLACEHOLDER, (whole, path) => {
+    const { value, personal } = profileValue(values, path);
+    if (personal) problems.push(`${whole} is a personal setting, which a committed skill must not carry`);
+    else if (!has2(value)) problems.push(`${whole} names a value the profile doesn't set`);
+    else if (["string", "number", "boolean"].includes(typeof value)) return String(value);
+    else if (Array.isArray(value) && value.every((x) => ["string", "number", "boolean"].includes(typeof x))) return value.join(", ");
+    else problems.push(`${whole} names more than one value`);
+    return whole;
+  });
+  return problems.length ? { refused: problems.join("; ") } : { text: out };
+}
+var frontmatter = (name2, description) => `---
+name: ${name2}
+description: ${yamlLine(description)}
+---
+`;
+function templateFrom(text3, spec) {
+  if (!spec) return { text: text3 };
+  const r = applyHeader(text3, "");
+  if (r.kind === "refused") return { refused: r.reason };
+  return { text: frontmatter(spec.name, ownDescription(text3) ?? spec.description) + r.text };
+}
+function render(filled2, spec) {
+  return spec ? header(spec, ownDescription(filled2)) + withoutFrontmatter(filled2) : filled2;
+}
+function syncSkills(opts = {}) {
+  const profile = loadProfile(opts);
+  const root = opts.root ?? dirname10(profile.dir);
+  const lines = [];
+  const specs = skillSpecs(profile.values);
+  const names = [...specs.map((s) => ({ name: s.name, spec: s })), ...Object.keys(unitsOf2(profile.values)).map((u) => ({ name: `check-${u}`, spec: void 0 }))];
+  const expected = new Set(specs.map((s) => skillFile(root, s)));
+  const write2 = (file, text3) => {
+    mkdirSync9(dirname10(file), { recursive: true });
+    writeFileSync9(file, text3);
+  };
+  for (const { name: name2, spec } of names) {
+    const file = skillFile(root, { name: name2 });
+    const shown2 = relative4(root, file);
+    const tFile = templateFile(root, name2);
+    const before = existsSync20(file) ? readFileSync20(file, "utf8") : void 0;
+    let template;
+    let made = false;
+    if (existsSync20(tFile)) template = readFileSync20(tFile, "utf8");
+    else {
+      if (before === void 0 && !spec) continue;
+      const t = before === void 0 ? { text: frontmatter(name2, spec.description) + spec.procedure } : templateFrom(before, spec);
+      if ("refused" in t) {
+        lines.push({ status: "refused", file: shown2, reason: t.refused });
+        continue;
+      }
+      template = t.text;
+      made = true;
+      if (!opts.check) write2(tFile, template);
+      lines.push({ status: opts.check ? "missing" : "written", file: relative4(root, tFile) });
+    }
+    const filled2 = fill2(template, profile.values);
+    if ("refused" in filled2) {
+      lines.push({ status: "refused", file: shown2, reason: `its template ${filled2.refused}` });
+      continue;
+    }
+    const text3 = render(filled2.text, spec);
+    if (text3 === before) {
+      lines.push({ status: "unchanged", file: shown2 });
+      continue;
+    }
+    if (!opts.check) write2(file, text3);
+    const status = before === void 0 ? opts.check ? "missing" : "written" : opts.check ? "stale" : made && spec && !before.includes(START) ? "adopted" : "updated";
+    lines.push({ status, file: shown2 });
+  }
+  const dir = skillsDir(root);
+  if (existsSync20(dir)) {
+    for (const name2 of readdirSync4(dir).sort()) {
+      const file = join18(dir, name2, "SKILL.md");
+      if (expected.has(file) || !existsSync20(file)) continue;
+      const text3 = readFileSync20(file, "utf8");
+      if (!text3.includes(START)) continue;
+      if (/units\.[^.;\s]+\.checks;/.test(text3)) continue;
+      const unit = sliceUnit(text3);
+      lines.push({ status: "orphaned", file: relative4(root, file), reason: unit ? `its slice is empty or unit ${unit} is gone; not deleted` : "its slice is empty; not deleted" });
+    }
+  }
+  lines.push(...syncClaims(profile.values, root, opts.check));
+  return lines;
+}
+var renderSync = (l) => `${l.status}  ${l.file}${l.reason ? `  (${l.reason})` : ""}`;
+var syncFails = (lines) => lines.some((l) => l.status === "missing" || l.status === "stale" || l.status === "refused");
+
 // src/queue.ts
 import { spawn as spawn5, spawnSync as spawnSync6 } from "node:child_process";
-import { existsSync as existsSync19 } from "node:fs";
+import { existsSync as existsSync21 } from "node:fs";
 var WAIT_EXPIRED = 75;
 var UNAVAILABLE = 69;
 var POLL_S = 5;
@@ -12829,7 +13130,7 @@ function alive3(pid) {
 }
 var CommandCenterSilent = class extends Error {
 };
-var queueHere = (env = process.env) => existsSync19(commandCenterPaths(env).config);
+var queueHere = (env = process.env) => existsSync21(commandCenterPaths(env).config);
 var FETCH = `const [m, u, b, t] = process.argv.slice(1);
 fetch(u, { method: m, headers: b ? { "content-type": "application/json" } : {}, body: b || undefined, signal: AbortSignal.timeout(Number(t) * 1000) })
   .then(async (r) => { if (!r.ok) process.exit(2); process.stdout.write(await r.text()); })
@@ -13075,9 +13376,9 @@ function positionals(args) {
 }
 var readText = (file, cwd) => {
   if (!file || file === "-") return void 0;
-  const abs = file.startsWith("/") ? file : join17(cwd, file);
+  const abs = file.startsWith("/") ? file : join19(cwd, file);
   try {
-    return readFileSync19(abs, "utf8");
+    return readFileSync21(abs, "utf8");
   } catch {
     return void 0;
   }
@@ -13197,7 +13498,7 @@ function proseSends(tool, input2, cwd) {
 }
 function proseGuard(p, stateDir2 = repoStateDir(str2(p.cwd) || process.cwd())) {
   if (str2(p.hook_event_name) && str2(p.hook_event_name) !== "PreToolUse") return allow;
-  const cwd = str2(p.cwd) && existsSync20(str2(p.cwd)) ? str2(p.cwd) : process.cwd();
+  const cwd = str2(p.cwd) && existsSync22(str2(p.cwd)) ? str2(p.cwd) : process.cwd();
   const input2 = p.tool_input ?? {};
   const sends = proseSends(str2(p.tool_name), input2, cwd);
   if (!sends.length) return allow;
@@ -13217,20 +13518,20 @@ function proseGuard(p, stateDir2 = repoStateDir(str2(p.cwd) || process.cwd())) {
     const hits = checkProse(s.text, { extraWords: extra });
     const words = s.text.split(/\s+/).filter(Boolean).length;
     const fp = proseFingerprint(s.text);
-    const unread = !s.question && words >= READ_FROM_WORDS && !existsSync20(join17(stateDir2, "prose", "reads", `${fp}.json`));
+    const unread = !s.question && words >= READ_FROM_WORDS && !existsSync22(join19(stateDir2, "prose", "reads", `${fp}.json`));
     if (!hits.length && !unread) continue;
     for (const h of hits) problems.push(`${s.what}: line ${h.line}: ${h.rule}: ${h.message}`);
     if (unread) problems.push(`${s.what}: a message of ${words} words that the outside reader has not read.`);
     prints.push(fp);
   }
   if (!problems.length) return allow;
-  const marks = join17(stateDir2, "hooks", "prose-guard");
-  const mark = (fp) => join17(marks, `${str2(p.session_id)}_${fp}`.replace(/[^A-Za-z0-9_.-]/g, "_"));
-  const fresh = prints.filter((fp) => !existsSync20(mark(fp)));
+  const marks = join19(stateDir2, "hooks", "prose-guard");
+  const mark = (fp) => join19(marks, `${str2(p.session_id)}_${fp}`.replace(/[^A-Za-z0-9_.-]/g, "_"));
+  const fresh = prints.filter((fp) => !existsSync22(mark(fp)));
   const said = ["ob's send guard:", ...problems, "", PROSE_GUARD_ADVICE].join("\n");
   if (fresh.length) {
-    mkdirSync9(marks, { recursive: true });
-    for (const fp of fresh) writeFileSync8(mark(fp), "");
+    mkdirSync10(marks, { recursive: true });
+    for (const fp of fresh) writeFileSync10(mark(fp), "");
     return { code: 2, stderr: said };
   }
   return { code: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: said } }) };
@@ -13239,23 +13540,23 @@ function inObProject(cwd, env = process.env) {
   if (env.OB_NESTED) return false;
   try {
     const root = execFileSync6("git", ["rev-parse", "--show-toplevel"], { cwd, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
-    return existsSync20(join17(root, ".ouroboros", "profile.yaml"));
+    return existsSync22(join19(root, ".ouroboros", "profile.yaml"));
   } catch {
     return false;
   }
 }
 var startOb = (args, cwd) => spawn6(process.execPath, [process.argv[1], ...args], { cwd, detached: true, stdio: "ignore" }).unref();
-var sessionLog = (session) => join17(process.env.OB_STATE_HOME ?? join17(homedir7(), ".ouroboros"), "sessions", `${session.replace(/[^\w-]/g, "_")}.jsonl`);
-var graphSetUp = (cwd) => existsSync20(join17(recordsHome(cwd) ?? cwd, "context", "ontology.yaml"));
+var sessionLog = (session) => join19(process.env.OB_STATE_HOME ?? join19(homedir7(), ".ouroboros"), "sessions", `${session.replace(/[^\w-]/g, "_")}.jsonl`);
+var graphSetUp = (cwd) => existsSync22(join19(recordsHome(cwd) ?? cwd, "context", "ontology.yaml"));
 function logOwner(p) {
   const session = str2(p.session_id);
   const prompt = str2(p.prompt).trim();
   if (!session || !prompt) return;
   const cwd = str2(p.cwd) || process.cwd();
   const log = sessionLog(session);
-  if (!existsSync20(log)) {
+  if (!existsSync22(log)) {
     if (!graphSetUp(cwd)) return;
-    mkdirSync9(dirname10(log), { recursive: true });
+    mkdirSync10(dirname11(log), { recursive: true });
     let head = "";
     try {
       head = execFileSync6("git", ["rev-parse", "HEAD"], { cwd, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
@@ -13284,15 +13585,15 @@ function changedOn(dir, at) {
 }
 var worktreesOf = (session) => sessionLog(session).replace(/\.jsonl$/, ".worktrees");
 function checkoutOf(path) {
-  for (let d = path; ; d = dirname10(d)) {
-    if (existsSync20(join17(d, ".git"))) return d;
-    if (dirname10(d) === d) return void 0;
+  for (let d = path; ; d = dirname11(d)) {
+    if (existsSync22(join19(d, ".git"))) return d;
+    if (dirname11(d) === d) return void 0;
   }
 }
 function gitCommon(checkout) {
-  const git2 = join17(checkout, ".git");
+  const git2 = join19(checkout, ".git");
   try {
-    const to = /^gitdir: (.+)$/m.exec(readFileSync19(git2, "utf8"))?.[1];
+    const to = /^gitdir: (.+)$/m.exec(readFileSync21(git2, "utf8"))?.[1];
     if (to) return resolve5(checkout, to.trim(), "../..");
   } catch {
   }
@@ -13300,11 +13601,11 @@ function gitCommon(checkout) {
 }
 function logWorktrees(p) {
   const session = str2(p.session_id);
-  if (!session || str2(p.tool_name) !== "Bash" || !existsSync20(sessionLog(session))) return;
+  if (!session || str2(p.tool_name) !== "Bash" || !existsSync22(sessionLog(session))) return;
   const home3 = checkoutOf(str2(p.cwd) || process.cwd());
   if (!home3) return;
   const file = worktreesOf(session);
-  let seen = existsSync20(file) ? readFileSync19(file, "utf8") : "";
+  let seen = existsSync22(file) ? readFileSync21(file, "utf8") : "";
   for (const [, dir] of str2((p.tool_input ?? {}).command).matchAll(/(?:\bcd|\s-C)\s+["']?(\/[^\s"';&|)]+)/g)) {
     const at = checkoutOf(dir);
     if (!at || at === home3 || seen.includes(`${at}	`) || gitCommon(at) !== gitCommon(home3)) continue;
@@ -13318,22 +13619,22 @@ function ingestHook(p, d = {}) {
   const cwd = str2(p.cwd) || process.cwd();
   const session = str2(p.session_id);
   const log = session && sessionLog(session);
-  if (!log || !existsSync20(log)) return allow;
-  const mark = join17(d.stateDir ?? repoStateDir(cwd), "hooks", "ingest", session);
-  const from = existsSync20(mark) ? Number(readFileSync19(mark, "utf8")) || 0 : 0;
-  const lines = readFileSync19(log, "utf8").split("\n").filter(Boolean);
+  if (!log || !existsSync22(log)) return allow;
+  const mark = join19(d.stateDir ?? repoStateDir(cwd), "hooks", "ingest", session);
+  const from = existsSync22(mark) ? Number(readFileSync21(mark, "utf8")) || 0 : 0;
+  const lines = readFileSync21(log, "utf8").split("\n").filter(Boolean);
   if (lines.length <= from) return allow;
   let head = "";
   try {
     head = str2(JSON.parse(lines[0]).head);
   } catch {
   }
-  const worktrees = existsSync20(worktreesOf(session)) ? readFileSync19(worktreesOf(session), "utf8").split("\n").filter(Boolean).map((l) => l.split("	")) : [];
+  const worktrees = existsSync22(worktreesOf(session)) ? readFileSync21(worktreesOf(session), "utf8").split("\n").filter(Boolean).map((l) => l.split("	")) : [];
   const files = [...changedSince(head, cwd), ...worktrees.flatMap(([dir, at]) => changedOn(dir, Number(at)))];
   appendFileSync4(log, JSON.stringify({ files: [...new Set(files)] }) + "\n");
   const to = lines.length + 1;
-  mkdirSync9(dirname10(mark), { recursive: true });
-  writeFileSync8(mark, String(to));
+  mkdirSync10(dirname11(mark), { recursive: true });
+  writeFileSync10(mark, String(to));
   const start = d.start ?? startOb;
   start(["context", "sync"], cwd);
   start(["context", "ingest", log, "--lines", `${from}:${to}`, "--session", session], cwd);
@@ -13345,9 +13646,9 @@ function queueHook(p, d = {}) {
   if (str2(p.tool_name) !== "Bash" || !queueHere(env)) return allow;
   const input2 = p.tool_input ?? {};
   const command = str2(input2.command);
-  const cwd = str2(p.cwd) && existsSync20(str2(p.cwd)) ? str2(p.cwd) : process.cwd();
+  const cwd = str2(p.cwd) && existsSync22(str2(p.cwd)) ? str2(p.cwd) : process.cwd();
   const root = execFileSync6("git", ["rev-parse", "--show-toplevel"], { cwd, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
-  const patterns = (loadProfile({ dir: join17(root, ".ouroboros") }).values["queue.commands"] ?? []).map((c) => new RegExp(c));
+  const patterns = (loadProfile({ dir: join19(root, ".ouroboros") }).values["queue.commands"] ?? []).map((c) => new RegExp(c));
   if (!patterns.length) return allow;
   const segs = [...segments(tokenize(command))];
   if (segs.some(queued)) {
@@ -13372,6 +13673,31 @@ function queueHook(p, d = {}) {
   }
   return allow;
 }
+function skillsHook(p) {
+  const input2 = p.tool_input ?? {};
+  if (!str2(input2.file_path)) return allow;
+  const file = resolve5(str2(p.cwd) || process.cwd(), str2(input2.file_path));
+  const checkout = checkoutOf(dirname11(file));
+  if (!checkout || !existsSync22(join19(checkout, ".ouroboros", "profile.yaml"))) return allow;
+  const rel = relative5(checkout, file).split("\\").join("/");
+  if (str2(p.hook_event_name) === "PreToolUse") {
+    const name2 = /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(rel)?.[1];
+    if (!name2 || !existsSync22(templateFile(checkout, name2))) return allow;
+    return { code: 2, stderr: `${rel} is rendered from its template, .ouroboros/skills/${name2}/SKILL.md, and the next render would drop an edit made here. Make the edit in the template instead, naming each profile value as {{profile:<path>}}, such as {{profile:source_control.trunk}}, rather than copying it. ob renders this file after the template's edit.` };
+  }
+  if (!/^\.ouroboros\/skills\/[^/]+\/SKILL\.md$/.test(rel) && rel !== ".ouroboros/profile.yaml") return allow;
+  let lines;
+  try {
+    lines = syncSkills({ dir: join19(checkout, ".ouroboros") });
+  } catch (e) {
+    return { code: 2, stderr: `ob could not render the project's skills: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  const changed = lines.filter((l) => ["written", "updated", "adopted"].includes(l.status) && l.file.startsWith(".claude/")).map((l) => l.file);
+  const said = changed.length ? `ob rendered ${changed.join(", ")} from ${changed.length > 1 ? "their templates" : "its template"}.` : "";
+  const refused = lines.filter((l) => l.status === "refused");
+  if (refused.length) return { code: 2, stderr: `${said ? `${said} ` : ""}ob could not render ${refused.map(renderSync).join("; ")}. Each keeps its old text until its template is fixed or the profile sets the value (ob profile set).` };
+  return said ? { code: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: said } }) } : allow;
+}
 function runHook(name2, raw) {
   let p = {};
   try {
@@ -13393,7 +13719,7 @@ function runHook(name2, raw) {
 function dispatch(name2, p) {
   try {
     if (name2 === "services") return servicesHook();
-    if (!inObProject(str2(p.cwd) && existsSync20(str2(p.cwd)) ? str2(p.cwd) : process.cwd())) return allow;
+    if (!inObProject(str2(p.cwd) && existsSync22(str2(p.cwd)) ? str2(p.cwd) : process.cwd())) return allow;
     if (name2 === "prose-guard") {
       try {
         logWorktrees(p);
@@ -13408,6 +13734,7 @@ function dispatch(name2, p) {
     }
     if (name2 === "ingest") return ingestHook(p);
     if (name2 === "queue") return queueHook(p);
+    if (name2 === "skills") return skillsHook(p);
   } catch {
     return allow;
   }
@@ -13425,9 +13752,9 @@ function unknownProsePaths(text3, fields = FIELDS) {
 // src/access.ts
 import { spawn as spawn7, spawnSync as spawnSync7 } from "node:child_process";
 import { createHash as createHash4 } from "node:crypto";
-import { closeSync as closeSync5, existsSync as existsSync21, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync3, openSync as openSync5, readdirSync as readdirSync4, readFileSync as readFileSync20, rmSync as rmSync7, writeFileSync as writeFileSync9 } from "node:fs";
+import { closeSync as closeSync5, existsSync as existsSync23, mkdirSync as mkdirSync11, mkdtempSync as mkdtempSync3, openSync as openSync5, readdirSync as readdirSync5, readFileSync as readFileSync22, rmSync as rmSync7, writeFileSync as writeFileSync11 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
-import { join as join18 } from "node:path";
+import { join as join20 } from "node:path";
 
 // src/redact.ts
 import { homedir as homedir8 } from "node:os";
@@ -13518,19 +13845,19 @@ function accessState(name2, values, unconfirmed, file, now = /* @__PURE__ */ new
   if (!isKind(name2) || file.headless?.ok) return "proven";
   return "desk only";
 }
-var proofPath = (stateDir2, name2, unit) => join18(stateDir2, "access", ...unit ? [unit] : [], `${name2}.json`);
+var proofPath = (stateDir2, name2, unit) => join20(stateDir2, "access", ...unit ? [unit] : [], `${name2}.json`);
 function readProofFile(stateDir2, name2, unit) {
   const f2 = proofPath(stateDir2, name2, unit);
-  if (!existsSync21(f2)) return void 0;
+  if (!existsSync23(f2)) return void 0;
   try {
-    return JSON.parse(readFileSync20(f2, "utf8"));
+    return JSON.parse(readFileSync22(f2, "utf8"));
   } catch {
     return void 0;
   }
 }
 function writeProofFile(stateDir2, name2, file, unit) {
-  mkdirSync10(join18(stateDir2, "access", ...unit ? [unit] : []), { recursive: true });
-  writeFileSync9(proofPath(stateDir2, name2, unit), JSON.stringify(file, null, 2) + "\n");
+  mkdirSync11(join20(stateDir2, "access", ...unit ? [unit] : []), { recursive: true });
+  writeFileSync11(proofPath(stateDir2, name2, unit), JSON.stringify(file, null, 2) + "\n");
 }
 function age(at, now) {
   if (!at) return "";
@@ -13616,9 +13943,9 @@ function proveEnvironment(values, unit, root) {
   const url = v("ready.url");
   const check2 = v("ready.check");
   if (!url && !check2) return done(false, `units.${unit}.run.ready.url or .ready.check must say when the unit is up`);
-  const dir = mkdtempSync3(join18(tmpdir2(), "ob-launch-"));
-  const log = join18(dir, "out.log");
-  const status = join18(dir, "status");
+  const dir = mkdtempSync3(join20(tmpdir2(), "ob-launch-"));
+  const log = join20(dir, "out.log");
+  const status = join20(dir, "status");
   const fd = openSync5(log, "w");
   const child = spawn7("sh", ["-c", 'sh -c "$OB_LAUNCH"; echo $? > "$OB_LAUNCH_STATUS"'], {
     cwd: root,
@@ -13628,7 +13955,7 @@ function proveEnvironment(values, unit, root) {
   });
   closeSync5(fd);
   child.unref();
-  const output = () => tail(readFileSync20(log, "utf8")) || "(no output)";
+  const output = () => tail(readFileSync22(log, "utf8")) || "(no output)";
   const ready = () => {
     if (url) {
       const s = httpStatus(url);
@@ -13641,7 +13968,7 @@ function proveEnvironment(values, unit, root) {
     for (; ; ) {
       const up = ready();
       if (up) return done(true, `the unit came up: ${up}`);
-      const exited = existsSync21(status) ? readFileSync20(status, "utf8").trim() : "";
+      const exited = existsSync23(status) ? readFileSync22(status, "utf8").trim() : "";
       if (exited && exited !== "0") return done(false, `the launch exited ${exited} before the unit was ready:
 ${output()}`);
       if (Date.now() >= end) return done(false, `the unit was not ready within ${READY_WAIT_S} s:
@@ -13695,10 +14022,10 @@ function proveCommand(c, root) {
   if (r.code !== 0) return { ok: false, ms: r.ms, detail: tail(r.out) || `exited ${r.code}` };
   return { ...judgeOutput(pattern, r.out, "output"), ms: r.ms };
 }
-var installedFile = (stateDir2) => join18(stateDir2, "access", "installed.json");
+var installedFile = (stateDir2) => join20(stateDir2, "access", "installed.json");
 function installed(stateDir2) {
   try {
-    return JSON.parse(readFileSync20(installedFile(stateDir2), "utf8"));
+    return JSON.parse(readFileSync22(installedFile(stateDir2), "utf8"));
   } catch {
     return {};
   }
@@ -13713,8 +14040,8 @@ function proveBuild(values, unit, root, stateDir2) {
     ms += i.ms;
     if (i.code !== 0) return { ok: false, ms, detail: `the setup failed (${setup}), so the build did not run:
 ${tail(i.out) || `exited ${i.code}`}` };
-    mkdirSync10(join18(stateDir2, "access"), { recursive: true });
-    writeFileSync9(installedFile(stateDir2), JSON.stringify({ ...done, [root]: [...done[root] ?? [], setup] }, null, 2) + "\n");
+    mkdirSync11(join20(stateDir2, "access"), { recursive: true });
+    writeFileSync11(installedFile(stateDir2), JSON.stringify({ ...done, [root]: [...done[root] ?? [], setup] }, null, 2) + "\n");
   }
   const place = placeOf(build2);
   const b = sh2(build2, root, place.timeoutMs);
@@ -13879,7 +14206,7 @@ function judgeTool(plan, runs2) {
   return { ...judgeOutput(pattern, run3.text, "result"), ms: 0 };
 }
 function obCommand() {
-  const ob = join18(pluginRoot(), "bin", "ob");
+  const ob = join20(pluginRoot(), "bin", "ob");
   return /\s/.test(ob) ? `'${ob}'` : ob;
 }
 function runSession(plans, input2, label) {
@@ -13888,10 +14215,10 @@ function runSession(plans, input2, label) {
 }
 function runSessionNow(plans, root, stateDir2) {
   const ob = obCommand();
-  const innerFile = join18(stateDir2, "access", `.inner-${createHash4("sha256").update(`${process.pid}${Date.now()}${Math.random()}`).digest("hex").slice(0, 12)}.json`);
+  const innerFile = join20(stateDir2, "access", `.inner-${createHash4("sha256").update(`${process.pid}${Date.now()}${Math.random()}`).digest("hex").slice(0, 12)}.json`);
   const inner = plans.filter((p) => p.inner);
-  mkdirSync10(join18(stateDir2, "access"), { recursive: true });
-  writeFileSync9(innerFile, JSON.stringify({ names: Object.fromEntries(inner.map((p) => [p.name, p.check])), results: {} }));
+  mkdirSync11(join20(stateDir2, "access"), { recursive: true });
+  writeFileSync11(innerFile, JSON.stringify({ names: Object.fromEntries(inner.map((p) => [p.name, p.check])), results: {} }));
   const steps = plans.map((p) => p.inner ? `Run this exact command with the Bash tool: \`${ob} access prove ${p.name} --inner ${innerFile}\`` : `Call the tool \`${p.call.tool}\` with exactly these arguments: ${JSON.stringify(p.call.args)}`);
   const prompt = [
     "You are checking that ouroboros's access works in a headless session. Do exactly these steps, in order, and nothing else. Do not explain.",
@@ -13912,7 +14239,7 @@ function runSessionNow(plans, root, stateDir2) {
   else if (r.status !== 0) failure = `the headless session exited ${r.status ?? r.signal}: ${tail(r.stderr ?? "")}`;
   let innerResults = {};
   try {
-    innerResults = JSON.parse(readFileSync20(innerFile, "utf8")).results;
+    innerResults = JSON.parse(readFileSync22(innerFile, "utf8")).results;
   } catch {
   }
   rmSync7(innerFile, { force: true });
@@ -13979,12 +14306,12 @@ not recorded: run the desk proof of this record first` });
   return names.map((n) => outcomes.get(n));
 }
 function proveInner(name2, file, root) {
-  const f2 = JSON.parse(readFileSync20(file, "utf8"));
+  const f2 = JSON.parse(readFileSync22(file, "utf8"));
   const c = f2.names[name2];
   if (!c || typeof c.call !== "string" || !isKind(name2)) return { name: name2, code: 2, ok: false, ms: 0, detail: `the inner file holds no check for ${name2}` };
   const r = proveCommand({ call: c.call, expect: text(c.expect), expectKey: text(c.expectKey) }, root);
   f2.results[name2] = { at: (/* @__PURE__ */ new Date()).toISOString(), ok: r.ok, ms: r.ms, detail: r.detail };
-  writeFileSync9(file, JSON.stringify(f2));
+  writeFileSync11(file, JSON.stringify(f2));
   return { name: name2, code: r.ok ? 0 : 1, ok: r.ok, ms: r.ms, detail: r.detail };
 }
 function checkAccess(name2, input2) {
@@ -14007,28 +14334,28 @@ function checkAccess(name2, input2) {
   if (state === "not set up") lines.push("  fix: run /ob:hello to set it up");
   return { state, text: lines.join("\n") };
 }
-var runningPath = (stateDir2, pid) => join18(stateDir2, "access", `.running-${pid}`);
-var lastPath = (stateDir2, name2, part) => join18(stateDir2, "access", `.last-${part ?? "project"}.${name2}.json`);
+var runningPath = (stateDir2, pid) => join20(stateDir2, "access", `.running-${pid}`);
+var lastPath = (stateDir2, name2, part) => join20(stateDir2, "access", `.last-${part ?? "project"}.${name2}.json`);
 function writeRunning(stateDir2, pid, r) {
-  mkdirSync10(join18(stateDir2, "access"), { recursive: true });
-  writeFileSync9(runningPath(stateDir2, pid), JSON.stringify(r));
+  mkdirSync11(join20(stateDir2, "access"), { recursive: true });
+  writeFileSync11(runningPath(stateDir2, pid), JSON.stringify(r));
 }
 function writeLast(stateDir2, name2, part, code, text3) {
-  mkdirSync10(join18(stateDir2, "access"), { recursive: true });
-  writeFileSync9(lastPath(stateDir2, name2, PROJECT_ONLY.has(name2) ? null : part), JSON.stringify({ code, at: (/* @__PURE__ */ new Date()).toISOString(), text: text3 }));
+  mkdirSync11(join20(stateDir2, "access"), { recursive: true });
+  writeFileSync11(lastPath(stateDir2, name2, PROJECT_ONLY.has(name2) ? null : part), JSON.stringify({ code, at: (/* @__PURE__ */ new Date()).toISOString(), text: text3 }));
 }
 function markers(stateDir2) {
-  const dir = join18(stateDir2, "access");
+  const dir = join20(stateDir2, "access");
   let files = [];
   try {
-    files = readdirSync4(dir).filter((f2) => /^\.running-\d+$/.test(f2));
+    files = readdirSync5(dir).filter((f2) => /^\.running-\d+$/.test(f2));
   } catch {
     return [];
   }
   return files.flatMap((f2) => {
     try {
-      const r = JSON.parse(readFileSync20(join18(dir, f2), "utf8"));
-      return [{ ...r, pid: Number(f2.slice(".running-".length)), file: join18(dir, f2) }];
+      const r = JSON.parse(readFileSync22(join20(dir, f2), "utf8"));
+      return [{ ...r, pid: Number(f2.slice(".running-".length)), file: join20(dir, f2) }];
     } catch {
       return [];
     }
@@ -14046,7 +14373,7 @@ function waitForProof(stateDir2, name2, part, timeoutS, alive4) {
       for (const m of mine) rmSync7(m.file, { force: true });
       let last;
       try {
-        last = JSON.parse(readFileSync20(lastPath(stateDir2, name2, unit), "utf8"));
+        last = JSON.parse(readFileSync22(lastPath(stateDir2, name2, unit), "utf8"));
       } catch {
       }
       const lost = mine.find((m) => !last || Date.parse(last.at) < Date.parse(m.at));
@@ -14060,11 +14387,11 @@ function waitForProof(stateDir2, name2, part, timeoutS, alive4) {
 }
 
 // src/envd-config.ts
-var import_yaml4 = __toESM(require_dist(), 1);
+var import_yaml6 = __toESM(require_dist(), 1);
 import { spawnSync as spawnSync8 } from "node:child_process";
-import { existsSync as existsSync22, mkdirSync as mkdirSync11, readFileSync as readFileSync21, renameSync as renameSync6, writeFileSync as writeFileSync10 } from "node:fs";
+import { existsSync as existsSync24, mkdirSync as mkdirSync12, readFileSync as readFileSync23, renameSync as renameSync6, writeFileSync as writeFileSync12 } from "node:fs";
 import { homedir as homedir9 } from "node:os";
-import { dirname as dirname11, join as join19, resolve as resolve6 } from "node:path";
+import { dirname as dirname12, join as join21, resolve as resolve6 } from "node:path";
 var ENVD_USAGE = `ob envd project <name> --repo <checkout> --spec <file> [--runtime local-compose]
                 [--runtimes-from <project>]
                               write or update one project entry of envd's config (~/.pixie-env/config.yaml, or
@@ -14077,8 +14404,8 @@ ob envd restart               restart envd's user service (on Linux with no user
                               in the background) in a turn of the heavy-run queue and wait up to 30 s for its socket;
                               exit 0 answering, 1 not answering, 3 no user service installed`;
 var home2 = (env = process.env) => env.HOME || homedir9();
-var stateDir = (env = process.env) => env.PIXIE_ENV_HOME ?? join19(home2(env), ".pixie-env");
-var envdConfigPath = (env = process.env) => join19(stateDir(env), "config.yaml");
+var stateDir = (env = process.env) => env.PIXIE_ENV_HOME ?? join21(home2(env), ".pixie-env");
+var envdConfigPath = (env = process.env) => join21(stateDir(env), "config.yaml");
 var PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 var RUNTIMES = ["local-compose"];
 var STARTING = /^\S+\s+(requested|provisioning|syncing|building|starting|seeding|waking)\s/m;
@@ -14087,12 +14414,12 @@ var SOCKET_WAIT_MS = 3e4;
 var scalar = (x) => String(x?.value ?? x);
 function addTo(doc, path, value) {
   const seq = doc.getIn(path, true);
-  if ((0, import_yaml4.isSeq)(seq)) {
+  if ((0, import_yaml6.isSeq)(seq)) {
     if (!seq.items.some((x) => scalar(x) === value)) seq.add(doc.createNode(value));
   } else doc.setIn(path, doc.createNode([value]));
 }
 var loaded = (doc, name2) => JSON.stringify(doc.getIn(["projects", name2]) ?? null);
-var unitFile = () => process.platform === "darwin" ? join19(home2(), "Library/LaunchAgents/com.pixie.envd.plist") : join19(home2(), ".config/systemd/user/pixie-envd.service");
+var unitFile = () => process.platform === "darwin" ? join21(home2(), "Library/LaunchAgents/com.pixie.envd.plist") : join21(home2(), ".config/systemd/user/pixie-envd.service");
 var answering2 = () => answering(stateDir());
 function waitForIdle(io) {
   const end = Date.now() + IDLE_WAIT_MS;
@@ -14108,7 +14435,7 @@ function waitForIdle(io) {
   }
 }
 function restartService(io) {
-  if (!existsSync22(unitFile())) {
+  if (!existsSync24(unitFile())) {
     io.err(`ob: envd has no user service on this machine (${unitFile()}); run pixie-env install-service to install it`);
     return 3;
   }
@@ -14129,7 +14456,7 @@ function restartService(io) {
   const end = Date.now() + SOCKET_WAIT_MS;
   while (!answering2()) {
     if (Date.now() >= end) {
-      io.err(`ob: envd restarted but does not answer on ${join19(stateDir(), "envd.sock")} after ${SOCKET_WAIT_MS / 1e3} s`);
+      io.err(`ob: envd restarted but does not answer on ${join21(stateDir(), "envd.sock")} after ${SOCKET_WAIT_MS / 1e3} s`);
       return 1;
     }
     sleep3(500);
@@ -14165,13 +14492,13 @@ function envdCommand(cmd, rest, io, repo2) {
   if (flags.runtime !== void 0 && !RUNTIMES.includes(flags.runtime)) return usage();
   const checkout = resolve6(flags.repo);
   const spec = resolve6(checkout, flags.spec);
-  if (!existsSync22(spec)) {
+  if (!existsSync24(spec)) {
     io.err(`ob: the spec ${spec} does not exist`);
     return 1;
   }
   const file = envdConfigPath();
   return withLockSync({ label: `envd project ${name2}`, repo: repo2, say: io.err }, () => {
-    const doc = (0, import_yaml4.parseDocument)(existsSync22(file) ? readFileSync21(file, "utf8") : "");
+    const doc = (0, import_yaml6.parseDocument)(existsSync24(file) ? readFileSync23(file, "utf8") : "");
     if (doc.errors.length) {
       io.err(`ob: ${file} is not valid YAML: ${doc.errors[0].message}`);
       return 1;
@@ -14201,14 +14528,14 @@ function envdCommand(cmd, rest, io, repo2) {
     }
     const changed = loaded(doc, name2) !== before;
     if (changed) {
-      mkdirSync11(dirname11(file), { recursive: true });
+      mkdirSync12(dirname12(file), { recursive: true });
       const tmp = `${file}.ob-${process.pid}`;
-      writeFileSync10(tmp, doc.toString({ flowCollectionPadding: false }));
+      writeFileSync12(tmp, doc.toString({ flowCollectionPadding: false }));
       renameSync6(tmp, file);
     }
     const how = from !== void 0 ? ` (runtimes from ${from})` : had && flags.runtime === void 0 ? " (its runtimes kept)" : "";
     io.out(`${changed ? had ? "updated" : "wrote" : "kept"} projects.${name2} in ${file}${how}`);
-    if (!existsSync22(unitFile())) {
+    if (!existsSync24(unitFile())) {
       io.err("ob: envd has no user service on this machine to restart; run pixie-env install-service, which starts envd with this config");
       return 3;
     }
@@ -14222,17 +14549,17 @@ function envdCommand(cmd, rest, io, repo2) {
 
 // src/store.ts
 import { spawnSync as spawnSync9 } from "node:child_process";
-import { existsSync as existsSync23, readFileSync as readFileSync22, statSync as statSync5, writeFileSync as writeFileSync11 } from "node:fs";
-import { basename as basename6, join as join20 } from "node:path";
+import { existsSync as existsSync25, readFileSync as readFileSync24, statSync as statSync5, writeFileSync as writeFileSync13 } from "node:fs";
+import { basename as basename6, join as join22 } from "node:path";
 function engineBin(env = process.env) {
-  return env.OB_ENGINE_BIN || join20(pluginRoot(env), "bin", "ob-engine");
+  return env.OB_ENGINE_BIN || join22(pluginRoot(env), "bin", "ob-engine");
 }
 var WRITES = /* @__PURE__ */ new Set(["init", "backup"]);
 var GRAPH_WRITES = /* @__PURE__ */ new Set(["record", "ingest", "sync", "load"]);
 var backupTree = (home3) => spawnSync9("git", ["rev-parse", "--verify", "--quiet", "HEAD:context/graph"], { cwd: home3, encoding: "utf8" }).stdout?.trim() ?? "";
 var loaded2 = (home3, group) => {
   try {
-    return readFileSync22(`${home3}.${group}.graph`, "utf8");
+    return readFileSync24(`${home3}.${group}.graph`, "utf8");
   } catch {
     return "";
   }
@@ -14248,13 +14575,13 @@ var due = (home3, group) => {
 function storeCommand(args, io) {
   const group = "context";
   const bin = engineBin();
-  if (!existsSync23(bin)) {
+  if (!existsSync25(bin)) {
     io.err(`ob: no engine at ${bin}; ob ${group} runs the plugin's bin/ob-engine (set OB_ENGINE_BIN to name another)`);
     return 2;
   }
   const home3 = recordsHome();
   const top = spawnSync9("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).stdout?.trim() || process.cwd();
-  const profileDir2 = process.env.OB_PROFILE_DIR ?? join20(top, ".ouroboros");
+  const profileDir2 = process.env.OB_PROFILE_DIR ?? join22(top, ".ouroboros");
   const graphGroup = process.env.OB_GRAPH_GROUP || basename6(repoStateDir()).replace(/[^A-Za-z0-9_-]/g, "-");
   let env = { ...process.env, OB_GRAPH_GROUP: graphGroup };
   if (home3) {
@@ -14268,14 +14595,14 @@ function storeCommand(args, io) {
       const took = engine(["restore", "--since", loaded2(home3, graphGroup) || EMPTY_TREE]);
       if (took.status !== 0) return { saved: false, error: `ob: could not take up the graph's backup from ${RECORDS_BRANCH}, so this machine's backup waits: ${(took.stderr || took.stdout).trim()}
 ` };
-      writeFileSync11(`${home3}.${graphGroup}.graph`, tree);
+      writeFileSync13(`${home3}.${graphGroup}.graph`, tree);
     }
     const backup = engine(["backup"]);
     if (backup.status !== 0) return { saved: false, error: `ob: the graph changed, but its backup failed: ${backup.stderr.trim()}
 ` };
     const saved = commitRecords(home3, "ob context backup");
-    writeFileSync11(`${home3}.${graphGroup}.graph`, backupTree(home3));
-    writeFileSync11(`${home3}.${graphGroup}.flushed`, "");
+    writeFileSync13(`${home3}.${graphGroup}.graph`, backupTree(home3));
+    writeFileSync13(`${home3}.${graphGroup}.flushed`, "");
     return { saved };
   };
   const flushing = Boolean(home3) && GRAPH_WRITES.has(args[0] ?? "") && due(home3, graphGroup);
@@ -14298,271 +14625,6 @@ function storeCommand(args, io) {
   return r.status;
 }
 
-// src/skills.ts
-var import_yaml6 = __toESM(require_dist(), 1);
-import { existsSync as existsSync25, mkdirSync as mkdirSync12, readdirSync as readdirSync5, readFileSync as readFileSync24, writeFileSync as writeFileSync13 } from "node:fs";
-import { dirname as dirname12, join as join22, relative as relative4 } from "node:path";
-
-// src/claims.ts
-var import_yaml5 = __toESM(require_dist(), 1);
-import { existsSync as existsSync24, readFileSync as readFileSync23, writeFileSync as writeFileSync12 } from "node:fs";
-import { join as join21, posix } from "node:path";
-var SPEC_FILE = "compose.env.yaml";
-var RESOURCES = ["cpus", "memory_gb", "disk_gb"];
-var footprintOf = (unit, kind) => {
-  const f2 = unit.footprint?.[kind];
-  return Object.fromEntries(RESOURCES.filter((r) => typeof f2?.[r] === "number").map((r) => [r, f2[r]]));
-};
-var flow = (f2) => `{ ${Object.entries(f2).map(([k, v]) => `${k}: ${v}`).join(", ")} }`;
-function setText(text3, path, value) {
-  const doc = (0, import_yaml5.parseDocument)(text3);
-  const node = doc.getIn(path, true);
-  if (node?.range) return text3.slice(0, node.range[0]) + value + text3.slice(node.range[1]);
-  const parent = doc.getIn(path.slice(0, -1), true);
-  const key = path.at(-1);
-  if (!(0, import_yaml5.isMap)(parent) || !parent.range) return setText(text3, path.slice(0, -1), `{ ${key}: ${value} }`);
-  if (parent.flow) {
-    const close = text3.lastIndexOf("}", parent.range[1]);
-    const before = text3.slice(0, close).trimEnd();
-    return `${before}${before.endsWith("{") ? "" : ","} ${key}: ${value} ${text3.slice(close)}`;
-  }
-  const first = parent.items[0]?.key;
-  const indent = first?.range ? first.range[0] - text3.lastIndexOf("\n", first.range[0] - 1) - 1 : 2;
-  const end = parent.range[1] - (text3.slice(0, parent.range[1]).endsWith("\n") ? 1 : 0);
-  return `${text3.slice(0, end)}
-${" ".repeat(indent)}${key}: ${value}${text3.slice(end)}`;
-}
-function syncClaims(values, root, check2 = false) {
-  const file = join21(root, SPEC_FILE);
-  const units = unitsOf2(values);
-  if (!existsSync24(file) || !Object.values(units).some((u) => u.footprint)) return [];
-  const before = readFileSync23(file, "utf8");
-  const runner = {};
-  for (const u of Object.values(units)) {
-    for (const [r, v] of Object.entries(footprintOf(u, "runner"))) runner[r] = Math.max(runner[r] ?? 0, v);
-  }
-  let after = before;
-  if (Object.keys(runner).length) after = setText(after, ["x-env", "runtime", "resources"], flow(runner));
-  const services = (0, import_yaml5.parseDocument)(before).toJS().services ?? {};
-  for (const [name2, svc] of Object.entries(services)) {
-    const build2 = svc?.build;
-    if (build2 === void 0) continue;
-    const context2 = typeof build2 === "string" ? build2 : build2.context ?? ".";
-    const dockerfile = posix.normalize(posix.join(context2, typeof build2 === "object" && build2.dockerfile || "Dockerfile"));
-    const unit = units[partOf(dockerfile, values)];
-    const claim = unit ? footprintOf(unit, "builder") : {};
-    if (!Object.keys(claim).length) continue;
-    if (!(0, import_yaml5.parseDocument)(after).hasIn(["x-env", "build", name2])) after = setText(after, ["x-env", "build", name2], "{ paths: [] }");
-    after = setText(after, ["x-env", "build", name2, "resources"], flow(claim));
-  }
-  if (after === before) return [{ status: "unchanged", file: SPEC_FILE }];
-  if (!check2) writeFileSync12(file, after);
-  return [{ status: check2 ? "stale" : "updated", file: SPEC_FILE }];
-}
-
-// src/skills.ts
-var START = "<!-- ob:generated from .ouroboros/profile.yaml ";
-var START_TAIL = "; ob skills sync rewrites this block -->";
-var END = "<!-- ob:end generated -->";
-function skillFile(root, spec) {
-  return join22(root, ".claude", "skills", spec.name, "SKILL.md");
-}
-var skillsDir = (root) => join22(root, ".claude", "skills");
-var has2 = (v) => v !== void 0 && v !== null && v !== "" && !(Array.isArray(v) && !v.length) && !(typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
-function cell(v) {
-  const text3 = Array.isArray(v) ? v.map(String).join(", ") : typeof v === "object" && v !== null ? Object.entries(v).map(([k, x]) => `${k}=${String(x)}`).join(", ") : String(v);
-  const flat = text3.replace(/\r?\n/g, " ").replace(/\|/g, "\\|");
-  return flat.includes("`") ? flat : `\`${flat}\``;
-}
-function table(head, rows) {
-  return [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.map((r) => `| ${r.join(" | ")} |`)].join("\n");
-}
-function facts(node, leaves2) {
-  const rows = leaves2.filter(([path]) => has2(getPath2(node ?? {}, path))).map(([path, label]) => [label, cell(getPath2(node, path))]);
-  return rows.length ? table(["Fact", "Value"], rows) : void 0;
-}
-var headings = (...h) => `
-
-${h.map((x) => `## ${x}`).join("\n\n")}
-`;
-var RUN_LEAVES = [
-  ["prerequisites", "Prerequisites"],
-  ["setup", "Setup"],
-  ["build", "Build"],
-  ["config", "Config"],
-  ["launch", "Launch"],
-  ["ready.url", "Ready URL"],
-  ["ready.check", "Ready check"],
-  ["driver.surface", "Surface"],
-  ["driver.command", "Driver"],
-  ["driver.sign_in", "Sign in"],
-  ["driver.seed", "Seed"],
-  ["browser.as", "Test user"],
-  ["browser.check.call", "Test browser check"],
-  ["browser.check.expect", "Test browser expect"]
-];
-var CHECK_LEAVES = [["call", "Call"], ["expect", "Expect"]];
-function skillSpecs(values) {
-  const out = [];
-  for (const [unit, u] of Object.entries(unitsOf2(values))) {
-    const run3 = facts(u.run, RUN_LEAVES);
-    if (run3) out.push({
-      name: `run-${unit}`,
-      unit,
-      slice: `units.${unit}.run`,
-      table: run3,
-      description: `Run, start, build, launch and drive the ${unit} unit, and wait until it is ready. Use when asked to run, start, build, launch, serve, screenshot or try ${unit}.`,
-      procedure: headings("Run (agent path)", "Gotchas", "Troubleshooting")
-    });
-    const deploy = facts(getPath2(u, "deploy.check"), CHECK_LEAVES);
-    if (deploy) out.push({
-      name: `deploy-${unit}`,
-      unit,
-      slice: `units.${unit}.deploy.check`,
-      table: deploy,
-      description: `Deploy the ${unit} unit and check the deploy reached it. Use when asked to deploy, release, ship or roll out ${unit}, or what version of it is deployed.`,
-      procedure: headings("Deploy", "Gotchas", "Troubleshooting")
-    });
-    const kinds = OBSERVE_KINDS.filter((k) => ["call", "expect"].some((l) => has2(getPath2(u, `observe.${k}.check.${l}`))));
-    if (kinds.length) out.push({
-      name: `observe-${unit}`,
-      unit,
-      slice: `units.${unit}.observe`,
-      table: table(["Signal", "Call", "Expect"], kinds.map((k) => [k, ...["call", "expect"].map((l) => {
-        const v = getPath2(u, `observe.${k}.check.${l}`);
-        return has2(v) ? cell(v) : "";
-      })])),
-      description: `Observe the ${unit} unit where it runs, through its logs, traces, metrics or flags. Use when asked for ${unit}'s logs, traces, metrics or flags, or to observe, monitor or debug ${unit} in its deployed environment.`,
-      procedure: headings("Observe", "Gotchas", "Troubleshooting")
-    });
-  }
-  if (has2(values["tickets.adapter"])) out.push({
-    name: "tickets",
-    slice: "tickets.adapter",
-    table: table(["Fact", "Value"], [["Adapter", cell(values["tickets.adapter"])]]),
-    description: "Read and update this project's tickets through its ticket adapter. Use when asked to open, read, update, move, block or link a ticket or issue.",
-    procedure: headings("Use the tickets", "Gotchas", "Troubleshooting")
-  });
-  const project = [
-    ["docs", "docs.check", "Read the team's documents. Use when asked to find, read, search or cite a doc, spec, design or page the team keeps.", "Read the docs"],
-    ["source-control", "source_control.check", "Reach this project's repository on GitHub with the access ob needs. Use when asked to push, open or review a pull request, merge, or check repo access.", "Work with the repository"]
-  ];
-  for (const [name2, slice, description, first] of project) {
-    const rows = CHECK_LEAVES.filter(([l]) => has2(values[`${slice}.${l}`])).map(([l, label]) => [label, cell(values[`${slice}.${l}`])]);
-    if (rows.length) out.push({ name: name2, slice, table: table(["Fact", "Value"], rows), description, procedure: headings(first, "Gotchas", "Troubleshooting") });
-  }
-  return out;
-}
-function header(spec, description = spec.description) {
-  return `---
-name: ${spec.name}
-description: ${yamlLine(description)}
----
-${START}${spec.slice}${START_TAIL}
-${spec.table}
-${END}`;
-}
-function yamlLine(s) {
-  return /^[A-Za-z][^\n]*$/.test(s) && !/: | #|:$|\s$/.test(s) ? s : JSON.stringify(s);
-}
-function ownDescription(text3) {
-  const m = text3.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/);
-  if (!m) return void 0;
-  try {
-    const d = (0, import_yaml6.parse)(m[1])?.description;
-    return typeof d === "string" && d.trim() ? d.trim() : void 0;
-  } catch {
-    const line = m[1].match(/^description:[ \t]*(.+)$/m)?.[1]?.trim();
-    return line || void 0;
-  }
-}
-function withoutFrontmatter(text3) {
-  const m = text3.match(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/);
-  return m ? text3.slice(m[0].length) : text3;
-}
-var count = (text3, s) => text3.split(s).length - 1;
-function applyHeader(text3, head) {
-  const starts = count(text3, START);
-  const ends = count(text3, END);
-  if (!starts && !ends) {
-    const body = withoutFrontmatter(text3);
-    return { kind: "adopted", text: `${head}
-${body.startsWith("\n") ? "" : "\n"}${body}` };
-  }
-  if (starts !== 1 || ends !== 1) return { kind: "refused", reason: starts === 0 ? "the start marker is missing" : ends === 0 ? "the end marker is missing" : "a marker appears more than once" };
-  const s = text3.indexOf(START);
-  const e = text3.indexOf(END);
-  if (e < s) return { kind: "refused", reason: "the end marker comes before the start marker" };
-  if (!text3.slice(s, e).includes(START_TAIL)) return { kind: "refused", reason: "the start marker is cut short" };
-  if (withoutFrontmatter(text3.slice(0, s)).trim()) return { kind: "refused", reason: "text sits between the frontmatter and the start marker" };
-  return { kind: "managed", text: head + text3.slice(e + END.length) };
-}
-function sliceUnit(text3) {
-  const m = text3.match(/<!-- ob:generated from \.ouroboros\/profile\.yaml units\.([^.;\s]+)/);
-  return m?.[1];
-}
-function syncSkills(opts = {}) {
-  const profile = loadProfile(opts);
-  const root = opts.root ?? dirname12(profile.dir);
-  const keep = opts.only ?? (() => true);
-  const apply = opts.apply ?? applyHeader;
-  const lines = [];
-  const specs = skillSpecs(profile.values).filter((s) => keep(s.name, s.unit));
-  const expected = new Set(skillSpecs(profile.values).map((s) => skillFile(root, s)));
-  for (const spec of specs) {
-    const file = skillFile(root, spec);
-    const shown2 = relative4(root, file);
-    if (!existsSync25(file)) {
-      const head2 = header(spec);
-      if (!opts.check) {
-        mkdirSync12(dirname12(file), { recursive: true });
-        writeFileSync13(file, head2 + spec.procedure);
-      }
-      lines.push({ status: opts.check ? "missing" : "written", file: shown2 });
-      continue;
-    }
-    const before = readFileSync24(file, "utf8");
-    const head = header(spec, ownDescription(before));
-    const r = apply(before, head);
-    if (r.kind === "refused") {
-      lines.push({ status: "refused", file: shown2, reason: r.reason });
-      continue;
-    }
-    if (r.text === before) {
-      lines.push({ status: "unchanged", file: shown2 });
-      continue;
-    }
-    if (!opts.check) writeFileSync13(file, r.text);
-    lines.push({ status: opts.check ? "stale" : r.kind === "adopted" ? "adopted" : "updated", file: shown2 });
-  }
-  const dir = skillsDir(root);
-  if (existsSync25(dir)) {
-    for (const name2 of readdirSync5(dir).sort()) {
-      const file = join22(dir, name2, "SKILL.md");
-      if (expected.has(file) || !existsSync25(file)) continue;
-      const text3 = readFileSync24(file, "utf8");
-      if (!text3.includes(START)) continue;
-      if (/units\.[^.;\s]+\.checks;/.test(text3)) continue;
-      const unit = sliceUnit(text3);
-      if (!keep(name2, unit)) continue;
-      lines.push({ status: "orphaned", file: relative4(root, file), reason: unit ? `its slice is empty or unit ${unit} is gone; not deleted` : "its slice is empty; not deleted" });
-    }
-  }
-  lines.push(...syncClaims(profile.values, root, opts.check));
-  return lines;
-}
-var renderSync = (l) => `${l.status}  ${l.file}${l.reason ? `  (${l.reason})` : ""}`;
-var syncFails = (lines) => lines.some((l) => l.status === "missing" || l.status === "stale" || l.status === "refused");
-function skillsAffectedBy(path) {
-  if (path === "units") return (_n, unit) => unit !== void 0;
-  const m = path.match(/^units\.([^.]+)/);
-  if (m) return m[1] === "notes" ? void 0 : (_n, unit) => unit === m[1];
-  if (path === "tickets.adapter") return (n, unit) => !unit && n === "tickets";
-  if (path === "docs.check" || path.startsWith("docs.check.")) return (n, unit) => !unit && n === "docs";
-  if (path === "source_control.check" || path.startsWith("source_control.check.")) return (n, unit) => !unit && n === "source-control";
-  return void 0;
-}
-
 // src/cli.ts
 var USAGE = `usage: ob <profile|skills|part|work|tracker|access|queue|envd|context|prose|tools|services|hook|mcp-config|work-mcp|context-mcp|browser-mcp|browser-login|browser-state|browser-check|root> ...
 
@@ -14573,8 +14635,8 @@ ob profile <command>
                               --unconfirmed records a value nobody confirmed yet (never for a never-guessed field);
                               units.<name>.<path> merges one value into a unit, such as units.web.run.launch,
                               and units.<name> takes a whole unit as JSON, with paths
-                              a set of units.*, tickets.adapter, docs.check.* or source_control.check.* re-syncs
-                              the skills it affects (ob skills sync) and prints what changed; a refusal only warns
+                              every set re-renders the skills (ob skills sync) and prints what changed; a refusal
+                              only warns
   set units.<name> --unset    remove a unit
   redetect <field>            detect one field again, after a command failed or a path vanished
   init                        create .ouroboros/ and detect everything the repo can answer
@@ -14587,15 +14649,18 @@ ob profile <command>
                               that checkout's .ouroboros/ profile and state folder, while commands run from this repo
   lint-prose <file>...        report profile paths named in prose that the schema lacks
 
-ob skills <command>           the per-project skills written from the profile, at .claude/skills/<skill>/SKILL.md
-  sync [--check]              write run-<unit>, check-<unit>, deploy-<unit> and observe-<unit> for each unit whose
-                              slice has a value, and tickets, docs and source-control for the project; only the
-                              frontmatter and the block between the ob:generated markers are rewritten, the
-                              procedure below stays byte for byte. A file with no markers is adopted (its body
-                              kept), one with damaged markers is refused, and a generated skill whose slice is
-                              empty or whose unit is gone is reported as orphaned, never deleted. One line per
-                              file: written, updated, unchanged, adopted, refused or orphaned. --check writes
-                              nothing and exits 1 when a file is missing, stale or refused
+ob skills <command>           the per-project skills, rendered from their templates at .ouroboros/skills/<skill>/SKILL.md
+                              to .claude/skills/<skill>/SKILL.md; a template names a profile value as {{profile:<path>}}
+  sync [--check]              render run-<unit>, deploy-<unit> and observe-<unit> for each unit whose slice has a
+                              value, check-<unit> for each unit, and tickets, docs and source-control for the
+                              project. A skill with a slice gets generated frontmatter and the slice's facts
+                              between the ob:generated markers above its template's body. A generated skill with
+                              no template gets one from its current file, minus the generated block. A file with
+                              damaged markers, or a template naming a value the profile lacks, more than one value
+                              or a personal setting, is refused; a generated skill whose slice is empty or whose
+                              unit is gone is reported as orphaned, never deleted. One line per file: written,
+                              updated, unchanged, adopted, refused or orphaned. --check writes nothing and exits 1
+                              when a file is missing, stale or refused
 
 ${PART_USAGE}
 
@@ -14844,7 +14909,7 @@ function main(argv2, io = { out: (s) => process.stdout.write(s + "\n"), err: (s)
             return 64;
           }
           io.out(unsetField(path));
-          autoSync(path, io);
+          autoSync(io);
           return 0;
         }
         if (!path || value === void 0) {
@@ -14852,7 +14917,7 @@ function main(argv2, io = { out: (s) => process.stdout.write(s + "\n"), err: (s)
           return 64;
         }
         io.out(setField(path, value, { unconfirmed: rest.includes("--unconfirmed") }));
-        autoSync(path, io);
+        autoSync(io);
         if (existsSync26(localProfilePath(profileDir())) && ignoreLocal(profileDir())) io.out("added .ouroboros/profile.local.yaml to .gitignore");
         return 0;
       }
@@ -14949,12 +15014,10 @@ function main(argv2, io = { out: (s) => process.stdout.write(s + "\n"), err: (s)
     throw e;
   }
 }
-function autoSync(path, io) {
-  const only = skillsAffectedBy(path);
-  if (!only) return;
+function autoSync(io) {
   try {
-    for (const l of syncSkills({ only })) {
-      if (l.status === "unchanged") continue;
+    for (const l of syncSkills()) {
+      if (l.status === "unchanged" || l.status === "orphaned") continue;
       if (l.status === "refused") io.err(`ob: warning: skill not synced: ${renderSync(l)}`);
       else io.out(`skill ${renderSync(l)}`);
     }
@@ -15373,7 +15436,7 @@ function recordsCommand(cmd, rest, io) {
     return why ? 1 : 0;
   }
   if (cmd === "save" && rest.length) {
-    const paths = rest.map((p) => relative5(home3, resolve7(p)));
+    const paths = rest.map((p) => relative6(home3, resolve7(p)));
     const outside = paths.find((p) => p.startsWith("..") || isAbsolute3(p));
     if (outside) {
       io.err(`ob: ${outside} is outside the records folder ${home3}`);

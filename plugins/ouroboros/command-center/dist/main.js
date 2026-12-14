@@ -116478,7 +116478,11 @@ var STATUS_TEXT = {
   interrupted: ":warning: Interrupted: the last turn was cut off",
   idle: ":white_circle: Idle",
   disconnected: ":red_circle: Disconnected: the command center is not running",
-  queued: ":clock3: Queued: every session slot is busy"
+  queued: ":clock3: Queued: every session slot is busy",
+  restarting: ":clock3: Waiting: the session restarts with its new settings when this turn ends",
+  renaming: ":clock3: Waiting: the session is being renamed",
+  taking_over: ":clock3: Taking the session over from the other process that runs it",
+  awaiting_takeover: ":clock3: Waiting for your answer: the session is mid-turn in another process"
 };
 var clickedMessage = (body) => (
   // A click in an action's dialog acts on the build's status message the dialog came from.
@@ -150783,16 +150787,14 @@ var SessionRunner = class {
       entry.process.control({ subtype: "generate_session_title", description, persist: true });
     await entry.started;
   }
+  /**
+   * Sends a message: the next turn of a running process, or a resume in the session's folder.
+   * "queued" when it waits: for a free process at the cap, a restart for a new setting, or a rename
+   * (`waitsFor` says which). `held_elsewhere` when another program, a terminal or `claude --bg`,
+   * runs the session: nothing is written; from the web app, which can't ask the owner to take it
+   * over, that is the `busy_elsewhere` error instead.
+   */
   async send(sessionId, content, origin, options = {}) {
-    if (origin !== "supervisor") return this.sendTyped(sessionId, content, origin, options);
-    if (options.resume !== true) return this.sendSupervisor(sessionId, content);
-    const outcome = await this.sendTyped(sessionId, content, origin, options);
-    if (outcome === "sent" || outcome === "queued")
-      this.emit({ type: "delivered", sessionId, text: textOf2(content), origin: "supervisor" });
-    return outcome;
-  }
-  /** A message that reaches the session however it can: the running process, or a resume. */
-  async sendTyped(sessionId, content, origin, options) {
     const fromQueue5 = options.fromQueue === true;
     this.recordOptions(sessionId, options);
     const running4 = this.entries.get(sessionId);
@@ -150841,24 +150843,6 @@ var SessionRunner = class {
     await entry.started;
     return "sent";
   }
-  /**
-   * A supervisor message (supervisor design, Movement checks): written only to a process the
-   * runner runs and isn't closing, as its next turn; it never starts or resumes a process, and
-   * never waits for a free one. `held_elsewhere` when another program holds the session after all.
-   */
-  async sendSupervisor(sessionId, content) {
-    const running4 = this.entries.get(sessionId);
-    if (running4 === void 0 || running4.closeAfterTurn || running4.command !== null)
-      return "not_running";
-    if (running4.state.phase === "idle" && this.now() - running4.state.since > RECHECK_IDLE_MS) {
-      const other = await this.otherProcess(sessionId, running4.process.pid);
-      if (other !== null) return held(sessionId, other, "supervisor");
-    }
-    if (this.entries.get(sessionId) !== running4) return "not_running";
-    this.write(running4, content, "supervisor");
-    this.emit({ type: "delivered", sessionId, text: textOf2(content), origin: "supervisor" });
-    return "sent";
-  }
   /** A failure found after the caller had its answer, reported as an exit that started nothing. */
   reportFailure(sessionId, error64) {
     this.emit({
@@ -150886,6 +150870,57 @@ var SessionRunner = class {
     const own2 = this.entries.get(sessionId);
     if (own2 !== void 0 && own2.state.phase === "idle" && own2.command === null) this.close(own2);
     return other;
+  }
+  /**
+   * The take-over step the owner's messages and the supervisor's share (GH-59-D5): another program's
+   * process for the session is stopped when it is idle (CC-39). `free`: none runs it; `taken_over`:
+   * it was stopped; `mid_turn`: it runs a turn and is left alone, for the caller to ask or go around
+   * it. A stop that fails throws `takeover_failed`.
+   */
+  async takeOverIdle(sessionId) {
+    const other = await this.otherProcess(sessionId, this.entries.get(sessionId)?.process.pid);
+    if (other === null) return "free";
+    if (other.busy) return { mid_turn: heldOf(other) };
+    await this.takeOver(sessionId);
+    return "taken_over";
+  }
+  /**
+   * Starts the session's process with no message, for a message between sessions to reach it
+   * (SV-R66), and calls `opened` once it runs: at once, or `queued` while every place under the cap
+   * is mid-turn, once one frees. A process already running counts as opened.
+   */
+  resumeIdle(sessionId, opened) {
+    if (this.entries.has(sessionId)) {
+      opened();
+      return "resumed";
+    }
+    const dir3 = this.config.cwdOf(sessionId);
+    if (dir3 === null || !this.config.folderExists(dir3))
+      throw runnerError("folder_missing", `the folder of session ${sessionId} is gone`);
+    const start5 = () => {
+      if (!this.entries.has(sessionId)) {
+        const entry = this.spawn(sessionId, dir3, {}, "supervisor", { resumeId: sessionId });
+        entry.state = { ...entry.state, phase: "idle" };
+        this.closeWhenQuiet(entry);
+      }
+      opened();
+    };
+    if (this.hasCapacity()) {
+      start5();
+      return "resumed";
+    }
+    void this.whenCapacity(sessionId).then(start5);
+    return "queued";
+  }
+  /**
+   * Why a message `send` answered "queued" for waits (CC-40), in the order `send` checks: the process
+   * closes at its turn's end for a new setting, a rename runs in it, or every place is mid-turn.
+   */
+  waitsFor(sessionId) {
+    const running4 = this.entries.get(sessionId);
+    if (running4?.closeAfterTurn === true) return "restart";
+    if (running4 !== void 0 && running4.command !== null) return "rename";
+    return "slot";
   }
   /**
    * Stops the process another program runs the session in (design §13.2): `claude stop <shortId>`
@@ -151311,16 +151346,20 @@ var SessionRunner = class {
     if (entry.closeAfterTurn) {
       this.close(entry);
       for (const held2 of entry.held.splice(0))
-        void this.sendTyped(entry.sessionId, held2.content, held2.origin, { fromQueue: true }).catch(
+        void this.send(entry.sessionId, held2.content, held2.origin, { fromQueue: true }).catch(
           () => {
           }
         );
       return;
     }
+    this.closeWhenQuiet(entry);
+    this.drainWaiting();
+  }
+  /** A quiet process is closed; the next message resumes it. */
+  closeWhenQuiet(entry) {
     const idleMs = entry.converse === void 0 ? this.config.idleEndHours * 36e5 : entry.converse.idleEndMinutes * 6e4;
     entry.idleTimer = setTimeout(() => this.close(entry), idleMs);
     entry.idleTimer.unref?.();
-    this.drainWaiting();
   }
   onExit(entry, exit4, resumed2, settleStart) {
     const inTurn = entry.state.phase === "turn" && entry.command === null;
@@ -151355,7 +151394,7 @@ var SessionRunner = class {
       this.settleRename(entry.sessionId, { outcome: "failed", detail: "the session was stopped" });
     if (command !== null && !stopping)
       for (const held2 of entry.held.splice(0))
-        void this.sendTyped(entry.sessionId, held2.content, held2.origin, { fromQueue: true }).catch(
+        void this.send(entry.sessionId, held2.content, held2.origin, { fromQueue: true }).catch(
           () => {
           }
         );
@@ -151368,7 +151407,7 @@ var SessionRunner = class {
     while (this.waiting.length > 0 && this.hasCapacity()) {
       const next4 = this.waiting.shift();
       if (next4 === void 0) return;
-      this.sendTyped(next4.sessionId, next4.content, next4.origin, {
+      this.send(next4.sessionId, next4.content, next4.origin, {
         ...next4.options,
         fromQueue: true
       }).then(
@@ -151392,14 +151431,18 @@ var isRunnerError = (value) => typeof value === "object" && value !== null && "k
   String(value.kind)
 );
 var held = (sessionId, other, origin) => {
-  const where = other.kind === "background" ? "background" : "terminal";
   if (origin === "web")
     throw runnerError(
       "busy_elsewhere",
-      `session ${sessionId} is open in ${where === "background" ? "the background" : "a terminal"}`
+      `session ${sessionId} is open in ${other.kind === "background" ? "the background" : "a terminal"}`
     );
-  return { held_elsewhere: { where, pid: other.pid, shortId: other.shortId } };
+  return { held_elsewhere: heldOf(other) };
 };
+var heldOf = (other) => ({
+  where: other.kind === "background" ? "background" : "terminal",
+  pid: other.pid,
+  shortId: other.shortId
+});
 
 // src/server/core/runner/SessionRunnerService.ts
 import { closeSync, existsSync as existsSync9, fstatSync, openSync, readSync } from "node:fs";
@@ -153968,9 +154011,10 @@ var toMirrorEntries = (conversations) => conversations.flatMap((c) => {
   }
   if (c.type === "user") {
     const text3 = typedText(c);
-    return [
-      text3 === null ? { uuid: uuid5, kind: "other", ...when6 } : { uuid: uuid5, kind: "user", text: text3, ...when6 }
-    ];
+    if (text3 !== null) return [{ uuid: uuid5, kind: "user", text: text3, ...when6 }];
+    if (c.origin?.kind === "peer" && c.origin.body !== void 0)
+      return [{ uuid: uuid5, kind: "peer", text: c.origin.body, ...when6 }];
+    return [{ uuid: uuid5, kind: "other", ...when6 }];
   }
   if (c.type === "attachment" && c.attachment.type === "queued_command" && "prompt" in c.attachment && typeof c.attachment.prompt === "string" && c.attachment.prompt.trim() !== "")
     return [{ uuid: uuid5, kind: "queued", text: c.attachment.prompt.trim(), ...when6 }];
@@ -155067,25 +155111,46 @@ var describeEvent = (e) => {
 };
 
 // src/server/core/supervisor/deliver.ts
-var deliver = async (deps, sessionId, text3, resume2, origin = "supervisor") => {
-  const send = () => deps.runner.send(sessionId, text3, origin, ...resume2 ? [{ resume: true }] : []);
+var deliver = async (deps, sessionId, text3, resume2) => {
+  const send = async () => {
+    const why = await deps.peers(sessionId, text3);
+    if (why === null) deps.delivered(sessionId, text3);
+    return why;
+  };
   try {
-    const outcome = await send();
-    if (typeof outcome !== "object") return outcome;
-    const runs = outcome.held_elsewhere.where === "terminal" ? "terminal" : "background session";
-    const peerWhy = await deps.peers(sessionId, text3);
-    if (peerWhy === null) return "sent";
-    deps.log(`[Supervisor] message for session ${sessionId} not sent between sessions: ${peerWhy}`);
-    if (!resume2) return { held_elsewhere: `it runs in a ${runs}, outside the command center` };
+    let step4;
     try {
-      await deps.runner.takeOver(sessionId);
+      step4 = await deps.runner.takeOverIdle(sessionId);
     } catch (error64) {
       return {
-        held_elsewhere: `the command center couldn't take it over from its ${runs}: ${errorText(error64)}`
+        held_elsewhere: `the command center couldn't take it over from the process that runs it: ${errorText(error64)}`
       };
     }
-    const again = await send();
-    return typeof again === "object" ? { held_elsewhere: `it runs in a ${runs}, outside the command center` } : again;
+    if (typeof step4 === "object") {
+      const runs = step4.mid_turn.where === "terminal" ? "terminal" : "background session";
+      const why2 = await send();
+      return why2 === null ? "sent" : { held_elsewhere: `it is mid-turn in a ${runs}, and the message to it failed: ${why2}` };
+    }
+    if (deps.runner.state(sessionId) === null) {
+      if (step4 === "free" && !resume2) return "not_running";
+      let waited = false;
+      const sendWhenOpen = () => {
+        if (!waited) return;
+        void send().then(
+          (why2) => {
+            if (why2 !== null)
+              deps.log(`[Supervisor] queued message for session ${sessionId} not sent: ${why2}`);
+          },
+          (error64) => deps.log(
+            `[Supervisor] queued message for session ${sessionId} not sent: ${errorText(error64)}`
+          )
+        );
+      };
+      waited = deps.runner.resumeIdle(sessionId, sendWhenOpen) === "queued";
+      if (waited) return "queued";
+    }
+    const why = await send();
+    return why === null ? "sent" : { failed: `the message between sessions failed: ${why}` };
   } catch (error64) {
     return { failed: errorText(error64) };
   }
@@ -156576,6 +156641,30 @@ var ownerText = (words, blocker, open4) => {
 ${words}`;
 };
 var whyNot = (outcome) => outcome === "not_running" ? "no process runs it" : "failed" in outcome ? outcome.failed : outcome.held_elsewhere;
+var WAITS2 = {
+  slot: "every place for a running session is taken, so it starts when one frees.",
+  restart: "it restarts with its new settings when its turn ends, and takes your words then.",
+  rename: "it is being renamed, and takes your words once that's done."
+};
+var typeIn = async (runner, sessionId, text3) => {
+  try {
+    const first2 = await runner.send(sessionId, text3, "chat");
+    if (typeof first2 !== "object") return first2;
+    const runs = first2.held_elsewhere.where === "terminal" ? "terminal" : "background session";
+    try {
+      if (typeof await runner.takeOverIdle(sessionId) === "object")
+        return { mid_turn: first2.held_elsewhere.where };
+    } catch (error64) {
+      return {
+        not: `the command center couldn't take it over from its ${runs}: ${errorText(error64)}`
+      };
+    }
+    const again = await runner.send(sessionId, text3, "chat");
+    return typeof again === "object" ? { not: `it runs in a ${runs}, outside the command center` } : again;
+  } catch (error64) {
+    return { not: errorText(error64) };
+  }
+};
 var FROM_BUILD = "I'm answering this myself, not the build's session, because it asks about more than that session knows.";
 var routeBuild = (key, piece) => ({
   key,
@@ -156623,6 +156712,8 @@ var RESUME_WORDS = "Please carry on with this work now. If something only I can 
 var ABANDON_WORDS = "I abandoned this work. Stop working on it, and end your turn.";
 var OwnerThreads = class {
   deps;
+  /** Each session's owner's words waiting on the take-over question, with how to deliver them. */
+  waiting = /* @__PURE__ */ new Map();
   statusFailed = false;
   /** The threads something was posted in since their agent's turn started. */
   postedIn = /* @__PURE__ */ new Set();
@@ -156850,7 +156941,7 @@ ${ASK_TAIL}`;
       thread: root
     });
     const outcome = await deliver(
-      { runner, peers: this.deps.peers, log: this.deps.log },
+      { runner, peers: this.deps.peers, delivered: this.deps.delivered, log: this.deps.log },
       session.id,
       text3,
       true
@@ -157123,8 +157214,30 @@ ${quoted2}`, root, [
     const answers = o.answers;
     if (answers !== void 0) await this.answerState(answers, words, "sent");
     const reached2 = await this.reach(words, root, piece, session.id, runner, o);
+    if (reached2 === "asked") {
+      this.waiting.set(session.id, { words, root, piece, o });
+      return false;
+    }
     if (answers !== void 0) await this.answerState(answers, words, reached2 ? "delivered" : null);
     return reached2;
+  }
+  /**
+   * The owner answered the take-over question asked for words in a build's thread (CC-30): once the
+   * other process stopped they go as typed input; otherwise they go nowhere, and the thread says so.
+   */
+  async takeOverAnswered(sessionId, outcome) {
+    const w = this.waiting.get(sessionId);
+    if (w === void 0) return;
+    this.waiting.delete(sessionId);
+    if (outcome === "taken_over") {
+      await this.toSession(w.words, w.root, w.piece, w.o);
+      return;
+    }
+    if (w.o.answers !== void 0) await this.answerState(w.o.answers, w.words, null);
+    await this.post(
+      outcome === "cancelled" ? "You cancelled the take-over, so the session keeps running where it is and didn't get your words." : "The command center couldn't take the session over, so it didn't get your words.",
+      w.root
+    );
   }
   /** Records the owner's answer to a blocker, or opens it again with null, and redraws what shows it. */
   async answerState(a, words, state) {
@@ -157152,13 +157265,18 @@ ${quoted2}`, root, [
       dueAt: this.now(),
       thread: root
     }) : null;
-    const outcome = await deliver(
-      { runner, peers: this.deps.peers, log: this.deps.log },
-      sessionId,
-      text3,
-      true,
-      "chat"
-    );
+    const outcome = await typeIn(runner, sessionId, text3);
+    if (typeof outcome === "object" && "mid_turn" in outcome) {
+      if (check4 !== null) this.deps.db.removeCheck(check4);
+      const runs = outcome.mid_turn === "terminal" ? "a terminal" : "a background session";
+      await this.post(
+        `The session working on ${name2} is mid-turn in ${runs}. Stop it and send your words, or cancel, below.`,
+        root
+      );
+      const channel = (await this.deps.messenger.ownerDm()).id;
+      await this.deps.askTakeOver(sessionId, { channel, root }, outcome.mid_turn);
+      return "asked";
+    }
     const reached2 = outcome === "sent" || outcome === "queued";
     if (reached2) this.deps.recordDelivery?.(sessionId, text3);
     if (check4 !== null) {
@@ -157169,8 +157287,8 @@ ${quoted2}`, root, [
     if (outcome === "sent")
       line2 = midTurn ? `Delivered to the session working on ${name2}. It's mid-turn, so it takes your message when its current turn ends.` : `Delivered to the session working on ${name2}.`;
     else if (outcome === "queued")
-      line2 = `Queued for the session working on ${name2}: every place for a running session is taken, so it starts when one frees.`;
-    else line2 = `I couldn't pass it on to the session working on ${name2}: ${whyNot(outcome)}.`;
+      line2 = `Queued for the session working on ${name2}: ${WAITS2[runner.waitsFor(sessionId)]}`;
+    else line2 = `I couldn't pass it on to the session working on ${name2}: ${outcome.not}.`;
     await this.post(line2, root);
     return reached2;
   }
@@ -157602,7 +157720,7 @@ var staleRecordText = (sentAt2, work, finding) => `${OPENING}, at ${clockTime(se
 var noRecordText = (sentAt2) => `${OPENING}, at ${clockTime(sentAt2)}: this session has no ob work record. Record your work with the ob command your task fits, such as /ob:build for a change or /ob:fix for a bug. If your task needs none, say in one line what you are doing. Then carry on.`;
 var answerAfter = (entries2, text3) => {
   const asked = entries2.findLastIndex(
-    (e) => (e.kind === "user" || e.kind === "queued") && e.text.includes(text3.trim())
+    (e) => e.kind !== "reply" && e.kind !== "other" && e.text.includes(text3.trim())
   );
   if (asked < 0) return null;
   const reply = entries2.slice(asked + 1).find((e) => e.kind === "reply");
@@ -157714,6 +157832,8 @@ var Checks = class {
 import { readdirSync as readdirSync2, readFileSync as readFileSync5 } from "node:fs";
 import { join as join13 } from "node:path";
 var PEER_TIMEOUT_MS = 12e4;
+var NAME_WAIT_MS = 3e4;
+var NAME_POLL_MS = 500;
 var liveSessionSchema = external_exports.object({
   pid: external_exports.number(),
   sessionId: external_exports.string(),
@@ -157754,7 +157874,12 @@ var peerPrompt = (name2, text3) => [
   "Then reply with only the word sent, or with failed and the error."
 ].join("\n");
 var sendToPeer = async (deps, sessionId, text3) => {
-  const name2 = peerName(deps.sessionsDir, sessionId);
+  let name2 = peerName(deps.sessionsDir, sessionId);
+  for (let waited = 0; name2 === null && waited < (deps.nameWaitMs ?? NAME_WAIT_MS); ) {
+    await new Promise((r) => setTimeout(r, NAME_POLL_MS));
+    waited += NAME_POLL_MS;
+    name2 = peerName(deps.sessionsDir, sessionId);
+  }
   if (name2 === null) return "no live Claude Code session to message";
   const args2 = [
     "-p",
@@ -157796,7 +157921,7 @@ var syncsDue = (prev2, next4) => Object.values(next4.work).flatMap((w) => {
 });
 var iso = (at) => at === void 0 ? null : new Date(at).toISOString();
 var messageOf = (session, e) => {
-  if (e.kind === "other") return null;
+  if (e.kind === "other" || e.kind === "peer") return null;
   if (e.kind === "reply")
     return { from: "build", session, at: iso(e.at), relayed: false, text: e.text };
   if (e.text.startsWith(PASSING_ON)) {
@@ -159074,10 +159199,10 @@ var ELSEWHERE_CHARS = 500;
 var postableOf = (entries2, row, threads, originOf, now, fresh3 = false) => entries2.flatMap((entry) => {
   if (entry.kind === "reply")
     return [{ message: { kind: "reply", text: entry.text }, at: entry.at }];
-  if (entry.kind !== "user" && entry.kind !== "queued") return [];
+  if (entry.kind === "other") return [];
   const by = threads.deliveredBy(row.session_id, entry.text, now);
   if (by === "chat" && !fresh3) return [];
-  if (entry.kind === "queued" && by !== "supervisor" && by !== "owner") return [];
+  if (entry.kind !== "user" && by !== "supervisor" && by !== "owner") return [];
   const text3 = entry.text.length > ELSEWHERE_CHARS ? `${entry.text.slice(0, ELSEWHERE_CHARS - 1)}\u2026` : entry.text;
   const from = by === "supervisor" ? "supervisor" : by === "chat" || by === "owner" ? "you" : originOf(row.session_id);
   return [{ message: { kind: "elsewhere", text: text3, from }, at: entry.at }];
@@ -159217,11 +159342,13 @@ var REASONS2 = {
   busy_elsewhere: "The session is open in another process",
   takeover_failed: "The session couldn't be taken over"
 };
+var WAITING = { slot: "queued", restart: "restarting", rename: "renaming" };
 var ONLY_OWNERS = "Only owners can take over sessions.";
 var EXPIRED = "This question has expired.";
 var CANCELLED = "You cancelled the take-over, so the session keeps running where it is.";
 var RESTARTED = "The command center restarted before the take-over was confirmed. Send it again.";
 var undeliveredReason = (_sessionId, error64) => `${REASONS2[error64.kind]}: ${error64.detail}`;
+var detailOf2 = (error64) => typeof error64 === "object" && error64 !== null && "detail" in error64 ? String(error64.detail) : String(error64);
 var DeliveryRouter = class {
   deps;
   /** Sessions whose take-over question is being posted, so two messages ask once. */
@@ -159243,7 +159370,7 @@ var DeliveryRouter = class {
       return "ignored";
     return this.deliver(dive, m);
   }
-  async deliver(row, m) {
+  async deliver(row, m, tookOver = false) {
     const behind = this.deps.inTurn(row.session_id);
     this.deps.inbox.addQueued({
       message_id: m.at.id,
@@ -159257,8 +159384,16 @@ var DeliveryRouter = class {
       throw error64;
     });
     if (typeof outcome === "object" && "held_elsewhere" in outcome) {
+      if (!tookOver) {
+        const step4 = await this.takeOverIdle(row.session_id, m);
+        if (step4 === "undelivered") return step4;
+        if (step4 === "taken_over") {
+          this.deps.inbox.deleteQueued(m.at.id);
+          return this.deliver(row, m, true);
+        }
+      }
       this.deps.inbox.holdForTakeOver(m.at.id, m.text);
-      await this.deps.status.override(row.session_id, "queued");
+      await this.deps.status.override(row.session_id, "awaiting_takeover");
       await this.ask(row.session_id, m.thread, outcome.held_elsewhere.where);
       return "queued";
     }
@@ -159266,7 +159401,11 @@ var DeliveryRouter = class {
     if (!waits) this.deps.inbox.deleteQueued(m.at.id);
     if (outcome === "sent" || outcome === "queued") {
       this.deps.threads.recordDelivery(row.session_id, m.text, this.now());
-      if (outcome === "queued") await this.deps.status.override(row.session_id, "queued");
+      if (outcome === "queued")
+        await this.deps.status.override(
+          row.session_id,
+          WAITING[this.deps.waitsFor(row.session_id)]
+        );
       return outcome === "sent" ? "delivered" : "queued";
     }
     await this.deps.messenger.markUndelivered(
@@ -159275,6 +159414,36 @@ var DeliveryRouter = class {
       undeliveredReason(row.session_id, { kind: outcome.error, detail: outcome.detail })
     );
     return "undelivered";
+  }
+  /**
+   * The shared take-over step for a message to a session another process runs (GH-59-D5), saying
+   * meanwhile that the session is being taken over: `taken_over` once nothing else runs it,
+   * `mid_turn` for the question, or `undelivered` with the reason when the stop failed.
+   */
+  async takeOverIdle(sessionId, m) {
+    await this.deps.status.override(sessionId, "taking_over");
+    try {
+      return typeof await this.deps.takeOverIdle(sessionId) === "object" ? "mid_turn" : "taken_over";
+    } catch (error64) {
+      this.deps.inbox.deleteQueued(m.at.id);
+      await this.deps.messenger.markUndelivered(
+        m.at,
+        m.thread,
+        undeliveredReason(sessionId, { kind: "takeover_failed", detail: detailOf2(error64) })
+      );
+      return "undelivered";
+    } finally {
+      await this.deps.status.override(sessionId, null);
+    }
+  }
+  /**
+   * The take-over question for the owner's words outside a dive, such as a reply in a build's
+   * thread, to a session mid-turn in another process (CC-30): one question per session, its answer
+   * going to `answered`.
+   */
+  async askTakeOver(sessionId, thread, where) {
+    await this.deps.status.override(sessionId, "awaiting_takeover");
+    await this.ask(sessionId, thread, where);
   }
   /** Posts the session's take-over question, unless one is open or being posted. */
   async ask(sessionId, thread, where) {
@@ -159309,18 +159478,23 @@ var DeliveryRouter = class {
       for (const m of waiting) await this.undelivered(m, CANCELLED);
       await this.deps.messenger.updateTakeOver(e.at, "cancelled");
       await this.deps.status.override(e.sessionId, null);
+      await this.deps.answered?.(e.sessionId, "cancelled");
       return;
     }
     try {
       await this.deps.takeOver(e.sessionId);
     } catch (error64) {
-      const detail = typeof error64 === "object" && error64 !== null && "detail" in error64 ? String(error64.detail) : String(error64);
-      const reason = undeliveredReason(e.sessionId, { kind: "takeover_failed", detail });
+      const reason = undeliveredReason(e.sessionId, {
+        kind: "takeover_failed",
+        detail: detailOf2(error64)
+      });
       for (const m of waiting) await this.undelivered(m, reason);
       await this.deps.messenger.updateTakeOver(e.at, "failed");
       await this.deps.status.override(e.sessionId, null);
+      await this.deps.answered?.(e.sessionId, "failed");
       return;
     }
+    await this.deps.status.override(e.sessionId, null);
     for (const m of waiting) {
       this.deps.inbox.releaseTakeOver(m.message_id);
       await this.deliver(
@@ -159333,6 +159507,7 @@ var DeliveryRouter = class {
       );
     }
     await this.deps.messenger.updateTakeOver(e.at, "taken_over");
+    await this.deps.answered?.(e.sessionId, "taken_over");
   }
   /**
    * Run once at start, before the start-up sweep of "Interruptions": each question an earlier run
@@ -159948,6 +160123,9 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
     const router = new DeliveryRouter({
       prompts: new TakeoverPrompts(chatDb),
       takeOver: (sessionId) => runner.takeOver(sessionId),
+      takeOverIdle: (sessionId) => runner.takeOverIdle(sessionId),
+      waitsFor: (sessionId) => runner.waitsFor(sessionId),
+      answered: async (sessionId, outcome) => ownerThreads?.takeOverAnswered(sessionId, outcome),
       messenger,
       threads,
       inbox,
@@ -160105,6 +160283,12 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
       sessionId,
       text3
     );
+    const supervisorRunner = {
+      state: (sessionId) => runner.state(sessionId),
+      takeOverIdle: (sessionId) => runner.takeOverIdle(sessionId),
+      resumeIdle: (sessionId, opened) => runner.resumeIdle(sessionId, opened)
+    };
+    const supervisorDelivered = (sessionId, text3) => conversations.recordDelivery(sessionId, text3, Date.now(), "supervisor");
     ownerThreads = new OwnerThreads({
       messenger: supervisorMessenger,
       db: supervisorDb,
@@ -160130,11 +160314,15 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
         }
       },
       runner: {
-        send: (sessionId, text3, origin, options) => runner.send(sessionId, text3, origin, options),
+        ...supervisorRunner,
+        send: (sessionId, text3, origin) => runner.send(sessionId, text3, origin),
         inTurn: (sessionId) => runner.state(sessionId)?.phase === "turn",
-        takeOver: (sessionId) => runner.takeOver(sessionId)
+        takeOver: (sessionId) => runner.takeOver(sessionId),
+        waitsFor: (sessionId) => runner.waitsFor(sessionId)
       },
       peers,
+      delivered: supervisorDelivered,
+      askTakeOver: (sessionId, thread, where) => router.askTakeOver(sessionId, thread, where),
       entries: transcriptEntries,
       settings: supervisorSettings,
       owners: launch3.owners,
@@ -160166,11 +160354,9 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
       const owner = ownerThreads;
       const checks = new Checks({
         db: supervisorDb,
-        runner: {
-          send: (sessionId, text3, origin, options) => runner.send(sessionId, text3, origin, options),
-          takeOver: (sessionId) => runner.takeOver(sessionId)
-        },
+        runner: supervisorRunner,
         peers,
+        delivered: supervisorDelivered,
         entries: transcriptEntries,
         log: supervisorLog.warn
       });
@@ -160324,10 +160510,6 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
         }
         if (event.type === "exited") lastText.delete(event.sessionId);
         if (event.type === "turn_started") ownerThreads?.agentTurnStarted(event.sessionId);
-        if (event.type === "delivered") {
-          conversations.recordDelivery(event.sessionId, event.text, Date.now(), event.origin);
-          return;
-        }
         if (event.type === "message_taken") {
           if (event.queued) router.queuedTaken(event.sessionId);
           return;

@@ -12500,7 +12500,11 @@ var STATUS_TEXT = {
   interrupted: ":warning: Interrupted: the last turn was cut off",
   idle: ":white_circle: Idle",
   disconnected: ":red_circle: Disconnected: the command center is not running",
-  queued: ":clock3: Queued: every session slot is busy"
+  queued: ":clock3: Queued: every session slot is busy",
+  restarting: ":clock3: Waiting: the session restarts with its new settings when this turn ends",
+  renaming: ":clock3: Waiting: the session is being renamed",
+  taking_over: ":clock3: Taking the session over from the other process that runs it",
+  awaiting_takeover: ":clock3: Waiting for your answer: the session is mid-turn in another process"
 };
 var when = (ms) => `<!date^${Math.floor(ms / 1e3)}^{date_short_pretty} {time}|${new Date(ms).toISOString()}>`;
 var statusText = (s) => s.status === "usage_limit" && s.resetsAt != null ? `${STATUS_TEXT[s.status]} \xB7 resets ${when(s.resetsAt)}` : `${STATUS_TEXT[s.status]} \xB7 since ${when(s.since)}`;
