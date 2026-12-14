@@ -64,7 +64,7 @@
     {
       "id": "T2",
       "title": "T2 Owner channel delivery (DeliveryRouter): take over idle without asking, ask only mid-turn, true status reasons; relay status texts; unit tests",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -83,5 +83,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:32:41.314Z"
+  "updated_at": "2026-12-14T02:32:41.502Z"
 }
