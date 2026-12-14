@@ -8,7 +8,48 @@
   "stage": "setting_criteria",
   "requirements": "Problem: when Claude Code's sign-in on a machine expires, every Claude call the command center starts there fails. The owner learns of it only from a missing morning summary and a raw \"Failed to authenticate: OAuth session expired\" reply in a Slack thread, with no word on what to do. Users: the owner, in their Slack direct messages with the command center's bot. Goals (SV-R78 to SV-R80): on the first call that fails for this reason, the command center sends the owner one direct message, unasked, saying Claude Code is signed out on that machine (by name) and asking them to sign it in again there with the command to run. Every failure reply about it, a session's Slack reply and the supervisor's thread replies included, uses the same words and says what happens once they sign in. Defaults from the confirmation on issue 50: a message a session missed while signed out reaches it again on its own after sign-in; one direct message per lapse, not per failed call; a second direct message says when Claude Code works again and what went out late, such as the morning summary; nothing is sent before a call fails; the web app shows the same words. Out of scope: warning ahead of the expiry, renewing the sign-in automatically, and failures with other causes, such as usage limits.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "Signed-out direct message: in the test copy on Pixie, with Claude Code's sign-in made to be refused, the Slack test user (the copy's owner) sends a message to a session's channel. Within 10 minutes the bot's direct messages with the test user hold one new message that says Claude Code is signed out on the copy's machine, naming it, and asks the owner to run `claude auth login` there. Verified by reading the direct messages with the bot's token, with a screenshot of the message as the test user sees it.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "One message per lapse: while the sign-in is still refused, the test user sends a second message, and a morning summary is triggered from the /ob menu's Summary button. After 12 more minutes, the direct messages still hold exactly one signed-out message. Verified by counting the messages with the bot's token.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "Same words in the session's reply: the session's reply to the first message in Slack opens with the same headline and action as the direct message, word for word, and says the message reaches the session again once Claude Code is signed in. The old raw text is quoted under it, never shown alone. Verified by comparing the two texts read with the bot's token.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "Same words in a supervisor thread: the test user asks a question in a new direct message to the bot while signed out. The supervisor's reply in that thread uses the same headline and action. Verified by reading the thread with the bot's token.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "Same words in the web app: the copy's web app, open on the session from the first criterion, shows the failed turn with the same headline and action. Verified by a screenshot of the session page.",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "Recovery: once the sign-in works again, within 10 minutes the direct messages get one new message saying Claude Code works again on that machine and naming what went out late, which includes the morning summary. The summary triggered during the lapse appears in the direct messages. The two messages sent to the session during the lapse reach it again, and the session answers them in its channel. Verified by reading the direct messages and the session's channel with the bot's token.",
+      "status": "pending"
+    },
+    {
+      "id": "C7",
+      "text": "No false alarms: a session whose call fails for another reason, here a usage-limit reply, and a normal answered message both leave the direct messages without a signed-out message. Verified by unit tests on the failure detection, which run in check-command-center's test suite, and by the direct messages holding no signed-out message during the driver's normal steps.",
+      "status": "pending"
+    },
+    {
+      "id": "C8",
+      "text": "check-command-center passes on the branch and again on main after the merge: lint, format check, typecheck and unit tests.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [
@@ -28,8 +69,8 @@
     }
   ],
   "issued": {
-    "criteria": 0,
+    "criteria": 8,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T01:18:45.424Z"
+  "updated_at": "2026-12-14T01:19:06.819Z"
 }
