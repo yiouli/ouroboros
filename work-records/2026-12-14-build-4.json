@@ -7,13 +7,49 @@
   "stage": "setting_criteria",
   "requirements": "Problem: the skills /ob:hello writes (run-, check-, deploy-, observe-<unit>, tickets, docs, source-control in .claude/skills/) mention profile values in their prose, such as the trunk branch name. `ob skills sync` only rewrites a generated facts table at the top of most of them; the procedure below it and the whole check-<unit> skill are written once and never re-rendered. So when a profile value changes (PR #49 switched source_control.trunk to dev), someone has to hand-edit check-ob, deploy-ob and source-control.\n\nUsers: the project owner and the agents that run /ob:hello, /ob:build and `ob profile set`.\n\nGoal: /ob:hello writes a template for each skill it generates, at .ouroboros/skills/<name>/SKILL.md, which names profile values with a placeholder instead of copying them. ob renders each template into .claude/skills/<name>/SKILL.md, keeping the generated facts table for the skills that have one. ob re-renders without anyone asking when (a) `ob profile set` changes any value, (b) an agent edits a template or the profile file with Claude Code's edit tools. A placeholder naming a value the profile lacks stops that skill's render and says why, leaving the old file. Skills already set up without templates get a template made from their current text on the next sync, so existing projects move over with no hand work. An agent that tries to edit a rendered skill directly is refused and pointed to its template, so a re-render never silently drops its edit.\n\nRendered skills stay committed next to their templates, so a checkout without ob, and Claude Code's skill loading, still see them; `ob skills sync --check` reports a rendered file that disagrees with its template.\n\nOut of scope: the other files in a skill's folder (drive.sh and its helpers) stay as they are, not templated; hand-written skills that ob didn't generate (customization-audit, slack-relay-e2e); re-rendering after a git pull or a shell edit (the committed rendered files and --check cover those); personal profile values (profile.local.yaml), which a committed skill must not carry.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "Existing setups move over with no change to what agents read: in a checkout of this repo, `ob skills sync` writes a template at `.ouroboros/skills/<name>/SKILL.md` for each of the 13 skills ob generated here (run-, check-, deploy-, observe- for each unit that has one, plus tickets, docs and source-control), and `git diff --stat .claude/skills` afterwards is empty. Verified by running the bundled ob in the ob service of the Pixie environment and showing the command output and the diff.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "A profile change re-renders every skill that names it: with this repo's templates naming the trunk as `{{profile:source_control.trunk}}`, `ob profile set source_control.trunk dev` prints an `updated` line for check-ob, deploy-ob and source-control, and `git diff .claude/skills` shows only `main` turned into `dev` on the trunk lines of those three files. Setting it back to `main` leaves `git diff .claude/skills` empty. Verified by the same run, output and diff shown.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "A template edit by an agent re-renders the skill: in a real headless Claude Code session with the plugin loaded, an Edit of `.ouroboros/skills/check-ob/SKILL.md` that adds a line is followed, with no other command, by `.claude/skills/check-ob/SKILL.md` holding that line; and an Edit of `.ouroboros/profile.yaml` changing `source_control.trunk` re-renders source-control the same way. Verified by a driver in the ob service that runs the session and greps both files after it, printing ok or FAIL.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "An agent cannot edit a rendered skill by mistake: in the same kind of session, asked to add a line about the trunk branch to the check-ob skill, the agent's Edit or Write of `.claude/skills/check-ob/SKILL.md` is refused with a message naming `.ouroboros/skills/check-ob/SKILL.md`, the agent then edits the template, and the rendered file ends up with the line, with the trunk written as the profile's value. Verified from the session's stream-json: the refused tool call, the template's text, and the rendered file's line.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "A broken placeholder never writes a wrong skill: a template naming `{{profile:source_control.nope}}` makes `ob skills sync` print `refused .claude/skills/<name>/SKILL.md` with the reason naming `source_control.nope`, the rendered file keeps its old bytes, and `ob skills sync --check` exits 1. A placeholder naming a personal setting (`communication.reader`) is refused the same way. Verified by unit tests and one run of the bundled ob, output shown.",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "/ob:hello and its gap mode write templates, not rendered files: every place in the hello skill, its references and the onboard-lane agent that tells a writer where a generated skill goes names `.ouroboros/skills/<name>/SKILL.md` and the `{{profile:<path>}}` placeholder, and none still tells it to write `.claude/skills/<name>/SKILL.md`. Verified by a grep of plugins/ouroboros for `.claude/skills/<` shown in the PR, each remaining hit read and explained.",
+      "status": "pending"
+    },
+    {
+      "id": "C7",
+      "text": "ob's own checks stay green: the check-ob typecheck, the ob-cli tests (with new tests for rendering, the edit hook and the guard) and the bundle check pass in the ob service, apart from the failures check-ob lists as already failing on the trunk. Verified by their output.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 7,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T00:56:03.805Z"
+  "updated_at": "2026-12-14T00:56:31.383Z"
 }
