@@ -31,7 +31,7 @@
     {
       "id": "C5",
       "text": "Live in Slack: on the test copy of the command center connected to the test Slack app, the Slack test user discusses a change with the supervisor in its DM thread and then replies only \"go with option 2\"; the supervisor's \"I started a build ... with:\" post in Slack quotes a brief that holds the discussion's ticket, link and the chosen option's content. Screenshot of the Slack thread.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -57,5 +57,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:18:19.602Z"
+  "updated_at": "2026-12-14T09:32:06.325Z"
 }
