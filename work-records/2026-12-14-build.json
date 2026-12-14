@@ -43,7 +43,7 @@
     {
       "id": "T2",
       "title": "T2 Update the verification setup: the run-command-center Slack driver waits for the button, clicks it and waits for the modal; the e2e verifier prompt asks for the button. Done when the driver passes against the T1 build in the test copy.",
-      "state": "pending"
+      "state": "verifying"
     },
     {
       "id": "T3",
@@ -57,5 +57,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T00:43:40.038Z"
+  "updated_at": "2026-12-14T01:06:00.180Z"
 }
