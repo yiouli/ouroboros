@@ -43,7 +43,7 @@
     {
       "id": "T1",
       "title": "The ci workflow: four jobs (unit, docker-e2e, ob, command-center) on every pull request, every push to dev and main and by hand, no changed-files skip, bundle check only toward main. Done when the pull request's run lists the four jobs with their steps run.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -72,5 +72,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:06:41.104Z"
+  "updated_at": "2026-12-14T01:07:11.470Z"
 }
