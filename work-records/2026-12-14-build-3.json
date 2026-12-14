@@ -63,7 +63,7 @@
     {
       "id": "T3",
       "title": "T3 Fix the command center's lint and format findings. Done when the command-center job passes on the PR.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T4",
@@ -89,5 +89,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T00:58:02.988Z"
+  "updated_at": "2026-12-14T01:06:07.738Z"
 }
