@@ -29,8 +29,8 @@ flowchart LR
 ## What changes in /ob:build
 
 - Design step: every call with a real alternative, however small the work, goes to `ob:design-explainer`
-  in the background as a brief, instead of a design file the build writes. The agent records the change
-  doc with `work_design` itself.
+  in the background as a brief, instead of a design file the build writes. The build records the change
+  doc's URL with `work_design` as it hands off.
 - PR ready: a `Design:` line pointing at the change doc, and the explainer runs again with the diff.
 - Practices: a "why" from the owner gets the answer in a sentence, a table or real example, and the
   alternative with its cost.

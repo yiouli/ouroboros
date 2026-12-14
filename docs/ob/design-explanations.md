@@ -16,7 +16,7 @@ flowchart LR
     A -.->|"too big for a reply"| X
   end
   X["design-explainer agent<br/>(background)"] -->|"ob records save"| R[("ob-records<br/>docs/&lt;area&gt;/")]
-  X -->|"work_design"| S["Supervisor's Slack report<br/>and dashboard"]
+  B3 -->|"work_design: change doc URL"| S["Supervisor's Slack report<br/>and dashboard"]
   R -->|"Design: link"| P["PR description"]
 ```
 
@@ -47,8 +47,9 @@ design: |
 ```
 
 The agent reads the request, the work record (`ob work get`), the project's context (`ob context
-context`) and the diff, then writes both files, records the change doc with `work_design` itself, and returns their URLs.
-The build's own steps stay the same whether the agent finishes early, late or never.
+context`) and the diff, then writes both files at the paths the brief names. The build records the change doc's URL with
+`work_design` when it hands off, since it chose the path, so its steps stay the same whether the agent
+finishes early, late or never. The link can lead nowhere for the few minutes before the doc lands.
 
 ## How it explains
 
