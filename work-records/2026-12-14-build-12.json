@@ -7,13 +7,39 @@
   "stage": "setting_criteria",
   "requirements": "Problem: the command center's supervisor (the agent in the owner's Slack DMs) starts build sessions with a fragment of the conversation. Its instructions (command-center/plugin/agents/supervisor.md, \"Starting work\") and start_session's `task` argument say to pass \"the owner's task in their own words, nothing added\", so it passes the owner's last message (\"ouroboros\", \"yes, go with option 2\") or the owner's answers without the questions and proposal they answer. Both example threads show this; in each the owner had to complain and ask for an abandon and restart.\n\nSecond gap: the supervisor's agent session sees only what is handed to it: the owner's messages and its own tool calls. Posts the command center makes in the thread on its own (a build session's answer to a question passed on, an owner reply that answered a build's open question, a \"hasn't answered\" note) never reach it, so a brief built from its memory can miss them.\n\nUsers: the owner, who talks to the supervisor in Slack; the build session that receives the opening message.\n\nGoals:\n1. When the supervisor starts a session, the opening message is a self-contained brief from the whole thread: the goal, the owner's own words for the request, what the supervisor found or proposed, each question the owner answered paired with the answer, decisions made, and every ticket, name, file and link mentioned.\n2. When the owner's message is a short reply whose referent the thread doesn't make clear, the supervisor asks the owner what it refers to and starts nothing.\n3. The supervisor can read the whole thread as Slack holds it (owner and bot posts in order) through a new read_thread tool, and its instructions tell it to read the thread before writing a brief.\n\nOut of scope: changing send_to_session's rule of passing the owner's words unchanged (the second thread also shows the supervisor refusing to add context to a running session; that is a separate rule); how the build session uses the brief; Slack posting of long quotes.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "Brief after a discussion: in the supervisor eval (a real supervisor session on fake Slack), a new case has the owner describe a problem in pixie-swe with ticket GH-812, the file src/billing/upload.ts, a runbook link and two numbered options, the supervisor answer, then the owner reply only \"yes, go with option 2\". The one session started gets a first message holding GH-812, upload.ts, the runbook link and option 2's content (exponential backoff), and more than the last reply. Passes 3 of 3 samples; the same case run with trunk's supervisor instructions fails at least 1 of 3.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Short reply with no context: a new eval case opens a fresh thread with only \"yes, go with option 2 in pixie-swe\". The supervisor starts no session and its reply asks the owner what the option refers to. Passes 3 of 3 samples.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "Thread posts the agent never saw: a new eval case puts a build session's answer in the thread the way the command center posts it (\"The session working on GH-717 answered: ...\" with a concrete suggestion, posted without telling the agent), then the owner writes \"Start a build in pixie-swe to do what it suggested\". The started session's first message holds the suggestion's content. Passes 3 of 3 samples, and fails without the read_thread tool.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "No regression: every existing case of the supervisor eval passes in 1 full-suite sample with the change, and the command center's and relay's unit tests for the files touched pass, including new tests showing read_thread returns the thread's owner and bot posts in order with their text.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "Live in Slack: on the test copy of the command center connected to the test Slack app, the Slack test user discusses a change with the supervisor in its DM thread and then replies only \"go with option 2\"; the supervisor's \"I started a build ... with:\" post in Slack quotes a brief that holds the discussion's ticket, link and the chosen option's content. Screenshot of the Slack thread.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 5,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T08:52:18.842Z"
+  "updated_at": "2026-12-14T08:53:10.751Z"
 }
