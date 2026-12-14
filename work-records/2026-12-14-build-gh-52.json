@@ -27,7 +27,7 @@
     {
       "id": "C3",
       "text": "C3: A failed save never fails the run or loses local results. Verify: run the save on a case folder with OB_EVAL_RESULTS_REPO set to a repo that doesn't exist; it exits 0, prints one line saying the results were not saved to GitHub and why, and the local folder is unchanged.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -63,5 +63,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T01:06:43.901Z"
+  "updated_at": "2026-12-14T01:06:59.625Z"
 }
