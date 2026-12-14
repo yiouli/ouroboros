@@ -36,7 +36,7 @@
     {
       "id": "C5",
       "text": "The command center's checks pass: lint, format, typecheck and tests from check-command-center, with new tests for the dashboard's rendering and for the clicks from it.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -64,5 +64,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T08:21:29.140Z"
+  "updated_at": "2026-12-14T08:21:29.194Z"
 }
