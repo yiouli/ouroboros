@@ -421,7 +421,7 @@ describe("toMirrorEntries, a turn Claude Code could not run (GH-492)", () => {
         uuid: "deaf41f4-d66d-4057-bceb-5cef2609723d",
         kind: "reply",
         text:
-          `${signedOutMessage("alienware")}\n\n` +
+          `:warning: ${signedOutMessage("alienware")}\n\n` +
           "> Failed to authenticate: OAuth session expired and could not be refreshed",
         at: Date.parse("2026-11-12T23:53:41.279Z"),
       },

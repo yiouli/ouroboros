@@ -511,6 +511,17 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           warn: (msg: string) => Runtime.runFork(runtime)(Effect.logWarning(msg)),
         };
         const dmMessenger = messenger;
+        // Ends the session's process, when the runner runs one, once it has exited.
+        const stopped = (sessionId: string) =>
+          new Promise<void>((resolve) => {
+            if (runner.state(sessionId) === null) return resolve();
+            const off = runner.subscribe((e) => {
+              if (e.type !== "exited" || e.sessionId !== sessionId) return;
+              off();
+              resolve();
+            });
+            runner.stop(sessionId);
+          });
         const agentDir = join(launch.stateDir, "supervisor", "agent");
         // Whether Claude Code is signed out on this machine, which the owner hears of in a direct
         // message (SV-R78). A session that missed a message gets the supervisor's word once it
@@ -519,10 +530,13 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           db: supervisorDb,
           machine,
           postDm: (text) => dmMessenger.postDm(markdownToMrkdwn(text)),
-          resend: (sessionId, text) =>
-            supervisorDb.agentRootOf(sessionId) === null
+          // A process started while signed out may keep failing, so the session starts afresh.
+          resend: async (sessionId, text) => {
+            await stopped(sessionId);
+            return supervisorDb.agentRootOf(sessionId) === null
               ? runner.send(sessionId, text, "supervisor", { resume: true })
-              : runner.send(sessionId, text, "chat", { dir: agentDir, converse: SUPERVISOR_AGENT }),
+              : runner.send(sessionId, text, "chat", { dir: agentDir, converse: SUPERVISOR_AGENT });
+          },
           probe: () =>
             probeSignIn({
               claudeCommand: () => runner.claudeCommand(),

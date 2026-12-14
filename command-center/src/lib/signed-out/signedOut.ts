@@ -7,7 +7,7 @@
 
 /** What is wrong and what the owner does, for the machine as Slack names it. */
 export const signedOutHeadline = (machine: string): string =>
-  `:warning: **Claude Code is signed out on ${machine}**, so the command center can't run Claude there. ` +
+  `**Claude Code is signed out on ${machine}**, so the command center can't run Claude there. ` +
   `Run \`claude auth login\` on ${machine} to sign it in again.`;
 
 /** What happens once it works again. */
@@ -15,18 +15,21 @@ export const SIGNED_OUT_NEXT =
   "Until then sessions can't answer and the morning summary waits. " +
   "Once it works again, what waited goes out and the sessions get the messages they missed.";
 
-/** The direct message the owner gets on the first failure of a lapse. */
+/** The words, as the web app shows them above a failed turn. */
 export const signedOutMessage = (machine: string): string =>
   `${signedOutHeadline(machine)}\n${SIGNED_OUT_NEXT}`;
 
-/** A failure reply: the same words, with Claude Code's own quoted under them. */
+/** The direct message the owner gets on the first failure of a lapse, as Slack shows it. */
+export const signedOutDm = (machine: string): string => `:warning: ${signedOutMessage(machine)}`;
+
+/** A failure reply in Slack: the direct message's words, with Claude Code's own quoted under them. */
 export const signedOutReply = (machine: string, claudeText: string): string => {
   const quoted = claudeText
     .trim()
     .split("\n")
     .map((line) => `> ${line}`)
     .join("\n");
-  return `${signedOutMessage(machine)}\n\n${quoted}`;
+  return `${signedOutDm(machine)}\n\n${quoted}`;
 };
 
 /** The direct message once it works again, naming only what applies. */

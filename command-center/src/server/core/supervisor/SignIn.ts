@@ -1,4 +1,4 @@
-import { signedOutMessage, worksAgainMessage } from "../../../lib/signed-out/signedOut.ts";
+import { signedOutDm, worksAgainMessage } from "../../../lib/signed-out/signedOut.ts";
 import { errorText } from "./common.ts";
 import type { SupervisorDb } from "./SupervisorDb.ts";
 
@@ -57,7 +57,7 @@ export class SignIn {
         db.addOutbox("signin_session", JSON.stringify({ sessionId }), now);
       this.signedOut = true;
       if (db.hasOpenSent(MACHINE_KEY, "signin")) return;
-      const text = signedOutMessage(this.deps.machine);
+      const text = signedOutDm(this.deps.machine);
       try {
         const at = await this.deps.postDm(text);
         db.addSent({

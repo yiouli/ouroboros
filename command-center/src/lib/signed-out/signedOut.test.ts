@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isSignedOutMessage,
   isSignedOutResult,
+  signedOutDm,
   signedOutMessage,
   signedOutReply,
   worksAgainMessage,
@@ -15,9 +16,14 @@ describe("signed-out words", () => {
     expect(text).toContain("the sessions get the messages they missed");
   });
 
+  it("leaves Slack's emoji code to Slack", () => {
+    expect(signedOutMessage("alienware")).toMatch(/^\*\*Claude Code/);
+    expect(signedOutDm("alienware")).toBe(`:warning: ${signedOutMessage("alienware")}`);
+  });
+
   it("quotes Claude Code's own words under the same message", () => {
     expect(signedOutReply("alienware", "Failed to authenticate.\nAPI Error: 401")).toBe(
-      `${signedOutMessage("alienware")}\n\n> Failed to authenticate.\n> API Error: 401`,
+      `:warning: ${signedOutMessage("alienware")}\n\n> Failed to authenticate.\n> API Error: 401`,
     );
   });
 

@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { signedOutMessage, worksAgainMessage } from "../../../lib/signed-out/signedOut.ts";
+import { signedOutDm, worksAgainMessage } from "../../../lib/signed-out/signedOut.ts";
 import { MISSED_TURN, PROBE_MS, SignIn, type SignInDeps } from "./SignIn.ts";
 import { SupervisorDb } from "./SupervisorDb.ts";
 
@@ -50,7 +50,7 @@ describe("SignIn", () => {
     await signIn.failed("s1");
     await signIn.failed();
     await signIn.failed("s2");
-    expect(posted).toEqual([signedOutMessage("alienware")]);
+    expect(posted).toEqual([signedOutDm("alienware")]);
   });
 
   it("sends nothing new after a restart while still signed out", async () => {
@@ -80,7 +80,7 @@ describe("SignIn", () => {
       { sessionId: "s2", text: MISSED_TURN },
     ]);
     expect(posted).toEqual([
-      signedOutMessage("alienware"),
+      signedOutDm("alienware"),
       worksAgainMessage("alienware", { summary: true, sessions: 2 }),
     ]);
   });
@@ -105,7 +105,7 @@ describe("SignIn", () => {
     await signIn.failed();
     await signIn.worked();
     await signIn.failed();
-    expect(posted.filter((t) => t === signedOutMessage("alienware"))).toHaveLength(2);
+    expect(posted.filter((t) => t === signedOutDm("alienware"))).toHaveLength(2);
   });
 
   it("probes only while signed out, and a probe that works ends the lapse", async () => {
@@ -145,6 +145,6 @@ describe("SignIn", () => {
     await signIn.failed();
     fail = false;
     await signIn.failed();
-    expect(posted).toEqual([signedOutMessage("alienware")]);
+    expect(posted).toEqual([signedOutDm("alienware")]);
   });
 });
