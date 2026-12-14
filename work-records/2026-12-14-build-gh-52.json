@@ -6,7 +6,7 @@
   ],
   "ticket": "GH-52",
   "stage": "understanding",
-  "requirements": "",
+  "requirements": "Problem: eval results live only in ~/.cache on the machine that ran them, so runs can't be compared across machines or kept as a history; and early local build-bench runs left repo checkouts (GBs) on the devbox. Users: the project owner and agents comparing eval runs. Goals: OB-R1 every eval run's results are saved in GitHub; OB-R2 they also stay in ~/.cache as today; OB-R3 the machine that starts an eval keeps only results (no repo checkouts). Defaults: all evals including evals.sh graded reports; results minus repo checkout and installed packages; private; saved automatically by the runner; every run kept, none overwritten; partial runs save finished cases; old runs not uploaded; build-bench local mode stays without checkouts; old 6.6 GB not deleted. Out of scope: backfilling old runs, deleting existing cache, dashboards over the results.",
   "designs": [],
   "criteria": [],
   "tasks": [],
@@ -16,5 +16,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T01:01:25.831Z"
+  "updated_at": "2026-12-14T01:02:31.453Z"
 }
