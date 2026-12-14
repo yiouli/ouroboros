@@ -35,7 +35,7 @@
     {
       "id": "C15",
       "text": "Heavy follows the machine: `ob usage` marks a pattern heavy exactly when a peak exceeds the machine's total over max sessions; with `ob usage set max-sessions 1000` the 1.5 GB pattern shows heavy, and the default 16 applies with no machine file (unit test plus `ob usage` output in the session).",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C16",
@@ -124,5 +124,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T08:11:50.422Z"
+  "updated_at": "2026-12-14T08:11:50.460Z"
 }
