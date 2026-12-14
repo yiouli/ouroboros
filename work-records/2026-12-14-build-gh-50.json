@@ -15,42 +15,42 @@
   ],
   "criteria": [
     {
-      "id": "C1",
-      "text": "Signed-out direct message: in the test copy on Pixie, with Claude Code's sign-in made to be refused, the Slack test user (the copy's owner) sends a message to a session's channel. Within 10 minutes the bot's direct messages with the test user hold one new message that says Claude Code is signed out on the copy's machine, naming it, and asks the owner to run `claude auth login` there. Verified by reading the direct messages with the bot's token, with a screenshot of the message as the test user sees it.",
+      "id": "C9",
+      "text": "Signed-out direct message: in the test copy on Pixie, with Claude Code's sign-in made to be refused, the copy's owner (the Slack test user) starts a chat in the web app. Within 10 minutes the bot's direct messages hold one new message that says Claude Code is signed out on the copy's machine, naming it, and asks the owner to run `claude auth login` there. Verified by reading the direct messages with the bot's token, and a screenshot as the test user sees them.",
       "status": "pending"
     },
     {
-      "id": "C2",
-      "text": "One message per lapse: while the sign-in is still refused, the test user sends a second message, and a morning summary is triggered from the /ob menu's Summary button. After 12 more minutes, the direct messages still hold exactly one signed-out message. Verified by counting the messages with the bot's token.",
+      "id": "C10",
+      "text": "One message per lapse: while the sign-in is still refused, a second chat message, a question to the supervisor in Slack and a scheduled morning summary all fail. Twelve minutes after the second message, the direct messages still hold exactly one signed-out message. Verified by counting with the bot's token.",
       "status": "pending"
     },
     {
-      "id": "C3",
-      "text": "Same words in the session's reply: the session's reply to the first message in Slack opens with the same headline and action as the direct message, word for word, and says the message reaches the session again once Claude Code is signed in. The old raw text is quoted under it, never shown alone. Verified by comparing the two texts read with the bot's token.",
+      "id": "C11",
+      "text": "Same words in the session's Slack view: the failed session's dive in Slack shows each failed turn with the same headline and action as the direct message, with Claude Code's own words quoted under them. Verified by a screenshot of the dive.",
       "status": "pending"
     },
     {
-      "id": "C4",
-      "text": "Same words in a supervisor thread: the test user asks a question in a new direct message to the bot while signed out. The supervisor's reply in that thread uses the same headline and action. Verified by reading the thread with the bot's token.",
+      "id": "C12",
+      "text": "Same words in a supervisor thread: the supervisor's reply to the test user's question while signed out uses the same headline and action. Verified by a screenshot of the thread.",
       "status": "pending"
     },
     {
-      "id": "C5",
-      "text": "Same words in the web app: the copy's web app, open on the session from the first criterion, shows the failed turn with the same headline and action. Verified by a screenshot of the session page.",
+      "id": "C13",
+      "text": "Same words in the web app: the web app shows the failed turn with the same headline and action, naming this machine. Verified by a screenshot of the session page.",
       "status": "pending"
     },
     {
-      "id": "C6",
-      "text": "Recovery: once the sign-in works again, within 10 minutes the direct messages get one new message saying Claude Code works again on that machine and naming what went out late, which includes the morning summary. The summary triggered during the lapse appears in the direct messages. The two messages sent to the session during the lapse reach it again, and the session answers them in its channel. Verified by reading the direct messages and the session's channel with the bot's token.",
+      "id": "C14",
+      "text": "Recovery: once the sign-in works again, within 10 minutes the direct messages get one message saying Claude Code works again on the machine, naming the morning summary and the sessions that missed messages. The waiting summary appears, the chat session answers both missed messages, and the supervisor answers the question in its thread. No second signed-out message follows. Verified by reading the direct messages and thread with the bot's token, and screenshots of the web session and the thread.",
       "status": "pending"
     },
     {
-      "id": "C7",
-      "text": "No false alarms: a session whose call fails for another reason, here a usage-limit reply, and a normal answered message both leave the direct messages without a signed-out message. Verified by unit tests on the failure detection, which run in check-command-center's test suite, and by the direct messages holding no signed-out message during the driver's normal steps.",
+      "id": "C15",
+      "text": "No false alarms: a session's usage-limit failure and other failures leave the signed-out state alone (unit tests in check-command-center), and the regular run-command-center driver run, signed in, adds no signed-out message to the direct messages.",
       "status": "pending"
     },
     {
-      "id": "C8",
+      "id": "C16",
       "text": "check-command-center passes on the branch and again on main after the merge: lint, format check, typecheck and unit tests.",
       "status": "pending"
     }
@@ -95,8 +95,8 @@
     }
   ],
   "issued": {
-    "criteria": 8,
+    "criteria": 16,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T01:49:07.571Z"
+  "updated_at": "2026-12-14T02:51:22.584Z"
 }
