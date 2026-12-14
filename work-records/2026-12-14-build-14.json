@@ -7,13 +7,34 @@
   "stage": "setting_criteria",
   "requirements": "Problem: /ob:build ends at delivery and never cleans up. Every merged build leaves its remote branch on GitHub, its local branch, its worktree and its Pixie environment behind (ouroboros now has 24 local branches and 13 worktrees). The plugin cut of 2 Dec (pixie-swe GH-980) removed the merge skill and lander agent; nothing took over this job.\nUsers: the build agent, which runs the step unattended, and the owner, whose machine, GitHub repo and Pixie account fill up.\nGoal: cleanup becomes the last step of /ob:build. After the build's PRs merge and delivery is verified, the build removes, for each branch it made: the remote branch, the worktree, the local branch and the worktree's Pixie environment. It removes nothing that holds work not in a merged PR: an open PR, uncommitted changes, commits not in the merged PR, or a remote branch that moved past the merged head keep what they guard, and the step says what it kept and why. It never touches the trunk or ob-records.\nOut of scope: clearing today's leftovers from earlier builds (other sessions may still use them), cleanup for /ob:hello's gap worktrees, and any change to the work tools or their stages.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "C1 A merged build branch is cleaned up whole. Verified by the hermetic suite tests/ouroboros/skills/build/cleanup/run.sh (a local bare origin, stand-in gh and pixie-env): after `cleanup.sh <branch>` on a branch whose only PR is merged and whose worktree is clean, `git ls-remote origin` no longer lists the branch, `git branch` and `git worktree list` no longer show it, and the stand-in pixie-env logged `down <the worktree's env>`; the script printed one `removed` line for each.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "C2 Cleanup keeps what holds unmerged work, and says why. Same suite: a branch with an open PR keeps everything; a worktree with uncommitted changes keeps its worktree, local branch and env; a local branch with commits after the merged PR's head keeps them; a remote branch with commits after the merged head is kept; `main` and `ob-records` are refused. Each case prints a `kept ... because ...` line and leaves the named things in place.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "C3 /ob:build runs cleanup as its last step. Verified by an eval (tests/ouroboros/skills/build/evals/cleanup) in the ob service: a build agent told its PR has merged and delivery passed runs the skill's cleanup.sh on its branch; with the step removed from SKILL.md (teeth), the same scenario fails.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "C4 The step works for real on this build. After this build's PR merges into main, running the step on its branch from the main checkout removes the branch from GitHub (`git ls-remote origin` shows nothing for it), its local branch and worktree (`git branch`, `git worktree list`), and its Pixie environment (`pixie-env ls` no longer lists it).",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 4,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T08:56:16.867Z"
+  "updated_at": "2026-12-14T08:56:25.685Z"
 }
