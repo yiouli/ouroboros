@@ -63,7 +63,7 @@
     {
       "id": "T5",
       "title": "Teeth: a by-hand ci run on a throwaway branch with a type error in ob-cli and a lint error in the command center fails ob at Type check and command-center at Lint, and runs the bundle check.",
-      "state": "pending"
+      "state": "verifying"
     }
   ],
   "prs": [],
@@ -72,5 +72,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:07:12.158Z"
+  "updated_at": "2026-12-14T01:07:12.432Z"
 }
