@@ -53,7 +53,7 @@
     {
       "id": "T3",
       "title": "T3 proof.md guide and the rules suite updated to the new tools; fake gh comment fixed; proven by C5",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T4",
@@ -72,5 +72,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T08:07:26.111Z"
+  "updated_at": "2026-12-14T08:09:01.348Z"
 }
