@@ -36,7 +36,7 @@
     {
       "id": "C19",
       "text": "A broken placeholder never writes a wrong skill: a template naming `{{profile:source_control.nope}}` makes `ob skills sync` print `refused .claude/skills/<name>/SKILL.md` with the reason naming `source_control.nope`, the rendered file keeps its old bytes, and `ob skills sync --check` exits 1. A placeholder naming a personal setting (`communication.reader`) is refused the same way. Verified by unit tests and one run of the bundled ob, output shown.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C20",
@@ -84,5 +84,5 @@
     "criteria": 21,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:32:53.502Z"
+  "updated_at": "2026-12-14T01:32:53.639Z"
 }
