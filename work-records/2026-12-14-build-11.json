@@ -4,7 +4,7 @@
   "sessions": [
     "046c87e2-ba00-4208-bd1c-66e72d73b047"
   ],
-  "stage": "building",
+  "stage": "delivered",
   "requirements": "Problem: the command center's launcher pushes the Slack app's manifest through the Slack CLI only when a launch goes through `slack run`. When the CLI's login has lapsed, that launch fails, the launcher records settings-wait.json, and every later launch starts directly without the new manifest. Nobody is told. On magicbox this has lasted since 2026-12-14 05:05 UTC, so `/ob-status-magicbox` never reached Slack.\n\nUser: the machine's owner, in the bot's Slack direct messages.\n\nGoals:\n1. When the running command center finds that this build's app settings were not applied (the kept manifest hash differs from the build's) and the launcher started it directly, it tries the push itself with `slack manifest sync --manifest-source local` on the app this state folder created.\n2. If the push fails because the Slack CLI's login lapsed, it starts a ticket login (`slack login --no-prompt`) and DMs the owner once: the app settings couldn't be updated because the Slack CLI's login lapsed; send `/slackauthticket <ticket>` in Slack, then reply in this thread with the code Slack sends back.\n3. When the owner replies in that thread with the code, the command center runs `slack login --ticket … --challenge …`, pushes the manifest, and replies in the thread whether the push succeeded, naming the status command. On success it keeps the new manifest hash and ends the wait, so the next launch starts directly. A rejected or expired code gets a fresh ticket in the same thread.\n4. If the push fails for a reason other than the login, it DMs the owner once with Slack's error.\n5. No spam: one DM per manifest per lapse. Restarts and launcher retries reuse the open thread and post nothing new. A later manifest change or a later lapse gets a new DM, so it works every time, not only once.\n\nOut of scope: reinstalling the app when a manifest adds bot scopes (the push updates settings; new scopes still need the next start through the Slack CLI); a manually set up command center (no Slack CLI app); renewing the login when no manifest change is waiting.",
   "designs": [
     {
@@ -75,5 +75,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:44:12.399Z"
+  "updated_at": "2026-12-14T09:44:12.535Z"
 }
