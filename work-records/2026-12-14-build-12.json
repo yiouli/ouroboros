@@ -4,7 +4,7 @@
   "sessions": [
     "6ff8c170-85a8-4468-9aa3-e9c60e06010d"
   ],
-  "stage": "understanding",
+  "stage": "setting_criteria",
   "requirements": "Problem: the command center's supervisor (the agent in the owner's Slack DMs) starts build sessions with a fragment of the conversation. Its instructions (command-center/plugin/agents/supervisor.md, \"Starting work\") and start_session's `task` argument say to pass \"the owner's task in their own words, nothing added\", so it passes the owner's last message (\"ouroboros\", \"yes, go with option 2\") or the owner's answers without the questions and proposal they answer. Both example threads show this; in each the owner had to complain and ask for an abandon and restart.\n\nSecond gap: the supervisor's agent session sees only what is handed to it: the owner's messages and its own tool calls. Posts the command center makes in the thread on its own (a build session's answer to a question passed on, an owner reply that answered a build's open question, a \"hasn't answered\" note) never reach it, so a brief built from its memory can miss them.\n\nUsers: the owner, who talks to the supervisor in Slack; the build session that receives the opening message.\n\nGoals:\n1. When the supervisor starts a session, the opening message is a self-contained brief from the whole thread: the goal, the owner's own words for the request, what the supervisor found or proposed, each question the owner answered paired with the answer, decisions made, and every ticket, name, file and link mentioned.\n2. When the owner's message is a short reply whose referent the thread doesn't make clear, the supervisor asks the owner what it refers to and starts nothing.\n3. The supervisor can read the whole thread as Slack holds it (owner and bot posts in order) through a new read_thread tool, and its instructions tell it to read the thread before writing a brief.\n\nOut of scope: changing send_to_session's rule of passing the owner's words unchanged (the second thread also shows the supervisor refusing to add context to a running session; that is a separate rule); how the build session uses the brief; Slack posting of long quotes.",
   "designs": [],
   "criteria": [],
@@ -15,5 +15,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T08:52:18.750Z"
+  "updated_at": "2026-12-14T08:52:18.842Z"
 }
