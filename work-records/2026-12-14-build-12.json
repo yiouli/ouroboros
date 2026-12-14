@@ -57,10 +57,25 @@
     }
   ],
   "prs": [],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "1. Approve installing the GitHub CLI extension drogers0/gh-image on this machine (reply \"yes\" here). I then run `gh extension install drogers0/gh-image` and upload the two Slack screenshots.\n2. Or tell me to mark the pull request ready with the brief's text as its only live evidence.",
+      "why": "The PR's Proof needs the screenshots of the live Slack thread (the supervisor's discussion and the started build's brief). The upload script needs the gh-image extension, which is missing here, and the permission check refused the install. The PR is open as a draft with the brief quoted as text. Everything else is done: every criterion passed, and the full eval passes 18 of 18.",
+      "question": {
+        "text": "May I install the gh-image extension to upload the live Slack screenshots to PR #79?",
+        "options": [
+          "Yes, install it and add the screenshots",
+          "No, mark the PR ready with the text evidence only"
+        ]
+      },
+      "opened_at": "2026-12-14T09:52:22.612Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 10,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:44:50.348Z"
+  "updated_at": "2026-12-14T09:52:22.612Z"
 }
