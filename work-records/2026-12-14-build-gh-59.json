@@ -22,7 +22,7 @@
     {
       "id": "C2",
       "text": "C2 Owner message, mid-turn elsewhere: same set-up but the other process is mid-turn (running a long command). The dive gets the existing Stop it and send / Cancel question, and the status line reads the take-over reason, not 'every session slot is busy'. Verified with a Slack screenshot.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -83,5 +83,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T03:31:15.475Z"
+  "updated_at": "2026-12-14T03:31:15.497Z"
 }
