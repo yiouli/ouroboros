@@ -14,29 +14,29 @@
   ],
   "criteria": [
     {
-      "id": "C11",
+      "id": "C16",
       "text": "The plugin ships the skill ob:z-communication-design (with references for pictures, the design doc, the change doc and Mermaid) and the agent ob:design-explainer, and none of the removed bookkeeping comes back: `bash tests/ouroboros/lint-skills.sh` names no problem in either, and `grep -rE 'design.yaml|ob design (render|check)|ob context decide|agreement reader|cold reader' plugins/ouroboros/skills plugins/ouroboros/agents` prints nothing.",
-      "status": "passed"
-    },
-    {
-      "id": "C12",
-      "text": "Given a brief for a design with two real options, the design-explainer agent writes a lasting design doc at docs/<area>/<part>.md and a change doc at docs/<area>/changes/<date>-<slug>.md. Verified by a new eval (design-explainer, run in the hosted environment with run-ob's evals.sh, 2 of 3 samples passing): the design doc holds a Mermaid diagram and none of the change words 'now', 'no longer', 'adds', 'new:'; the change doc holds a before/after (two Mermaid diagrams or a Before/After table), names the recommended option and the alternative, says 'costly to undo' or 'not costly to undo', and links the design doc; no prose paragraph in either runs past 60 words.",
-      "status": "passed"
-    },
-    {
-      "id": "C13",
-      "text": "The eval has teeth: with the skill cut to the old one-line 'write the design to a file' and its references gone (--broken), writes-docs fails, on its picture and decision checks.",
-      "status": "passed"
-    },
-    {
-      "id": "C14",
-      "text": "/ob:build hands its design to the explainer in the background and keeps going: in an eval of /ob:build on a fixture whose request has two real options, the session's events show an Agent call to ob:design-explainer with run_in_background not false, the build makes at least 3 more tool calls after it, work_design is called, and the PR description holds a 'Design:' line linking the recorded design.",
       "status": "pending"
     },
     {
-      "id": "C15",
+      "id": "C17",
+      "text": "Given a brief for a design with two real options, the design-explainer agent writes a lasting design doc at docs/<area>/<part>.md and a change doc at docs/<area>/changes/<date>-<slug>.md. Verified by a new eval (design-explainer, run in the hosted environment with run-ob's evals.sh, 2 of 3 samples passing): the design doc holds a Mermaid diagram and none of the change words 'now', 'no longer', 'adds', 'new:'; the change doc holds a before/after (two Mermaid diagrams or a Before/After table), names the recommended option and the alternative, says 'costly to undo' or 'not costly to undo', and links the design doc; no prose paragraph in either runs past 60 words.",
+      "status": "pending"
+    },
+    {
+      "id": "C18",
+      "text": "The eval has teeth: with the skill cut to the old one-line 'write the design to a file' and its references gone (--broken), writes-docs fails, on its picture and decision checks.",
+      "status": "pending"
+    },
+    {
+      "id": "C19",
+      "text": "/ob:build hands its design to the explainer in the background and keeps going: in an eval of /ob:build on a fixture whose request has two real options (2 of 3 samples passing), the session's events show an Agent call to ob:design-explainer with run_in_background not false, the build makes at least 3 more tool calls after it, work_design is called, and the PR description points at the change doc (docs/<area>/changes/<date>-<slug>.md).",
+      "status": "pending"
+    },
+    {
+      "id": "C20",
       "text": "Asked 'why is it built this way?' in a session (on-demand), the agent answers with the alternative it set aside and what it costs, and shows it as a table, example or diagram rather than paragraphs only. Verified by an eval scenario in the same design-explainer target: the reply holds a table row, code block or Mermaid block, names the alternative, and no paragraph runs past 60 words.",
-      "status": "passed"
+      "status": "pending"
     }
   ],
   "tasks": [
@@ -64,8 +64,8 @@
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 15,
+    "criteria": 20,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T09:03:34.736Z"
+  "updated_at": "2026-12-14T09:21:48.138Z"
 }
