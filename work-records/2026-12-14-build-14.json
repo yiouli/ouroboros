@@ -31,7 +31,7 @@
     {
       "id": "C4",
       "text": "C4 The step works for real on this build. After this build's PR merges into main, running the step on its branch from the main checkout removes the branch from GitHub (`git ls-remote origin` shows nothing for it), its local branch and worktree (`git branch`, `git worktree list`), and its Pixie environment (`pixie-env ls` no longer lists it).",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -67,5 +67,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T16:29:20.298Z"
+  "updated_at": "2026-12-14T16:30:43.496Z"
 }
