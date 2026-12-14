@@ -94,11 +94,18 @@
       },
       "opened_at": "2026-12-14T01:00:21.364Z",
       "cleared_at": "2026-12-14T01:18:03.386Z"
+    },
+    {
+      "id": "B2",
+      "needs": "Review and merge https://github.com/yiouli/ouroboros/pull/60, or comment on it with what to change.",
+      "why": "The build is finished and proven in its Pixie environment except for one Slack re-run that is waiting its turn on the shared test app. Merging is the owner's call. After the merge, the build runs the command center's checks on main and marks itself delivered.",
+      "opened_at": "2026-12-14T03:04:30.366Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 16,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T03:04:24.836Z"
+  "updated_at": "2026-12-14T03:04:30.366Z"
 }
