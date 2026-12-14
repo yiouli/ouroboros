@@ -16,7 +16,7 @@
     {
       "id": "C15",
       "text": "Existing setups move over with no change to what agents read: in a copy of this repo with no templates, `ob skills sync` writes a template at `.ouroboros/skills/<name>/SKILL.md` for each of the 12 skills ob generated here (run- and check- for ob, command-center and envd; deploy- for ob and command-center; observe-command-center; tickets, docs and source-control), and `git diff --stat .claude/skills` afterwards is empty. Verified by running the bundled ob in the ob service of the Pixie environment, output and diff shown.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C16",
@@ -84,5 +84,5 @@
     "criteria": 21,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:32:53.056Z"
+  "updated_at": "2026-12-14T01:32:53.137Z"
 }
