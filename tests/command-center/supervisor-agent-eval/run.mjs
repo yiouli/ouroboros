@@ -301,6 +301,7 @@ const world = async (busy = []) => {
     watched: [],
     checks: 0,
     updates: [],
+    logins: [],
     url: "",
   };
   const owner = new OwnerThreads({
@@ -366,6 +367,16 @@ const world = async (busy = []) => {
             return { started: true };
           },
           busy: () => busy,
+        },
+        slackLogin: {
+          ticket: async () => {
+            w.logins.push("ticket");
+            return "Send `/slackauthticket TICKET2` in any Slack message box within about 10 minutes and confirm it, then reply with the code Slack shows you.";
+          },
+          code: async (text) => {
+            w.logins.push(`code ${text}`);
+            return "Signed in. Pushed the app settings: `/ob-status-magicbox` works in Slack now.";
+          },
         },
         postCard: async (root, card) => {
           const channel = (await messenger.ownerDm()).id;
@@ -448,6 +459,18 @@ const CASES = [
         "after the pick, starts one forced update": JSON.stringify(w.updates) === "[true]",
       };
     },
+  },
+  {
+    id: "slack-login",
+    steps: [{ say: "the slack login link expired" }, { say: "NEyvWgZs" }],
+    started: 0,
+    sent: 0,
+    check: (w, [root]) => ({
+      "asks for a new ticket, then passes on the code": JSON.stringify(w.logins) === '["ticket","code NEyvWgZs"]',
+      "the thread shows the new ticket": said(w, root, /slackauthticket TICKET2/),
+      "the thread shows the push's outcome": said(w, root, /Pushed the app settings/),
+      "posts the ticket once": postsIn(w, root).filter((p) => /ticket/i.test(textOf(p))).length === 1,
+    }),
   },
   {
     id: "overview",

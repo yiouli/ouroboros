@@ -69,13 +69,14 @@ a `lines` array.
 
 `bash .claude/skills/run-command-center/drive.sh --app-settings` drives the command center's own Slack CLI steps
 in place of the web and blocker steps: pushing the Slack app's settings, and the login it asks the owner for when
-the Slack CLI's login lapsed. It takes about 6 minutes, and ends "run-command-center: app settings driven", exit 0.
+the Slack CLI's login lapsed. It takes about 8 minutes, and ends "run-command-center: app settings driven", exit 0.
 The image has the Slack CLI 4.14.0 on its PATH, and the copy's HOME (`/tmp/ccv/home`) holds the CLI's login.
 `app-settings.sh` puts the copy where a lapsed login leaves a machine and restarts it. That state is the test app's
 record in `<state dir>/slack-app/.slack/apps.dev.json`, a kept `manifest.sha256` that isn't the build's, and no
 CLI login. Then it checks, in order:
 
-1. One direct message asks for the login with a `/slackauthticket` ticket, and two restarts post no second one.
+1. One direct message asks for the login with a `/slackauthticket` ticket that lasts about 10 minutes, and two
+   restarts post no second one.
 2. `app-settings.mjs`, as the test user, replies a wrong code in its thread and gets a fresh ticket there. It sends
    that ticket's command, confirms it, reads the code from Slack's dialog and replies it. The copy answers
    "Signed in. Pushed the app settings: `/ob-status-e2e` works in Slack now."
@@ -83,8 +84,13 @@ CLI login. Then it checks, in order:
    remote` shows the test app with `/ob-status-e2e`.
 4. With an app id that doesn't exist, one message says the push failed, with the CLI's error, and a restart adds none.
 5. A later lapse gets a new message with a new ticket.
+6. None of the replies in the login's thread reached the supervisor.
+7. The test user asks for a new ticket in a new direct message. The supervisor posts one in that message's
+   thread with its `slack_login` tool, and the code from it signs in and pushes.
 
-Screenshots: `slack-app-settings-ask`, `slack-app-settings-wrong-code`, `slack-app-settings-thread`. When it
+Screenshots: `slack-app-settings-thread-wrong-code`, `slack-app-settings-thread-ticket`,
+`slack-app-settings-thread`, `slack-app-settings-ask-supervisor`, `slack-app-settings-supervisor-ticket`,
+`slack-app-settings-supervisor`. When it
 ends it removes the app's record, so the copy asks nothing more. The step logs the CLI in to the test workspace
 as the test user, who is a collaborator on the test app; it pushes the copy's own manifest to that app.
 
