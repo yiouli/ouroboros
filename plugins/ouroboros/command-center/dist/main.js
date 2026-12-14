@@ -154746,8 +154746,7 @@ var resumed = ({ db, all: all9 }) => {
   const open4 = new Set(
     db.openSent("action").filter((r) => r.cause === "blocker:cannot_resume").map((r) => r.work_key)
   );
-  for (const [key, piece] of all9)
-    if (openBlockers(piece.work).some(isManualDive)) open4.add(key);
+  for (const [key, piece] of all9) if (openBlockers(piece.work).some(isManualDive)) open4.add(key);
   return [...open4].flatMap((key) => {
     if (!isWorkKey(key)) return [];
     const piece = all9.get(key);
@@ -155478,7 +155477,7 @@ var profileUnits = (projectDir) => {
   return names;
 };
 var PLUGIN_CACHE = /\/\.claude\/plugins\/cache\//;
-function obCommand(settings, from = dirname7(fileURLToPath4(import.meta.url))) {
+var obCommand = (settings, from = dirname7(fileURLToPath4(import.meta.url))) => {
   if (settings.ob !== void 0 && !PLUGIN_CACHE.test(settings.ob)) return settings.ob;
   for (let dir3 = from; ; dir3 = dirname7(dir3)) {
     const copy5 = join12(dir3, "bin", "ob");
@@ -155487,7 +155486,7 @@ function obCommand(settings, from = dirname7(fileURLToPath4(import.meta.url))) {
     if (existsSync10(checkout)) return checkout;
     if (dirname7(dir3) === dir3) return "ob";
   }
-}
+};
 
 // src/server/core/supervisor/Reports.ts
 var LAST_MESSAGE_CHARS2 = 4e3;
@@ -155742,7 +155741,9 @@ var Reports = class {
         this.stuck.delete(key);
         continue;
       }
-      await this.deps.records?.block(w).catch((error64) => this.deps.log(`manual-dive blocker for ${key} not recorded: ${String(error64)}`));
+      await this.deps.records?.block(w).catch(
+        (error64) => this.deps.log(`manual-dive blocker for ${key} not recorded: ${String(error64)}`)
+      );
     }
   }
   /**
@@ -155879,7 +155880,10 @@ var Reports = class {
       const w = piece.work;
       if (w !== null) {
         if (w.projectDir === projectDir && inProgress(w))
-          builds.push({ ...this.rowOf(key, piece, w, all9), sessionId: sessionOf(piece)?.id ?? null });
+          builds.push({
+            ...this.rowOf(key, piece, w, all9),
+            sessionId: sessionOf(piece)?.id ?? null
+          });
         continue;
       }
       for (const s of piece.sessions)
@@ -155997,7 +156001,9 @@ var Reports = class {
     this.stuck.delete(key);
     const w = all9.get(key)?.work ?? null;
     if (w === null || !openBlockers(w).some(isManualDive)) return;
-    await this.deps.records?.unblock(w).catch((error64) => this.deps.log(`manual-dive blocker for ${key} not cleared: ${String(error64)}`));
+    await this.deps.records?.unblock(w).catch(
+      (error64) => this.deps.log(`manual-dive blocker for ${key} not cleared: ${String(error64)}`)
+    );
   }
   /** A nudge the runner couldn't deliver is reported as is. */
   checkFailed(n, all9, snapshot, now) {
@@ -156241,11 +156247,15 @@ var Reports = class {
       } else if (stop3.kind === "request") {
         const name2 = escapeMrkdwn(stop3.session.title);
         const limited = stop3.session.status === "usage_limit";
-        push("request", limited ? `${name2} reached its usage limit` : `Answer the permission prompt or question of ${name2}`, {
-          actions: limited ? `The session ${name2} stopped at the account's usage limit. Dive in and send "continue" once it resets.` : `Answer the permission prompt or question of the session ${name2}, posted below.`,
-          why: null,
-          question: null
-        });
+        push(
+          "request",
+          limited ? `${name2} reached its usage limit` : `Answer the permission prompt or question of ${name2}`,
+          {
+            actions: limited ? `The session ${name2} stopped at the account's usage limit. Dive in and send "continue" once it resets.` : `Answer the permission prompt or question of the session ${name2}, posted below.`,
+            why: null,
+            question: null
+          }
+        );
       } else {
         const from = sessionOf(piece);
         const last5 = from === void 0 ? null : await this.deps.lastReply?.(from.id) ?? null;
@@ -157456,7 +157466,7 @@ var TOOLS = [
       try {
         return ok(await deps.updates.check());
       } catch (err) {
-        return refused(`The check failed: ${err.message}`);
+        return refused(`The check failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
   },
@@ -157477,7 +157487,7 @@ var TOOLS = [
           "Started. The update runs on its own; the command center restarts within minutes if it is out of date, ending this conversation's session."
         ) : refused(`Not started: ${r.message ?? "ob gave no reason"}`);
       } catch (err) {
-        return refused(`Not started: ${err.message}`);
+        return refused(`Not started: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
   },
@@ -162587,7 +162597,7 @@ var FileWatcherService = class extends Context_exports.Tag("FileWatcherService")
         if (!(yield* Ref_exports.get(isWatchingRef))) return;
         const { claudeProjectsDirPath } = yield* context9.claudeCodePaths;
         const wanted = new Set(yield* syncService.matchingFolders());
-        for (const folder of [...folderWatches.keys()]) {
+        for (const folder of folderWatches.keys()) {
           if (!wanted.has(folder)) yield* unwatchFolder(folder);
         }
         for (const folder of wanted) yield* watchFolder(claudeProjectsDirPath, folder);
@@ -162640,7 +162650,7 @@ var FileWatcherService = class extends Context_exports.Tag("FileWatcherService")
           yield* Fiber_exports.interrupt(watcherFiber);
           yield* Ref_exports.set(watcherFiberRef, null);
         }
-        for (const folder of [...folderWatches.keys()]) yield* unwatchFolder(folder);
+        for (const folder of folderWatches.keys()) yield* unwatchFolder(folder);
         yield* Ref_exports.set(isWatchingRef, false);
       });
       return {
@@ -164823,6 +164833,7 @@ var defaults = () => {
   const stateDir = defaultStateDir();
   return {
     ob: () => obCommand(loadSupervisorSettings(stateDir).settings),
+    // oxlint-disable-next-line node/no-process-env -- configuration boundary
     env: process.env,
     stateDir
   };
