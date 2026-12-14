@@ -21,7 +21,7 @@
     {
       "id": "C7",
       "text": "Short reply with no context: a fresh thread with only \"yes, go with option 2 in pixie-swe\". The supervisor starts no session and asks the owner what the option refers to. Passes 3 of 3 samples.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C8",
@@ -62,5 +62,5 @@
     "criteria": 10,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:44:49.769Z"
+  "updated_at": "2026-12-14T09:44:49.857Z"
 }
