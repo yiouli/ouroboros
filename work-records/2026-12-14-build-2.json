@@ -43,7 +43,7 @@
     {
       "id": "T7",
       "title": "Bring the skills lint, the confirm-request suite and the build skill up to date with the plugin on main.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T8",
@@ -64,5 +64,5 @@
     "criteria": 9,
     "tasks": 9
   },
-  "updated_at": "2026-12-14T01:28:32.774Z"
+  "updated_at": "2026-12-14T01:28:32.864Z"
 }
