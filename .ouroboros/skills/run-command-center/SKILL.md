@@ -65,6 +65,43 @@ Code session inside the container, signed in with the project's stored `CLAUDE_C
 To read the server's log: `pixie-env logs <env> --service command-center --tail 50`, which prints JSON with
 a `lines` array.
 
+### The app settings step
+
+`bash .claude/skills/run-command-center/drive.sh --app-settings` drives the command center's own Slack CLI steps
+in place of the web and blocker steps: pushing the Slack app's settings, and the login it asks the owner for when
+the Slack CLI's login lapsed. It takes about 6 minutes, and ends "run-command-center: app settings driven", exit 0.
+The image has the Slack CLI 4.14.0 on its PATH, and the copy's HOME (`/tmp/ccv/home`) holds the CLI's login.
+`app-settings.sh` puts the copy where a lapsed login leaves a machine and restarts it. That state is the test app's
+record in `<state dir>/slack-app/.slack/apps.dev.json`, a kept `manifest.sha256` that isn't the build's, and no
+CLI login. Then it checks, in order:
+
+1. One direct message asks for the login with a `/slackauthticket` ticket, and two restarts post no second one.
+2. `app-settings.mjs`, as the test user, replies a wrong code in its thread and gets a fresh ticket there. It sends
+   that ticket's command, confirms it, reads the code from Slack's dialog and replies it. The copy answers
+   "Signed in. Pushed the app settings: `/ob-status-e2e` works in Slack now."
+3. The copy kept the build's manifest hash and removed `settings-wait.json`, and `slack manifest info --source
+   remote` shows the test app with `/ob-status-e2e`.
+4. With an app id that doesn't exist, one message says the push failed, with the CLI's error, and a restart adds none.
+5. A later lapse gets a new message with a new ticket.
+
+Screenshots: `slack-app-settings-ask`, `slack-app-settings-wrong-code`, `slack-app-settings-thread`. When it
+ends it removes the app's record, so the copy asks nothing more. The step logs the CLI in to the test workspace
+as the test user, who is a collaborator on the test app; it pushes the copy's own manifest to that app.
+
+## The supervisor's evals
+
+The supervisor agent eval (`tests/command-center/supervisor-agent-eval/run.mjs`) runs the real supervisor agent
+through a fake Slack and grades what it posts, which sessions it starts and what it sends them. It runs inside the
+`command-center` service, where the repo sits at `/repo` with Claude Code signed in by the stored token:
+
+```bash
+E="$(pixie-env status | awk 'NR==1{print $1}')"
+pixie-env exec "$E" command-center -- sh -c 'mkdir -p /tmp/evt && cd /repo && TMPDIR=/tmp/evt node tests/command-center/supervisor-agent-eval/run.mjs --samples 3'   # ends "PASS", exit 0; about a minute a case
+```
+
+`--only <case>` runs one case, and `--teeth` runs a stand-in agent that must print FAIL. The service rebuilds
+when `tests/command-center/**` changes, so run `pixie-env up --wait 1800` after editing the eval.
+
 ## Gotchas
 
 - **Without Claude Code in the image, every project page breaks.** The web app's `/api/feature-flags` answers 500

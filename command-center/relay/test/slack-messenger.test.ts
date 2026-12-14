@@ -161,8 +161,8 @@ const setup = async () => {
       seen.dives.push(`dive ${e.person.id} ${e.sessionId} ${e.at.channel} ${e.at.id}`);
       seen.diveTriggers.push(`${e.sessionId} ${e.trigger.id} ${e.push ? "push" : "open"}`);
     },
-    onActivityClicked: (e) => seen.dives.push(`activity ${e.person.id} ${e.workKey} ${e.trigger.id}`),
-    onActionClicked: (e) => seen.dives.push(`action ${e.person.id} ${e.at.channel} ${e.at.id} ${e.index} ${e.trigger.id}`),
+    onActivityClicked: (e) => seen.dives.push(`activity ${e.person.id} ${e.workKey} ${e.trigger.id}${e.trigger.inDialog ? " in dialog" : ""}`),
+    onActionClicked: (e) => seen.dives.push(`action ${e.person.id} ${e.at.channel} ${e.at.id} ${e.index} ${e.trigger.id}${e.trigger.inDialog ? " in dialog" : ""}`),
     onActionReplied: (e) => seen.dives.push(`replied ${e.person.id} ${e.at.channel} ${e.at.id} ${e.workKey} ${e.text}`),
   };
   expect(await messenger.start(handlers)).toEqual({ botUserId: BOT });
@@ -916,47 +916,85 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
     expect(blocks[1].text.text).toBe("1. Run /ob:hello\n2. Add a remote");
   });
 
-  it("draws the status dashboard's modal with counts, project groups and an Open thread link per row, within Slack's block cap", async () => {
+  const row = (i: number) => ({ state: "in_progress" as const, name: `GH-${i}`, title: `Work ${i}`, link: null, progress: "Building 3/5 tasks", movedAt: 1_800_000_000_000, thread: { channel: DM, id: `1800000000.0012${String(i).padStart(2, "0")}` } });
+  const built = (i: number) => ({ row: row(i), card: { ...card, workKey: `work:w${i}`, name: `GH-${i}`, title: `Work ${i}` } });
+
+  it("draws the status dashboard as each build's status message, with Open thread beside its buttons, within Slack's 100 blocks", async () => {
     const { api, transport, status } = await setup();
-    const row = (i: number) => ({ state: "in_progress" as const, name: `GH-${i}`, title: `Work ${i}`, link: null, progress: "Building 3/5 tasks", movedAt: 1_800_000_000_000, thread: { channel: DM, id: `1800000000.0012${String(i).padStart(2, "0")}` } });
+    const blocked = { ...built(0), card: { ...built(0).card, state: "waiting_on_you" as const, actions: [pick] } };
     const overview: Overview = {
       at: 1_800_000_000_000,
       counts: { needsYou: 1, inProgress: 20, delivered: 3 },
       groups: [
-        { project: "pixie-swe", rows: [{ ...row(0), state: "waiting_on_you" }, ...Array.from({ length: 9 }, (_, i) => row(i + 1))] },
-        { project: "ouroboros", rows: Array.from({ length: 10 }, (_, i) => row(i + 10)) },
+        { project: "pixie-swe", builds: [blocked, ...Array.from({ length: 9 }, (_, i) => built(i + 1))] },
+        { project: "ouroboros", builds: Array.from({ length: 10 }, (_, i) => built(i + 10)) },
       ],
       more: 7,
     };
     status.reply = { overview };
     await transport.send("slash_commands", { command: "/ob-status", text: "", user_id: ALICE, channel_id: CHANNEL, trigger_id: "TS" });
-    const blocks = api.opened[0]?.view.blocks as any[];
-    expect(blocks.length).toBeLessThanOrEqual(MAX_BLOCKS);
-    expect(textOf(blocks)).not.toContain("cc_dive");
+    const view = api.opened[0]?.view;
+    const blocks = view.blocks as any[];
+    expect(view).toMatchObject({ callback_id: "cc_overview", notify_on_close: true, title: { text: "Work overview" } });
+    expect(blocks.length).toBeLessThanOrEqual(100);
     expect(textOf(blocks)).toContain(":red_circle: *1* need you");
-    expect(textOf(blocks)).toContain(":large_green_circle: *20* in progress");
-    expect(textOf(blocks)).toContain(":white_check_mark: *3* delivered in the last 24 hours");
     expect(textOf(blocks)).toContain("*pixie-swe*");
-    expect(textOf(blocks)).toContain("and 7 more");
-    const rows = blocks.filter((b) => b.accessory?.text?.text === "Open thread");
-    expect(rows).toHaveLength(20);
-    expect(rows[0].accessory).toMatchObject({ type: "button", url: `https://acme.slack.com/archives/${DM}/p1800000000001200?thread_ts=1800000000.001200&cid=${DM}` });
-    expect(rows[0].text.text).toContain(":red_circle: *GH-0* · Work 0");
-    expect(rows[0].text.text).toContain("Building 3/5 tasks");
+    // The blocked build's status message, as its thread shows it, with its blocker's Open button.
+    const first = renderMessage({ kind: "workCard", card: blocked.card })[0]?.blocks as any[];
+    const shown = blocks.filter((b) => String(b.block_id ?? "").startsWith(`${DM}/1800000000.001200~`));
+    expect(shown.map(({ block_id: _, ...b }) => b).slice(0, first.length - 1)).toEqual(first.slice(0, -1));
+    expect(shown.find((b) => b.accessory?.action_id === "cc_action_open")?.accessory.value).toBe("0");
+    expect(shown.at(-1).elements.map((e: any) => e.text.text)).toEqual(["Dive in", "Details", "Open thread"]);
+    expect(shown.at(-1).elements[2]).toMatchObject({ url: `https://acme.slack.com/archives/${DM}/p1800000000001200?thread_ts=1800000000.001200&cid=${DM}` });
+    // Builds past Slack's cap are counted, with the 7 the overview left out.
+    const drawn = new Set(blocks.map((b) => String(b.block_id ?? "").split("~")[0] ?? "").filter((id) => id.startsWith(DM)));
+    expect(textOf(blocks)).toContain(`and ${7 + 20 - drawn.size} more`);
   });
 
-  it("shows no button on an overview row whose build has no status message yet", async () => {
+  it("shows a build without a status message yet as its one-line row, with no button", async () => {
     const { api, transport, status } = await setup();
-    const overview: Overview = { at: 1_800_000_000_000, counts: { needsYou: 0, inProgress: 1, delivered: 0 }, groups: [{ project: "pixie-swe", rows: [{ state: "in_progress", name: "GH-1", title: null, link: null, progress: "Designing", movedAt: 1_800_000_000_000, thread: null }] }], more: 0 };
+    const overview: Overview = { at: 1_800_000_000_000, counts: { needsYou: 0, inProgress: 1, delivered: 0 }, groups: [{ project: "pixie-swe", builds: [{ row: { ...row(1), name: "GH-1", title: null, progress: "Designing", thread: null }, card: null }] }], more: 0 };
     status.reply = { overview };
     await transport.send("slash_commands", { command: "/ob-status", text: "", user_id: ALICE, channel_id: CHANNEL, trigger_id: "TS" });
     const blocks = api.opened[0]?.view.blocks as any[];
-    expect(blocks.filter((b) => b.accessory !== undefined)).toEqual([]);
+    expect(textOf(blocks)).toContain("*GH-1*\\nDesigning");
+    expect(blocks.filter((b) => b.accessory !== undefined || b.type === "actions")).toEqual([]);
+  });
+
+  it("takes Open and Details on the dashboard as clicks on the build's status message, and opens their dialogs on top of it", async () => {
+    const { transport, seen, api, messenger } = await setup();
+    const view = { id: "V1", callback_id: "cc_overview" };
+    const click = (action_id: string, value: string) => transport.send("interactive", { type: "block_actions", trigger_id: "T9", user: { id: ALICE }, container: { type: "view" }, view, actions: [{ action_id, value, block_id: `${DM}/1800000000.000500~2` }] });
+    await click("cc_action_open", "0");
+    await click("cc_activity", "work:w1");
+    expect(seen.dives).toEqual([`action ${ALICE} ${DM} 1800000000.000500 0 T9 in dialog`, `activity ${ALICE} work:w1 T9 in dialog`]);
+    await messenger.openAction({ id: "T9", inDialog: true }, { at: { channel: DM, id: "1800000000.000500" }, workKey: "work:w1", name: "GH-1090", action: pick, dive: null });
+    await messenger.openActivity({ id: "T9", inDialog: true }, { name: "GH-1090", criteria: [], tasks: [], items: [] });
+    expect(api.opened).toEqual([]);
+    expect(api.pushed.map((p) => p.view.title.text)).toEqual(["Action needed", "Details"]);
+  });
+
+  it("redraws an open dashboard when a status message it shows is edited, until the owner closes it", async () => {
+    const { api, transport, status, messenger } = await setup();
+    status.reply = { overview: { at: 1_800_000_000_000, counts: { needsYou: 1, inProgress: 0, delivered: 0 }, groups: [{ project: "pixie-swe", builds: [built(1), built(2)] }], more: 0 } };
+    await transport.send("slash_commands", { command: "/ob-status", text: "", user_id: ALICE, channel_id: CHANNEL, trigger_id: "TS" });
+    const answered = { ...built(1).card, actions: [{ ...pick, item: { ...pick.item, answered: { words: "Staging", delivered: false } } }] };
+    await messenger.update({ channel: DM, id: "1800000000.001299" }, { kind: "workCard", card: answered });
+    expect(api.viewUpdates).toEqual([]);
+    await messenger.update(row(1).thread, { kind: "workCard", card: answered });
+    expect(api.viewUpdates.map((u) => u.viewId)).toEqual(["V1"]);
+    const redrawn = api.viewUpdates[0]?.view;
+    expect(redrawn).toMatchObject({ callback_id: "cc_overview", title: { text: "Work overview" } });
+    expect(textOf(redrawn.blocks)).toContain("_Answered: “Staging”. Passing it on…_");
+    expect(textOf(redrawn.blocks)).toContain("GH-2");
+    await transport.send("interactive", { type: "view_closed", view: { id: "V1", callback_id: "cc_overview" } });
+    await messenger.update(row(1).thread, { kind: "workCard", card: built(1).card });
+    expect(api.viewUpdates).toHaveLength(1);
   });
 
   it("opens the overview in a modal for /ob-status, from any conversation, and answers with the note it is given otherwise", async () => {
     const { api, transport, status } = await setup();
-    const overview: Overview = { at: 1_800_000_000_000, counts: { needsYou: 0, inProgress: 1, delivered: 0 }, groups: [{ project: "pixie-swe", rows: [{ state: "in_progress", name: "GH-1", title: null, link: null, progress: "Designing", movedAt: 1_800_000_000_000, thread: { channel: DM, id: "1800000000.000100" } }] }], more: 0 };
+    const overview: Overview = { at: 1_800_000_000_000, counts: { needsYou: 0, inProgress: 1, delivered: 0 }, groups: [{ project: "pixie-swe", builds: [{ row: { state: "in_progress", name: "GH-1", title: null, link: null, progress: "Designing", movedAt: 1_800_000_000_000, thread: { channel: DM, id: "1800000000.000100" } }, card: null }] }], more: 0 };
     status.reply = { overview };
     const ack = await transport.send("slash_commands", { command: "/ob-status", text: "", user_id: ALICE, channel_id: CHANNEL, trigger_id: "TS" });
     expect(ack).toBeUndefined();

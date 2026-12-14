@@ -12805,10 +12805,10 @@ async function requireSlackCli(ctx) {
   if (!cli) throw new SetupFailure("slack_cli_missing", `the Slack CLI is not installed. Install it with: ${SLACK_CLI_INSTALL}`, { install: SLACK_CLI_INSTALL });
   return cli;
 }
-function slack(ctx, cli, args) {
+function slack(ctx, cli, args, opts = {}) {
   const configDir = ctx.env.SLACK_CONFIG_DIR;
   if (configDir && !existsSync6(configDir)) mkdirSync3(configDir, { recursive: true, mode: 448 });
-  return ctx.exec(cli.path, [...args, "--skip-update", "--no-color"], { input: "", env: ctx.env, timeoutMs: 12e4 });
+  return ctx.exec(cli.path, [...args, "--skip-update", "--no-color"], { cwd: opts.cwd, input: "", env: ctx.env, timeoutMs: 12e4 });
 }
 function parseTicket(output) {
   return /\/slackauthticket\s+(\S+)/.exec(output)?.[1];
@@ -13142,6 +13142,10 @@ function saveLaunchTokens(stateDir, tokens2, manifest) {
   writeWhole(paths.envFile, `SLACK_APP_TOKEN=${tokens2.appToken}
 SLACK_BOT_TOKEN=${tokens2.botToken}
 `);
+  keepAppliedManifest(stateDir, manifest);
+}
+function keepAppliedManifest(stateDir, manifest) {
+  const paths = statePaths(stateDir);
   writeWhole(paths.manifestHash, `${manifestHash(manifest)}
 `);
   rmSync3(paths.settingsWait, { force: true });
@@ -13178,13 +13182,13 @@ function dropRejectedToken(stateDir, which) {
 
 // relay/src/launch/launchFailure.ts
 var KEPT_REJECTED = /command-center: kept tokens rejected/;
-var LOGIN = /token_expired|invalid_refresh_token|token_revoked|invalid_auth|not_authed|can no longer be refreshed/i;
+var LOGIN_LAPSED = /token_expired|invalid_refresh_token|token_revoked|invalid_auth|not_authed|can no longer be refreshed/i;
 var ERROR = /\b(error|failed|invalid|denied|expired|refus)/i;
 var MARK_FROM_ATTEMPT = 2;
 function classifyLaunch(lines) {
   const rejected = lines.filter((l) => KEPT_REJECTED.test(l));
   if (rejected.length > 0) return { cause: "saved_tokens", detail: rejected.at(-1).trim() };
-  const login2 = lines.filter((l) => LOGIN.test(l));
+  const login2 = lines.filter((l) => LOGIN_LAPSED.test(l));
   if (login2.length > 0) return { cause: "slack_login", detail: login2.at(-1).trim() };
   const errors = lines.filter((l) => ERROR.test(l));
   return { cause: "other", detail: (errors.at(-1) ?? lines.at(-1) ?? "the launcher exited with no output").trim() };

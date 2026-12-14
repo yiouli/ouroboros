@@ -28,7 +28,8 @@ export interface LaunchFailure {
 }
 
 const KEPT_REJECTED = /command-center: kept tokens rejected/;
-const LOGIN = /token_expired|invalid_refresh_token|token_revoked|invalid_auth|not_authed|can no longer be refreshed/i;
+/** The Slack CLI's words for a login that lapsed or can't be renewed, which only `slack login` fixes. */
+export const LOGIN_LAPSED = /token_expired|invalid_refresh_token|token_revoked|invalid_auth|not_authed|can no longer be refreshed/i;
 const ERROR = /\b(error|failed|invalid|denied|expired|refus)/i;
 
 /** The status lines wait for a second failed launch in a row: a single one is often the login renewing on the next start. */
@@ -37,7 +38,7 @@ const MARK_FROM_ATTEMPT = 2;
 export function classifyLaunch(lines: string[]): { cause: LaunchCause; detail: string } {
   const rejected = lines.filter((l) => KEPT_REJECTED.test(l));
   if (rejected.length > 0) return { cause: "saved_tokens", detail: rejected.at(-1)!.trim() };
-  const login = lines.filter((l) => LOGIN.test(l));
+  const login = lines.filter((l) => LOGIN_LAPSED.test(l));
   if (login.length > 0) return { cause: "slack_login", detail: login.at(-1)!.trim() };
   const errors = lines.filter((l) => ERROR.test(l));
   return { cause: "other", detail: (errors.at(-1) ?? lines.at(-1) ?? "the launcher exited with no output").trim() };

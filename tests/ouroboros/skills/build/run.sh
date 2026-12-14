@@ -31,11 +31,16 @@ D="$(dirname "$S")"
 rules_suite build-proof "$S" "give each completion criterion an entry that shows its evidence" \
   "without opening the code or running anything" "/references/proof.md\`" \
   "A picture or a clip reaches the owner only once it is uploaded" "/scripts/host-proof.sh <file>...\`" || fails=1
-rules_suite build-proof-page "$D/references/proof.md" "#1106" "#1103" "scripts/record.mjs" "scripts/host-proof.sh" || fails=1
+rules_suite build-proof-page "$D/references/proof.md" "#1106" "#1103" "scripts/record.mjs" "scripts/host-proof.sh" \
+  "Install nothing and sign in to nothing for them." || fails=1
 for f in web-app service cli agent library; do
   rules_suite "build-proof-$f" "$D/references/e2e-$f.md" "In the Proof section" || fails=1
 done
 for f in record.mjs host-proof.sh; do
   [ -x "$D/scripts/$f" ] && echo "ok    scripts/$f is there" || { echo "FAIL  scripts/$f is missing or not executable"; fails=1; }
 done
+# The last step cleans up what a merged build left behind, with its script (cleanup/run.sh proves the script).
+# TEETH: a lost step or script is caught.
+rules_suite build-cleanup "$S" "8. **Clean up**" "\`bash \${CLAUDE_SKILL_DIR}/scripts/cleanup.sh <branch>...\`" "Steps 1 to 5, 7 and 8 run in order" || fails=1
+[ -x "$D/scripts/cleanup.sh" ] && echo "ok    scripts/cleanup.sh is there" || { echo "FAIL  scripts/cleanup.sh is missing or not executable"; fails=1; }
 exit "${fails:-0}"

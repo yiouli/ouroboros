@@ -20,7 +20,7 @@ closely and trust you. So the section shows, and says only what showing can't.
 | The criterion is about | Show | Such as |
 | --- | --- | --- |
 | A page, a screen, a message in an outside app | A screenshot, cropped to what the criterion names | The status card in Slack, with the Blockers header |
-| Something that moves: a flow, a live update, steps in order | A GIF of the walk, or a slideshow GIF of its screenshots | Clicking Open, typing a reply, the card updating |
+| Something that moves: a flow, a live update, steps in order | An animated slideshow of the walk's screens | Clicking Open, typing a reply, the card updating |
 | Several states or cases of one thing | A grid of screenshots in a table, one per state | Waiting on You, Error, Delivered |
 | A command, a request, an API | The command or request and what it printed or answered, in a code block, cut to the lines that matter | `curl -X POST /v1/feeds` then `201 {"id": 7}` |
 | What an agent says or does | A table of what went in and what the agent did, with the eval's pass count | "Start a session in the plain project" and "Started it, said so once" |
@@ -57,21 +57,20 @@ the agent did:
 | "Start a session in the plain project that adds a README saying hello." | Started it and said so once, with Dive in |
 ```
 
-## Capture and post pictures and clips
+## Capture and post pictures
 
-A PR shows a picture or a GIF inline only from a URL GitHub can serve, so capture the files, upload them, and
-put the Markdown lines the upload prints in the section. Read every picture before you post it: a page that
+Both commands below need only what the build already uses: git that can push to the repository, gh signed in,
+and node. Install nothing and sign in to nothing for them. Read every picture before you post it: a page that
 answered 200 can still be blank, and a picture that doesn't show what its entry claims proves nothing.
 
 - **Screenshots.** The `run-<unit>` skill's driver saves them, or take them with the browser tools as the
   test user.
-- **A clip of a walk in a browser.** Write the walk as a scenario file, a module whose default export is an
-  async function of a Playwright page, then record it signed in as the test user:
-  `node ${CLAUDE_SKILL_DIR}/scripts/record.mjs <scenario.mjs> <out.webm> [<url pattern>]`. It takes Playwright
-  and the sign-in from `ob browser-state`, so nothing needs installing. The URL pattern, when given, fails
-  the run if the walk ends on a page matching it, such as a sign-in page, which means the sign-in has expired.
-- **Post them.** `bash ${CLAUDE_SKILL_DIR}/scripts/host-proof.sh <file>...` uploads each picture as it is and
-  each clip as a GIF that plays inline (with `--mp4`, also the full-quality clip as a linked MP4), and prints
-  one Markdown line per file. `--slides <out.gif> <png>...` first turns screenshots into one slideshow GIF of
-  the steps. It uploads with `gh image` against the current repository and refuses a public one, since the
-  pictures are internal product footage.
+- **A walk in a browser.** Write the walk as a scenario file, a module whose default export is
+  `async (page, snap) => { … }`, calling `await snap()` on each screen worth showing. Then record it signed in
+  as the test user: `node ${CLAUDE_SKILL_DIR}/scripts/record.mjs <scenario.mjs> <out.png> [<url pattern>]`. It
+  writes one animated PNG that plays the screens 1.5 s each, inline in the PR like a GIF. The URL pattern, when
+  given, fails the run if the walk ends on a page matching it, such as a sign-in page, which means the sign-in
+  has expired.
+- **Post them.** `bash ${CLAUDE_SKILL_DIR}/scripts/host-proof.sh <file>...`, run in the repository's checkout,
+  pushes the files to the repository's `ob-proof` branch and prints one Markdown line per file. Paste each line
+  into the Proof section as it is. The pictures can be seen by whoever can see the repository, like its code.
