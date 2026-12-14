@@ -17,7 +17,7 @@
     {
       "id": "C1",
       "text": "In the ob environment's test graph, where decision SHIP-2 ('Shipping is free on orders over 80 dollars, no longer 50.') replaces SHIP-1, `ob context context free shipping order threshold` prints, right under SHIP-1's line in its matches, a line `  replaced by SHIP-2: Shipping is free on orders over 80 dollars, no longer 50. Decided by the owner.` Verified by the engine's live graph test, run with check-ob's test command, failing before the change.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -48,5 +48,5 @@
     "criteria": 4,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T04:08:53.126Z"
+  "updated_at": "2026-12-14T04:20:16.774Z"
 }
