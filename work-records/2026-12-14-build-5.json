@@ -50,7 +50,7 @@
     {
       "id": "C18",
       "text": "/ob:hello records the place and shared resources instead of heavy commands: the hello skill and lanes guide say to set heavy.place and shared.resources and never mention ob queue run or queue.commands; the hello suite's static checks and the hello-lanes eval pass in the ob environment.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C19",
@@ -126,5 +126,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T08:18:43.232Z"
+  "updated_at": "2026-12-14T08:23:12.192Z"
 }
