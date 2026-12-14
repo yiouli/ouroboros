@@ -32,7 +32,7 @@
     {
       "id": "C4",
       "text": "C4 Supervisor message, run by the command center or by nothing: the supervisor's question to a session the command center's runner runs, and to one nothing runs, reaches it as a cross-session-message (never as typed input). Verified from the transcripts.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -83,5 +83,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T03:31:15.521Z"
+  "updated_at": "2026-12-14T03:31:15.545Z"
 }
