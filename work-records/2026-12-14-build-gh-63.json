@@ -44,7 +44,7 @@
     {
       "id": "T4",
       "title": "Quote check: a program prompt of another session counts as the owner's words when the command center's delivery log records it as theirs (without a Re: your blocker line); remove relayedWords and the record fields relayed and session. Done when the engine's quote and record tests for both pass, having failed first.",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T5",
@@ -63,5 +63,5 @@
     "criteria": 10,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T04:30:52.812Z"
+  "updated_at": "2026-12-14T04:35:40.640Z"
 }
