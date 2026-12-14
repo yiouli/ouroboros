@@ -69,7 +69,7 @@
     {
       "id": "T10",
       "title": "Verify end to end and in the evals, then update the pull request",
-      "state": "verifying"
+      "state": "done"
     }
   ],
   "prs": [
@@ -95,5 +95,5 @@
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:32:07.241Z"
+  "updated_at": "2026-12-14T19:32:07.330Z"
 }
