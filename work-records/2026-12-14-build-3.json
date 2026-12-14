@@ -36,7 +36,7 @@
     {
       "id": "C5",
       "text": "Every merge to main deploys, after CI passes: after this build's PR merges, `gh run list` shows ci running on the push to main, then the bundles workflow starting from ci's completion on that same commit, and main gaining `chore(bundles): rebuild from <sha>` when the sources changed (or the run saying the bundles are up to date).",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C6",
@@ -105,5 +105,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T04:11:18.348Z"
+  "updated_at": "2026-12-14T04:26:59.806Z"
 }
