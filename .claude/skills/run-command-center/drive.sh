@@ -3,7 +3,9 @@
 # route `command-center`), after `pixie-env up` made it ready. The service serves the repo's e2e fixture (projects
 # demo and plain) behind the test password the spec sets, connected to the test Slack app whose tokens are the
 # project's secrets SLACK_APP_TOKEN and SLACK_BOT_TOKEN. Exit 0 only when every step passed.
-# Usage: bash .claude/skills/run-command-center/drive.sh [<screenshot dir>]
+# Usage: bash .claude/skills/run-command-center/drive.sh [--app-settings] [<screenshot dir>]
+# With --app-settings it drives the command center's own Slack CLI steps (app-settings.sh) in place of the web and
+# blocker steps.
 set -euo pipefail
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel); cd "$ROOT"
 # Slack hands each click and message to one of the test Slack app's connected copies, so that connection can't be
@@ -14,6 +16,8 @@ if [ -z "${SLACK_TEST_APP_TURN:-}" ]; then
   pixie-env --help 2>&1 | grep -q '^  lock ' || { echo "FAIL: this machine's pixie-env has no lock command; update envd"; exit 1; }
   SLACK_TEST_APP_TURN=1 exec pixie-env lock slack-test-app --wait 1800 -- bash "$0" "$@"
 fi
+APP_SETTINGS=0
+[ "${1:-}" = --app-settings ] && { APP_SETTINGS=1; shift; }
 SHOTS=${1:-${TMPDIR:-/tmp}/run-command-center-shots}
 PASSWORD=run-command-center   # CCV_PASSWORD in compose.env.yaml
 st=$(pixie-env status)
@@ -98,6 +102,7 @@ esac
 DM=$(pixie-env exec "$ENV" command-center -- sh -c "$OWNER_IN_COPY"'; curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" -d "users=$o" https://slack.com/api/conversations.open' 2>/dev/null | grep -oE '"id":"D[A-Z0-9]+"' | head -1 | cut -d'"' -f4 || true)
 [ -n "$DM" ] || fail "Slack gave no direct-message channel between the test app's bot and the copy's owner"
 echo "test copy owner: the test Slack user (not this machine's owner), team $TEAM, direct messages $DM"
+if [ "$APP_SETTINGS" = 1 ]; then . .claude/skills/run-command-center/app-settings.sh; exit 0; fi
 image_cc=$(pixie-env exec "$ENV" command-center -- claude --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 here_cc=$(claude --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
 echo "Claude Code in the image: $image_cc; on this machine: ${here_cc:-not installed}"
