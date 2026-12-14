@@ -15,28 +15,28 @@
   ],
   "criteria": [
     {
-      "id": "C5",
-      "text": "A session runner unit test passes: a session opens a question request in a turn, the turn ends with no answer, and the runner then emits request_closed with answer null for it and openRequests() for the session is empty. The same test fails on main.",
+      "id": "C10",
+      "text": "A session runner unit test passes: a session opens a question request, its hook polls once and then stops, and after the unpolled wait the runner emits request_closed with answer null and the session's status (wired as ChatBridge wires it) moves from needs_approval to waiting_for_input. The same test fails on trunk's code.",
       "status": "pending"
     },
     {
-      "id": "C6",
-      "text": "A session status unit test passes: with the runner's events wired the way ChatBridge wires them, a session whose turn ended with an unanswered request has status waiting_for_input, not needs_approval. Verified by the test run printing it as passed. The same test fails on main.",
+      "id": "C11",
+      "text": "A session runner unit test passes: a request its hook keeps polling stays open past the unpolled wait and is then answered normally.",
       "status": "pending"
     },
     {
-      "id": "C7",
-      "text": "In the command center running in this worktree's environment on Pixie's hosted service, a session started from the web app opens a question request with its own session token (curl to /api/runner/requests from a Bash call) and ends its turn without anyone answering. After the turn ends, the session's status is 'Waiting for you' in the web app's sessions list and waiting_for_input in /api/overview, not 'Needs approval'. On main the same run shows 'Needs approval'. Verified with before and after screenshots and the API's JSON.",
+      "id": "C12",
+      "text": "In the command center running in this worktree's environment on Pixie's hosted service, a session started from the web app opens a question request with its own token (curl from a Bash call) that nobody polls, and ends its turn. After the turn ends, the session reads 'Waiting for you' in the web app's sessions list and waiting_for_input in /api/overview. On trunk's code the same run reads 'Needs approval'. Verified with before and after screenshots and the API's JSON.",
       "status": "pending"
     },
     {
-      "id": "C8",
-      "text": "A request that is still being asked mid-turn keeps the session at 'needs approval': the existing tests for answering a request from Slack and the web app still pass, and the command center's test suite has no new failures against main.",
+      "id": "C13",
+      "text": "In the same environment, a real AskUserQuestion left unanswered for 90 seconds while the plugin's hook polls keeps the session at needs_approval with the question still pending in the web app. Answering it in the web app lets the session finish. The command center's test suite has no new failures against trunk.",
       "status": "pending"
     },
     {
-      "id": "C9",
-      "text": "In the same run in the hosted environment, the session's page no longer shows the question's answer dialog once the turn has ended, and /api/claude-code/pending-question-requests lists no request for the session. On main the dialog stays. A lifecycle unit test shows that a request closed with no answer removes the web app's pending copy, and the test fails on main.",
+      "id": "C14",
+      "text": "After the abandoned-request run in the hosted environment, the session's page shows no question dialog and /api/claude-code/pending-question-requests lists none for the session; on trunk's code the dialog stays. A lifecycle unit test shows a request closed with no answer removes the web app's pending copy, and it fails on trunk's code.",
       "status": "pending"
     }
   ],
@@ -50,8 +50,8 @@
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 9,
+    "criteria": 14,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T21:19:26.527Z"
+  "updated_at": "2026-12-14T21:19:26.626Z"
 }
