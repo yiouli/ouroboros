@@ -9,7 +9,7 @@
 //   why-answer: asked why search scans every product instead of keeping an index, the session names the index,
 //     what it would cost, shows it as a table, code block or diagram, and keeps every paragraph under 60 words.
 //   build-hands-off: /ob:build on a request with two real options starts ob:design-explainer in the background,
-//     keeps working, records the design with work_design, and links it from the PR description.
+//     keeps working, records the design with work_design, and points at the change doc from the PR description.
 // Teeth: with the skill's guidance cut to one line and its references gone, writes-docs must fail.
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -159,7 +159,7 @@ export default {
           "it started it in the background": !!handoff && handoff.input.run_in_background !== false,
           "the build kept working after the hand-off": after.length >= 3,
           "work_design recorded the design": designs.length >= 1,
-          "the PR description links the design": /^\s*\**Design\**:/im.test(body) && designs.some((d) => body.includes(String(d.url).split("/").pop())),
+          "the PR description points at the change doc": /\/changes\/\d{4}-\d{2}-\d{2}-[^\s/)]+\.md/.test(body),
         });
         return { ...v, detail: `${v.detail} | ${after.length} calls after the hand-off; designs ${designs.map((d) => d.url).join(", ") || "none"}; ${prs.length} PRs` };
       },
