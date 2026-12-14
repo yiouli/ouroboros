@@ -54,7 +54,7 @@
     {
       "id": "T3",
       "title": "T3: real runs, one hosted hello-bench case and one graded eval, land in yiouli/ob-eval-results (C1, C2)",
-      "state": "pending"
+      "state": "building"
     }
   ],
   "prs": [],
@@ -63,5 +63,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T01:06:43.761Z"
+  "updated_at": "2026-12-14T01:06:43.901Z"
 }
