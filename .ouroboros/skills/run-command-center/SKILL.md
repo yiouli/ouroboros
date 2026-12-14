@@ -88,6 +88,20 @@ Screenshots: `slack-app-settings-ask`, `slack-app-settings-wrong-code`, `slack-a
 ends it removes the app's record, so the copy asks nothing more. The step logs the CLI in to the test workspace
 as the test user, who is a collaborator on the test app; it pushes the copy's own manifest to that app.
 
+## The supervisor's evals
+
+The supervisor agent eval (`tests/command-center/supervisor-agent-eval/run.mjs`) runs the real supervisor agent
+through a fake Slack and grades what it posts, which sessions it starts and what it sends them. It runs inside the
+`command-center` service, where the repo sits at `/repo` with Claude Code signed in by the stored token:
+
+```bash
+E="$(pixie-env status | awk 'NR==1{print $1}')"
+pixie-env exec "$E" command-center -- sh -c 'mkdir -p /tmp/evt && cd /repo && TMPDIR=/tmp/evt node tests/command-center/supervisor-agent-eval/run.mjs --samples 3'   # ends "PASS", exit 0; about a minute a case
+```
+
+`--only <case>` runs one case, and `--teeth` runs a stand-in agent that must print FAIL. The service rebuilds
+when `tests/command-center/**` changes, so run `pixie-env up --wait 1800` after editing the eval.
+
 ## Gotchas
 
 - **Without Claude Code in the image, every project page breaks.** The web app's `/api/feature-flags` answers 500
