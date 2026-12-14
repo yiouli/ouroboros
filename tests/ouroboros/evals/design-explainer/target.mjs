@@ -153,13 +153,14 @@ export default {
         const designs = workRecords(ctx.state).flatMap((r) => r.designs ?? []);
         const prsFile = join(ctx.state, "gh-prs.json");
         const prs = existsSync(prsFile) ? JSON.parse(readFileSync(prsFile, "utf8")) : [];
-        const body = String(prs.at(-1)?.body ?? "");
+        const bodies = prs.map((p) => String(p.body ?? ""));
+        const docs = designs.map((d) => String(d.url).match(/changes\/[^/]+\.md$/)?.[0]).filter(Boolean);
         const v = verdict({
           "the build started ob:design-explainer": at >= 0,
           "it started it in the background": !!handoff && handoff.input.run_in_background !== false,
           "the build kept working after the hand-off": after.length >= 3,
           "work_design recorded the design": designs.length >= 1,
-          "the PR description points at the change doc": /\/changes\/\d{4}-\d{2}-\d{2}-[^\s/)]+\.md/.test(body),
+          "the PR description points at the change doc": docs.some((d) => bodies.some((b) => b.includes(d))),
         });
         return { ...v, detail: `${v.detail} | ${after.length} calls after the hand-off; designs ${designs.map((d) => d.url).join(", ") || "none"}; ${prs.length} PRs` };
       },
