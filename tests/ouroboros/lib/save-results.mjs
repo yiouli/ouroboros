@@ -6,7 +6,7 @@
 // OB_EVAL_RESULTS_REPO names another repo (owner/name or a git URL); OB_EVAL_RESULTS_REPO=off saves nothing.
 //   node save-results.mjs <local folder> <path in the results repo>
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +16,8 @@ const MAX_BYTES = 95 * 2 ** 20;
 export function saveResults(from, to, { repo = process.env.OB_EVAL_RESULTS_REPO || "yiouli/ob-eval-results", clone = join(homedir(), ".cache/ob-eval-results"), say = console.log } = {}) {
   if (repo === "off") return false;
   try {
+    const root = resolve(from);
+    if (!readdirSync(root, { recursive: true }).some((f) => keep(root, join(root, f)) && statSync(join(root, f)).isFile())) throw new Error(`${from} holds nothing to save`);
     const url = /^[\w.-]+\/[\w.-]+$/.test(repo) ? `https://github.com/${repo}.git` : repo;
     // A shallow, sparse clone: this machine holds only the folder being saved, never other runs' files.
     const dir = join(clone, repo.replace(/[^\w.-]+/g, "_"));
@@ -31,7 +33,7 @@ export function saveResults(from, to, { repo = process.env.OB_EVAL_RESULTS_REPO 
       git("reset", "-q", "--hard", "FETCH_HEAD");
       if (git("ls-tree", "-d", "HEAD", "--", to).trim()) throw new Error(`the results repo already holds ${to}`);
       git("sparse-checkout", "set", to);
-      cpSync(resolve(from), join(dir, to), { recursive: true, filter: (src) => keep(resolve(from), src) });
+      cpSync(root, join(dir, to), { recursive: true, filter: (src) => keep(root, src) });
       git("add", "-A", "--", to);
       git("commit", "-qm", `${to}`);
       try { git("push", "-q", "origin", `HEAD:${branch}`); break; } catch (e) { if (attempt) throw e; }
@@ -49,9 +51,8 @@ export function saveResults(from, to, { repo = process.env.OB_EVAL_RESULTS_REPO 
 export const resultsPath = (eval_, runDir) => `${eval_}/runs/${basename(dirname(runDir))}/${basename(runDir)}`;
 
 function keep(root, src) {
-  const rel = relative(root, src);
-  if (rel === "repo" || rel === "out.tgz") return false;
-  if (["node_modules", ".venv"].includes(basename(src))) return false;
+  const parts = relative(root, src).split("/");
+  if (["repo", "out.tgz"].includes(parts[0]) || parts.some((p) => p === "node_modules" || p === ".venv")) return false;
   const s = statSync(src);
   return s.isDirectory() || s.size <= MAX_BYTES;
 }

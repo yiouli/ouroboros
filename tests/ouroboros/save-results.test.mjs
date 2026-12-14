@@ -89,3 +89,12 @@ test("OB_EVAL_RESULTS_REPO=off saves nothing", () => {
   assert.deepEqual(lines, []);
   assert.ok(!tree(r.bare).some((f) => f.includes("/w/")));
 });
+
+test("an empty folder saves nothing and says so", () => {
+  const r = remote(), lines = [];
+  const d = join(r.root, "empty");
+  mkdirSync(join(d, "repo"), { recursive: true });
+  writeFileSync(join(d, "repo/a.ts"), "");
+  assert.equal(saveResults(d, "evals/x/empty", { repo: r.url, clone: r.clones, say: (m) => lines.push(m) }), false);
+  assert.deepEqual(lines, [`results not saved to GitHub: ${d} holds nothing to save`]);
+});
