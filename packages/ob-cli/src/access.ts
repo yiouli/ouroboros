@@ -218,7 +218,6 @@ export function inEnvironment(cmd: string): boolean {
   return /^\s*(?:node\s+)?(?:\S*\/)?pixie-env(?:\.js)?\s/.test(cmd);
 }
 
-
 /** Where a command runs, and its time limit there. */
 const placeOf = (cmd: string) => inEnvironment(cmd)
   ? { where: "in the environment", timeoutMs: ENVIRONMENT_TIMEOUT_MS }

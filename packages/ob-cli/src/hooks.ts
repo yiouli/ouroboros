@@ -392,7 +392,7 @@ export function heavyHook(p: Payload, d: HeavyDeps = {}): HookResult {
   let skills: string[] = [];
   try { skills = readdirSync(join(root, ".claude", "skills")).filter((n) => /^(check|run)-/.test(n)).sort(); } catch { /* none written */ }
   const said = `ob: \`${hit}\` peaked at ${describePeak(usage[hit]!)} on this machine, above one session's share of ${describePeak(limits)} (this machine's total over ${limits.maxSessions} sessions). The engineer chose to run heavy work in the remote environment: run it there, as the project's ${skills.length ? skills.join(", ") : "check- and run-"} skill${skills.length === 1 ? " says" : "s say"}. Running the same command again runs it here.`;
-  const mark = join(stateDir, "hooks", "heavy", `${str(p.session_id)}_${createHash("sha256").update(hit).digest("hex").slice(0, 16)}`.replace(/[^A-Za-z0-9_./-]/g, "_"));
+  const mark = join(stateDir, "hooks", "heavy", `${str(p.session_id)}_${createHash("sha256").update(hit).digest("hex").slice(0, 16)}`.replace(/[^A-Za-z0-9_.-]/g, "_"));
   if (!existsSync(mark)) {
     mkdirSync(dirname(mark), { recursive: true });
     writeFileSync(mark, "");
