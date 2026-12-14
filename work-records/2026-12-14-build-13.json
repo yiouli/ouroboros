@@ -26,7 +26,7 @@
     {
       "id": "C3",
       "text": "Builds are told to do it. Verified by reading the merged files: the work_start tool's description says to call it again with the ticket when the build gets one after it started, and the /ob:build skill's work_start sentence says the same.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -49,6 +49,6 @@
     "criteria": 3,
     "tasks": 2
   },
-  "updated_at": "2026-12-14T10:04:06.427Z",
+  "updated_at": "2026-12-14T10:05:08.864Z",
   "ticket": "GH-75"
 }
