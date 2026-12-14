@@ -49,12 +49,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "The command center pushes waiting app settings itself, DMs the owner a /slackauthticket ticket once when the Slack CLI's login lapsed, and finishes the login and push from the code replied in the thread (relay AppSettingsLogin, ChatBridge wiring, unit tests, README)",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Verification setup: the Slack CLI in the test image and run-command-center's --app-settings driver step (gap PR)",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "Open the PRs with proof, merge, and re-run the checks and the app settings step on the trunk",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 7,
-    "tasks": 0
+    "tasks": 3
   },
-  "updated_at": "2026-12-14T09:17:20.572Z"
+  "updated_at": "2026-12-14T09:17:20.672Z"
 }
