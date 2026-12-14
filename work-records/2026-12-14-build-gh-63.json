@@ -32,7 +32,7 @@
     {
       "id": "C14",
       "text": "The command center names the sessions the owner's words came from when it runs the project manager: ownerSessions unit test and the spawn in ChatBridge.ts, with the command center's checks passing",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C15",
@@ -95,5 +95,5 @@
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:29:10.386Z"
+  "updated_at": "2026-12-14T19:29:10.414Z"
 }
