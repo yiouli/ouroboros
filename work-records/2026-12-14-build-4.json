@@ -49,12 +49,38 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T-render: ob-cli renders templates. In skills.ts, sync reads .ouroboros/skills/<name>/SKILL.md, fills {{profile:<path>}}, refuses unknown, non-scalar and personal paths, puts the facts header on sliced skills, and makes a template from the current file for each generated skill that has none. `ob profile set` re-renders every skill. Done when new unit tests for rendering, refusal, migration and byte-identical first render pass.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T-hooks: a PostToolUse hook re-renders after an Edit, Write or MultiEdit of a template or the profile file, and a PreToolUse hook refuses an edit of a rendered skill whose template exists, naming the template. Registered in hooks.json. Done when hook unit tests pass. Depends on T-render.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T-hello: /ob:hello's skill, references (skills.md, lanes.md, gap.md, questions.md) and the onboard-lane agent tell writers to write templates with placeholders and commit .ouroboros/skills/. Done when the grep in C13 shows no instruction to write the rendered file.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "T-repo: this repo moves over: run the new sync, commit the templates, and turn the trunk mentions in check-ob, deploy-ob and source-control into {{profile:source_control.trunk}}. Done when sync --check passes and the rendered skills are unchanged. Depends on T-render.",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "T-verify: rebuild bundles, run check-ob, drive the criteria in the ob service with a headless session, open the PR with Proof. Depends on all.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 14,
-    "tasks": 0
+    "tasks": 5
   },
-  "updated_at": "2026-12-14T00:57:42.165Z"
+  "updated_at": "2026-12-14T00:57:42.248Z"
 }
