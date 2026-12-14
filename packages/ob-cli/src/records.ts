@@ -6,10 +6,11 @@
  * minute.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pluginRoot } from "./mcpconfig.js";
 import { ProfileError } from "./profile.js";
+import { withFileLock } from "./lock.js";
 import { claudeRunner, replyObject, resultText } from "./session.js";
 import { repoStateDir } from "./work.js";
 
@@ -47,25 +48,8 @@ export function recordsHome(cwd = process.cwd()): string | null {
   return dir;
 }
 
-const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
-/** Whether the process that wrote a lock file is gone, so the lock can be taken. */
-function abandoned(lock: string): boolean {
-  try { process.kill(Number(readFileSync(lock, "utf8")), 0); return false; } catch (e) { return (e as NodeJS.ErrnoException).code === "ESRCH"; }
-}
-
 /** Runs `fn` holding this machine's lock on the records worktree, so two ob processes never change it at once. */
-export function withRecordsLock<T>(home: string, fn: () => T): T {
-  const lock = `${home}.lock`;
-  for (const end = Date.now() + LOCK_WAIT_MS; ;) {
-    try { writeFileSync(lock, String(process.pid), { flag: "wx" }); break; } catch {
-      if (abandoned(lock)) { try { unlinkSync(lock); } catch { /* another process took it first */ } continue; }
-      if (Date.now() > end) throw new ProfileError(`the records worktree's lock ${lock} has been held over ${LOCK_WAIT_MS / 1000} s`);
-      sleep(100);
-    }
-  }
-  try { return fn(); } finally { try { unlinkSync(lock); } catch { /* already gone */ } }
-}
+export const withRecordsLock = <T>(home: string, fn: () => T): T => withFileLock(`${home}.lock`, LOCK_WAIT_MS, "the records worktree", fn);
 
 /** The record files that hold many rows, each with the field of its rows and the field that names a row. */
 const ROW_FILES: Record<string, [list: string, key: string]> = {

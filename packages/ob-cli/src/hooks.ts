@@ -6,7 +6,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import { repoStateDir } from "./work.js";
@@ -14,9 +14,7 @@ import { recordsHome } from "./records.js";
 import { practicesHook } from "./practices.js";
 import { requirementsJudge } from "./session.js";
 import { servicesHook } from "./services.js";
-import { loadProfile } from "./profile.js";
 import { renderSync, syncSkills, templateFile } from "./skills.js";
-import { queueHere, queueView, type QueueView } from "./queue.js";
 import { checkProse } from "./prose-rules.js";
 import { readerWords } from "./prose.js";
 import { proseFingerprint } from "./prose-read.js";
@@ -392,46 +390,6 @@ export function ingestHook(p: Payload, d: { stateDir?: string; start?: (args: st
   return allow;
 }
 
-// ---- the queue ---------------------------------------------------------------------------------
-
-const queued = (seg: string[]) => seg[0] !== undefined && basename(seg[0]) === "ob" && seg[1] === "queue" && seg[2] === "run";
-
-/**
- * The queue hook, before each Bash call: on a machine whose command center holds the heavy-run queue, it refuses
- * a heavy command (one matching the profile's `queue.commands`) run without `ob queue run`, and a queued call in
- * the foreground while another request holds the queue, saying in each case what to run instead.
- */
-export function queueHook(p: Payload, d: { env?: NodeJS.ProcessEnv; view?: () => QueueView } = {}): HookResult {
-  const env = d.env ?? process.env;
-  if (str(p.tool_name) !== "Bash" || !queueHere(env)) return allow;
-  const input = (p.tool_input ?? {}) as Payload;
-  const command = str(input.command);
-  const cwd = str(p.cwd) && existsSync(str(p.cwd)) ? str(p.cwd) : process.cwd();
-  const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
-  const patterns = ((loadProfile({ dir: join(root, ".ouroboros") }).values["queue.commands"] ?? []) as string[]).map((c) => new RegExp(c));
-  if (!patterns.length) return allow;
-
-  const segs = [...segments(tokenize(command))];
-  if (segs.some(queued)) {
-    if (input.run_in_background === true) return allow;
-    let view: QueueView;
-    try { view = (d.view ?? (() => queueView(env)))(); } catch { return allow; }
-    const h = view.holder;
-    if (!h) return allow;
-    const held = Math.max(0, Math.round((Date.now() - Date.parse(h.at)) / 1000));
-    const more = view.waiting.length ? `, with ${view.waiting.length} more waiting` : "";
-    return { code: 2, stderr: `The machine's queue of heavy runs is busy: ${h.label} holds it (pid ${h.pid}, ${held} s)${more}. In the foreground this call would sit idle until its turn. Make the same call with run_in_background: true. The command center starts the command when its turn comes, Claude Code tells you when it ends, with its output, and you can keep working meanwhile.` };
-  }
-
-  for (const seg of segs) {
-    const hit = patterns.map((re) => seg.join(" ").match(re)).find((m) => m);
-    if (!hit) continue;
-    const wrapped = segs.length > 1 ? `bash -c '${command.replaceAll("'", `'\\''`)}'` : command;
-    return { code: 2, stderr: `This command runs ${hit[0]} outside the machine's queue of heavy runs. Builds, test suites, environments and evals from parallel sessions take turns through the command center, so they don't run the machine out of memory. Run it through the queue: ob queue run --label "${hit[0]}" -- ${wrapped}. The command center answers approved or waiting, and the call runs the command when its turn comes.` };
-  }
-  return allow;
-}
-
 /**
  * The skills hook, on Edit, Write and MultiEdit (docs/ob/skill-templates.md on ob-records). Before an edit of a
  * rendered skill whose template exists, it refuses and names the template, since the next render would drop the
@@ -487,7 +445,6 @@ function dispatch(name: string, p: Payload): HookResult {
     if (name === "practices") return practicesHook(p);
     if (name === "requirements") { logOwner(p); return requirementsJudge(p); }
     if (name === "ingest") return ingestHook(p);
-    if (name === "queue") return queueHook(p);
     if (name === "skills") return skillsHook(p);
   } catch {
     return allow;

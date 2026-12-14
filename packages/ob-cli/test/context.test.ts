@@ -7,13 +7,13 @@ const v1 = () => loadProfile({ dir: profileDirWith({ "profile.yaml": fixture("pr
 describe("renderContext", () => {
   it("lists a skill's fields with values and descriptions", () => {
     const out = renderContext(v1(), "z-communication-confirm-request");
-    expect(out).toMatch(/^Project settings for z-communication-confirm-request \(schema v8, validated\):/);
+    expect(out).toMatch(/^Project settings for z-communication-confirm-request \(schema v9, validated\):/);
     expect(out).toContain("- Repository (project.repo): acme/shop. The GitHub repository as owner/name.");
     expect(out).toContain("- Trunk (source_control.trunk): main.");
   });
 
   it("marks an unconfirmed field so the skill asks before relying on it", () => {
-    const p = loadProfile({ dir: profileDirWith({ "profile.yaml": `${fixture("profiles/v8/profile.yaml")}    run:\n      launch: pnpm dev\nmeta:\n  unconfirmed: [units.shop.run.launch]\n` }) });
+    const p = loadProfile({ dir: profileDirWith({ "profile.yaml": `${fixture("profiles/v9/profile.yaml")}    run:\n      launch: pnpm dev\nmeta:\n  unconfirmed: [units.shop.run.launch]\n` }) });
     expect(renderContext(p, "hello")).toMatch(/- shop: paths \*\*; set: .*run\.launch \[UNCONFIRMED\]/);
   });
 

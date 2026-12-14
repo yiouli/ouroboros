@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { accessState, proveAccess, readProofFile, type ProveInput } from "../src/index.js";
@@ -31,6 +31,14 @@ describe("the environment proof", () => {
     expect(o.detail).toContain(`${url}/healthz answered 200`);
     expect(accessState("environment", values, new Set(), readProofFile(join(root, ".state"), "environment", "web"), NOW, "web")).toBe("proven");
     expect(alive(Number(readFileSync(join(root, "launch.pid"), "utf8")))).toBe(false);
+  });
+
+  it("holds the unit's launch lock on this machine while it runs, so two proofs of one unit take turns", () => {
+    const lock = join(root, ".state", "access", "launch-web.lock");
+    const o = proveAccess("environment", input(unit({ launch: `[ -f '${lock}' ] && touch locked; touch up; exec sleep 60`, ready: { check: "test -f up" } })));
+    expect(o, o.detail).toMatchObject({ code: 0, ok: true });
+    expect(existsSync(join(root, "locked"))).toBe(true);
+    expect(existsSync(lock)).toBe(false);
   });
 
   it("passes on any answer below 500, since the unit answered", () => {

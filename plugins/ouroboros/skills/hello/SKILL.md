@@ -10,7 +10,6 @@ profile-reads:
   - tickets.adapter
   - docs.check.call
   - docs.check.expect
-  - queue.commands
   - units
   - communication.reader
   - communication.reader_knows

@@ -23,23 +23,23 @@ describe("setField", () => {
   it("creates the profile with its schema version on first write", () => {
     const dir = profileDirWith();
     setField("source_control.trunk", "main", { dir });
-    expect(read(dir, "profile.yaml")).toBe("schema_version: 8\nsource_control:\n  trunk: main\n");
+    expect(read(dir, "profile.yaml")).toBe("schema_version: 9\nsource_control:\n  trunk: main\n");
   });
 
   it("keeps comments and clears the field from meta.unconfirmed", () => {
-    const dir = profileDirWith({ "profile.yaml": `${fixture("profiles/v8/profile.yaml")}    run:\n      launch: pnpm dev\nmeta:\n  unconfirmed: [units.shop.run.launch]\n` });
+    const dir = profileDirWith({ "profile.yaml": `${fixture("profiles/v9/profile.yaml")}    run:\n      launch: pnpm dev\nmeta:\n  unconfirmed: [units.shop.run.launch]\n` });
     setField("units.shop.run.launch", "pnpm start", { dir });
     const text = read(dir, "profile.yaml");
-    expect(text).toContain("# The v7 fixture as version 8 holds it");
+    expect(text).toContain("# The v8 fixture as version 9 holds it");
     expect(text).toContain("pnpm start");
     expect(text).not.toContain("unconfirmed");
     expect(loadProfile({ dir }).unconfirmed.size).toBe(0);
   });
 
   it("refuses a unit's check as an unknown setting, since a unit's checks live in its check skill", () => {
-    const dir = profileDirWith({ "profile.yaml": fixture("profiles/v8/profile.yaml") });
+    const dir = profileDirWith({ "profile.yaml": fixture("profiles/v9/profile.yaml") });
     expect(() => setField("units.shop.checks.test.command", "x", { dir })).toThrow(/checks\.test\.command is not a setting of a unit/);
-    expect(read(dir, "profile.yaml")).toBe(fixture("profiles/v8/profile.yaml"));
+    expect(read(dir, "profile.yaml")).toBe(fixture("profiles/v9/profile.yaml"));
   });
 
   it("routes a personal field to profile.local.yaml, and a shared one to profile.yaml alone", () => {

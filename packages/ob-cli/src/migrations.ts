@@ -510,4 +510,20 @@ function v7ToV8(profile: Tree, part: ProfilePart = "shared"): Tree {
   return out;
 }
 
-export const MIGRATIONS: Record<number, Migration> = { 1: v1ToV2, 2: v2ToV3, 3: v3ToV4, 4: v4ToV5, 5: v5ToV6, 6: v6ToV7, 7: v7ToV8 };
+/**
+ * Version 9 drops `queue.commands`, the heavy commands that took turns in the command center's queue: ob caps no
+ * machine's use, and measures what sessions run instead (docs/ob/gh-69-drop-queue-measure-usage.md on ob-records).
+ */
+function v8ToV9(profile: Tree, part: ProfilePart = "shared"): Tree {
+  if (part === "personal") return profile;
+  const out = structuredClone(profile);
+  deletePath(out, "queue");
+  const unconfirmed = getPath(out, "meta.unconfirmed");
+  if (Array.isArray(unconfirmed)) {
+    const kept = unconfirmed.filter((p) => !(typeof p === "string" && /^queue(\.|$)/.test(p)));
+    if (kept.length) setPath(out, "meta.unconfirmed", kept); else deletePath(out, "meta.unconfirmed");
+  }
+  return out;
+}
+
+export const MIGRATIONS: Record<number, Migration> = { 1: v1ToV2, 2: v2ToV3, 3: v3ToV4, 4: v4ToV5, 5: v5ToV6, 6: v6ToV7, 7: v7ToV8, 8: v8ToV9 };
