@@ -73,7 +73,8 @@ The file is `{"nodes": [...], "links": [...]}`.
 text says who said it, when and where, then the words: `The owner said, in a session on 2026-12-06:
 "<words>"`. `said` holds the words exactly as they were typed, and `record` refuses them unless a
 session of the project holds them word for word, a Slack reply the command center passed into the
-build's session among them. When `record` refuses them, leave the words out and record the decision as the agent's reading of what the owner said.
+build's session among them. When `record` refuses a quote, it names that node: leave out only those
+words, keep every other quote, and record that decision as the agent's reading of what the owner said.
 
 **A decision** is `{"type": "GeneralContext", "id": "<work>-D<n>", "text": "..."}`. Write its text
 as plain sentences, for an engineer who reads it once, months later, with nothing else open:
