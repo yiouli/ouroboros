@@ -16,7 +16,7 @@
     {
       "id": "C1",
       "text": "C1 A merged build branch is cleaned up whole. Verified by the hermetic suite tests/ouroboros/skills/build/cleanup/run.sh (a local bare origin, stand-in gh and pixie-env): after `cleanup.sh <branch>` on a branch whose only PR is merged and whose worktree is clean, `git ls-remote origin` no longer lists the branch, `git branch` and `git worktree list` no longer show it, and the stand-in pixie-env logged `down <the worktree's env>`; the script printed one `removed` line for each.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -57,5 +57,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T08:58:30.913Z"
+  "updated_at": "2026-12-14T09:00:39.489Z"
 }
