@@ -5,7 +5,7 @@
     "5321ffe0-3591-469e-94f5-e79c09441c99"
   ],
   "ticket": "GH-62",
-  "stage": "setting_criteria",
+  "stage": "designing",
   "requirements": "Problem: when a context lookup (`ob context context`, and the context_lookup tool that calls it) lists a decision a newer one replaced, it shows only the newer decision's id, as \"[replaced by X]\". On 2026-12-13 an agent did not open that id and acted on an outdated rule. Users: agents doing builds and fixes that read lookups, and the owner who reads their answers. Goal: wherever a lookup lists a replaced decision (its matches, and the nodes it reaches above and below them), it also prints the text of each decision that replaces it, so the reader sees the rule in force without another call. Out of scope: following a chain of replacements further (a replacement that is itself replaced), `ob context get` and `search`, and any change to how SUPERSEDES links are written.",
   "designs": [],
   "criteria": [
@@ -37,5 +37,5 @@
     "criteria": 4,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T04:07:55.915Z"
+  "updated_at": "2026-12-14T04:08:10.448Z"
 }
