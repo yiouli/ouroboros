@@ -48,10 +48,10 @@ and lists `demo` and `plain` with the password as a bearer token. Then `shot.mjs
 sign-in page signed out, sign-in with the password, the projects page, the `demo` project, the fixture's `/init`
 session, and a new chat on the project page that asks Claude Code "What is 17 times 23?" and waits for `391`.
 Last, `slack.mjs` drives Slack as the test user, in Google Chrome from the test browser's saved sign-in
-(`ob browser-state --profile test`): in the bot's direct messages it asks "How is the work going?" and waits for
-the work overview the supervisor answers with. Each page is saved as a screenshot in
-`$TMPDIR/run-command-center-shots/` (`signed-out`, `projects`, `project`, `session`, `new-session`, then
-`slack-dm` and `slack-overview`). Read them.
+(`ob browser-state --profile test`): in the bot's direct messages it asks "How is the work going?", waits for
+the "Open status dashboard" button the supervisor answers with, clicks it and waits for the "Work overview" modal.
+Each page is saved as a screenshot in `$TMPDIR/run-command-center-shots/` (`signed-out`, `projects`, `project`,
+`session`, `new-session`, then `slack-dm`, `slack-overview` and `slack-dashboard`). Read them.
 
 Then the driver blocks two builds on a question: it writes two of ob's work records into the copy, each with an open
 blocker whose question has the options Staging and A copy of production. The first build works in the session the

@@ -24,7 +24,7 @@ Do these in order, and record pass or fail with evidence for each.
 3. **Command center.** Open `{{VIEWER_URL}}` in the browser. The page title is "Command Center" (reload once if an old cached page shows), and the project list includes `sample-api`. Take screenshots.
 4. **New session.** In `sample-api`, start a new chat with `what files are in this repo?`, and record the time. Within 4 minutes the session's reply lists the repository's files. Take a screenshot. If no answer comes, collect `doctor --json` and the tail of the launcher log.
 5. **Follow-up.** In the same chat, send `thanks — what does server.js do?`, and confirm the answer comes back there.
-6. **The supervisor in Slack.** In the direct messages with the bot, send `How is the work going?`. Within 3 minutes the bot answers with a message headed "Work overview". Take a screenshot.
+6. **The supervisor in Slack.** In the direct messages with the bot, send `How is the work going?`. Within 3 minutes the bot answers with an "Open status dashboard" button, not an inline overview. Click it: a modal titled "Work overview" opens. Take a screenshot of each.
 7. **Stopped and recovery** (acceptance 4). Run `systemctl --user stop pixie-relay`, then `setup service install --json` and `setup verify --wait 300 --json`: it should be connected again on the same app id with `viewer.ok` true. Record the time to reconnect.
 8. **No tokens on disk or in sessions** (acceptance 8).
    - `grep -rlE 'xox[bpe]-|xapp-' {{PIXIE_RELAY_STATE_DIR}}` finds nothing.

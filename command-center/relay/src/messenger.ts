@@ -255,5 +255,5 @@ export type ChatMessage =
   | { kind: "workCard"; card: WorkCard }
   /** The reply under a build's status message when its session stopped on blockers; `mention` is the person notified. `closed` replaces the buttons once the session works again. */
   | { kind: "blockers"; mention: string; name: string; blockers: BlockerItem[]; closed?: string }
-  /** `dashboard`: the morning summary's overview, whose Open status dashboard button opens the live one, as `/ob-status` does. */
-  | { kind: "overview"; overview: Overview; dashboard?: true };
+  /** The Open status dashboard button alone; a click opens the live overview in a modal, as `/ob-status` does. */
+  | { kind: "dashboard" };

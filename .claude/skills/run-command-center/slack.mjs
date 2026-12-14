@@ -1,6 +1,6 @@
 // Drives the test copy's Slack side as the test Slack user, in headless Chromium signed in from the test browser's
 // saved sign-in (ob browser-state --profile test): opens the bot's direct messages, asks the supervisor how the work
-// is going, and waits for the work overview it answers with.
+// is going, waits for the Open status dashboard button it answers with, clicks it and waits for the overview's modal.
 // Saves a screenshot of each step and exits 0 only when every step passed.
 // Usage: node .claude/skills/run-command-center/slack.mjs <team id> <direct-message channel id> <saved sign-in file> <chrome|chromium> <out dir>
 import { createRequire } from "node:module";
@@ -27,19 +27,31 @@ try {
   const box = page.getByRole("textbox", { name: /message/i }).last();
   await box.waitFor({ timeout: 90_000 });
   await page.screenshot({ path: `${out}/slack-dm.png` });
-  // The conversation keeps earlier runs' messages, so the check waits for one more overview than it held before.
-  const overviews = await page.evaluate(() => document.body.innerText.split("Work overview").length - 1);
+  // The conversation keeps earlier runs' messages, so the check waits for one more button than it held before.
+  const button = page.getByRole("button", { name: "Open status dashboard" });
+  const buttons = await button.count();
   await box.click();
   await box.pressSequentially("How is the work going?");
   await page.keyboard.press("Enter");
   try {
-    await page.waitForFunction((n) => document.body.innerText.split("Work overview").length - 1 > n, overviews, { timeout: 180_000 });
+    await page.waitForFunction((n) => [...document.querySelectorAll("button")].filter((b) => b.innerText.trim() === "Open status dashboard").length > n, buttons, { timeout: 180_000 });
     await page.waitForTimeout(1_000);
     await page.screenshot({ path: `${out}/slack-overview.png` });
-    console.log('slack overview: sees a new "Work overview"');
+    console.log('slack overview: sees a new "Open status dashboard" button');
   } catch {
     await page.screenshot({ path: `${out}/slack-overview.png` });
-    throw new Error(`slack overview: no new "Work overview" within 180 s; see ${out}/slack-overview.png`);
+    throw new Error(`slack overview: no new "Open status dashboard" button within 180 s; see ${out}/slack-overview.png`);
+  }
+  await button.last().click();
+  const modal = page.getByRole("dialog").filter({ hasText: "Work overview" });
+  try {
+    await modal.waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(1_000);
+    await page.screenshot({ path: `${out}/slack-dashboard.png` });
+    console.log('slack dashboard: the button opens the "Work overview" modal');
+  } catch {
+    await page.screenshot({ path: `${out}/slack-dashboard.png` });
+    throw new Error(`slack dashboard: no "Work overview" modal within 30 s of the click; see ${out}/slack-dashboard.png`);
   }
 } catch (e) {
   console.log(`FAIL: ${e.message}`);

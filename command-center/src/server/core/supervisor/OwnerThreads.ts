@@ -4,7 +4,6 @@ import {
   type IncomingMessage,
   markdownToMrkdwn,
   type Messenger,
-  type Overview,
   type ThreadRef,
   type WorkCard,
 } from "@pixie/command-center-relay";
@@ -14,7 +13,7 @@ import type { CheckNotice } from "./Checks.ts";
 import { errorText, isWorkKey, lastActive, localTime } from "./common.ts";
 import { deliver, type DeliverDeps } from "./deliver.ts";
 import { needCause, type Piece, pieces, sessionOf, type SupervisorEvent } from "./events.ts";
-import { shownOverview, workOf } from "./Reports.ts";
+import { workOf } from "./Reports.ts";
 import { DEFAULT_SETTINGS, type SupervisorSettings } from "./settings.ts";
 import {
   type Blocker,
@@ -110,8 +109,6 @@ export type OwnerThreadsDeps = {
   projects?: () => { name: string; dir: string }[];
   /** Starts a new session in `dir` with its first message, as New session does. */
   startSession?: (s: { dir: string; firstMessage: string }) => Promise<{ sessionId: string }>;
-  /** The overview of all work from the latest snapshot; null before the first. */
-  overview?: () => Overview | null;
   /** Leaves a blocker the owner answered off its build's status message, or puts it back (GH-1135). */
   answered?: (key: WorkKey, openedAt: string, on: boolean) => Promise<void>;
 };
@@ -378,35 +375,15 @@ export class OwnerThreads {
   }
 
   /**
-   * The overview of all work, in the owner's direct messages: at the top level, or under `root`
-   * when it answers a message there. False before the first snapshot. Only the newest overview
-   * stays: the one before is deleted, and the reports edit the new one as work moves (GH-1116).
+   * The Open status dashboard button, in the owner's direct messages: at the top level, or under
+   * `root` when it answers a message there. A click opens the live overview in a modal.
    */
-  async postOverview(root?: string): Promise<boolean> {
-    const overview = this.deps.overview?.() ?? null;
-    if (overview === null) return false;
-    const { db, messenger } = this.deps;
-    const earlier = db.openSent("overview");
-    const channel = (await messenger.ownerDm()).id;
-    const at = await messenger.post(root === undefined ? { channel } : { channel, root }, {
-      kind: "overview",
-      overview,
-    });
-    db.addSent({
-      workKey: MACHINE_KEY,
-      kind: "overview",
-      channel: at.channel,
-      ts: at.id,
-      ...(root === undefined ? {} : { threadTs: root }),
-      sentAt: this.now(),
-      text: shownOverview(overview),
+  async postDashboard(root?: string): Promise<void> {
+    const channel = (await this.deps.messenger.ownerDm()).id;
+    await this.deps.messenger.post(root === undefined ? { channel } : { channel, root }, {
+      kind: "dashboard",
     });
     if (root !== undefined) this.postedIn.add(root);
-    for (const row of earlier) {
-      await messenger.delete({ channel: row.channel, id: row.ts });
-      db.forgetSent(row.id);
-    }
-    return true;
   }
 
   /** A build's status card, as a supervisor agent's show_status posts it in the thread `root`. */

@@ -96,9 +96,6 @@ const OVERVIEW_ROWS = 20;
 /** The stages a build's progress counts; its tasks stand for building once it has them (status-card design). */
 const COUNTED: readonly Stage[] = STAGES.filter((s) => s !== "delivered" && s !== "abandoned");
 
-/** The overview as the owner reads it, apart from its time, to tell when it changed. */
-export const shownOverview = (o: Overview): string => JSON.stringify({ ...o, at: 0 });
-
 /** The stages and tasks a build has done, of those done and still expected; building counts as one step until it has tasks. */
 export const progressOf = (w: WorkFacts): { done: number; total: number } => {
   const total = COUNTED.length - 1 + Math.max(1, w.tasks.length);
@@ -709,7 +706,6 @@ export class Reports {
     await this.sendRoots(all, now);
     for (const h of halts) await this.halt(h.key, h.at, all, now);
     await this.refreshCards(all, now);
-    await this.refreshOverview();
     await this.sendWritten(all, now);
     await this.sendCheckFailures(all, now);
     await this.sendSummaries(now);
@@ -911,29 +907,6 @@ export class Reports {
         this.deps.log(`[Supervisor] a build's root is gone in Slack; posting a new one`);
         if (inProgress(w)) await this.threadOf(row.work_key, all, now);
       }
-    }
-  }
-
-  /**
-   * After each snapshot, edits the overview in the owner's direct messages when what it shows
-   * changed (GH-1116). An overview Slack says is gone is forgotten.
-   */
-  private async refreshOverview(): Promise<void> {
-    const { db } = this.deps;
-    const [row] = db.openSent("overview");
-    const overview = row === undefined ? null : this.overview();
-    if (row === undefined || overview === null) return;
-    const text = shownOverview(overview);
-    if (text === row.text) return;
-    try {
-      await this.deps.messenger.update(
-        { channel: row.channel, id: row.ts },
-        { kind: "overview", overview },
-      );
-      db.setSentText(row.id, text);
-    } catch (error) {
-      if (error instanceof MessengerError && error.kind === "gone") db.forgetSent(row.id);
-      else this.deps.log(`[Supervisor] couldn't edit the overview: ${errorText(error)}`);
     }
   }
 
@@ -1291,9 +1264,8 @@ export class Reports {
       }
       if (!(await this.deliver(text, [{ workKey: MACHINE_KEY, kind: "summary" }], [row.id], now)))
         return;
-      // The dashboard follows at the bottom, below the summary's In progress section.
-      const overview = this.overview();
-      if (overview !== null) await this.send({ kind: "overview", overview, dashboard: true });
+      // The Open status dashboard button follows at the bottom, below the summary's In progress section.
+      await this.send({ kind: "dashboard" });
     }
   }
 

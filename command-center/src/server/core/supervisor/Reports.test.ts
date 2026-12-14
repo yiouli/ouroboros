@@ -814,7 +814,7 @@ describe("the morning summary (supervisor design, Owner's direct messages)", () 
     w.db.addMilestone("work:w2", "m1", T0 - 30 * HOUR);
     w.db.addMilestone("work:w4", "m9", T0 - 3 * HOUR);
     await w.reports.handle([{ kind: "morning" }], snap(T0, sessions, works));
-    expect(w.texts()).toEqual(["WRITTEN"]);
+    expect(w.texts()).toEqual(["WRITTEN", "dashboard"]);
     const input = w.inputs[0];
     expect(input?.kind).toBe("summary");
     if (input?.kind !== "summary") return;
@@ -951,18 +951,16 @@ describe("rows an earlier release wrote (supervisor design, What the supervisor 
   });
 });
 
-describe("the dashboard at the bottom of the morning summary", () => {
-  it("posts the work overview of the stored snapshot right after the summary", async () => {
+describe("the dashboard button at the bottom of the morning summary", () => {
+  it("posts the Open status dashboard button right after the summary, and no overview", async () => {
     const w = setup();
     const stored = snap(T0, [session()], [sdlcWork()]);
     w.db.saveSnapshot(stored, () => T0);
     await w.reports.handle([{ kind: "morning" }], stored);
-    expect(w.texts()).toEqual(["WRITTEN", "overview"]);
-    const last = w.messenger.posts.at(-1)?.message;
-    expect(last).toEqual({ kind: "overview", overview: w.reports.overview(), dashboard: true });
+    expect(w.texts()).toEqual(["WRITTEN", "dashboard"]);
   });
 
-  it("posts no overview when the summary's post fails", async () => {
+  it("posts no button when the summary's post fails", async () => {
     const w = setup();
     const stored = snap(T0, [session()], [sdlcWork()]);
     w.db.saveSnapshot(stored, () => T0);
@@ -1115,102 +1113,28 @@ describe("one project's overview, for the web app (GH-1143)", () => {
   });
 });
 
-describe("the live work overview (GH-1116)", () => {
-  /** The owner's handlers and the reports of a command center on `w`'s database and Slack. */
-  const start = (w: ReturnType<typeof setup>, logged: string[] = []) => {
-    const reports = new Reports({
-      messenger: w.messenger,
-      db: w.db,
-      writer: { write: () => Promise.resolve({ text: "WRITTEN" }) },
-      settings: () => DEFAULT_SETTINGS,
-      log: (m) => logged.push(m),
-      now: () => w.clock.t,
-    });
+describe("the dashboard button the supervisor posts on request", () => {
+  it("posts the button, and edits nothing as builds move", async () => {
+    const w = setup();
     const owner = new OwnerThreads({
       messenger: w.messenger,
       db: w.db,
       machine: "yol-desktop",
-      log: (m) => logged.push(m),
-      overview: () => reports.overview(),
+      log: () => {},
       peers: () => Promise.resolve(null),
     });
-    return { reports, owner };
-  };
-  /** A snapshot of one build, stored as the supervisor stores it, then handled. */
-  const moved = async (w: ReturnType<typeof setup>, reports: Reports, over: Partial<WorkFacts>) => {
-    const s = snap(w.clock.t, [session()], [work(over)]);
-    w.db.saveSnapshot(s, () => w.clock.t);
-    await reports.handle([], s);
-  };
-  const overviews = (w: ReturnType<typeof setup>) =>
-    w.messenger.posts.filter((p) => p.message.kind === "overview");
-  const progress = (w: ReturnType<typeof setup>) =>
-    overviews(w).map((p) =>
-      p.message.kind === "overview"
-        ? p.message.overview.groups.flatMap((g) => g.rows.map((r) => r.progress))
-        : [],
-    );
-  const calls = (w: ReturnType<typeof setup>, name: string) =>
-    w.messenger.calls.filter((c) => c.method === name).length;
-
-  it("keeps one overview: posting a new one deletes the one before", async () => {
-    const w = setup();
-    const { reports, owner } = start(w);
-    await moved(w, reports, { stage: "designing" });
-    await owner.postOverview();
-    const [first] = overviews(w);
-    await owner.postOverview();
-    expect(w.messenger.deleted).toEqual([first?.at]);
-    expect(overviews(w)).toHaveLength(1);
-  });
-
-  it("edits the overview in place when a build moves, and not when nothing moved", async () => {
-    const w = setup();
-    const { reports, owner } = start(w);
-    await moved(w, reports, { stage: "designing" });
-    await owner.postOverview();
-    const before = calls(w, "update");
-    w.clock.t += MINUTE;
-    await moved(w, reports, { stage: "designing" });
-    expect(calls(w, "update")).toBe(before);
-    await moved(w, reports, {
-      tasks: [
-        { title: "a", state: "done" },
-        { title: "b", state: "building" },
-      ],
-    });
-    expect(calls(w, "update")).toBe(before + 1);
-    expect(progress(w)).toEqual([["Building 1/2 tasks"]]);
-  });
-
-  it("keeps editing and deleting the overview after a restart", async () => {
-    const w = setup();
-    const before = start(w);
-    await moved(w, before.reports, { stage: "designing" });
-    await before.owner.postOverview();
-    const [first] = overviews(w);
-    const after = start(w);
-    await moved(w, after.reports, { stage: "building" });
-    expect(progress(w)).toEqual([["Building"]]);
-    await after.owner.postOverview();
-    expect(w.messenger.deleted).toEqual([first?.at]);
-  });
-
-  it("forgets an overview Slack says is gone, so it stops editing it", async () => {
-    const w = setup();
-    const logged: string[] = [];
-    const { reports, owner } = start(w, logged);
-    await moved(w, reports, { stage: "designing" });
-    await owner.postOverview();
-    let edits = 0;
-    w.messenger.update = () => {
-      edits += 1;
-      return Promise.reject(new MessengerError("gone", "message_not_found"));
+    const moved = async (over: Partial<WorkFacts>) => {
+      const s = snap(w.clock.t, [session()], [work(over)]);
+      w.db.saveSnapshot(s, () => w.clock.t);
+      await w.reports.handle([], s);
     };
-    await moved(w, reports, { stage: "building" });
-    await moved(w, reports, { stage: "delivering" });
-    expect(edits).toBe(1);
-    expect(logged).toEqual([]);
+    await moved({ stage: "designing" });
+    await owner.postDashboard();
+    expect(w.messenger.posts.at(-1)?.message).toEqual({ kind: "dashboard" });
+    const edits = w.messenger.calls.filter((c) => c.method === "update").length;
+    w.clock.t += MINUTE;
+    await moved({ stage: "building" });
+    expect(w.messenger.calls.filter((c) => c.method === "update").length).toBe(edits);
   });
 });
 

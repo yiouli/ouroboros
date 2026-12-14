@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { IncomingMessage, Overview, WorkCard } from "@pixie/command-center-relay";
+import type { IncomingMessage, WorkCard } from "@pixie/command-center-relay";
 import { FakeMessenger } from "@pixie/command-center-relay/testing";
 import { describe, expect, it } from "vitest";
 import type { MirrorEntry } from "../chat/threads/transcriptEntries.ts";
@@ -90,7 +90,6 @@ type Options = {
   typed?: "answered" | "denied" | "none";
   /** Whether the supervisor agent fails to take a message. */
   agentFails?: (text: string) => boolean;
-  overview?: Overview | null;
   /** What a message between Claude Code sessions answers: null once sent, else why not. */
   peers?: string | null;
 };
@@ -128,7 +127,6 @@ const setup = (o: Options = {}) => {
       started.push(s);
       return Promise.resolve({ sessionId: "new-session" });
     },
-    overview: () => o.overview ?? null,
     requests: {
       typed: (sessionId, text) => {
         typed.push({ sessionId, text });
@@ -383,13 +381,6 @@ describe("OwnerThreads: each thread's supervisor agent (GH-1099)", () => {
 });
 
 describe("OwnerThreads: the reply floor at a supervisor agent's turn end", () => {
-  const overview: Overview = {
-    at: T0,
-    counts: { needsYou: 0, inProgress: 1, delivered: 0 },
-    groups: [],
-    more: 0,
-  };
-
   /** The owner's message in a new thread, and the turn it starts in that thread's agent. */
   const turn = async (w: World) => {
     const m = ownerSays(w, "what's GH-717 waiting on?");
@@ -414,10 +405,10 @@ describe("OwnerThreads: the reply floor at a supervisor agent's turn end", () =>
     expect(replies(w.messenger)).toEqual([[root, "It's waiting on your pick of a database."]]);
   });
 
-  it("counts the overview and a status card as the agent's answer", async () => {
-    const w = setup({ overview });
+  it("counts the dashboard button and a status card as the agent's answer", async () => {
+    const w = setup();
     const root = await turn(w);
-    await w.owner.postOverview(root);
+    await w.owner.postDashboard(root);
     await w.owner.agentTurnEnded("agent-1", "Here's the overview.");
     w.owner.agentTurnStarted("agent-1");
     const card: WorkCard = {
@@ -435,7 +426,7 @@ describe("OwnerThreads: the reply floor at a supervisor agent's turn end", () =>
     };
     await w.owner.postCard(root, card);
     await w.owner.agentTurnEnded("agent-1", "That's GH-717's card.");
-    expect(w.messenger.posts.map((p) => p.message.kind)).toEqual(["overview", "workCard"]);
+    expect(w.messenger.posts.map((p) => p.message.kind)).toEqual(["dashboard", "workCard"]);
   });
 
   it("judges each turn by its own posts: a reply in the turn before doesn't count", async () => {
@@ -1058,29 +1049,16 @@ describe("OwnerThreads: starting a session for the agent (quiet-slack design)", 
   });
 });
 
-describe("OwnerThreads: the work overview (quiet-slack design)", () => {
-  const overview: Overview = {
-    at: T0,
-    counts: { needsYou: 0, inProgress: 1, delivered: 0 },
-    groups: [],
-    more: 0,
-  };
-
-  it("posts the overview in the thread it answers, or at the top level", async () => {
-    const w = setup({ overview });
-    const m = ownerSays(w, "How's everything going?");
-    expect(await w.owner.postOverview(m.at.id)).toBe(true);
-    expect(w.messenger.posts.map((p) => [p.thread.root, p.message])).toEqual([
-      [m.at.id, { kind: "overview", overview }],
-    ]);
-    expect(await w.owner.postOverview()).toBe(true);
-    expect(w.messenger.posts.at(-1)?.thread.root).toBeUndefined();
-  });
-
-  it("posts nothing before the first snapshot", async () => {
+describe("OwnerThreads: the dashboard button", () => {
+  it("posts the Open status dashboard button in the thread it answers, or at the top level, even before the first snapshot", async () => {
     const w = setup();
-    expect(await w.owner.postOverview(tsAt(T0))).toBe(false);
-    expect(w.messenger.posts).toEqual([]);
+    const m = ownerSays(w, "How's everything going?");
+    await w.owner.postDashboard(m.at.id);
+    expect(w.messenger.posts.map((p) => [p.thread.root, p.message])).toEqual([
+      [m.at.id, { kind: "dashboard" }],
+    ]);
+    await w.owner.postDashboard();
+    expect(w.messenger.posts.at(-1)?.thread.root).toBeUndefined();
   });
 });
 
