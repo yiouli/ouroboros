@@ -7,13 +7,34 @@
   "stage": "setting_criteria",
   "requirements": "Problem: a build's headline status (status card, work overview, dive header) reads \"In Progress\" forever when the owner answered its blocker in Slack but the session replied, went idle and left the blocker open. workStateOf in command-center/src/server/core/supervisor/Reports.ts drops a blocker the owner answered from what stops the build. Four live builds (build-7, build-6, GH-52, GH-50) show this today. Since the blocker is still open, the supervisor rightly never nudges them, so nothing moves the headline.\n\nUser: the owner, reading the headline to know which builds wait on them.\n\nGoal: the headline follows the owner's GH-38 rule exactly (SV-R74, SV-R75). It reads In Progress only while a session of the build works. It reads blocked (Waiting on You, or Error for the supervisor's manual-dive blocker) when no session works and the build has an open blocker, a prompt waiting on the owner or a usage limit, whether or not the owner answered. The one intended idle In Progress stays: a stopped session with nothing blocking it, while the supervisor nudges it (GH-38-D2).\n\nOut of scope: the status message's list of what waits on the owner, where an answered blocker drops off at once (GH-1135-D2), stays as it is. The supervisor's nudge rule stays as it is. The stale \"merge into dev\" advice in the merge guard is a separate issue.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "C1 A build whose blocker the owner answered, with no session working and the blocker still open in its work record, reads Waiting on You. Verified by a vitest case in Reports.test.ts, run with check-command-center's targeted test command, which fails on main with in_progress and passes after the change.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "C2 The other headline cases stay as they are: a working session reads In Progress; a stopped session with nothing blocking it reads In Progress; the supervisor's manual-dive blocker alone reads Error; a delivered build reads Delivered. Verified by Reports.test.ts and events.test.ts passing with check-command-center.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "C3 On a real copy, after the owner picks Staging for a blocked build in Slack and its session takes the pick and goes idle with the blocker still open, GET /api/overview/<project> lists that build with state waiting_on_you, and its status message still shows Answered: “Staging”. Verified by run-command-center's driver (drive.sh, with a new step for this check) ending \"run-command-center: driven\", exit 0.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "C4 check-command-center's lint, format, typecheck and test checks pass on the branch, and the tests pass again on main after the merge.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 4,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T16:20:57.318Z"
+  "updated_at": "2026-12-14T16:21:27.086Z"
 }
