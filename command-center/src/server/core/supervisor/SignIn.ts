@@ -74,8 +74,11 @@ export class SignIn {
     });
   }
 
-  /** A call worked: when Claude Code was signed out, it works again. */
-  worked(): Promise<void> {
+  /**
+   * A call worked: when Claude Code was signed out, it works again. `sessionId` is the session whose
+   * turn went through, which needs no word of what it missed.
+   */
+  worked(sessionId?: string): Promise<void> {
     if (!this.signedOut) return Promise.resolve();
     return this.serial(async () => {
       if (!this.signedOut) return;
@@ -89,7 +92,9 @@ export class SignIn {
         this.now(),
       );
       const missed = this.missed();
-      for (const m of missed) {
+      db.removeOutbox(missed.map((m) => m.id));
+      const others = missed.filter((m) => m.sessionId !== sessionId);
+      for (const m of others) {
         try {
           await this.deps.resend(m.sessionId, MISSED_TURN);
         } catch (error) {
@@ -98,12 +103,11 @@ export class SignIn {
           );
         }
       }
-      db.removeOutbox(missed.map((m) => m.id));
       // The owner never got the signed-out message, so there is nothing to take back.
       if (told.length === 0) return;
       const text = worksAgainMessage(this.deps.machine, {
         summary: summaries.length > 0,
-        sessions: missed.length,
+        sessions: others.length,
       });
       try {
         await this.deps.postDm(text);

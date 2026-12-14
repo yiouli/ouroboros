@@ -85,6 +85,18 @@ describe("SignIn", () => {
     ]);
   });
 
+  it("leaves out the session whose own call worked, which needs no word of what it missed", async () => {
+    const { signIn, posted, resent } = setup();
+    await signIn.failed("s1");
+    await signIn.failed("s2");
+    await signIn.worked("s1");
+    expect(resent).toEqual([{ sessionId: "s2", text: MISSED_TURN }]);
+    expect(posted.at(-1)).toBe(worksAgainMessage("alienware", { summary: false, sessions: 1 }));
+    await signIn.failed();
+    await signIn.worked();
+    expect(resent).toHaveLength(1);
+  });
+
   it("lets the waiting morning summary go out at once", async () => {
     const { signIn, db } = setup();
     db.addOutbox("summary_sdlc", "{}", 5_000_000);
