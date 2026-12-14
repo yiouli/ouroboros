@@ -8,13 +8,39 @@
   "stage": "setting_criteria",
   "requirements": "Problem: eval results live only in ~/.cache on the machine that ran them, so runs can't be compared across machines or kept as a history; and early local build-bench runs left repo checkouts (GBs) on the devbox. Users: the project owner and agents comparing eval runs. Goals: OB-R1 every eval run's results are saved in GitHub; OB-R2 they also stay in ~/.cache as today; OB-R3 the machine that starts an eval keeps only results (no repo checkouts). Defaults: all evals including evals.sh graded reports; results minus repo checkout and installed packages; private; saved automatically by the runner; every run kept, none overwritten; partial runs save finished cases; old runs not uploaded; build-bench local mode stays without checkouts; old 6.6 GB not deleted. Out of scope: backfilling old runs, deleting existing cache, dashboards over the results.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "C1: A hosted bench run saves each case to GitHub as it finishes. Verify: run `node tests/ouroboros/hosted/run.mjs hello-bench --case <one case>`; yiouli/ob-eval-results then has a commit adding hello-bench/runs/<run>/<case>/ with result.json and transcripts/, and no out.tgz; the same folder is still in ~/.cache/ob-hello-bench/runs/<run>/<case>/.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "C2: A graded eval run saves its report to GitHub. Verify: run `tests/ouroboros/evals.sh <one engine target> --no-teeth --samples 1`; yiouli/ob-eval-results then has evals/<target>/<time>/ with the report's files, and tests/ouroboros/.reports/<target>/<time>/ is still there.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "C3: A failed save never fails the run or loses local results. Verify: run the save on a case folder with OB_EVAL_RESULTS_REPO set to a repo that doesn't exist; it exits 0, prints one line saying the results were not saved to GitHub and why, and the local folder is unchanged.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "C4: A save never overwrites results already in GitHub and never uploads a repo checkout. Verify: the save's test pushes to a local bare repo; saving a case folder holding repo/ and out.tgz commits neither, and saving a second run leaves the first run's files byte-identical.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "C5: Local build-bench leaves no repo checkout on this machine. Verify: after a case finishes in tests/ouroboros/build-bench/run.mjs (without --keep), its run folder has no repo/; checked by running the cleanup on a case folder, since a full local case needs a Docker run of 1 to 4 hours.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 5,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T01:03:16.087Z"
+  "updated_at": "2026-12-14T01:03:41.799Z"
 }
