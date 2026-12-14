@@ -4,7 +4,7 @@
   "sessions": [
     "d1524fcc-a5e1-4891-b40d-afefdf1cb516"
   ],
-  "stage": "designing",
+  "stage": "planning_tasks",
   "requirements": "Problem: /ob:build ends at delivery and never cleans up. Every merged build leaves its remote branch on GitHub, its local branch, its worktree and its Pixie environment behind (ouroboros now has 24 local branches and 13 worktrees). The plugin cut of 2 Dec (pixie-swe GH-980) removed the merge skill and lander agent; nothing took over this job.\nUsers: the build agent, which runs the step unattended, and the owner, whose machine, GitHub repo and Pixie account fill up.\nGoal: cleanup becomes the last step of /ob:build. After the build's PRs merge and delivery is verified, the build removes, for each branch it made: the remote branch, the worktree, the local branch and the worktree's Pixie environment. It removes nothing that holds work not in a merged PR: an open PR, uncommitted changes, commits not in the merged PR, or a remote branch that moved past the merged head keep what they guard, and the step says what it kept and why. It never touches the trunk or ob-records.\nOut of scope: clearing today's leftovers from earlier builds (other sessions may still use them), cleanup for /ob:hello's gap worktrees, and any change to the work tools or their stages.",
   "designs": [
     {
@@ -41,5 +41,5 @@
     "criteria": 4,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T08:57:14.808Z"
+  "updated_at": "2026-12-14T08:57:14.834Z"
 }
