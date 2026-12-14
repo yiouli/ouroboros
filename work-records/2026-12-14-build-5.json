@@ -4,7 +4,7 @@
   "sessions": [
     "b1f32e23-3959-4703-8076-f3efdfe71951"
   ],
-  "stage": "setting_criteria",
+  "stage": "designing",
   "requirements": "Problem: ob's queue holds commands because they are heavy. /ob:hello adds each unit's heavy whole-check commands to the profile's queue.commands, and the queue hook makes each one wait its turn on the machine. That caps resource use, which the owner says isn't ob's job (HELLO-R51). On a project whose units run in a hosted environment, it also approves local runs that belong there: on 2026-12-13 a build ran pnpm install and tests/ouroboros/evals.sh locally through ob queue run and helped stall the machine. Users: the owner and the agents in their sessions. Goals: the queue makes a run wait only when it would interfere with another run (HELLO-R50); /ob:hello stops adding heavy commands to the queue list (GH-69-D3); the heavy commands already in profiles' queue lists, this repo's included, come out (GH-69-D4); a check or eval that the profile runs in the hosted environment, started on this machine, is refused with the skill to use named (GH-69-D2); the lock on ob access's credential checks stays (GH-69-D5). Out of scope: capping a machine's resource use in any form; the eval-results build's own PR. Ticket: https://github.com/yiouli/ouroboros/issues/69",
   "designs": [],
   "criteria": [
@@ -62,5 +62,5 @@
     "criteria": 6,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T04:58:30.791Z"
+  "updated_at": "2026-12-14T04:58:55.700Z"
 }
