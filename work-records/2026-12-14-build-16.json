@@ -26,7 +26,7 @@
     {
       "id": "C3",
       "text": "C3 On a real copy, after the owner picks Staging for a blocked build in Slack and its session takes the pick and goes idle with the blocker still open, GET /api/overview/<project> lists that build with state waiting_on_you, and its status message still shows Answered: “Staging”. Verified by run-command-center's driver (drive.sh, with a new step for this check) ending \"run-command-center: driven\", exit 0.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -54,5 +54,5 @@
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-14T16:41:46.222Z"
+  "updated_at": "2026-12-14T16:41:46.294Z"
 }
