@@ -75,4 +75,9 @@ echo "failed push: one message, none after a restart"
 stage "$APP" yes; restart
 wait_asks "$LOGIN_ASK" 2
 echo "a later lapse: a new message with a new ticket"
+# 6. The supervisor answered none of the replies in the login's thread, even after the restarts' catch-up.
+last=$(cc sh -c 'curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" "https://slack.com/api/conversations.replies?channel=$1&ts=$2"' _ "$DM" "$ROOT" 2>/dev/null |
+  node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log((j.messages??[]).filter((m)=>m.bot_id).at(-1)?.text ?? "")')
+case "$last" in "Signed in. Pushed the app settings"*) ;; *) fail "the login's thread ends with another bot reply: $last" ;; esac
+echo "the login's thread: the supervisor answered none of its replies"
 echo "run-command-center: app settings driven; screenshots in $SHOTS"
