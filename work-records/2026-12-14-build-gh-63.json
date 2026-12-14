@@ -54,7 +54,7 @@
     {
       "id": "T7",
       "title": "Engine: the quote check reads OB_OWNER_SESSIONS instead of chat.db, with tests",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T8",
@@ -95,5 +95,5 @@
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:08:19.203Z"
+  "updated_at": "2026-12-14T19:08:23.722Z"
 }
