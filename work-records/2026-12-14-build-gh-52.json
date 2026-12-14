@@ -37,7 +37,7 @@
     {
       "id": "C5",
       "text": "C5: Local build-bench leaves no repo checkout on this machine. Verify: after a case finishes in tests/ouroboros/build-bench/run.mjs (without --keep), its run folder has no repo/; checked by running the cleanup on a case folder, since a full local case needs a Docker run of 1 to 4 hours.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -63,5 +63,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T01:06:59.651Z"
+  "updated_at": "2026-12-14T01:07:06.834Z"
 }
