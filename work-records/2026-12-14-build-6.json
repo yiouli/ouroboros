@@ -73,11 +73,18 @@
       },
       "opened_at": "2026-12-14T08:31:56.569Z",
       "cleared_at": "2026-12-14T08:34:41.205Z"
+    },
+    {
+      "id": "B2",
+      "needs": "Open https://github.com/yiouli/ouroboros/pull/72 and merge it into main.",
+      "why": "The last step of the build checks every criterion again on main after the merge, and only the owner may merge into main; the repository's guard refused my merge. Everything else passed: the Slack test script against the branch and every CI job.",
+      "opened_at": "2026-12-14T08:35:58.370Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T08:34:41.205Z"
+  "updated_at": "2026-12-14T08:35:58.370Z"
 }
