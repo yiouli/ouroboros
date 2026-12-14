@@ -38,7 +38,7 @@
     {
       "id": "T1",
       "title": "T1 cleanup.sh with its hermetic suite: tests/ouroboros/skills/build/cleanup/run.sh first, seen failing, then the script; proves C1 and C2.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -57,5 +57,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T08:57:42.107Z"
+  "updated_at": "2026-12-14T08:58:30.887Z"
 }
