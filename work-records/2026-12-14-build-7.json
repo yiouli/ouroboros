@@ -75,12 +75,12 @@
       "needs": "Read the Proof section of https://github.com/yiouli/ouroboros/pull/70 and merge it on GitHub if it does what you asked.",
       "why": "All five criteria passed on the branch and CI's four checks pass, but ob's merge guard lets only the owner merge into main. Re-running the checks on main and the delivery check wait on the merge.",
       "opened_at": "2026-12-14T08:27:22.517Z",
-      "cleared_at": null
+      "cleared_at": "2026-12-14T18:44:39.208Z"
     }
   ],
   "issued": {
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T08:27:22.517Z"
+  "updated_at": "2026-12-14T18:44:39.208Z"
 }
