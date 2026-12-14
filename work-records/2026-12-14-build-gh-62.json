@@ -39,7 +39,7 @@
     {
       "id": "T1",
       "title": "T1: replaced() returns each replacement's text and lookups print it under the replaced node, in the matches and in the walked lists. Done when the two live-test cases (C1, C2) fail before and pass after, typecheck passes, and a real session's context_lookup shows the new text (C3). One PR against main.",
-      "state": "building"
+      "state": "verifying"
     }
   ],
   "prs": [],
@@ -48,5 +48,5 @@
     "criteria": 4,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T04:20:22.235Z"
+  "updated_at": "2026-12-14T04:20:22.376Z"
 }
