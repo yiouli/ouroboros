@@ -1,0 +1,20 @@
+{
+  "id": "2026-12-14-build-gh-52",
+  "machine": "alienware",
+  "sessions": [
+    "ebcdfeeb-199f-42cc-8531-019254a6b769"
+  ],
+  "ticket": "GH-52",
+  "stage": "understanding",
+  "requirements": "",
+  "designs": [],
+  "criteria": [],
+  "tasks": [],
+  "prs": [],
+  "blockers": [],
+  "issued": {
+    "criteria": 0,
+    "tasks": 0
+  },
+  "updated_at": "2026-12-14T01:01:22.565Z"
+}
