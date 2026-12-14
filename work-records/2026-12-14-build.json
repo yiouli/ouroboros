@@ -7,13 +7,34 @@
   "stage": "setting_criteria",
   "requirements": "Problem: the supervisor posts the work overview inline in the owner's Slack direct messages in two places: under the morning summary, and when the owner asks how the work is going (the show_overview tool). An inline overview goes stale, so the supervisor keeps editing the newest one after each snapshot, and older ones stay outdated. Goal: no inline overview anywhere in the direct messages. The morning summary ends with only the \"Open status dashboard\" button, and show_overview posts that same button in the thread instead of the overview. A click opens the live overview in a modal, as /ob-status does today. Consequences: the code that edits the posted overview after each snapshot goes away, since nothing inline is left to edit. This replaces the earlier decision (GH-36-D2) that only the morning summary gets the button. Users: the owner, in Slack. Out of scope: the modal's content, /ob-status, the web app's project overview, and deleting overviews posted before this change (they stay in Slack, no longer edited).",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "Morning summary: in the test copy, with morning_summary set to the next minute in its supervisor.yaml, the test user's Slack direct messages show the summary followed by a message whose only content is an \"Open status dashboard\" button; no new message with the \"Work overview\" header and rows appears. Verified by screenshots of the DM in the test browser.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Asking about the work: the test user writes \"How is the work going?\" to the bot; the supervisor's answer in the thread holds an \"Open status dashboard\" button and no inline overview (no \"Work overview\" header, counts or rows in the thread). Verified by the run-command-center Slack driver, updated to wait for the button, plus a screenshot.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "Clicking either button opens a Slack modal titled \"Work overview\" with the current counts and rows, as /ob-status does. Verified by clicking each button in the test browser and screenshotting the modal.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "Nothing edits an overview message after a snapshot any more: the per-snapshot overview refresh and the stored overview rows are gone from the code, and unit tests cover the button message from both the morning summary and show_overview. Verified by check-command-center's typecheck and tests on the changed packages passing, and by the diff.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 4,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T00:32:15.059Z"
+  "updated_at": "2026-12-14T00:32:48.051Z"
 }
