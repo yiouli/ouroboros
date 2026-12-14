@@ -15,7 +15,7 @@ You are always either working or blocked on the owner, and your work record says
 
 Anything else that goes wrong is a reason to adapt and keep working.
 
-Call `work_start` before step 1, with the ticket if there is one. Call `work_stage` at every stage change: `understanding` at step 1, `setting_criteria` at step 2, `designing` at step 3, `planning_tasks` at step 4, `building` at step 5, `delivering` at step 7, and `delivered` once every criterion passed or was skipped by the owner.
+Call `work_start` before step 1, with the ticket if there is one, and again with the ticket when the build gets one later. Call `work_stage` at every stage change: `understanding` at step 1, `setting_criteria` at step 2, `designing` at step 3, `planning_tasks` at step 4, `building` at step 5, `delivering` at step 7, and `delivered` once every criterion passed or was skipped by the owner.
 
 1. **Understand the requirements**
    - Read the requirements and their sources, and find gaps and conflicts.
