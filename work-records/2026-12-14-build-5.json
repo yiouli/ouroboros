@@ -87,7 +87,7 @@
     {
       "id": "T13",
       "title": "T-d /ob:hello and this repo: hello SKILL, lanes, gap, places and the hello suite record heavy.place and shared.resources, drop the queue; this repo's profile and compose spec. (C18, C19)",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T14",
@@ -124,5 +124,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T08:04:45.565Z"
+  "updated_at": "2026-12-14T08:04:47.279Z"
 }
