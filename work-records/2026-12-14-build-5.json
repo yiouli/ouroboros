@@ -14,33 +14,28 @@
   ],
   "criteria": [
     {
-      "id": "C1",
-      "text": "C1 On this machine, in a Claude Code session with ob loaded in this repo, an agent's Bash call `pnpm install` or `bash tests/ouroboros/evals.sh hello-scope` is refused before it runs, and the refusal names the skill to use (`check-ob` for the install, `.claude/skills/run-ob/evals.sh` for the eval). Verified by a real headless `claude -p` session on this machine asked to run each command: its transcript shows the refusal text and the command never ran.",
+      "id": "C7",
+      "text": "C1 On this machine, in this repo, an agent's Bash call `pnpm install` or `bash tests/ouroboros/evals.sh hello-scope` is neither refused nor sent to the queue by ob's hook, because this repo's `queue.commands` holds none of the heavy patterns. Verified by `ob profile get queue.commands` on the branch printing none of them, and by feeding ob's queue hook each command's real Bash payload on this machine with the command center up: exit 0, nothing on stderr.",
       "status": "pending"
     },
     {
-      "id": "C2",
-      "text": "C2 The same two commands, run by ob's hook inside the `ob` service of the worktree's environment on Pixie's hosted service, are allowed. Verified with `pixie-env exec <env> ob -- ob hook queue` fed each command's real hook payload: exit 0 and no refusal.",
+      "id": "C8",
+      "text": "C2 A command a project lists as interfering still waits its turn: with a profile listing one, the hook refuses it run directly and lets it through `ob queue run`, as today. Verified by the queue-hook unit tests, run with check-ob in the ob service.",
       "status": "pending"
     },
     {
-      "id": "C3",
-      "text": "C3 A command that is only heavy and isn't run in the hosted environment, such as `pnpm test` in a project with an empty queue list, runs without `ob queue run`: the hook allows it, and this repo's `ob profile get queue.commands` prints none of the heavy patterns (pnpm install/build/test, evals.sh, run-all.sh, claude plugin eval, docker build). Verified by running the hook on this machine with those payloads and printing the profile setting.",
+      "id": "C9",
+      "text": "C3 `ob access` no longer makes its build and environment proofs wait in the queue for being heavy, and still makes a credential check that starts a Claude Code session wait its turn. Verified by ob-cli's access unit tests, run with check-ob in the ob service, failing first on the trunk.",
       "status": "pending"
     },
     {
-      "id": "C4",
-      "text": "C4 `ob access` no longer makes its build and environment proofs wait in the queue for being heavy, and still makes a credential check that starts a Claude Code session wait its turn. Verified by ob-cli's access unit tests in the ob service, run with check-ob, failing first on the trunk.",
+      "id": "C10",
+      "text": "C4 `/ob:hello` writes no heavy whole-check command into the queue list, whichever place the owner picks for heavy work, and adds only commands a lane reports as interfering with another run; a review of an earlier setup removes the heavy patterns a profile already holds. Verified by the hello-lanes eval's queue scenario, rewritten for this and run in the ob service with run-ob's evals.sh: it passes, and fails on the trunk's skill text.",
       "status": "pending"
     },
     {
-      "id": "C5",
-      "text": "C5 `/ob:hello`, on a project where the owner picks Pixie for heavy work, writes the heavy whole-check commands as commands that run in the hosted environment and none into the queue list; with this machine picked, it writes them nowhere. Verified by the hello-lanes eval's queue scenario, rewritten for this and run in the ob service with run-ob's evals.sh: it passes, and fails on the trunk's skill text.",
-      "status": "pending"
-    },
-    {
-      "id": "C6",
-      "text": "C6 check-ob's typecheck, test and bundle checks pass in the ob service on the PR's branch, and again on main after the merge.",
+      "id": "C11",
+      "text": "C5 check-ob's typecheck, test and bundle checks pass in the ob service on the PR's branch, and again on main after the merge.",
       "status": "pending"
     }
   ],
@@ -90,8 +85,8 @@
     }
   ],
   "issued": {
-    "criteria": 6,
+    "criteria": 11,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T05:03:20.392Z"
+  "updated_at": "2026-12-14T05:03:33.823Z"
 }
