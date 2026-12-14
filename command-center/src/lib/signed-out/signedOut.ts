@@ -53,6 +53,12 @@ export const worksAgainMessage = (
 export const isSignedOutMessage = (message: Record<string, unknown>): boolean =>
   message["error"] === "authentication_failed";
 
-/** What a one-shot `claude -p --output-format json` call printed, when it failed on the sign-in. */
+/**
+ * What a one-shot `claude -p --output-format json` call printed, when it failed on the sign-in: a
+ * refused token answers 401, while a sign-in that expired and couldn't be refreshed fails before
+ * any API call, with no status and only Claude Code's text to tell.
+ */
 export const isSignedOutResult = (printed: Record<string, unknown>): boolean =>
-  printed["is_error"] === true && printed["api_error_status"] === 401;
+  printed["is_error"] === true &&
+  (printed["api_error_status"] === 401 ||
+    String(printed["result"]).startsWith("Failed to authenticate"));

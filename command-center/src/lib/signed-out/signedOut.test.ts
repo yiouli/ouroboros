@@ -47,7 +47,7 @@ describe("telling a signed-out failure apart", () => {
     expect(isSignedOutMessage({ type: "assistant" })).toBe(false);
   });
 
-  it("matches a one-shot call refused with 401, and nothing else", () => {
+  it("matches a one-shot call refused with 401 or failed on an expired sign-in, and nothing else", () => {
     // What `claude -p --output-format json` printed for a refused token (Claude Code 2.1).
     const refused = {
       subtype: "success",
@@ -56,7 +56,18 @@ describe("telling a signed-out failure apart", () => {
       api_error_status: 401,
     };
     expect(isSignedOutResult(refused)).toBe(true);
-    expect(isSignedOutResult({ ...refused, api_error_status: 429 })).toBe(false);
+    const expired = {
+      is_error: true,
+      api_error_status: null,
+      result: "Failed to authenticate: OAuth session expired and could not be refreshed",
+    };
+    expect(isSignedOutResult(expired)).toBe(true);
+    const limited = {
+      is_error: true,
+      api_error_status: 429,
+      result: "API Error: 429 rate limited",
+    };
+    expect(isSignedOutResult(limited)).toBe(false);
     expect(isSignedOutResult({ is_error: true, result: "timed out" })).toBe(false);
     expect(isSignedOutResult({ is_error: false, result: "{}" })).toBe(false);
   });
