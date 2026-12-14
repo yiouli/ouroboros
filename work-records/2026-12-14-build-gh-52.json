@@ -40,12 +40,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1: save-results.mjs with its test against a local bare repo (C3, C4)",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2: call it from hosted/run.mjs, build-bench/run.mjs (removing repo/) and evals.sh; open the PR (C5)",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3: real runs, one hosted hello-bench case and one graded eval, land in yiouli/ob-eval-results (C1, C2)",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 5,
-    "tasks": 0
+    "tasks": 3
   },
-  "updated_at": "2026-12-14T01:04:05.513Z"
+  "updated_at": "2026-12-14T01:04:07.922Z"
 }
