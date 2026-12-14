@@ -58,6 +58,17 @@ const messageOf = (session: string, e: MirrorEntry): ConversationMessage | null 
   return { from: "owner", session, at: iso(e.at), relayed: false, text: e.text };
 };
 
+/**
+ * What the skill's run adds to its environment: `OB_OWNER_SESSIONS` names the build's sessions the
+ * owner's words came into, so `ob context record` takes the owner's Slack replies the command
+ * center passed into them as the owner's words (GH-63 in yiouli/ouroboros).
+ */
+export const ownerSessions = (conversation: Conversation): { OB_OWNER_SESSIONS: string } => ({
+  OB_OWNER_SESSIONS: [
+    ...new Set(conversation.messages.filter((m) => m.from === "owner").map((m) => m.session)),
+  ].join(","),
+});
+
 /** The z-project-manager skill's last line once it pushed the decisions it found. */
 export const RECORDED = "Decisions recorded.";
 /** Its last line when the conversation held no decision to record. */

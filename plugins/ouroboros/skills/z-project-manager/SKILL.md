@@ -66,15 +66,15 @@ ob context record <folder>/decisions.json
 It writes everything or nothing: when it refuses, it says which node or link is wrong. Fix that and
 run it again.
 
-The file is `{"session": "<the session of a relayed message>", "nodes": [...], "links": [...]}`.
+The file is `{"nodes": [...], "links": [...]}`.
 
 **The owner's words** are a node of their own, `{"type": "GeneralContext", "id": "<work>-S<n>", "text":
 "...", "said": "<the owner's words>"}`, with `<n>` the next number after those already recorded. Its
 text says who said it, when and where, then the words: `The owner said, in a session on 2026-12-06:
 "<words>"`. `said` holds the words exactly as they were typed, and `record` refuses them unless a
-session of the project holds them word for word. For a message the command center relayed, give them
-as `relayed` instead, and `session` the session it reached. When `record` refuses both, leave the
-words out and record the decision as the agent's reading of what the owner said.
+session of the project holds them word for word, a Slack reply the command center passed into the
+build's session among them. When `record` refuses a quote, it names that node: leave out only those
+words, keep every other quote, and record that decision as the agent's reading of what the owner said.
 
 **A decision** is `{"type": "GeneralContext", "id": "<work>-D<n>", "text": "..."}`. Write its text
 as plain sentences, for an engineer who reads it once, months later, with nothing else open:
