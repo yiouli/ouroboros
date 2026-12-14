@@ -7,13 +7,39 @@
   "stage": "setting_criteria",
   "requirements": "Problem: the status dashboard in Slack (the \"Work overview\" modal that /ob-status and the \"Open status dashboard\" button open) shows counts and one row per build with an \"Open thread\" link. To act on a build the owner leaves the dashboard, finds the build's status message in its thread, and clicks there; then they must reopen the dashboard for the next one.\n\nUser: the command center's owner, in Slack.\n\nGoal: the dashboard shows, for every build in progress, the same content as that build's status message (state, name, what waits on the owner with its Open buttons, progress, pull requests, latest milestone, Dive in and Details). Each button works from inside the dashboard: Open, Details and Dive in open their dialog on top of the dashboard, so the dialog's Close returns to it. A blocker answered there shows as answered on the dashboard when the owner returns, so they can go on to the next build.\n\nDecisions I took: \"active sessions\" means builds in progress, the things that have a status message; sessions without a work record have no status message and stay out, as today. Each card keeps an \"Open thread\" link beside its buttons, since the dashboard's rows have it today. The counts line stays at the top.\n\nOut of scope: the web app's project overview, the status message's own content, the morning summary's text overview, sessions that no build lists.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "The dashboard shows each build's status message. Verified in Slack as the test user, on the test copy with two blocked builds: clicking \"Open status dashboard\" opens \"Work overview\", which shows the counts and, for each of the two builds, its state, name, the blocker's title with an Open button, its progress bar and stage, and Dive in, Details and Open thread buttons, matching what its status message in the thread shows (screenshot of each).",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Open on a build's blocker in the dashboard opens the \"Action needed\" dialog on top of it. Verified in Slack: clicking Open shows the dialog with the blocker's question and its option buttons; clicking Close on that dialog shows the \"Work overview\" again, not a closed modal (screenshots).",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "A blocker answered from the dashboard shows as answered there. Verified in Slack: in the dialog opened from the dashboard, clicking Staging makes the dialog say the answer is passed on; after Close, the dashboard's card for that build shows \"Answered: “Staging”\" without reopening the dashboard, and the session got Staging as its latest input (screenshot, and the driver's transcript check).",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "Details and Dive in work from the dashboard. Verified in Slack: Details on a card opens the build's Details dialog on top of the dashboard, and Close returns to the dashboard; Dive in opens the session's live conversation on top, and Close returns to the dashboard (screenshots).",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "The command center's checks pass: lint, format, typecheck and tests from check-command-center, with new tests for the dashboard's rendering and for the clicks from it.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 5,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T07:29:14.599Z"
+  "updated_at": "2026-12-14T07:29:14.651Z"
 }
