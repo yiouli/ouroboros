@@ -5,7 +5,7 @@
     "d4e92806-0176-4166-852c-553214ab4caf"
   ],
   "ticket": "GH-63",
-  "stage": "building",
+  "stage": "delivering",
   "requirements": "Problem: `ob context record` checks each `said` quote of the owner against Claude Code's session transcripts. The command center passes the owner's Slack replies into a build's session as program prompts holding the owner's exact words (with a \"Re: your blocker ...\" line first when several blockers are open). The check accepts a program's prompt only in the session running the command, so the project manager, which runs in its own session, can't quote those replies. The check also has a second path, `relayed`, that looks in the command center's relay sessions, which stopped on 23 November; it never matches.\n\nUsers: the project manager (the z-project-manager skill the command center runs after a build), and anyone running `ob context record`.\n\nGoals:\n- A `said` quote is accepted when it is the owner's words in a program prompt of any session of the project that the command center's delivery log (`deliveries` in its `chat.db`) records as the owner's words delivered to that session. The \"Re: your blocker\" line is not the owner's words.\n- Every other program prompt of another session stays refused, including the supervisor's own messages and prompts that copy the owner's words.\n- The relay session test is removed, with the `relayed` and `session` fields of `ob context record` that only it read; the z-project-manager skill gives every owner message as `said`.\n\nOut of scope: changing how the command center passes replies; transcripts from before the command center sent exact words (the \"passing on the owner's words\" prompts); nodes already in the graph with a `relayed` attribute.",
   "designs": [
     {
@@ -95,5 +95,5 @@
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:32:07.330Z"
+  "updated_at": "2026-12-14T19:32:07.364Z"
 }
