@@ -80,10 +80,26 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/61"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Review pull request 61 in yiouli/ouroboros (https://github.com/yiouli/ouroboros/pull/61), which targets dev, and merge it if it is right. In the same reply, say whether two assumptions hold: GH-59-D6 (a supervisor message to a session mid-turn in a terminal goes in without asking you and without stopping the terminal) and GH-59-D7 (SV-R66 covers only the supervisor's own messages; your Slack words fall under CC-41).",
+      "why": "The build is done and proven: idle take-over without asking, the question only for a mid-turn process, the supervisor's own messages between sessions, and honest waiting labels. Merging is the owner's call, and the two assumptions decide how the supervisor treats a busy terminal session. Not proven live: the take-over question in a build's thread or a blocker's dialog, and a supervisor message to a session nothing runs; unit tests cover both.",
+      "question": {
+        "text": "Merge pull request 61 into dev, with GH-59-D6 and GH-59-D7 as they stand?",
+        "options": [
+          "Merge it; both assumptions hold",
+          "Merge it, but change an assumption (say which)",
+          "Don't merge yet (say what to change)"
+        ]
+      },
+      "opened_at": "2026-12-14T03:33:54.798Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T03:31:15.700Z"
+  "updated_at": "2026-12-14T03:33:54.798Z"
 }
