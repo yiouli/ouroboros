@@ -45,7 +45,7 @@
     {
       "id": "C17",
       "text": "No nudge otherwise: with heavy.place local, and separately with OB_REMOTE_ENV=1, the same heavy command runs on its first try with no message.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C18",
@@ -124,5 +124,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T08:11:50.496Z"
+  "updated_at": "2026-12-14T08:11:50.532Z"
 }
