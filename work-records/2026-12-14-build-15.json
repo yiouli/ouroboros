@@ -53,7 +53,7 @@
     {
       "id": "T2",
       "title": "T2 Prompt and eval: the supervisor prompt's rule for build, plain session and asking when unsure, plus send_to_session; eval cases for clear builds, plain operation and investigation, unsure-asks, pass-on, summary-pick and more-info; fix the eval's stale click event. Done when the eval passes 3 of 3 samples and its teeth print FAIL.",
-      "state": "pending"
+      "state": "verifying"
     },
     {
       "id": "T3",
@@ -67,5 +67,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:41:59.534Z"
+  "updated_at": "2026-12-14T09:41:59.674Z"
 }
