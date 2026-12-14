@@ -59,7 +59,7 @@
     {
       "id": "T1",
       "title": "T1 Shared words and detection: src/lib/signed-out/signedOut.ts with the words, plus detectors for a session's authentication_failed message and a writer's 401. transcriptEntries uses the shared words. Done when unit tests show the detectors match only these failures and the mirrored reply carries the shared words.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -98,5 +98,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T01:20:36.964Z"
+  "updated_at": "2026-12-14T01:20:40.266Z"
 }
