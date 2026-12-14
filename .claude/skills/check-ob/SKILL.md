@@ -38,17 +38,14 @@ rebuilt, so run it after the run-ob skill's Build command, to see the bundles st
 
 ## What fails on the trunk today
 
-Checked on this machine on 2026-12-01, before the checks moved to the environment, so a red run of these is not
-your change:
-
-- **Seven tests failed**: in ob-cli, `cli.test.ts` (an `--unconfirmed` design.yaml line in `profile context hello`),
-  `context.test.ts` (`fieldsFor hello` lacks `source_control.commit.types`), `profile-live.test.ts` (migrate
-  leaves schema 3, expected 6) and `queue.test.ts` (no "waiting for a held build" line); in the engine,
-  `context/area`, `context/index` and `context/open`, and `context/repo.test.ts` errors at load because it copies
-  the repo's own `.ouroboros/` profile, which this branch does not track.
-- **The bundle check failed on both bundles in a worktree on this machine** only because of the `node_modules`
-  path esbuild writes into the bundles' comments. In the environment, where `node_modules` sits at `/repo`, both
-  bundle checks pass.
+- **Nothing in CI.** From 2026-12-14 CI's `ob` job passes on `main`: both packages' type checks and tests, the
+  bundles built and run standalone, and the plugin's harness (`tests/ouroboros/run-all.sh`). The skills lint
+  lets `hello/SKILL.md` run to 643 lines, its length then, and every other skill to 500.
+- **In the environment**, three ob-cli tests (in `access-environment.test.ts` and `envd-config.test.ts`) and the
+  engine's `evals-cli.test.ts` fail, and pass on CI: a red run of those alone is the environment, not your change.
+- **The bundle check fails in a worktree on this machine** only because of the `node_modules` path esbuild
+  writes into the bundles' comments. In the environment, where `node_modules` sits at `/repo`, both bundle checks
+  pass.
 
 ## Not checks
 

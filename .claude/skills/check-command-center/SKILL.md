@@ -54,17 +54,9 @@ The package's own `CLAUDE.md` also asks for `pnpm gatecheck check` (the same fou
 
 ## Failing on main today
 
-- **lint**: 9 errors and about a dozen warnings, mostly in tests: `require-await` in
-  `src/server/core/chat/ArchiveClicks.test.ts` and `SessionBrowser.test.ts`, `no-unsafe-assignment` in
-  `SessionRunnerService.test.ts`, `unbound-method` in `SearchDialog.archived.test.tsx`, an unused parameter in
-  `useIsMobile.test.tsx`, and an unused `oxlint-disable` directive in `src/server/core/search-index/SearchIndex.ts`.
-- **format**: 12 files need `oxfmt`, among them `src/server/core/chat/ArchiveClicks.ts`,
-  `src/server/core/events/services/fileWatcher.ts` and two migration `snapshot.json` files.
-- **typecheck**: at commit 8ff7e5af, in the environment, the command center's `tsgo --noEmit` fails with 31
-  errors: implicit `any` parameters in `src/web/app/projects/[projectId]/work/WorkRecordPage.tsx`, `context/AreaPage.tsx`
-  and `context/ContextTab.tsx`, `Property 'context'` and `'work'` missing on the API client in `context/queries.ts`,
-  a parameter property that `erasableSyntaxOnly` refuses in `src/server/core/project-pages/ProjectReader.ts`, and one
-  missing prop in `MobileSidebar.tsx`. The relay package's typecheck passes.
+- **Nothing in CI.** From 2026-12-14 CI's `command-center` job passes lint, format, type check and tests on
+  `main`, and `main` takes no merge until it does. Lint allows the web app's 37 existing warnings
+  (`maxWarnings` in `.oxlintrc.json`) and fails on a 38th.
 - **bundle**: fails in the environment before it compares anything, with `fatal: not a git repository`: the
   image holds no `.git`, and the check lists the web app's inputs with `git ls-files`. On a branch it fails anyway
   until the bundle is rebuilt, which the bundles workflow does after the merge.
