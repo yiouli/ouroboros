@@ -48,7 +48,7 @@
     {
       "id": "T2",
       "title": "Skill ob:z-communication-design (SKILL.md + references visuals.md, design-doc.md, change-doc.md, diagrams.md) and agent ob:design-explainer; lint clean for both (C6).",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -67,5 +67,5 @@
     "criteria": 10,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T08:40:20.970Z"
+  "updated_at": "2026-12-14T08:40:21.005Z"
 }
