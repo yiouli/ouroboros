@@ -116625,8 +116625,8 @@ ${text3}` } }]
       return [workCardMessage(message.card)];
     case "blockers":
       return [blockersMessage(message)];
-    case "overview":
-      return [overviewMessage(message.overview, workspace, message.dashboard === true)];
+    case "dashboard":
+      return [{ text: "Open status dashboard", blocks: [{ type: "actions", elements: [{ type: "button", action_id: ACTION.dashboard, text: { type: "plain_text", text: "Open status dashboard" } }] }] }];
   }
 }
 var LIVE_VIEW = "cc_live";
@@ -116816,14 +116816,14 @@ var threadButton = (at, workspace) => ({
   text: { type: "plain_text", text: "Open thread" },
   url: `${workspace}archives/${at.channel}/p${at.id.replace(".", "")}?thread_ts=${at.id}&cid=${at.channel}`
 });
-function overviewMessage(o, workspace, dashboard = false) {
+function overviewMessage(o, workspace) {
   const counts = `${WORK_STATE.waiting_on_you.mark} *${o.counts.needsYou}* need you     ${WORK_STATE.in_progress.mark} *${o.counts.inProgress}* in progress     ${WORK_STATE.delivered.mark} *${o.counts.delivered}* delivered in the last 24 hours`;
   const blocks = [
     { type: "header", text: { type: "plain_text", text: "Work overview" } },
     { type: "context", elements: [{ type: "mrkdwn", text: when5(o.at) }] },
     { type: "section", text: { type: "mrkdwn", text: counts } }
   ];
-  let room = MAX_BLOCKS - (dashboard ? 5 : 4);
+  let room = MAX_BLOCKS - 4;
   let shown = 0;
   let rows = 0;
   for (const g of o.groups) rows += g.rows.length;
@@ -116843,7 +116843,6 @@ ${escapeMrkdwn(r.progress)} \xB7 moved ${ago(r.movedAt)}` } };
   }
   const more = o.more + rows - shown;
   if (more > 0) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `and ${more} more` }] });
-  if (dashboard) blocks.push({ type: "actions", elements: [{ type: "button", action_id: ACTION.dashboard, text: { type: "plain_text", text: "Open status dashboard" } }] });
   return { text: `Work overview: ${o.counts.needsYou} need you, ${o.counts.inProgress} in progress, ${o.counts.delivered} delivered`, blocks };
 }
 var CATCH_UP_CHARS = 36e3;
@@ -117129,7 +117128,7 @@ var SlackMessenger = class {
     await this.openOverview(reply.overview, String(body.trigger_id ?? ""));
     return void 0;
   }
-  /** Open status dashboard on the morning summary's overview: what `/ob-status` shows, with its note sent to the clicker alone. */
+  /** Open status dashboard, under the morning summary or a supervisor's answer: what `/ob-status` shows, with its note sent to the clicker alone. */
   async onDashboardClicked(handlers, person, channel, triggerId) {
     const reply = handlers.onStatusAsked({ person });
     if ("note" in reply) await this.tellOnly(person, channel, reply.note);
@@ -155497,7 +155496,6 @@ var MACHINE_KEY = "machine";
 var ACTION_TITLE_CHARS = 150;
 var OVERVIEW_ROWS = 20;
 var COUNTED = STAGES.filter((s) => s !== "delivered" && s !== "abandoned");
-var shownOverview = (o) => JSON.stringify({ ...o, at: 0 });
 var progressOf = (w) => {
   const total = COUNTED.length - 1 + Math.max(1, w.tasks.length);
   const stage = w.stage === "abandoned" ? w.reached : w.stage;
@@ -155749,13 +155747,12 @@ var Reports = class {
   }
   /**
    * The owner's answer to one of the build's blockers changed: redraws every place that shows its
-   * blockers now, its status message, its blockers reply and the overview.
+   * blockers now, its status message and its blockers reply.
    */
   async answerChanged(key) {
     const all9 = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
     await this.refreshCards(all9, this.now());
     await this.refreshReplies(all9, key);
-    await this.refreshOverview();
   }
   /** Edits each halted build's open blockers reply, or only `only`'s, when what it lists changed. */
   async refreshReplies(all9, only) {
@@ -155991,7 +155988,6 @@ var Reports = class {
     for (const h of halts2) await this.halt(h.key, h.at, all9, now);
     await this.refreshCards(all9, now);
     await this.refreshReplies(all9);
-    await this.refreshOverview();
     await this.sendWritten(all9, now);
     await this.sendCheckFailures(all9, now);
     await this.sendSummaries(now);
@@ -156163,28 +156159,6 @@ var Reports = class {
         this.deps.log(`[Supervisor] a build's root is gone in Slack; posting a new one`);
         if (inProgress(w)) await this.threadOf(row.work_key, all9, now);
       }
-    }
-  }
-  /**
-   * After each snapshot, edits the overview in the owner's direct messages when what it shows
-   * changed (GH-1116). An overview Slack says is gone is forgotten.
-   */
-  async refreshOverview() {
-    const { db } = this.deps;
-    const [row] = db.openSent("overview");
-    const overview = row === void 0 ? null : this.overview();
-    if (row === void 0 || overview === null) return;
-    const text3 = shownOverview(overview);
-    if (text3 === row.text) return;
-    try {
-      await this.deps.messenger.update(
-        { channel: row.channel, id: row.ts },
-        { kind: "overview", overview }
-      );
-      db.setSentText(row.id, text3);
-    } catch (error64) {
-      if (error64 instanceof MessengerError && error64.kind === "gone") db.forgetSent(row.id);
-      else this.deps.log(`[Supervisor] couldn't edit the overview: ${errorText(error64)}`);
     }
   }
   /**
@@ -156481,8 +156455,7 @@ var Reports = class {
       }
       if (!await this.deliver(text3, [{ workKey: MACHINE_KEY, kind: "summary" }], [row.id], now))
         return;
-      const overview = this.overview();
-      if (overview !== null) await this.send({ kind: "overview", overview, dashboard: true });
+      await this.send({ kind: "dashboard" });
     }
   }
   /**
@@ -156914,35 +156887,15 @@ ${ASK_TAIL}`;
     return true;
   }
   /**
-   * The overview of all work, in the owner's direct messages: at the top level, or under `root`
-   * when it answers a message there. False before the first snapshot. Only the newest overview
-   * stays: the one before is deleted, and the reports edit the new one as work moves (GH-1116).
+   * The Open status dashboard button, in the owner's direct messages: at the top level, or under
+   * `root` when it answers a message there. A click opens the live overview in a modal.
    */
-  async postOverview(root) {
-    const overview = this.deps.overview?.() ?? null;
-    if (overview === null) return false;
-    const { db, messenger } = this.deps;
-    const earlier = db.openSent("overview");
-    const channel = (await messenger.ownerDm()).id;
-    const at = await messenger.post(root === void 0 ? { channel } : { channel, root }, {
-      kind: "overview",
-      overview
-    });
-    db.addSent({
-      workKey: MACHINE_KEY2,
-      kind: "overview",
-      channel: at.channel,
-      ts: at.id,
-      ...root === void 0 ? {} : { threadTs: root },
-      sentAt: this.now(),
-      text: shownOverview(overview)
+  async postDashboard(root) {
+    const channel = (await this.deps.messenger.ownerDm()).id;
+    await this.deps.messenger.post(root === void 0 ? { channel } : { channel, root }, {
+      kind: "dashboard"
     });
     if (root !== void 0) this.postedIn.add(root);
-    for (const row of earlier) {
-      await messenger.delete({ channel: row.channel, id: row.ts });
-      db.forgetSent(row.id);
-    }
-    return true;
   }
   /** A build's status card, as a supervisor agent's show_status posts it in the thread `root`. */
   async postCard(root, card) {
@@ -157409,11 +157362,12 @@ var TOOLS = [
   },
   {
     name: "show_overview",
-    description: "Post the overview of all work in this thread: what needs the owner, what is in progress and what was delivered. Use it when the owner asks how the work is going as a whole.",
+    description: "Post the Open status dashboard button in this thread. A click opens the live overview of all work: what needs the owner, what is in progress and what was delivered. Use it when the owner asks how the work is going as a whole.",
     args: external_exports.object({}),
-    run: async (deps, root) => await deps.owner.postOverview(root) ? ok("posted") : refused(
-      "The overview isn't ready yet: the supervisor has taken no snapshot since it started."
-    )
+    run: async (deps, root) => {
+      await deps.owner.postDashboard(root);
+      return ok("posted");
+    }
   },
   {
     name: "show_status",
@@ -158400,7 +158354,7 @@ var SupervisorDb = class _SupervisorDb {
   }
 };
 var retireEarlierRows = (db) => {
-  db.exec("UPDATE sent SET open = 0 WHERE kind IN ('needs_you', 'moved') AND open = 1");
+  db.exec("UPDATE sent SET open = 0 WHERE kind IN ('needs_you', 'moved', 'overview') AND open = 1");
   db.exec(
     "DELETE FROM outbox WHERE kind IN ('needs_you', 'line', 'check_answer', 'written', 'summary')"
   );
@@ -160196,7 +160150,6 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
         await runner.start({ dir: dir3, sessionId, firstMessage, origin: "chat" });
         return { sessionId };
       },
-      overview: () => summaries.overview(),
       answerChanged: (key) => summaries.answerChanged(key)
     });
     {
