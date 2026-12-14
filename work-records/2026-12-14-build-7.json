@@ -48,7 +48,7 @@
     {
       "id": "T2",
       "title": "T2 record.mjs writes an animated PNG of snapped screens without ffmpeg; proven by C3",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -72,5 +72,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T08:07:25.912Z"
+  "updated_at": "2026-12-14T08:07:25.975Z"
 }
