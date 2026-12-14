@@ -48,7 +48,7 @@
     {
       "id": "T1",
       "title": "T1 Hook and profile setting: add `hosted.commands` to the schema, reword `queue.commands`, and make the queue hook refuse a hosted command on this machine (outside a container) naming the skill. Done when queue-hook unit tests for refusal, the container skip and the queue path pass in the ob service, having failed first.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -93,5 +93,5 @@
     "criteria": 6,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T04:59:13.668Z"
+  "updated_at": "2026-12-14T04:59:13.842Z"
 }
