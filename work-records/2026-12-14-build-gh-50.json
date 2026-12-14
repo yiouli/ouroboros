@@ -52,7 +52,7 @@
     {
       "id": "C16",
       "text": "check-command-center passes on the branch and again on main after the merge: lint, format check, typecheck and unit tests.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -107,5 +107,5 @@
     "criteria": 16,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T17:42:32.084Z"
+  "updated_at": "2026-12-14T17:47:54.031Z"
 }
