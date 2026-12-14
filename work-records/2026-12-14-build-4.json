@@ -53,7 +53,7 @@
     {
       "id": "T1",
       "title": "T-render: ob-cli renders templates. In skills.ts, sync reads .ouroboros/skills/<name>/SKILL.md, fills {{profile:<path>}}, refuses unknown, non-scalar and personal paths, puts the facts header on sliced skills, and makes a template from the current file for each generated skill that has none. `ob profile set` re-renders every skill. Done when new unit tests for rendering, refusal, migration and byte-identical first render pass.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -82,5 +82,5 @@
     "criteria": 14,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T00:57:42.351Z"
+  "updated_at": "2026-12-14T00:57:45.030Z"
 }
