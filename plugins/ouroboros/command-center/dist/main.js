@@ -117106,7 +117106,7 @@ var SlackMessenger = class {
       if (GONE.has(slackCode(error64)) || slackCode(error64) === "thread_not_found") return [];
       throw error64;
     }
-    return messages.map((m) => ({ at: { channel: thread.channel, id: m.ts }, byBot: m.botId !== void 0 || m.user === this.botUserId }));
+    return messages.map((m) => ({ at: { channel: thread.channel, id: m.ts }, byBot: m.botId !== void 0 || m.user === this.botUserId, text: slackToPlain(m.text, this.botUserId) }));
   }
   async markUndelivered(at, thread, reason) {
     if (at.channel === LIVE) return this.liveMark(at, `:x: Not delivered: ${escapeMrkdwn(reason)}`);
@@ -157664,6 +157664,15 @@ ${quoted2}`,
     );
     return sessionId;
   }
+  /**
+   * Every post in the thread `root` as Slack holds it, the root first: the owner's and the
+   * supervisor's, including what the command center posted there without telling the agent.
+   */
+  async thread(root) {
+    const channel = (await this.deps.messenger.ownerDm()).id;
+    const messages = await this.deps.messenger.replies({ channel, root });
+    return messages.map((m) => ({ from: m.byBot ? "supervisor" : "owner", text: m.text }));
+  }
   /** Posts under `root` a Dive in button that opens the live conversation of the session working on `piece`. */
   async offerDive(sessionId, piece, root) {
     await this.post(`Dive in to talk with the session working on ${dmNameOf(piece)}.`, root, [
@@ -158149,12 +158158,20 @@ var TOOLS = [
     }
   },
   {
+    name: "read_thread",
+    description: "Read this whole thread as Slack holds it, the root first: every post by the owner and by the supervisor, including what the command center posted here without telling you, such as a build's answer. Read it before writing a build's brief.",
+    args: external_exports.object({}),
+    run: async (deps, root) => ok(await deps.owner.thread(root))
+  },
+  {
     name: "start_session",
     description: "Start a new Claude Code session in a project, and post that it started with Dive in. kind build runs /ob:build with the task: for any work that changes a project's files, such as a feature, a fix or a design to build. kind session starts a plain session with the task as its first message: only for work that is clearly not a build, such as an investigation or an operation on this machine. When you can't tell which, ask the owner with ask_choice and start nothing. Ask which project with ask_choice when the owner named none.",
     args: external_exports.object({
       project: external_exports.string().describe("The project's name from list_projects"),
       kind: external_exports.enum(["build", "session"]).describe("build for work that changes a project's files; session for other work"),
-      task: external_exports.string().describe("The work to do: the owner's task, in their words")
+      task: external_exports.string().describe(
+        "The session's brief, standing alone, written from the whole thread: the goal; the owner's request quoted in their words; what was found or proposed; each question the owner answered with the answer beside it; what was decided and what is open; every ticket, name, file and link mentioned. Never the owner's last message alone."
+      )
     }),
     run: async (deps, root, a) => {
       const project3 = String(a["project"]);
@@ -161107,7 +161124,8 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
       setThreadStatus: dmMessenger.setThreadStatus.bind(dmMessenger),
       update: dmMessenger.update.bind(dmMessenger),
       markReceived: dmMessenger.markReceived.bind(dmMessenger),
-      dmHistory: dmMessenger.dmHistory.bind(dmMessenger)
+      dmHistory: dmMessenger.dmHistory.bind(dmMessenger),
+      replies: dmMessenger.replies.bind(dmMessenger)
     };
     const peers = (sessionId, text3) => sendToPeer(
       {
