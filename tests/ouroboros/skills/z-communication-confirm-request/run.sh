@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # z-communication-confirm-request records a feature's requirements from the owner's quoted words in the
-# context graph: it picks the area, records the words (typed, or relayed) with the requirements and the
+# context graph: it picks the area, records the words (typed, or passed on from Slack) with the requirements and the
 # decision of what moved in one ob context record, records each default as the agent's decision with a
 # question, and supersedes the default with the owner's reply. A change records no requirements. /ob:build makes the design
 # branch and its worktree before the step writes, and hands the area and row ids to the design step.
@@ -15,13 +15,13 @@ B="$SKILLS/build/SKILL.md"
 . "$HERE/../../lib/rules.sh"
 fails=0
 rules_suite confirm-request "$S" "ob context record confirm.json" \
-  "\`said\` holds their words exactly as typed" "give them as \`relayed\` instead" \
+  "\`said\` holds their words exactly as typed" "a Slack message the command center passed into" \
   "\`record\` refuses them unless a session of the project holds them word for word" \
   "ob context context \"<what the message is about>\"" "a folder under the docs directory named from the request" \
   "ob context export --area <area>" "Decided by the agent on <date>; nobody reviewed it." "then the question the message asks the owner" \
   "Link each one \`RESTS_ON\` the owner's words it comes from" \
   "owner's decision that \`SUPERSEDES\` it" "\"Decided by the owner on <date>.\"" \
-  "When \`record\` refuses both" "Tell \`/ob:build\` the message, the comment's link, the rows and \`designGaps\`" \
+  "When \`record\` refuses them" "Tell \`/ob:build\` the message, the comment's link, the rows and \`designGaps\`" \
   "A requirement keeps its id beside what it says" "run \`ob context get <row>\`" \
   "A later message is one line per requirement that moved, with none of a new request's parts" || fails=$((fails + 1))
 J="$SKILLS/z-communication-confirm-request/references/job.md"
