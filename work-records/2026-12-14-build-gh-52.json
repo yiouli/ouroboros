@@ -32,7 +32,7 @@
     {
       "id": "C4",
       "text": "C4: A save never overwrites results already in GitHub and never uploads a repo checkout. Verify: the save's test pushes to a local bare repo; saving a case folder holding repo/ and out.tgz commits neither, and saving a second run leaves the first run's files byte-identical.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -63,5 +63,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T01:06:59.625Z"
+  "updated_at": "2026-12-14T01:06:59.651Z"
 }
