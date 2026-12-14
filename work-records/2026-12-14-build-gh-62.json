@@ -22,7 +22,7 @@
     {
       "id": "C2",
       "text": "When a lookup reaches a replaced decision by walking from a match (requirement CHK-R RESTS_ON decision CHK-1, which CHK-2 replaces), the entry for CHK-1 under '# Above' carries the same line with CHK-2's text. Verified by a second case in the same live test, failing before the change.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -48,5 +48,5 @@
     "criteria": 4,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T04:20:16.774Z"
+  "updated_at": "2026-12-14T04:20:19.296Z"
 }
