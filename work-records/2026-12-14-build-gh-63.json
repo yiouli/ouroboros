@@ -37,7 +37,7 @@
     {
       "id": "C10",
       "text": "ob's checks pass: check-ob's typecheck and bundle check pass, and its test suites show no failure beyond those check-ob lists as failing on the trunk.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -63,5 +63,5 @@
     "criteria": 10,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T04:38:51.391Z"
+  "updated_at": "2026-12-14T04:38:51.416Z"
 }
