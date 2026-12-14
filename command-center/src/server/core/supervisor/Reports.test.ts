@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { MessengerError } from "@pixie/command-center-relay";
+import { MessengerError, type WorkCard } from "@pixie/command-center-relay";
 import { FakeMessenger } from "@pixie/command-center-relay/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WriterInput, WriterOutput } from "./ai.ts";
@@ -1109,7 +1109,10 @@ describe("the work overview (quiet-slack design)", () => {
     expect(o?.counts).toEqual({ needsYou: 1, inProgress: 3, delivered: 1 });
     expect(o?.more).toBe(0);
     expect(
-      o?.groups.map((g) => [g.project, g.rows.map((r) => [r.name, r.state, r.progress])]),
+      o?.groups.map((g) => [
+        g.project,
+        g.builds.map(({ row: r }) => [r.name, r.state, r.progress]),
+      ]),
     ).toEqual([
       [
         "app",
@@ -1122,11 +1125,47 @@ describe("the work overview (quiet-slack design)", () => {
       ["ouroboros", [["Supervisor build", "in_progress", "Building"]]],
     ]);
     // Open thread leads to the build's status message; a build without one gets no button.
-    expect(o?.groups[0]?.rows[0]).toMatchObject({
+    expect(o?.groups[0]?.builds[0]?.row).toMatchObject({
       thread: { channel: "DOWNER", id: "1800000000.000100" },
       movedAt: T0 - 5 * MINUTE,
     });
-    expect(o?.groups[0]?.rows[1]?.thread).toBeNull();
+    expect(o?.groups[0]?.builds[1]?.row.thread).toBeNull();
+  });
+
+  it("carries each build's status message as it shows, and none for a build without one", () => {
+    const w = setup();
+    const old = { updatedAt: T0 - 3 * HOUR, ticketView: null };
+    const works = [
+      work({ id: "w1", ticket: "GH-1", sessions: [], blockers: [access], ...old }),
+      work({ id: "w2", ticket: "GH-2", sessions: [], stage: "designing", ...old }),
+    ];
+    const card: WorkCard = {
+      workKey: "work:w1",
+      state: "waiting_on_you",
+      name: "GH-1",
+      title: null,
+      link: null,
+      stage: "Building",
+      progress: { done: 4, total: 5 },
+      actions: [],
+      pullRequests: [],
+      latest: null,
+      dive: null,
+    };
+    w.db.addSent({
+      workKey: "work:w1",
+      kind: "root",
+      channel: "DOWNER",
+      ts: "1800000000.000100",
+      sentAt: T0,
+      text: JSON.stringify(card),
+    });
+    w.db.saveSnapshot(snap(T0, [], works), () => T0);
+    const builds = w.reports.overview()?.groups.flatMap((g) => g.builds);
+    expect(builds?.map((b) => [b.row.name, b.card])).toEqual([
+      ["GH-1", card],
+      ["GH-2", null],
+    ]);
   });
 
   it("shows 20 rows and counts the rest", () => {
@@ -1136,7 +1175,7 @@ describe("the work overview (quiet-slack design)", () => {
     );
     w.db.saveSnapshot(snap(T0, [], works), () => T0);
     const o = w.reports.overview();
-    expect(o?.groups.flatMap((g) => g.rows)).toHaveLength(20);
+    expect(o?.groups.flatMap((g) => g.builds)).toHaveLength(20);
     expect(o?.more).toBe(3);
   });
 });

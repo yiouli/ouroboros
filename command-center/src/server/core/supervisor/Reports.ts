@@ -255,6 +255,8 @@ const shownCardSchema = z.object({
   actions: z.array(z.custom<CardAction>()),
   dive: z.custom<DiveTarget>().nullable(),
 });
+/** A status message's whole card, as the dashboard shows it. */
+const storedCardSchema = z.custom<WorkCard>((v) => shownCardSchema.safeParse(v).success);
 
 const parseRow = <T>(json: string, schema: z.ZodType<T>): T | null => {
   try {
@@ -578,10 +580,13 @@ export class Reports {
     rows.sort(byOverviewOrder);
     const shown = rows.slice(0, OVERVIEW_ROWS);
     const groups: Overview["groups"] = [];
+    const roots = db.roots();
     for (const { project, ...row } of shown) {
+      const root = row.thread === null ? undefined : roots.find((r) => r.ts === row.thread?.id);
+      const build = { row, card: parseRow(root?.text ?? "", storedCardSchema) };
       const group = groups.find((g) => g.project === project);
-      if (group === undefined) groups.push({ project, rows: [row] });
-      else group.rows.push(row);
+      if (group === undefined) groups.push({ project, builds: [build] });
+      else group.builds.push(build);
     }
     const delivered = new Set(
       db
