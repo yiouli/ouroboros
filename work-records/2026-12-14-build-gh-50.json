@@ -55,7 +55,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 Shared words and detection: src/lib/signed-out/signedOut.ts with the words, plus detectors for a session's authentication_failed message and a writer's 401. transcriptEntries uses the shared words. Done when unit tests show the detectors match only these failures and the mirrored reply carries the shared words.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 SignIn in the supervisor: the signed-out and works-again direct messages, one per lapse and kept across a restart, the probe while signed out, and the supervisor message to each session that missed a message. Wired into ChatBridge and Ai, with the supervisor agent's thread reply using the shared words. Done when SignIn's unit tests pass and check-command-center passes.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 Web app: the failed turn shows the shared words. Done when a component test shows them.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "T4 Verify end to end in the test copy on Pixie, with a claude wrapper that refuses the sign-in while a flag file exists, against every whole-build criterion. Open the PR with its proof.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [
     {
@@ -75,7 +96,7 @@
   ],
   "issued": {
     "criteria": 8,
-    "tasks": 0
+    "tasks": 4
   },
-  "updated_at": "2026-12-14T01:20:23.585Z"
+  "updated_at": "2026-12-14T01:20:26.072Z"
 }
