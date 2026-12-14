@@ -31,7 +31,7 @@
     {
       "id": "C4",
       "text": "A wrong code gets a fresh ticket in the same thread. Verified as the test user: reply `000000` in the open thread. The bot answers in that thread that the code was not accepted, with a new `/slackauthticket <ticket>`, and posts no new top-level message.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -72,5 +72,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:17:25.996Z"
+  "updated_at": "2026-12-14T09:17:26.114Z"
 }
