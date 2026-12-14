@@ -54,7 +54,7 @@
     {
       "id": "T6",
       "title": "Verify end to end and open the pull request: run ob context record for real in the ob service, run check-ob, open the PR with a Proof section, merge, re-run the checks on main.",
-      "state": "pending"
+      "state": "building"
     }
   ],
   "prs": [],
@@ -63,5 +63,5 @@
     "criteria": 10,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T04:38:51.443Z"
+  "updated_at": "2026-12-14T04:38:51.469Z"
 }
