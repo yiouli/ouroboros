@@ -21,7 +21,7 @@
     {
       "id": "C7",
       "text": "The fixes are each a test or lint brought in line with the code, not a check weakened: the lint still catches its 24 broken plugin copies (`lint-skills.sh --teeth` prints all 24 caught, in the ob job's log), and the ob job fails when a type error is added to ob-cli (the teeth run's Type check step fails with TS2322).",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C8",
@@ -69,5 +69,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:21:57.707Z"
+  "updated_at": "2026-12-14T01:22:18.987Z"
 }
