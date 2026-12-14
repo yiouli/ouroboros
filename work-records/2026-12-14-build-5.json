@@ -20,7 +20,7 @@
     {
       "id": "C12",
       "text": "ob's queue is gone: in a run-ob session, `ob queue status` prints ob's usage error, `ob help` lists no `queue` command, the command center answers GET /api/queue with 404, and a v8 profile holding queue.commands loads as v9 without it.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C13",
@@ -126,5 +126,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T08:23:12.217Z"
+  "updated_at": "2026-12-14T08:23:12.243Z"
 }
