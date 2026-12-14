@@ -41,7 +41,7 @@
     {
       "id": "C20",
       "text": "/ob:hello and its gap mode write templates, not rendered files: every place in the hello skill, its references and the onboard-lane agent that tells a writer where a generated skill goes names `.ouroboros/skills/<name>/SKILL.md` and the `{{profile:<path>}}` placeholder, and none still tells it to write `.claude/skills/<name>/SKILL.md`. Verified by a grep of plugins/ouroboros for `.claude/skills/<` shown in the PR, each remaining hit read and explained.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C21",
@@ -84,5 +84,5 @@
     "criteria": 21,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:32:53.639Z"
+  "updated_at": "2026-12-14T01:32:53.802Z"
 }
