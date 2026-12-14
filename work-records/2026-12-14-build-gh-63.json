@@ -64,7 +64,7 @@
     {
       "id": "T9",
       "title": "Eval: the reply scenario names the build's session",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T10",
@@ -95,5 +95,5 @@
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:08:23.749Z"
+  "updated_at": "2026-12-14T19:08:23.774Z"
 }
