@@ -58,7 +58,7 @@
     {
       "id": "T3",
       "title": "T3 Deliver: one pull request with a Proof section, merged after CI passes, then the checks again on main.",
-      "state": "verifying"
+      "state": "done"
     }
   ],
   "prs": [
@@ -69,5 +69,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T10:16:36.251Z"
+  "updated_at": "2026-12-14T10:16:36.351Z"
 }
