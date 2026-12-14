@@ -63,7 +63,7 @@ export class AppSettingsLogin {
       const ticket = await this.ticket();
       const thread = await this.deps.post(
         `This machine's Slack app settings couldn't be updated: the Slack CLI's login on ${this.deps.machine} has lapsed, so \`${this.command}\` isn't in Slack yet. ` +
-          `Send \`/slackauthticket ${ticket}\` in any Slack message box, then reply in this thread with the code Slack sends back.`,
+          `Send \`/slackauthticket ${ticket}\` in any Slack message box and confirm it, then reply in this thread with the code Slack shows you.`,
       );
       this.save({ manifest_sha256: this.hash, thread, ticket });
     });
@@ -87,7 +87,7 @@ export class AppSettingsLogin {
         const ticket = await this.ticket();
         this.save({ ...asked, ticket });
         const why = err instanceof SetupFailure && err.code === "ticket_invalid" ? "That code wasn't accepted, or its ticket expired." : `The login failed: ${quote(errorText(err))}`;
-        await this.deps.post(`${why} Send \`/slackauthticket ${ticket}\` in any Slack message box, then reply here with the new code.`, asked.thread);
+        await this.deps.post(`${why} Send \`/slackauthticket ${ticket}\` in any Slack message box and confirm it, then reply here with the new code.`, asked.thread);
         return;
       }
       const appId = this.waitingApp();
