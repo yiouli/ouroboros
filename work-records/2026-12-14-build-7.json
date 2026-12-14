@@ -63,7 +63,7 @@
     {
       "id": "T5",
       "title": "T5 Open the PR with the Proof section, merge, re-check on main",
-      "state": "pending"
+      "state": "building"
     }
   ],
   "prs": [
@@ -74,5 +74,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T08:21:23.802Z"
+  "updated_at": "2026-12-14T08:21:23.832Z"
 }
