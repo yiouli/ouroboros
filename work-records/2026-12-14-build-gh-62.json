@@ -32,7 +32,7 @@
     {
       "id": "C4",
       "text": "check-ob's typecheck passes for @pixie/ouroboros-engine, and its test command shows no failing engine test beyond the ones check-ob lists as already failing on the trunk.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -48,5 +48,5 @@
     "criteria": 4,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T04:20:19.730Z"
+  "updated_at": "2026-12-14T04:20:22.235Z"
 }
