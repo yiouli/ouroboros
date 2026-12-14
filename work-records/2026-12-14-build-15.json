@@ -44,12 +44,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 Code: start_session takes a required kind (build runs /ob:build, session runs the task alone); send_to_session delivers the supervisor's message for the owner through deliver; unit tests for both. Done when the supervisor's unit tests, lint, format and type check pass.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 Prompt and eval: the supervisor prompt's rule for build, plain session and asking when unsure, plus send_to_session; eval cases for clear builds, plain operation and investigation, unsure-asks, pass-on, summary-pick and more-info; fix the eval's stale click event. Done when the eval passes 3 of 3 samples and its teeth print FAIL.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 Deliver: one pull request with a Proof section, merged after CI passes, then the checks again on main.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 6,
-    "tasks": 0
+    "tasks": 3
   },
-  "updated_at": "2026-12-14T09:41:57.018Z"
+  "updated_at": "2026-12-14T09:41:57.139Z"
 }
