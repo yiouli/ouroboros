@@ -32,7 +32,7 @@
     {
       "id": "C13",
       "text": "In the same environment, a real AskUserQuestion left unanswered for 90 seconds while the plugin's hook polls keeps the session at needs_approval with the question still pending in the web app. Answering it in the web app lets the session finish. The command center's test suite has no new failures against trunk.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C14",
@@ -55,5 +55,5 @@
     "criteria": 14,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T21:21:35.782Z"
+  "updated_at": "2026-12-14T21:21:35.936Z"
 }
