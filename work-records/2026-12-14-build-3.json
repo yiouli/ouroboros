@@ -53,7 +53,7 @@
     {
       "id": "T1",
       "title": "T1 CI and deploy workflows: ci.yml runs four jobs on every PR and push to main with the bundle build step; bundles.yml deploys on ci's success on main. Done when this build's PR runs all four jobs (red where the trunk is red).",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -87,5 +87,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T00:57:02.293Z"
+  "updated_at": "2026-12-14T00:57:06.405Z"
 }
