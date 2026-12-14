@@ -44,14 +44,16 @@ stage "$APP" yes; restart
 wait_asks "$LOGIN_ASK" 1
 read -r ROOT TICKET <<< "$(asks "$LOGIN_ASK")"
 [ "$TICKET" != - ] || fail "the copy's message names no /slackauthticket ticket"
+[ "$(asks "within about 10 minutes" | wc -l)" -eq 1 ] || fail "the copy's message doesn't say the ticket lasts about 10 minutes"
 echo "lapsed login: one message ($ROOT) with /slackauthticket ${TICKET:0:8}…"
 # 2. Restarts and retries post nothing more.
 restart; sleep 20; restart; sleep 20
 wait_asks "$LOGIN_ASK" 1
 echo "two restarts: still one message"
 # 3. The test user replies a wrong code, then the right one, in its thread.
-node .claude/skills/run-command-center/app-settings.mjs "$TEAM" "$DM" "$STATE" "$CHANNEL_KIND" "$SHOTS" "$ROOT" | tee "$SHOTS/app-settings.log"
-grep -q '^pushed ' "$SHOTS/app-settings.log" || fail "the app settings step in Slack failed (above)"
+slack_user() { node .claude/skills/run-command-center/app-settings.mjs "$TEAM" "$DM" "$STATE" "$CHANNEL_KIND" "$SHOTS" "$@"; }
+slack_user slack-app-settings-thread login "$ROOT" wrong-first | tee "$SHOTS/app-settings.log"
+grep -q '^signed in Signed in. Pushed the app settings' "$SHOTS/app-settings.log" || fail "the app settings step in Slack failed (above)"
 COMMAND=$(grep -oE '/ob-status[a-z0-9_-]*' "$SHOTS/app-settings.log" | head -1)
 wait_asks "$LOGIN_ASK" 1
 pushed=$(cc bash -c "$COPY"'
@@ -80,4 +82,17 @@ last=$(cc sh -c 'curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" "https://sl
   node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log((j.messages??[]).filter((m)=>m.bot_id).at(-1)?.text ?? "")')
 case "$last" in "Signed in. Pushed the app settings"*) ;; *) fail "the login's thread ends with another bot reply: $last" ;; esac
 echo "the login's thread: the supervisor answered none of its replies"
+# 7. A new message asking for a ticket gets one from the supervisor, whose thread then takes the code.
+ASK_TEXT="the slack login link expired, can I get a new slackticket"
+slack_user slack-app-settings-ask-supervisor say "$ASK_TEXT" > /dev/null || fail "the test user could not send a direct message"
+said_ts=""
+for _ in $(seq 1 15); do
+  said_ts=$(cc sh -c 'curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" "https://slack.com/api/conversations.history?channel=$1&oldest=$2&limit=50"' _ "$DM" "$SINCE" 2>/dev/null |
+    node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log((j.messages??[]).find((m)=>!m.bot_id && m.text===process.argv[1])?.ts ?? "")' "$ASK_TEXT")
+  [ -n "$said_ts" ] && break; sleep 2
+done
+[ -n "$said_ts" ] || fail "the test user's message asking for a ticket is not in the direct messages"
+slack_user slack-app-settings-supervisor login "$said_ts" | tee "$SHOTS/app-settings-supervisor.log"
+grep -q '^signed in Signed in. Pushed the app settings' "$SHOTS/app-settings-supervisor.log" || fail "the supervisor's ticket did not sign in and push (above)"
+echo "asking in a new message: the supervisor gave a ticket, and its code signed in and pushed"
 echo "run-command-center: app settings driven; screenshots in $SHOTS"
