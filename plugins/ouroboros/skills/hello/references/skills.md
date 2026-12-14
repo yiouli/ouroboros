@@ -1,11 +1,12 @@
 # The generated skills
 
-What each skill `/ob:hello` writes holds. They all live at the repo root, `.claude/skills/<name>/`, so every
-session in the repo loads them; the unit is in the name.
+What each skill `/ob:hello` writes holds. Each one is written as a template, `.ouroboros/skills/<name>/SKILL.md`,
+and ob renders it to the repo root, `.claude/skills/<name>/SKILL.md`, so every session in the repo loads it;
+the unit is in the name. Both are committed.
 
 | Skill | Written by | From the profile slice | Procedure |
 | --- | --- | --- | --- |
-| `check-<unit>` | the unit's lane | none: the lane writes the whole file | Each check that does not run the unit: its whole command, its one-file form, where it runs, how long it takes, what a failure looks like |
+| `check-<unit>` | the unit's lane | none: the template is the whole skill | Each check that does not run the unit: its whole command, its one-file form, where it runs, how long it takes, what a failure looks like |
 | `run-<unit>` | the unit's lane | `units.<unit>.run` | Launch, drive with the committed driver, stop |
 | `deploy-<unit>` | the unit's lane | `units.<unit>.deploy.check` | How a merged change ships, and how to read what each environment runs |
 | `observe-<unit>` | the unit's lane | `units.<unit>.observe` | How to read each signal, with the filters that help |
@@ -13,38 +14,62 @@ session in the repo loads them; the unit is in the name.
 | `tickets` | the main session | `tickets.adapter` | How the team references, labels and templates issues; the no-ticket fallback |
 | `docs` | the main session | `docs.check` | Where the team's documents live, how to read and share one |
 
-## A skill's file
+## A skill's template
 
-The profile holds the facts and the skill holds the procedure. Every skill but `check-<unit>` has three
-parts:
+The profile holds the facts and the template holds the procedure. **A template never copies a profile
+value: it names it** as `{{profile:<path>}}`, such as `{{profile:source_control.trunk}}` or
+`{{profile:units.api.run.launch}}`, and ob fills it in when it renders. So when a value changes, ob renders
+the skills again and nobody edits them. A template is frontmatter (`name` and a `description` with the
+verbs an agent would type, such as "run", "start", "screenshot", "test", "deploy") and the procedure:
 
 ```markdown
 ---
-name: run-api                                   ← frontmatter: generated for a new file, kept after
+name: run-api
+description: Launch and drive api … Use when …
+---
+
+## Run (agent path)
+
+Run the Launch command above, then the driver, from the worktree root. Pull requests target
+{{profile:source_control.trunk}}.
+
+## Gotchas
+## Troubleshooting
+```
+
+Every skill but `check-<unit>` renders with a generated block over the template's body, which the profile
+slice fills and every render rewrites:
+
+```markdown
+---
+name: run-api
 description: Launch and drive api … Use when …
 ---
 <!-- ob:generated from .ouroboros/profile.yaml units.api.run; ob skills sync rewrites this block -->
-| Fact | Value |                                  ← generated from the profile slice, rewritten by
-| --- | --- |                                       ob skills sync and every ob profile set of it
+| Fact | Value |
+| --- | --- |
 | Launch | `docker compose up -d api` |
 | Driver | `bash .claude/skills/run-api/drive.sh` |
 <!-- ob:end generated -->
 
-## Run (agent path)                             ← the procedure: written once in the sitting, then
-## Gotchas                                         kept by people and agents; sync never touches it
-## Troubleshooting
+## Run (agent path)
+…
 ```
 
-**Write a new skill without the markers**: its frontmatter (`name` and a `description` with the verbs an
-agent would type, such as "run", "start", "screenshot", "test", "deploy") and its procedure. When the main
-session runs `ob skills sync`, the file is adopted: the generated block goes on top, and your description
-and procedure are kept as written. **An existing skill is refined, never rewritten**: check its claims,
-fix what's wrong and add what's missing below its end marker; never edit the frontmatter or the marked
-block, which sync owns. A file whose markers are damaged is refused by sync; report it in `open`.
+`check-<unit>` renders as its whole template. **ob renders** on `ob skills sync`, after every `ob profile set`,
+and after an agent edits a template or the profile with Claude Code's edit tools. A placeholder that names a
+value the profile doesn't set, more than one value, or a personal setting is refused: the skill keeps its old
+text, and the refusal names the placeholder.
 
-**The procedure never restates a fact** the header already holds: it refers to it ("the Launch command
-above"), so a later `ob profile set` can't leave the two disagreeing. It holds what the facts don't: the
-order of steps, what each step's output looks like, the gotchas you hit.
+**Write each skill's template**, never the rendered file: ob refuses an edit of `.claude/skills/<name>/SKILL.md`
+whose template exists. **An existing skill is refined, never rewritten**: check its template's claims, fix
+what's wrong and add what's missing. A skill set up before templates has none: `ob skills sync` makes one from
+the rendered file, without its generated block. Only `SKILL.md` has a template; a driver and its helpers sit in
+the rendered skill's folder, `.claude/skills/<name>/`, and are edited there.
+
+**The procedure never restates a fact** the generated block holds: it refers to it ("the Launch command
+above"). A profile value the procedure needs elsewhere goes in as a placeholder. It holds what the facts
+don't: the order of steps, what each step's output looks like, the gotchas you hit.
 
 ## The `run-` skill
 
@@ -89,8 +114,9 @@ in `$TMPDIR/run-web-shots/`. Read them.
 
 ## The `check-` skill
 
-One file per unit, written whole by its lane: frontmatter and body, with no generated block. The profile
-holds none of it, and `ob skills sync` never touches it, so people and agents edit it like any other file.
+One template per unit, written whole by its lane: frontmatter and body, rendered with no generated block.
+The profile holds none of it, but the template still names a profile value it mentions, such as the trunk,
+with a placeholder.
 It describes every check of the unit that does not run the unit (`lanes.md`, What counts as a check):
 
 - its frontmatter `description` names the checks and the verbs an agent would type, such as "lint",

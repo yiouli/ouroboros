@@ -39,6 +39,7 @@ const defaults = (): ProjectReaderDeps => {
   const stateDir = defaultStateDir();
   return {
     ob: () => obCommand(loadSupervisorSettings(stateDir).settings),
+    // oxlint-disable-next-line node/no-process-env -- configuration boundary
     env: process.env,
     stateDir,
   };

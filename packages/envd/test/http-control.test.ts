@@ -58,7 +58,7 @@ describe("I12 over HTTP for the client role (CLD-10)", () => {
     expect(await new HttpControl({ url: failing.url, session: async () => "s" }).wait("env_1", "ready", 40 * 60_000)).toMatchObject({ phase: "failed" });
     expect(failing.seen).toHaveLength(1);
     const stuck = await fakePlane(() => ({ status: 200, body: { result: { id: "env_1", phase: "provisioning", events: [] } } }));
-    expect(await new HttpControl({ url: stuck.url, session: async () => "s" }).wait("env_1", "ready", 1)).toMatchObject({ phase: "provisioning" });
+    expect(await new HttpControl({ url: stuck.url, session: async () => "s" }).wait("env_1", "ready", 0)).toMatchObject({ phase: "provisioning" });
     expect(stuck.seen).toHaveLength(1);
     await Promise.all([p.close(), failing.close(), stuck.close()]);
   });

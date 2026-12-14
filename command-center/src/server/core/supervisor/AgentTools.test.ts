@@ -1,12 +1,12 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Overview, WorkCard } from "@pixie/command-center-relay";
+import type { WorkCard } from "@pixie/command-center-relay";
 import { FakeMessenger } from "@pixie/command-center-relay/testing";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { agentRoutes, type AgentToolsDeps } from "./AgentTools.ts";
-import { ABANDON_WORDS, OwnerThreads, SUPERVISOR_ASKS } from "./OwnerThreads.ts";
+import { ABANDON_WORDS, OwnerThreads, SUPERVISOR_ASKS, SUPERVISOR_TELLS } from "./OwnerThreads.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import type { SessionFacts, Snapshot, WorkFacts } from "./Snapshot.ts";
 import { SupervisorDb } from "./SupervisorDb.ts";
@@ -68,13 +68,6 @@ const snapshot: Snapshot = {
   obErrors: {},
 };
 
-const overview: Overview = {
-  at: T0,
-  counts: { needsYou: 0, inProgress: 1, delivered: 1 },
-  groups: [],
-  more: 0,
-};
-
 const card: WorkCard = {
   workKey: "work:w1",
   state: "in_progress",
@@ -123,7 +116,6 @@ const setup = (
       started.push(s);
       return Promise.resolve({ sessionId: "new-session" });
     },
-    overview: () => overview,
     abandon: (_dir, workId) => {
       abandoned.push(workId);
       return Promise.resolve();
@@ -135,8 +127,20 @@ const setup = (
       },
       inTurn: () => false,
       takeOver: () => Promise.resolve(),
+      takeOverIdle: () => Promise.resolve("free"),
+      state: () => ({ phase: "idle", origin: "chat", since: T0, startedAt: T0 }),
+      resumeIdle: (_sessionId, opened) => {
+        opened();
+        return "resumed";
+      },
+      waitsFor: () => "slot",
     },
-    peers: () => Promise.resolve(null),
+    peers: (sessionId, text) => {
+      sent.push({ sessionId, text });
+      return Promise.resolve(null);
+    },
+    delivered: () => {},
+    askTakeOver: () => Promise.resolve(),
     entries: () => [{ kind: "reply", text: "Tests pass; opening the PR.", uuid: "u1", at: T0 }],
   });
   const deps: AgentToolsDeps = {
@@ -145,12 +149,12 @@ const setup = (
       { name: "pixie-swe", dir: "/work/pixie-swe" },
       { name: "ouroboros", dir: "/work/ouroboros" },
     ],
-    card: async (key) => (key === "work:w1" ? card : null),
+    card: (key) => Promise.resolve(key === "work:w1" ? card : null),
     updates: {
-      check: async () => '{"outdated":true,"plugin":{"installed":"aaa","latest":"bbb"}}',
-      start: async (force) => {
+      check: () => Promise.resolve('{"outdated":true,"plugin":{"installed":"aaa","latest":"bbb"}}'),
+      start: (force) => {
         updatesStarted.push(force);
-        return startResult;
+        return Promise.resolve(startResult);
       },
       busy: () => busy,
     },
@@ -210,6 +214,7 @@ describe("the supervisor agent's tools (GH-1099)", () => {
         "list_work",
         "reply",
         "ask_session",
+        "send_to_session",
         "show_overview",
         "show_status",
         "start_session",
@@ -255,12 +260,12 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     expect(text).toContain("Tests pass; opening the PR.");
   });
 
-  it("posts the work overview in the agent's thread", async () => {
+  it("posts the Open status dashboard button in the agent's thread, not the overview", async () => {
     const { call, messenger } = setup();
     await call("show_overview");
-    const posted = messenger.posts.find((p) => p.message.kind === "overview");
+    const posted = messenger.posts.at(-1);
     expect(posted?.thread.root).toBe(ROOT);
-    expect(posted?.message).toEqual({ kind: "overview", overview });
+    expect(posted?.message).toEqual({ kind: "dashboard" });
   });
 
   it("posts a build's status card in the agent's thread", async () => {
@@ -286,6 +291,7 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     const { call, started, dms } = setup();
     const { text } = await call("start_session", {
       project: "ouroboros",
+      kind: "build",
       task: "Fix the flaky login test",
     });
     expect(started).toEqual([
@@ -297,9 +303,38 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     ).toBe(true);
   });
 
+  it("starts a plain session for work that isn't a build, with the task alone as its first message", async () => {
+    const { call, started, dms } = setup();
+    const { isError } = await call("start_session", {
+      project: "ouroboros",
+      kind: "session",
+      task: "Run slack login and send me the ticket command",
+    });
+    expect(isError).toBe(false);
+    expect(started).toEqual([
+      { dir: "/work/ouroboros", firstMessage: "Run slack login and send me the ticket command" },
+    ]);
+    expect(
+      dms().some(
+        (d) => d.thread === ROOT && d.text.startsWith("I started a session in *ouroboros*"),
+      ),
+    ).toBe(true);
+  });
+
+  it("starts nothing when the agent doesn't say whether it is a build", async () => {
+    const { call, started } = setup();
+    const { isError } = await call("start_session", { project: "ouroboros", task: "x" });
+    expect(isError).toBe(true);
+    expect(started).toEqual([]);
+  });
+
   it("starts nothing for a project it doesn't know", async () => {
     const { call, started } = setup();
-    const { isError } = await call("start_session", { project: "nowhere", task: "x" });
+    const { isError } = await call("start_session", {
+      project: "nowhere",
+      kind: "build",
+      task: "x",
+    });
     expect(started).toEqual([]);
     expect(isError).toBe(true);
   });
@@ -328,6 +363,26 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     expect((await call("ask_session", { work: "GH-717", words: "use us-west-2" })).isError).toBe(
       true,
     );
+  });
+
+  it("sends a build's session the agent's message, as the supervisor's for the owner, and says it was delivered", async () => {
+    const { call, sent, dms } = setup();
+    const told = await call("send_to_session", {
+      work: "GH-717",
+      message: "The owner wants the totals checked against the staging database.",
+    });
+    expect(told.isError).toBe(false);
+    expect(sent).toEqual([
+      {
+        sessionId: "s1",
+        text: `${SUPERVISOR_TELLS}:\n\nThe owner wants the totals checked against the staging database.`,
+      },
+    ]);
+    expect(
+      dms().some(
+        (d) => d.thread === ROOT && d.text.startsWith("Delivered to the session working on"),
+      ),
+    ).toBe(true);
   });
 
   it("abandons a build with ob and tells its session to stop", async () => {

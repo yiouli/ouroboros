@@ -50,10 +50,10 @@ export const answerAfter = (
   entries: readonly MirrorEntry[],
   text: string,
 ): { text: string; at: number | undefined } | null => {
-  // Written between turns, the check is a user entry; written mid-turn, a queued message. A message
-  // from another session holds it inside Claude Code's own wrapping.
+  // Sent between sessions, the check is a peer entry; written by an older command center, a user
+  // entry between turns or a queued message mid-turn.
   const asked = entries.findLastIndex(
-    (e) => (e.kind === "user" || e.kind === "queued") && e.text.includes(text.trim()),
+    (e) => e.kind !== "reply" && e.kind !== "other" && e.text.includes(text.trim()),
   );
   if (asked < 0) return null;
   const reply = entries.slice(asked + 1).find((e) => e.kind === "reply");

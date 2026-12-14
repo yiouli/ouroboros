@@ -1,6 +1,7 @@
 /* oxlint-disable no-restricted-imports */
 /* Exception: the mirror reads a session's transcript file directly, outside any Effect fiber. */
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { signedOutReply } from "../../../../lib/signed-out/signedOut.ts";
 import { parseJsonl } from "../../claude-code/functions/parseJsonl.ts";
 import { textOf, typedText } from "../../session/functions/typedText.ts";
 import type { ExtendedConversation } from "../../types.ts";
@@ -15,6 +16,8 @@ export type MirrorEntry =
    * holding its text, never as a user entry. Only a supervisor's is posted (GH-717).
    */
   | { uuid: string; kind: "queued"; text: string; at?: number }
+  /** A message another Claude Code session sent, such as the supervisor's (SV-R66), with its words as sent. */
+  | { uuid: string; kind: "peer"; text: string; at?: number }
   | { uuid: string; kind: "other"; at?: number };
 
 /** The model Claude Code names on a reply it wrote itself rather than the model (GH-492). */
@@ -22,27 +25,33 @@ const SYNTHETIC_MODEL = "<synthetic>";
 
 /**
  * The text posted for a turn Claude Code could not run (GH-492): a warning, with what to do when
- * the cause is one the owner fixes on the machine, and Claude Code's own words quoted under it.
+ * the cause is one the owner fixes on the machine, and Claude Code's own words quoted under it. A
+ * failed sign-in says what the owner's direct message says (SV-R80).
  */
-const errorReply = (error: string | undefined, text: string): string => {
+const errorReply = (error: string | undefined, text: string, machine: string): string => {
+  if (error === "authentication_failed") return signedOutReply(machine, text);
   const quoted = text
     .split("\n")
     .map((line) => `> ${line}`)
     .join("\n");
   const headline =
-    error === "authentication_failed"
-      ? ":warning: **Claude Code could not sign in on this machine**, so this session cannot answer. " +
-        "Check its sign-in there with `claude auth status`, sign in again with `claude auth login` if it has expired, then send your message again."
-      : error === "rate_limit"
-        ? // Claude Code's own words, quoted below, say when the limit resets (GH-670).
-          ":no_entry_sign: **The Claude Code account on this machine hit its usage limit**, so this session cannot answer until the limit resets. " +
-          "Send your message again after that."
-        : ":warning: **Claude Code could not answer.**";
+    error === "rate_limit"
+      ? // Claude Code's own words, quoted below, say when the limit resets (GH-670).
+        ":no_entry_sign: **The Claude Code account on this machine hit its usage limit**, so this session cannot answer until the limit resets. " +
+        "Send your message again after that."
+      : ":warning: **Claude Code could not answer.**";
   return `${headline}\n\n${quoted}`;
 };
 
-/** Each entry with a uuid, read for the mirror: an assistant entry's text blocks (tool calls and thinking skipped), a person's typed text. */
-export const toMirrorEntries = (conversations: readonly ExtendedConversation[]): MirrorEntry[] =>
+/**
+ * Each entry with a uuid, read for the mirror: an assistant entry's text blocks (tool calls and
+ * thinking skipped), a person's typed text. `machine` is the machine's name in Slack, which a
+ * failed sign-in's reply names.
+ */
+export const toMirrorEntries = (
+  conversations: readonly ExtendedConversation[],
+  machine = "this machine",
+): MirrorEntry[] =>
   conversations.flatMap((c): MirrorEntry[] => {
     if (!("uuid" in c) || typeof c.uuid !== "string") return [];
     const { uuid } = c;
@@ -55,14 +64,17 @@ export const toMirrorEntries = (conversations: readonly ExtendedConversation[]):
       // Claude Code's own placeholders, such as "No response requested." after a killed turn.
       const isPlaceholder = !isError && c.message.model === SYNTHETIC_MODEL;
       if (text === "" || isPlaceholder) return [{ uuid, kind: "other", ...when }];
-      return [{ uuid, kind: "reply", text: isError ? errorReply(c.error, text) : text, ...when }];
+      return [
+        { uuid, kind: "reply", text: isError ? errorReply(c.error, text, machine) : text, ...when },
+      ];
     }
     if (c.type === "user") {
       // Tool results, command caveats and other meta entries are not something a person typed.
       const text = typedText(c);
-      return [
-        text === null ? { uuid, kind: "other", ...when } : { uuid, kind: "user", text, ...when },
-      ];
+      if (text !== null) return [{ uuid, kind: "user", text, ...when }];
+      if (c.origin?.kind === "peer" && c.origin.body !== undefined)
+        return [{ uuid, kind: "peer", text: c.origin.body, ...when }];
+      return [{ uuid, kind: "other", ...when }];
     }
     if (
       c.type === "attachment" &&
@@ -121,6 +133,7 @@ const completeLines = (buffer: Buffer, atStart: boolean): string => {
 export const readTranscriptTail = (
   filePath: string,
   uuid: string | null,
+  machine?: string,
 ): { entries: MirrorEntry[]; bytesRead: number; from: number | null } => {
   let fd: number;
   try {
@@ -161,7 +174,7 @@ export const readTranscriptTail = (
       if (bytesRead >= MAX_BYTES || (bytesRead >= TAIL_BYTES && lineStartSeen)) break;
     }
     const conversations = parseJsonl(completeLines(Buffer.concat(chunks), position === 0));
-    const all = toMirrorEntries(conversations);
+    const all = toMirrorEntries(conversations, machine);
     const lastTyped = all.findLastIndex((e) => e.kind === "user");
     const entries =
       uuid !== null ? entriesAfter(all, uuid) : lastTyped < 0 ? all : all.slice(lastTyped);
@@ -183,8 +196,11 @@ export const readTranscriptTail = (
 };
 
 /** The entries after `uuid`, from the end of the transcript only (see {@link readTranscriptTail}). */
-export const readEntriesAfter = (filePath: string, uuid: string | null): MirrorEntry[] =>
-  readTranscriptTail(filePath, uuid).entries;
+export const readEntriesAfter = (
+  filePath: string,
+  uuid: string | null,
+  machine?: string,
+): MirrorEntry[] => readTranscriptTail(filePath, uuid, machine).entries;
 
 /** What a compaction writes in the transcript; the session's context window starts after it. */
 const COMPACT_BOUNDARY = Buffer.from('"compact_boundary"');
@@ -195,7 +211,7 @@ const COMPACT_BOUNDARY = Buffer.from('"compact_boundary"');
  * writes after compacting. The file is read backwards to the last compaction, up to
  * {@link MAX_BYTES}, so a long transcript is never read whole for it.
  */
-export const contextWindowEntries = (filePath: string): MirrorEntry[] => {
+export const contextWindowEntries = (filePath: string, machine?: string): MirrorEntry[] => {
   let fd: number;
   try {
     fd = openSync(filePath, "r");
@@ -233,6 +249,7 @@ export const contextWindowEntries = (filePath: string): MirrorEntry[] => {
       conversations
         .slice(boundary + 1)
         .filter((c) => !("isCompactSummary" in c && c.isCompactSummary === true)),
+      machine,
     );
   } finally {
     closeSync(fd);

@@ -8417,6 +8417,50 @@ var init_identity = __esm({
   }
 });
 
+// ../env-spec/src/select.ts
+function selectServices(spec, names) {
+  const active = activeServices(spec);
+  const unknown = names.filter((n5) => !active.includes(n5));
+  if (unknown.length) throw new SpecError(spec.specPath, "", `no service named ${unknown.join(", ")}; the services are ${active.join(", ")}`);
+  const keep = /* @__PURE__ */ new Set();
+  const visit = (n5) => {
+    if (keep.has(n5) || !active.includes(n5)) return;
+    keep.add(n5);
+    const deps = spec.services[n5].def.depends_on;
+    for (const d9 of Array.isArray(deps) ? deps : Object.keys(deps ?? {})) visit(d9);
+  };
+  names.forEach(visit);
+  const has2 = (s3) => s3 === void 0 || keep.has(s3);
+  const x = spec.xenv;
+  const expose = Object.fromEntries(Object.entries(x.expose).filter(([, e9]) => keep.has(e9.service)));
+  return {
+    ...spec,
+    services: Object.fromEntries(Object.entries(spec.services).filter(([n5]) => keep.has(n5))),
+    selected: [...keep].sort(),
+    xenv: {
+      ...x,
+      expose,
+      build: Object.fromEntries(Object.entries(x.build).filter(([n5]) => keep.has(n5))),
+      data: Object.fromEntries(Object.entries(x.data).filter(([, d9]) => has2(d9.server) && has2(d9.migrateService) && d9.seed.every((c9) => keep.has(c9.service)))),
+      cloud: Object.fromEntries(Object.entries(x.cloud).filter(([, c9]) => keep.has(c9.service))),
+      hooks: { afterUp: x.hooks.afterUp.filter((h9) => keep.has(h9.service)) },
+      ready: {
+        ...x.ready,
+        completed: x.ready.completed.filter((s3) => keep.has(s3)),
+        healthy: x.ready.healthy.filter((s3) => keep.has(s3)),
+        probes: x.ready.probes.filter((p5) => p5.route in expose)
+      }
+    }
+  };
+}
+var init_select = __esm({
+  "../env-spec/src/select.ts"() {
+    "use strict";
+    init_digest();
+    init_load();
+  }
+});
+
 // ../env-spec/src/compile.ts
 import { createHash as createHash4 } from "node:crypto";
 import { posix as posix3 } from "node:path";
@@ -8489,6 +8533,7 @@ function compile(spec, ctx) {
     sync: x.sync,
     lifecycle: x.lifecycle,
     services: active,
+    ...spec.selected ? { selected: spec.selected } : {},
     specDigest: spec.contentDigest
   };
 }
@@ -8897,6 +8942,7 @@ __export(src_exports, {
   renderedHostPaths: () => renderedHostPaths,
   routeHost: () => routeHost,
   routeUrl: () => routeUrl,
+  selectServices: () => selectServices,
   summarize: () => summarize,
   toRepoRelative: () => toRepoRelative,
   tokenName: () => tokenName,
@@ -8914,6 +8960,7 @@ var init_src = __esm({
     init_identity();
     init_tokens();
     init_digest();
+    init_select();
     init_pin();
     init_estimate();
     init_compile();
@@ -89151,7 +89198,9 @@ var USAGE = `usage: pixie-env <command> [args]
 
   --version                        the envd version
 
-  up [--name N] [--runtime R] [--project P] [--wait SECONDS] [--hold 3d]   bring up the env for this worktree
+  up [--name N] [--runtime R] [--project P] [--wait SECONDS] [--hold 3d] [--services A,B]
+                                   bring up the env for this worktree; --services starts only those
+                                   services and what they depend on
   status [ENV]                     phase, services, urls and whether the env is behind
   wait ENV [--until ready|sleeping|destroyed] [--timeout S]
   ls [--json]                      envs this token can see (also: list); --json prints them as one JSON array
@@ -89252,7 +89301,8 @@ ${USAGE}`);
         ...p5.flags.runtime ? { runtime: p5.flags.runtime } : {},
         ...p5.flags.project ? { project: p5.flags.project } : {},
         ...p5.flags.wait ? { waitSeconds: Number(p5.flags.wait) } : {},
-        ...p5.flags.hold ? { hold: p5.flags.hold } : {}
+        ...p5.flags.hold ? { hold: p5.flags.hold } : {},
+        ...p5.flags.services ? { services: p5.flags.services.split(",").filter(Boolean) } : {}
       });
     case "status":
       return call("env.status", env3 ? { env: env3 } : { worktree: cwd });

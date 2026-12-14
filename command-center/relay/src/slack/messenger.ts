@@ -148,12 +148,27 @@ const STATUS_TEXT: Record<StatusLine["status"], string> = {
   idle: ":white_circle: Idle",
   disconnected: ":red_circle: Disconnected: the command center is not running",
   queued: ":clock3: Queued: every session slot is busy",
+  restarting: ":clock3: Waiting: the session restarts with its new settings when this turn ends",
+  renaming: ":clock3: Waiting: the session is being renamed",
+  taking_over: ":clock3: Taking the session over from the other process that runs it",
+  awaiting_takeover: ":clock3: Waiting for your answer: the session is mid-turn in another process",
 };
 
 /** The message a click came from; its id is empty when Slack doesn't say. */
-const clickedMessage = (body: any): MessageRef =>
+const clickedMessage = (body: any): MessageRef => {
   // A click in an action's dialog acts on the build's status message the dialog came from.
-  body.view?.callback_id === ACTION_DIALOG ? dialogOf(body.view).at : { channel: String(body.channel?.id ?? body.container?.channel_id ?? ""), id: String(body.message?.ts ?? body.container?.message_ts ?? "") };
+  if (body.view?.callback_id === ACTION_DIALOG) return dialogOf(body.view).at;
+  // A click on the dashboard acts on the status message whose card holds the clicked block.
+  if (body.view?.callback_id === OVERVIEW_VIEW) return cardMessageOf(String(body.actions?.[0]?.block_id ?? ""));
+  return { channel: String(body.channel?.id ?? body.container?.channel_id ?? ""), id: String(body.message?.ts ?? body.container?.message_ts ?? "") };
+};
+
+/** The dashboard's callback id; each build's blocks on it carry the build's status message as `<channel>/<ts>~<n>`. */
+const OVERVIEW_VIEW = "cc_overview";
+const cardMessageOf = (blockId: string): MessageRef => {
+  const [channel = "", id = ""] = (blockId.split("~")[0] ?? "").split("/");
+  return { channel, id };
+};
 
 /** An action dialog's callback id; its private metadata is the build and its status message. */
 const ACTION_DIALOG = "cc_action";
@@ -350,8 +365,8 @@ export function renderMessage(message: ChatMessage, workspace = SLACK_HOME): Ren
       return [workCardMessage(message.card)];
     case "blockers":
       return [blockersMessage(message)];
-    case "overview":
-      return [overviewMessage(message.overview, workspace, message.dashboard === true)];
+    case "dashboard":
+      return [{ text: "Open status dashboard", blocks: [{ type: "actions", elements: [{ type: "button", action_id: ACTION.dashboard, text: { type: "plain_text", text: "Open status dashboard" } }] }] }];
   }
 }
 
@@ -588,35 +603,46 @@ const threadButton = (at: MessageRef, workspace: string): Record<string, unknown
   url: `${workspace}archives/${at.channel}/p${at.id.replace(".", "")}?thread_ts=${at.id}&cid=${at.channel}`,
 });
 
-function overviewMessage(o: Overview, workspace: string, dashboard = false): Rendered {
+/** A build on the dashboard: its status message's blocks, with Open thread beside its buttons, else its one-line row. */
+function overviewBuild(b: Overview["groups"][number]["builds"][number], workspace: string): unknown[] {
+  const { row, card } = b;
+  if (card === null || row.thread === null) {
+    const line: Record<string, unknown> = { type: "section", text: { type: "mrkdwn", text: `${WORK_STATE[row.state].mark} ${workName(row)}\n${escapeMrkdwn(row.progress)} · moved ${ago(row.movedAt)}` } };
+    if (row.thread !== null) line["accessory"] = threadButton(row.thread, workspace);
+    return [line];
+  }
+  const at = row.thread;
+  const blocks = (workCardMessage(card).blocks ?? []) as any[];
+  const last = blocks.length - 1;
+  return blocks.map((block, i) => ({
+    ...block,
+    block_id: `${at.channel}/${at.id}~${i}`,
+    ...(i === last ? { elements: [...block.elements, threadButton(at, workspace)] } : {}),
+  }));
+}
+
+/** The dashboard: the time and counts, then each project's builds in progress as their status messages, within Slack's 100 blocks. */
+function renderOverview(o: Overview, workspace: string): unknown {
   const counts = `${WORK_STATE.waiting_on_you.mark} *${o.counts.needsYou}* need you     ${WORK_STATE.in_progress.mark} *${o.counts.inProgress}* in progress     ${WORK_STATE.delivered.mark} *${o.counts.delivered}* delivered in the last 24 hours`;
   const blocks: unknown[] = [
-    { type: "header", text: { type: "plain_text", text: "Work overview" } },
     { type: "context", elements: [{ type: "mrkdwn", text: when(o.at) }] },
     { type: "section", text: { type: "mrkdwn", text: counts } },
   ];
-  // Header, time, counts, the "more" line and the dashboard button leave the rest of Slack's 50 blocks for groups and rows.
-  let room = MAX_BLOCKS - (dashboard ? 5 : 4);
   let shown = 0;
-  let rows = 0;
-  for (const g of o.groups) rows += g.rows.length;
-  for (const g of o.groups) {
-    if (room < 2) break;
-    blocks.push({ type: "section", text: { type: "mrkdwn", text: `*${escapeMrkdwn(g.project)}*` } });
-    room--;
-    for (const r of g.rows) {
-      if (room < 1) break;
-      const row: Record<string, unknown> = { type: "section", text: { type: "mrkdwn", text: `${WORK_STATE[r.state].mark} ${workName(r)}\n${escapeMrkdwn(r.progress)} · moved ${ago(r.movedAt)}` } };
-      if (r.thread !== null) row["accessory"] = threadButton(r.thread, workspace);
-      blocks.push(row);
-      room--;
+  let builds = 0;
+  for (const g of o.groups) builds += g.builds.length;
+  // Each project starts with its name and each build with a divider; the "more" line keeps one of Slack's 100 blocks.
+  fill: for (const g of o.groups)
+    for (const [i, b] of g.builds.entries()) {
+      const head = i === 0 ? [{ type: "divider" }, { type: "section", text: { type: "mrkdwn", text: `*${escapeMrkdwn(g.project)}*` } }] : [{ type: "divider" }];
+      const drawn = [...head, ...overviewBuild(b, workspace)];
+      if (blocks.length + drawn.length > MAX_MODAL_BLOCKS - 1) break fill;
+      blocks.push(...drawn);
       shown++;
     }
-  }
-  const more = o.more + rows - shown;
+  const more = o.more + builds - shown;
   if (more > 0) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `and ${more} more` }] });
-  if (dashboard) blocks.push({ type: "actions", elements: [{ type: "button", action_id: ACTION.dashboard, text: { type: "plain_text", text: "Open status dashboard" } }] });
-  return { text: `Work overview: ${o.counts.needsYou} need you, ${o.counts.inProgress} in progress, ${o.counts.delivered} delivered`, blocks };
+  return { type: "modal", callback_id: OVERVIEW_VIEW, notify_on_close: true, title: { type: "plain_text", text: "Work overview" }, close: { type: "plain_text", text: "Close" }, blocks };
 }
 
 /** One Slack message's limit on its blocks' JSON, kept under the 40,000 characters Slack takes. */
@@ -722,6 +748,8 @@ export class SlackMessenger implements Messenger {
   private scopeLogged = false;
   /** The open live conversations, by view id. */
   private readonly lives = new Map<string, Live>();
+  /** Each open dashboard's view id, and what it shows. */
+  private readonly overviews = new Map<string, Overview>();
   /** The messages and dialogs whose clicked buttons wait for the supervisor, so a second click is dropped. */
   private readonly pending = new Set<string>();
 
@@ -809,6 +837,7 @@ export class SlackMessenger implements Messenger {
     if (at.channel === LIVE) return this.liveEdit(at, (entry) => (entry.blocks = liveBlocks(`e${entryOf(at)}`, renderMessage(message, this.workspaceUrl))));
     const [first] = renderMessage(message, this.workspaceUrl);
     if (first) await this.api.update({ channel: at.channel, ts: at.id, ...first });
+    if (message.kind === "workCard") await this.redrawOverviews(at, message.card);
   }
 
   async delete(at: MessageRef): Promise<void> {
@@ -946,17 +975,33 @@ export class SlackMessenger implements Messenger {
     return undefined;
   }
 
-  /** Open status dashboard on the morning summary's overview: what `/ob-status` shows, with its note sent to the clicker alone. */
+  /** Open status dashboard, under the morning summary or a supervisor's answer: what `/ob-status` shows, with its note sent to the clicker alone. */
   private async onDashboardClicked(handlers: MessengerHandlers, person: PersonRef, channel: ChannelRef, triggerId: string): Promise<void> {
     const reply: StatusReply = handlers.onStatusAsked({ person });
     if ("note" in reply) await this.tellOnly(person, channel, reply.note);
     else await this.openOverview(reply.overview, triggerId);
   }
 
-  /** The overview in a modal; its title names it, so the message's header is left out. */
+  /** The dashboard in a modal, kept to redraw while it is open. */
   private async openOverview(overview: Overview, triggerId: string): Promise<void> {
-    const blocks = (overviewMessage(overview, this.workspaceUrl).blocks ?? []).slice(1);
-    await this.api.viewsOpen(triggerId, { type: "modal", title: { type: "plain_text", text: "Work overview" }, close: { type: "plain_text", text: "Close" }, blocks });
+    const { id } = await this.api.viewsOpen(triggerId, renderOverview(overview, this.workspaceUrl));
+    this.overviews.set(id, overview);
+  }
+
+  /** Redraws each open dashboard that shows the status message `at`, with its new card; a dashboard Slack no longer shows is forgotten. */
+  private async redrawOverviews(at: MessageRef, card: WorkCard): Promise<void> {
+    for (const [id, overview] of this.overviews) {
+      const shows = (b: Overview["groups"][number]["builds"][number]) => b.card !== null && b.row.thread?.channel === at.channel && b.row.thread.id === at.id;
+      if (!overview.groups.some((g) => g.builds.some(shows))) continue;
+      const next = { ...overview, groups: overview.groups.map((g) => ({ ...g, builds: g.builds.map((b) => (shows(b) ? { ...b, card } : b)) })) };
+      this.overviews.set(id, next);
+      try {
+        await this.api.viewsUpdate(id, renderOverview(next, this.workspaceUrl));
+      } catch (error) {
+        if (!VIEW_GONE.has(slackCode(error))) throw error;
+        this.overviews.delete(id);
+      }
+    }
   }
 
   /** Send in a live conversation: the owner's message shows at once with a new, empty box, and goes on once Slack has the acknowledgement. */
@@ -981,12 +1026,16 @@ export class SlackMessenger implements Messenger {
   }
 
   async openSettings(trigger: Trigger, view: SettingsView): Promise<void> {
-    if (trigger.inDialog === true) await this.api.viewsPush(trigger.id, renderSettings(view));
-    else await this.api.viewsOpen(trigger.id, renderSettings(view));
+    await this.openOrPush(trigger, renderSettings(view));
   }
 
   async openActivity(trigger: Trigger, view: ActivityView): Promise<void> {
-    await this.api.viewsOpen(trigger.id, renderActivity(view));
+    await this.openOrPush(trigger, renderActivity(view));
+  }
+
+  private async openOrPush(trigger: Trigger, view: unknown): Promise<void> {
+    if (trigger.inDialog === true) await this.api.viewsPush(trigger.id, view);
+    else await this.api.viewsOpen(trigger.id, view);
   }
 
   /**
@@ -1017,7 +1066,7 @@ export class SlackMessenger implements Messenger {
   }
 
   async openAction(trigger: Trigger, view: ActionView): Promise<void> {
-    await this.api.viewsOpen(trigger.id, renderAction(view));
+    await this.openOrPush(trigger, renderAction(view));
   }
 
   ownerDm(): Promise<ChannelRef> {
@@ -1131,6 +1180,10 @@ export class SlackMessenger implements Messenger {
       this.closeLive(String(body.view.id ?? ""));
       return undefined;
     }
+    if (type === "interactive" && body?.view?.callback_id === OVERVIEW_VIEW && body?.type === "view_closed") {
+      this.overviews.delete(String(body.view.id ?? ""));
+      return undefined;
+    }
     if (type === "interactive" && body?.type === "view_submission" && body?.view?.callback_id === SETTINGS) {
       handlers.onSettingsSaved({ person: { id: String(body.user?.id ?? "") }, sessionId: String(body.view.private_metadata ?? ""), settings: savedSettings(body.view.state?.values ?? {}) });
       return undefined;
@@ -1160,6 +1213,8 @@ export class SlackMessenger implements Messenger {
     if (type !== "interactive" || body?.type !== "block_actions") return;
     const person = { id: String(body.user?.id ?? "") };
     const channel = { id: String(body.channel?.id ?? body.container?.channel_id ?? "") };
+    // A dialog a click in a dialog opens goes on top of it.
+    const trigger: Trigger = { id: String(body.trigger_id ?? ""), ...(body.view === undefined ? {} : { inDialog: true as const }) };
     for (const action of body.actions ?? []) {
       const value = String(action.value ?? "");
       const id = String(action.action_id ?? "");
@@ -1173,13 +1228,13 @@ export class SlackMessenger implements Messenger {
           handlers.onDiveClicked?.({ person, sessionId: value, at: clickedMessage(body), trigger: { id: String(body.trigger_id ?? "") }, push: body.view !== undefined });
           break;
         case ACTION.activity:
-          handlers.onActivityClicked?.({ person, workKey: value, trigger: { id: String(body.trigger_id ?? "") } });
+          handlers.onActivityClicked?.({ person, workKey: value, trigger });
           break;
         case ACTION.action:
-          handlers.onActionClicked?.({ person, at: clickedMessage(body), index: Number(value), trigger: { id: String(body.trigger_id ?? "") } });
+          handlers.onActionClicked?.({ person, at: clickedMessage(body), index: Number(value), trigger });
           break;
         case ACTION.settings:
-          handlers.onSettingsClicked({ person, channel, sessionId: value, trigger: { id: String(body.trigger_id ?? ""), ...(body.view === undefined ? {} : { inDialog: true as const }) } });
+          handlers.onSettingsClicked({ person, channel, sessionId: value, trigger });
           break;
         case ACTION.allow:
         case ACTION.deny:

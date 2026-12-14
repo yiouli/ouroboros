@@ -33,8 +33,9 @@ export type CheckRow = {
 /**
  * `root`: a build's root, the top-level message its thread replies under; `action`: a message the
  * owner can act on; `milestone`: a milestone an earlier release batched; `check`: a nudge the runner
- * couldn't deliver. Milestones are kept in their own table (`addMilestone`). An
- * earlier release's `needs_you` and `moved` rows are read but closed at start.
+ * couldn't deliver; `signin`: the message that Claude Code is signed out on this machine, open
+ * until it works again. Milestones are kept in their own table (`addMilestone`). An
+ * earlier release's `needs_you`, `moved` and `overview` rows are read but closed at start.
  */
 export type SentKind =
   | "root"
@@ -44,7 +45,7 @@ export type SentKind =
   | "answer"
   | "check"
   | "notice"
-  | "overview";
+  | "signin";
 
 /** A milestone kept for the morning summary, its `cause` `m<n>[:<url>]`. */
 export type MilestoneRow = { id: number; work_key: string; cause: string; at: number };
@@ -77,7 +78,13 @@ export type SentRow = {
 };
 
 /** What waits in the outbox; an earlier release's kinds are deleted at start (`retireEarlierRows`). */
-export type OutboxKind = "root" | "action" | "summary_sdlc" | "check_failed" | "written_sdlc";
+export type OutboxKind =
+  | "root"
+  | "action"
+  | "summary_sdlc"
+  | "check_failed"
+  | "written_sdlc"
+  | "signin_session";
 
 /** A message waiting to go out. */
 export type OutboxRow = { id: number; kind: OutboxKind; json: string; due_at: number };
@@ -666,12 +673,12 @@ export class SupervisorDb {
 }
 
 /**
- * The rows an earlier release wrote that this one doesn't send: its needs-you and moved messages are
- * closed, its outbox kinds deleted, and the milestones it held for a batch kept as milestone rows. An earlier release rolled back to selects its rows by kind,
+ * The rows an earlier release wrote that this one doesn't send: its needs-you, moved and overview
+ * messages are closed, its outbox kinds deleted, and the milestones it held for a batch kept as milestone rows. An earlier release rolled back to selects its rows by kind,
  * so it leaves this one's alone.
  */
 const retireEarlierRows = (db: DatabaseSync): void => {
-  db.exec("UPDATE sent SET open = 0 WHERE kind IN ('needs_you', 'moved') AND open = 1");
+  db.exec("UPDATE sent SET open = 0 WHERE kind IN ('needs_you', 'moved', 'overview') AND open = 1");
   db.exec(
     "DELETE FROM outbox WHERE kind IN ('needs_you', 'line', 'check_answer', 'written', 'summary')",
   );

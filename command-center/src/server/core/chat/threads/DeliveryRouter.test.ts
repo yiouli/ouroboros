@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ProcessEvents, SessionProcess, UserContent } from "../../runner/claudeProcess.ts";
 import { isRunnerError, type RunningAgent, SessionRunner } from "../../runner/SessionRunner.ts";
 import { Inbox, TakeoverPrompts } from "../ChatDb.ts";
-import { DeliveryRouter, type SendOutcome } from "./DeliveryRouter.ts";
+import { DeliveryRouter, type RouterDeps, type SendOutcome } from "./DeliveryRouter.ts";
 import { OWNER, threadWorld } from "./testWorld.ts";
 
 const S1 = "11111111-1111-4111-8111-111111111111";
@@ -35,6 +35,17 @@ class FakeClaude extends EventEmitter<ProcessEvents> implements SessionProcess {
   kill() {}
 }
 
+type Calls = { calls: { method: string; args: unknown[] }[] };
+
+/** Each status line the router set, in order. */
+const statuses = (messenger: Calls): string[] =>
+  messenger.calls.flatMap((c) => {
+    const line = c.args[1];
+    return c.method === "setStatus" && typeof line === "object" && line !== null && "status" in line
+      ? [String(line.status)]
+      : [];
+  });
+
 const setup = (
   o: {
     failResume?: boolean;
@@ -47,6 +58,8 @@ const setup = (
     signal?: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
     /** Runs as each message is handed to the runner. */
     onSend?: (text: string) => void;
+    maxRunning?: number;
+    answered?: RouterDeps["answered"];
   } = {},
 ) => {
   const world = threadWorld();
@@ -68,7 +81,7 @@ const setup = (
     claudeCommand: "claude",
     pluginDir: "/plugin",
     apiUrl: () => "http://127.0.0.1:0",
-    maxRunning: 4,
+    maxRunning: o.maxRunning ?? 4,
     idleEndHours: 4,
     env: {},
     spawn: ({ cwd }) => {
@@ -112,6 +125,8 @@ const setup = (
   const router = new DeliveryRouter({
     prompts,
     takeOver: (sessionId) => runner.takeOver(sessionId),
+    takeOverIdle: (sessionId) => runner.takeOverIdle(sessionId),
+    waitsFor: (sessionId) => runner.waitsFor(sessionId),
     messenger: world.messenger,
     threads,
     inbox,
@@ -119,6 +134,7 @@ const setup = (
     owners: [OWNER.id],
     send,
     inTurn: (id) => runner.state(id)?.phase === "turn",
+    answered: o.answered,
   });
   runner.subscribe((e) => {
     if (e.type === "turn_started") void router.turnStarted(e.sessionId);
@@ -317,7 +333,7 @@ describe("DeliveryRouter: the take-over question (GH-717)", () => {
     expect(marked(messenger)).toEqual([]);
     expect(threads.isDelivered(S1, "update the docs", Date.now())).toBe(false);
     const lines = messenger.calls.filter((c) => c.method === "setStatus").map((c) => c.args[1]);
-    expect(lines.at(-1)).toMatchObject({ status: "queued" });
+    expect(lines.at(-1)).toMatchObject({ status: "awaiting_takeover" });
   });
 
   it("asks with where: background for a session running in the background", async () => {
@@ -403,6 +419,109 @@ describe("DeliveryRouter: the take-over question (GH-717)", () => {
       at,
       "expired",
     ]);
+  });
+});
+
+describe("DeliveryRouter: a session another process runs idle (GH-59)", () => {
+  const idle: RunningAgent = {
+    sessionId: S1,
+    pid: 4242,
+    shortId: "11111111",
+    name: null,
+    cwd: null,
+    kind: "interactive",
+    busy: false,
+  };
+
+  it("takes it over without asking and delivers the message as typed input (CC-39)", async () => {
+    let listed = [idle];
+    const signals: [number, string][] = [];
+    const { router, messenger, spawned, prompts, inbox } = setup({
+      listed: () => listed,
+      signal: (pid, sig) => {
+        signals.push([pid, sig]);
+        listed = [];
+      },
+    });
+    expect(await router.route(messenger.say(THREAD, OWNER, "signed in"))).toBe("delivered");
+    expect(signals).toEqual([[4242, "SIGTERM"]]);
+    expect(messenger.calls.filter((c) => c.method === "askTakeOver")).toEqual([]);
+    expect(prompts.get(S1)).toBeNull();
+    expect(spawned[0]?.written).toEqual(["signed in"]);
+    expect(inbox.takeoverFor(S1)).toEqual([]);
+    expect(statuses(messenger)).toContain("taking_over");
+    expect(statuses(messenger)).not.toContain("queued");
+  });
+
+  it("marks the message undelivered with the reason when stopping the other process fails, asking nothing", async () => {
+    const { router, messenger, spawned, inbox } = setup({
+      listed: () => [{ ...idle, pid: null, kind: "background", shortId: "bg123456" }],
+      stopAgent: () => Promise.reject(new Error("no such session")),
+    });
+    const m = messenger.say(THREAD, OWNER, "signed in");
+    expect(await router.route(m)).toBe("undelivered");
+    const marked = messenger.calls.find((c) => c.method === "markUndelivered");
+    expect(marked?.args[0]).toEqual(m.at);
+    expect(String(marked?.args[2])).toMatch(/^The session couldn't be taken over: /);
+    expect(messenger.calls.filter((c) => c.method === "askTakeOver")).toEqual([]);
+    expect(spawned).toHaveLength(0);
+    expect(inbox.queuedFor(S1)).toEqual([]);
+  });
+});
+
+describe("DeliveryRouter: the take-over question for the owner's words outside a dive (CC-30)", () => {
+  const DM = { channel: "D0OWNER", root: "1700000000.000100" };
+  for (const confirm of [true, false])
+    it(`posts the question where the words were written, and says how it ended (${confirm ? "Stop it and send" : "Cancel"})`, async () => {
+      let listed: RunningAgent[] = [
+        {
+          sessionId: S1,
+          pid: 4242,
+          shortId: "11111111",
+          name: null,
+          cwd: null,
+          kind: "interactive",
+          busy: true,
+        },
+      ];
+      const told: [string, string][] = [];
+      const { router, messenger, prompts } = setup({
+        listed: () => listed,
+        signal: () => {
+          listed = [];
+        },
+        answered: (sessionId, outcome) => {
+          told.push([sessionId, outcome]);
+          return Promise.resolve();
+        },
+      });
+      await router.askTakeOver(S1, DM, "terminal");
+      expect(messenger.takeOvers.map((t) => t.where)).toEqual(["terminal"]);
+      expect(statuses(messenger).at(-1)).toBe("awaiting_takeover");
+      const at = prompts.get(S1);
+      if (at === null) throw new Error("no question was asked");
+      await router.takeOverAnswered({ person: OWNER, sessionId: S1, at, confirm });
+      expect(told).toEqual([[S1, confirm ? "taken_over" : "cancelled"]]);
+      expect(statuses(messenger).at(-1)).not.toBe("awaiting_takeover");
+    });
+});
+
+describe("DeliveryRouter: why a message waits (CC-40)", () => {
+  const lastStatus = (messenger: Calls) => statuses(messenger).at(-1);
+
+  it("says every session slot is busy only when every place under the cap is mid-turn", async () => {
+    const { router, messenger, runner } = setup({ maxRunning: 1 });
+    await runner.send("22222222-2222-4222-8222-222222222222", "busy", "chat");
+    expect(await router.route(messenger.say(THREAD, OWNER, "next"))).toBe("queued");
+    expect(lastStatus(messenger)).toBe("queued");
+  });
+
+  it("says the session restarts with its new settings when the message waits for that", async () => {
+    const { router, messenger, runner } = setup();
+    await router.route(messenger.say(THREAD, OWNER, "work"));
+    runner.setSettings(S1, { effort: "high" });
+    expect(await router.route(messenger.say(THREAD, OWNER, "more"))).toBe("queued");
+    expect(lastStatus(messenger)).toBe("restarting");
   });
 });
 

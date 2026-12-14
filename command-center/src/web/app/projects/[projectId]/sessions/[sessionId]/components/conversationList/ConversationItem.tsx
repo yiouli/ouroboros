@@ -11,6 +11,7 @@ import { AssistantConversationContent } from "./AssistantConversationContent";
 import { FileHistorySnapshotConversationContent } from "./FileHistorySnapshotConversationContent";
 import { MetaConversationContent } from "./MetaConversationContent";
 import { QueueOperationConversationContent } from "./QueueOperationConversationContent";
+import { SignedOutNotice } from "./SignedOutNotice";
 import { SummaryConversationContent } from "./SummaryConversationContent";
 import { SystemConversationContent } from "./SystemConversationContent";
 import { TurnDuration } from "./TurnDuration";
@@ -230,6 +231,7 @@ const ConversationItemComponent: FC<ConversationItemProps> = ({
             })}
           </div>
         )}
+        {conversation.error === "authentication_failed" && <SignedOutNotice />}
         <ul className="w-full">
           {renderableContent.map((content, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: Order is static

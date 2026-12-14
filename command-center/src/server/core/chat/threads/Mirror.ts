@@ -34,12 +34,13 @@ export const postableOf = (
   entries.flatMap((entry): { message: CatchUpMessage; at: number | undefined }[] => {
     if (entry.kind === "reply")
       return [{ message: { kind: "reply", text: entry.text }, at: entry.at }];
-    if (entry.kind !== "user" && entry.kind !== "queued") return [];
+    if (entry.kind === "other") return [];
     const by = threads.deliveredBy(row.session_id, entry.text, now);
     // The supervisor's delivery is shown as its message.
     if (by === "chat" && !fresh) return [];
-    // A message written mid-turn is posted only when the supervisor or the owner in Slack sent it (GH-717).
-    if (entry.kind === "queued" && by !== "supervisor" && by !== "owner") return [];
+    // A message written mid-turn, or sent by another session, is posted only when the supervisor or
+    // the owner in Slack sent it (GH-717, SV-R66).
+    if (entry.kind !== "user" && by !== "supervisor" && by !== "owner") return [];
     const text =
       entry.text.length > ELSEWHERE_CHARS
         ? `${entry.text.slice(0, ELSEWHERE_CHARS - 1)}…`

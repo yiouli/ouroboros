@@ -2,6 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { signedOutMessage } from "../../../../lib/signed-out/signedOut.ts";
 import { parseJsonl } from "../../claude-code/functions/parseJsonl.ts";
 import { MID_TURN_CHECK as CHECK, midTurnLines } from "./testMidTurn.ts";
 import {
@@ -90,7 +91,7 @@ describe("toMirrorEntries, only what a person typed (GH-438)", () => {
       },
     );
     expect(toMirrorEntries(parseJsonl(handback))).toMatchObject([
-      { uuid: "b9745f0b-b408-4318-9137-555a5f2ac58b", kind: "other" },
+      { uuid: "b9745f0b-b408-4318-9137-555a5f2ac58b", kind: "peer" },
     ]);
   });
 
@@ -110,7 +111,11 @@ describe("toMirrorEntries, only what a person typed (GH-438)", () => {
       },
     );
     expect(toMirrorEntries(parseJsonl(peer))).toMatchObject([
-      { uuid: "5c1f6a3e-1111-4c2b-9a77-1d0f3b2e4a10", kind: "other" },
+      {
+        uuid: "5c1f6a3e-1111-4c2b-9a77-1d0f3b2e4a10",
+        kind: "peer",
+        text: "Please also update the changelog.",
+      },
     ]);
   });
 
@@ -400,7 +405,7 @@ describe("toMirrorEntries, a turn Claude Code could not run (GH-492)", () => {
       gitBranch: "main",
     });
 
-  it("posts a failed sign-in as a warning that says how to check and renew it", () => {
+  it("posts a failed sign-in in the words of the owner's signed-out message, naming the machine", () => {
     const entries = toMirrorEntries(
       parseJsonl(
         errorReply(
@@ -409,14 +414,14 @@ describe("toMirrorEntries, a turn Claude Code could not run (GH-492)", () => {
           "Failed to authenticate: OAuth session expired and could not be refreshed",
         ),
       ),
+      "alienware",
     );
     expect(entries).toEqual([
       {
         uuid: "deaf41f4-d66d-4057-bceb-5cef2609723d",
         kind: "reply",
         text:
-          ":warning: **Claude Code could not sign in on this machine**, so this session cannot answer. " +
-          "Check its sign-in there with `claude auth status`, sign in again with `claude auth login` if it has expired, then send your message again.\n\n" +
+          `:warning: ${signedOutMessage("alienware")}\n\n` +
           "> Failed to authenticate: OAuth session expired and could not be refreshed",
         at: Date.parse("2026-11-12T23:53:41.279Z"),
       },

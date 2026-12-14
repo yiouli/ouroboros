@@ -16,6 +16,12 @@ export function manifestHash(manifest: string): string {
 export function saveLaunchTokens(stateDir: string, tokens: { appToken: string; botToken: string }, manifest: string): void {
   const paths = statePaths(stateDir);
   writeWhole(paths.envFile, `SLACK_APP_TOKEN=${tokens.appToken}\nSLACK_BOT_TOKEN=${tokens.botToken}\n`);
+  keepAppliedManifest(stateDir, manifest);
+}
+
+/** Keeps the hash of the manifest the app now has, and ends any wait for settings. */
+export function keepAppliedManifest(stateDir: string, manifest: string): void {
+  const paths = statePaths(stateDir);
   writeWhole(paths.manifestHash, `${manifestHash(manifest)}\n`);
   rmSync(paths.settingsWait, { force: true });
 }
