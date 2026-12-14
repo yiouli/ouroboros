@@ -9,6 +9,7 @@ import {
   Ai,
   aiArgs,
   parseOutput,
+  probeSignIn,
   type Spawn,
   type SpawnResult,
   spawnClaude,
@@ -274,5 +275,77 @@ describe("the writer call (supervisor design, Reader and writer)", () => {
     expect(cases.length).toBeGreaterThanOrEqual(6);
     for (const c of cases) expect(writerInputSchema.safeParse(c.input).error).toBeUndefined();
   });
+});
 
+/** What `claude -p --output-format json` prints, exiting 1, when its sign-in is refused (Claude Code 2.1). */
+const refused: SpawnResult = {
+  code: 1,
+  stdout: JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: true,
+    result: "Failed to authenticate. API Error: 401 OAuth access token is invalid.",
+    api_error_status: 401,
+  }),
+  stderr: "",
+  timedOut: false,
+};
+
+describe("the writer and Claude Code's sign-in (SV-R78)", () => {
+  const withSignIn = (replies: Parameters<typeof fakeSpawn>[0]) => {
+    const { spawn } = fakeSpawn(replies);
+    const told: string[] = [];
+    const ai = new Ai({
+      claudeCommand: () => "/opt/claude",
+      cwd: join(mkdtempSync(join(tmpdir(), "cc-ai-")), "supervisor"),
+      spawn,
+      prompt: () => "the writer prompt",
+      signIn: {
+        failed: () => {
+          told.push("failed");
+          return Promise.resolve();
+        },
+        worked: () => {
+          told.push("worked");
+          return Promise.resolve();
+        },
+      },
+    });
+    return { ai, told };
+  };
+
+  it("says each call refused on the sign-in failed, and a call that worked worked", async () => {
+    const w = withSignIn([refused, ok('{"text":"fine"}')]);
+    expect(await w.ai.write(batchInput)).toEqual({ text: "fine" });
+    expect(w.told).toEqual(["failed", "worked"]);
+  });
+
+  it("says nothing about the sign-in for a call that failed another way", async () => {
+    const w = withSignIn([
+      { code: 1, stdout: "", stderr: "boom", timedOut: false },
+      { code: 0, stdout: printed("not json"), stderr: "", timedOut: false },
+    ]);
+    expect(await w.ai.write(batchInput)).toBeNull();
+    expect(w.told).toEqual([]);
+  });
+});
+
+describe("probeSignIn", () => {
+  const probe = (reply: SpawnResult) => {
+    const { spawn, calls } = fakeSpawn([reply]);
+    const cwd = join(mkdtempSync(join(tmpdir(), "cc-ai-")), "supervisor");
+    return { run: probeSignIn({ claudeCommand: () => "/opt/claude", cwd, spawn }), calls };
+  };
+
+  it("is true when the call answered, on the cheapest model with nothing loaded", async () => {
+    const p = probe(ok("ok"));
+    expect(await p.run).toBe(true);
+    expect(p.calls[0]?.args).toEqual(aiArgs("haiku", "Reply with the single word ok."));
+  });
+
+  it("is false when the sign-in was refused, and null for any other failure", async () => {
+    expect(await probe(refused).run).toBe(false);
+    expect(await probe({ code: 1, stdout: "", stderr: "boom", timedOut: false }).run).toBeNull();
+    expect(await probe({ code: null, stdout: "", stderr: "", timedOut: true }).run).toBeNull();
+  });
 });

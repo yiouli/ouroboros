@@ -61,3 +61,5 @@ export { SlackMessenger, renderMessage, type MessengerApi, type MessengerTranspo
 export { WebMessengerApi, SocketModeTransport } from "./slack/messenger-web.js";
 export { setupProject, slug, type ProjectRequest, type ProjectAnswer } from "./setup/project.js";
 export { addRunnerPid, removeRunnerPid, killRunnerPids } from "./launch/runnerPids.js";
+export { AppSettingsLogin } from "./launch/appSettingsLogin.js";
+export { setupContext } from "./setup/context.js";

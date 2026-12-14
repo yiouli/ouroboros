@@ -3,7 +3,9 @@
 # route `command-center`), after `pixie-env up` made it ready. The service serves the repo's e2e fixture (projects
 # demo and plain) behind the test password the spec sets, connected to the test Slack app whose tokens are the
 # project's secrets SLACK_APP_TOKEN and SLACK_BOT_TOKEN. Exit 0 only when every step passed.
-# Usage: bash .claude/skills/run-command-center/drive.sh [<screenshot dir>]
+# Usage: bash .claude/skills/run-command-center/drive.sh [--app-settings] [<screenshot dir>]
+# With --app-settings it drives the command center's own Slack CLI steps (app-settings.sh) in place of the web and
+# blocker steps.
 set -euo pipefail
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel); cd "$ROOT"
 # Slack hands each click and message to one of the test Slack app's connected copies, so that connection can't be
@@ -14,6 +16,8 @@ if [ -z "${SLACK_TEST_APP_TURN:-}" ]; then
   pixie-env --help 2>&1 | grep -q '^  lock ' || { echo "FAIL: this machine's pixie-env has no lock command; update envd"; exit 1; }
   SLACK_TEST_APP_TURN=1 exec pixie-env lock slack-test-app --wait 1800 -- bash "$0" "$@"
 fi
+APP_SETTINGS=0
+[ "${1:-}" = --app-settings ] && { APP_SETTINGS=1; shift; }
 SHOTS=${1:-${TMPDIR:-/tmp}/run-command-center-shots}
 PASSWORD=run-command-center   # CCV_PASSWORD in compose.env.yaml
 st=$(pixie-env status)
@@ -98,6 +102,7 @@ esac
 DM=$(pixie-env exec "$ENV" command-center -- sh -c "$OWNER_IN_COPY"'; curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" -d "users=$o" https://slack.com/api/conversations.open' 2>/dev/null | grep -oE '"id":"D[A-Z0-9]+"' | head -1 | cut -d'"' -f4 || true)
 [ -n "$DM" ] || fail "Slack gave no direct-message channel between the test app's bot and the copy's owner"
 echo "test copy owner: the test Slack user (not this machine's owner), team $TEAM, direct messages $DM"
+if [ "$APP_SETTINGS" = 1 ]; then . .claude/skills/run-command-center/app-settings.sh; exit 0; fi
 image_cc=$(pixie-env exec "$ENV" command-center -- claude --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 here_cc=$(claude --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
 echo "Claude Code in the image: $image_cc; on this machine: ${here_cc:-not installed}"
@@ -139,6 +144,13 @@ cc sh -c 'printf %s "$2" > "$1/e2e-blocker-$4-1.json" && printf %s "$3" > "$1/e2
   "$(record "e2e-blocker-$NONCE-1" "$SESSION" "$Q1")" "$(record "e2e-blocker-$NONCE-2" "00000000-0000-4000-8000-0000000dead1" "$Q2")" "$NONCE"
 trap 'cc rm -f "$RECORDS/e2e-blocker-$NONCE-1.json" "$RECORDS/e2e-blocker-$NONCE-2.json" > /dev/null 2>&1 || true; cc_slack "$ENV" off > /dev/null || true' EXIT
 echo "blocked builds: e2e-blocker-$NONCE-1 in session $SESSION, e2e-blocker-$NONCE-2 in no session ($RECORDS)"
+# Once both status messages are up, the bot posts the Open status dashboard button under them, the message the
+# command center posts with its morning summary, so the blocker step finds it at the bottom of the conversation.
+posted() { cc sh -c 'curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" "https://slack.com/api/conversations.history?channel=$1&limit=20" | jq -r "[.messages[] | select((.blocks // []) | tostring | contains(\"e2e-blocker-$2-\"))] | length"' _ "$DM" "$NONCE" 2>/dev/null; }
+for _ in $(seq 1 90); do [ "$(posted)" = 2 ] && break; sleep 2; done
+[ "$(posted)" = 2 ] || fail "the supervisor posted no status message for both blocked builds within 3 minutes"
+cc sh -c 'curl -s -H "Authorization: Bearer $SLACK_BOT_TOKEN" -H "Content-Type: application/json; charset=utf-8" https://slack.com/api/chat.postMessage -d "{\"channel\":\"$1\",\"text\":\"Open status dashboard\",\"blocks\":[{\"type\":\"actions\",\"elements\":[{\"type\":\"button\",\"action_id\":\"cc_dashboard\",\"text\":{\"type\":\"plain_text\",\"text\":\"Open status dashboard\"}}]}]}" | jq -e .ok' _ "$DM" > /dev/null \
+  || fail "the bot couldn't post the Open status dashboard button"
 node .claude/skills/run-command-center/blocker.mjs "$TEAM" "$DM" "$STATE" "$CHANNEL_KIND" "$SHOTS" "$Q1" "$Q2" || fail "the blocker step failed (above)"
 # What the supervisor replied in each status message's thread, read with the bot's token. A status message is found
 # by its build's id, which its Details button holds: an answered blocker may leave the message.
@@ -180,6 +192,25 @@ if slack_of "$B1" | grep "^reply " | grep -qF "stopped and needs you"; then
   echo "build $NONCE-1's blockers reply: answered with Staging"
 fi
 echo "build $NONCE-1's status message: answered with Staging"
+# The headline follows the session and the open blocker, not the answer (SV-R75): once the session's turn on the
+# pick ends, with its blocker still open, the build reads waiting_on_you. The supervisor's snapshot must first show
+# the session idle with an entry after the pick, within 3 minutes.
+idle=""
+for _ in $(seq 1 90); do
+  idle=$(cc node -e 'const {DatabaseSync}=require("node:sqlite"); const {execSync}=require("node:child_process"); const id=process.argv[1];
+    const t=execSync(`cat /tmp/ccv/home/.claude/projects/*/${id}.jsonl`, {encoding: "utf8"}).split("\n").filter(Boolean).map(l=>JSON.parse(l));
+    const picked=t.findLast(e=>e.type==="user" && JSON.stringify(e.message?.content ?? "").includes("Staging"));
+    const r=new DatabaseSync("/tmp/ccv/home/.pixie-relay/supervisor.db").prepare("SELECT json FROM snapshot WHERE key = ?").get("session:"+id);
+    const s=r && JSON.parse(r.json);
+    console.log(picked && s && s.status!=="working" && (s.lastEntryAt ?? 0) > Date.parse(picked.timestamp) ? s.status : "");' "$SESSION" 2>/dev/null | tail -1)
+  [ -n "$idle" ] && break
+  sleep 2
+done
+[ -n "$idle" ] || fail "build $NONCE-1's session didn't end its turn on the pick within 3 minutes, in the supervisor's snapshot"
+state=$(curl -sf -H "Authorization: Bearer $PASSWORD" "$URL/api/overview/$(printf '%s' "$projects" | json "j.projects.find(p=>JSON.stringify(p).includes('\"$PROJECT\"'))?.id")" \
+  | json "j.builds.find(b=>b.sessionId===\"$SESSION\")?.state") || fail "/api/overview lists no build for build $NONCE-1's session"
+[ "$state" = waiting_on_you ] || fail "build $NONCE-1 reads $state with its session $idle and its answered blocker open, not waiting_on_you"
+echo "build $NONCE-1's session is $idle with its answered blocker open: the overview reads it waiting_on_you"
 slack_of "$B2" | grep -F "Answered:" && fail "build $NONCE-2's blocker shows answered though the pick didn't reach a session"
 echo "build $NONCE-2: the blocker shows open again"
 # The session clears the blocker it was answered; the build then asks another, answered in its dialog's words.

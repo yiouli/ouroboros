@@ -105,15 +105,23 @@ async function walk(driver: Driver, starts: string[], links: string[], up: boole
   return reached;
 }
 
-/** The nodes reached, grouped by entity type in the ontology's order, each with its chain; the inferred ones last. */
-/** For each of these ids that another node replaces, a note naming what replaces it. */
-async function replaced(driver: Driver, ids: string[]): Promise<Map<string, string>> {
+interface Replacement { mark: string; lines: string[] }
+
+/**
+ * For each of these ids that another node replaces, a mark naming what replaces it and, to print under it, a line
+ * with each replacement's first line, never cut, so the reader sees the rule in force without opening its id.
+ */
+async function replaced(driver: Driver, ids: string[]): Promise<Map<string, Replacement>> {
   const { records } = await driver.executeQuery(
     `MATCH (a:Entity)-[r:RELATES_TO {name: 'SUPERSEDES'}]->(b:Entity) WHERE b.group_id = $g AND b.ob_id IN $ids AND r.expired_at IS NULL
-     RETURN b.ob_id AS id, collect(a.ob_id) AS by`, { g: GROUP, ids });
-  return new Map(records.map((r) => [r.get("id") as string, ` [replaced by ${(r.get("by") as string[]).join(", ")}]`]));
+     RETURN b.ob_id AS id, collect({id: a.ob_id, text: coalesce(a.summary, '')}) AS by`, { g: GROUP, ids });
+  return new Map(records.map((r) => {
+    const by = r.get("by") as { id: string; text: string }[];
+    return [r.get("id") as string, { mark: ` [replaced by ${by.map((b) => b.id).join(", ")}]`, lines: by.map((b) => `  replaced by ${b.id}: ${b.text.split("\n")[0]}`) }];
+  }));
 }
 
+/** The nodes reached, grouped by entity type in the ontology's order, each with its chain; the inferred ones last. */
 async function report(driver: Driver, o: Ontology, all: Map<string, Reached>, up: boolean, cap = Infinity): Promise<string[]> {
   const reached = new Map([...all].sort((a, b) => a[1].chain.length - b[1].chain.length).slice(0, cap));
   const nodes = await nodesById(driver, [...reached.keys()]);
@@ -121,7 +129,7 @@ async function report(driver: Driver, o: Ontology, all: Map<string, Reached>, up
   const chain = (r: Reached) => (up ? upChain(r.chain[0]!.from, r.chain) : downChain(r.chain[0]!.to, r.chain));
   const entry = (id: string, r: Reached, typed: boolean) => {
     const n = nodes.get(id);
-    return [`- ${id}${typed ? ` (${n?.type ?? "unknown"})` : ""}${old.get(id) ?? ""} ${firstLine(n?.text ?? "")}`.trimEnd(), `  ${chain(r)}`];
+    return [`- ${id}${typed ? ` (${n?.type ?? "unknown"})` : ""}${old.get(id)?.mark ?? ""} ${firstLine(n?.text ?? "")}`.trimEnd(), ...old.get(id)?.lines ?? [], `  ${chain(r)}`];
   };
   const byLength = (a: [string, Reached], b: [string, Reached]) => a[1].chain.length - b[1].chain.length;
   const written = [...reached].filter(([, r]) => !r.inferred).sort(byLength);
@@ -220,7 +228,7 @@ const context = (text: string, env: NodeJS.ProcessEnv, o: Ontology) => withGraph
   const links = walkedLinks(o);
   const old = await replaced(driver, starts);
   return [
-    "## Matches", ...found.map((n) => `- ${n.id} (${n.type})${old.get(n.id) ?? ""} ${firstLine(n.text)}`),
+    "## Matches", ...found.flatMap((n) => [`- ${n.id} (${n.type})${old.get(n.id)?.mark ?? ""} ${firstLine(n.text)}`, ...old.get(n.id)?.lines ?? []]),
     "# Above: what they rest on", ...await report(driver, o, await walk(driver, starts, links, true, UP), true, REPORTED),
     "# Below: what rests on them", ...await report(driver, o, await walk(driver, starts, links, false, DOWN), false, REPORTED),
   ].join("\n");

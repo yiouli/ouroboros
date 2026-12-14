@@ -46,7 +46,7 @@ const iso = (at: number | undefined): string | null =>
 
 /** A transcript entry as a message of the conversation; null for one that is neither side's words. */
 const messageOf = (session: string, e: MirrorEntry): ConversationMessage | null => {
-  if (e.kind === "other") return null;
+  if (e.kind === "other" || e.kind === "peer") return null;
   if (e.kind === "reply")
     return { from: "build", session, at: iso(e.at), relayed: false, text: e.text };
   if (e.text.startsWith(PASSING_ON)) {

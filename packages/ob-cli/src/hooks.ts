@@ -6,7 +6,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import { repoStateDir } from "./work.js";
@@ -15,6 +15,7 @@ import { practicesHook } from "./practices.js";
 import { requirementsJudge } from "./session.js";
 import { servicesHook } from "./services.js";
 import { loadProfile } from "./profile.js";
+import { renderSync, syncSkills, templateFile } from "./skills.js";
 import { queueHere, queueView, type QueueView } from "./queue.js";
 import { checkProse } from "./prose-rules.js";
 import { readerWords } from "./prose.js";
@@ -431,6 +432,36 @@ export function queueHook(p: Payload, d: { env?: NodeJS.ProcessEnv; view?: () =>
   return allow;
 }
 
+/**
+ * The skills hook, on Edit, Write and MultiEdit (docs/ob/skill-templates.md on ob-records). Before an edit of a
+ * rendered skill whose template exists, it refuses and names the template, since the next render would drop the
+ * edit. After an edit of a template or of the profile, it renders the skills of the checkout holding the file and
+ * says which changed; a skill it can't render comes back to the agent as the hook's error.
+ */
+export function skillsHook(p: Payload): HookResult {
+  const input = (p.tool_input ?? {}) as Payload;
+  if (!str(input.file_path)) return allow;
+  const file = resolve(str(p.cwd) || process.cwd(), str(input.file_path));
+  const checkout = checkoutOf(dirname(file));
+  if (!checkout || !existsSync(join(checkout, ".ouroboros", "profile.yaml"))) return allow;
+  const rel = relative(checkout, file).split("\\").join("/");
+  if (str(p.hook_event_name) === "PreToolUse") {
+    const name = /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(rel)?.[1];
+    if (!name || !existsSync(templateFile(checkout, name))) return allow;
+    return { code: 2, stderr: `${rel} is rendered from its template, .ouroboros/skills/${name}/SKILL.md, and the next render would drop an edit made here. Make the edit in the template instead, naming each profile value as {{profile:<path>}}, such as {{profile:source_control.trunk}}, rather than copying it. ob renders this file after the template's edit.` };
+  }
+  if (!/^\.ouroboros\/skills\/[^/]+\/SKILL\.md$/.test(rel) && rel !== ".ouroboros/profile.yaml") return allow;
+  let lines;
+  try { lines = syncSkills({ dir: join(checkout, ".ouroboros") }); } catch (e) {
+    return { code: 2, stderr: `ob could not render the project's skills: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  const changed = lines.filter((l) => ["written", "updated", "adopted"].includes(l.status) && l.file.startsWith(".claude/")).map((l) => l.file);
+  const said = changed.length ? `ob rendered ${changed.join(", ")} from ${changed.length > 1 ? "their templates" : "its template"}.` : "";
+  const refused = lines.filter((l) => l.status === "refused");
+  if (refused.length) return { code: 2, stderr: `${said ? `${said} ` : ""}ob could not render ${refused.map(renderSync).join("; ")}. Each keeps its old text until its template is fixed or the profile sets the value (ob profile set).` };
+  return said ? { code: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: said } }) } : allow;
+}
+
 export function runHook(name: string, raw: string): HookResult {
   let p: Payload = {};
   try { const parsed = JSON.parse(raw) as unknown; if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) p = parsed as Payload; } catch { return allow; }
@@ -457,6 +488,7 @@ function dispatch(name: string, p: Payload): HookResult {
     if (name === "requirements") { logOwner(p); return requirementsJudge(p); }
     if (name === "ingest") return ingestHook(p);
     if (name === "queue") return queueHook(p);
+    if (name === "skills") return skillsHook(p);
   } catch {
     return allow;
   }

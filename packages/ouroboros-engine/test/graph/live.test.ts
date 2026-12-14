@@ -112,6 +112,23 @@ describe.runIf(live)("the context graph's lookups", () => {
     const c = await run(["context", "free", "shipping", "order", "threshold"]);
     expect(c.out).toContain("SHIP-1 (GeneralContext) [replaced by SHIP-2]");
     expect(c.out).not.toContain("SHIP-2 (GeneralContext) [replaced");
+    // The replacing decision's text sits right under the replaced one, so the reader needn't open its id.
+    expect(c.out).toMatch(/- SHIP-1 [^\n]*\n  replaced by SHIP-2: Shipping is free on orders over 80 dollars, no longer 50\. Decided by the owner\.\n/);
+  });
+
+  it("a lookup's walk shows the text of the decision that replaces one it reaches", async () => {
+    const r = await run(["record"], JSON.stringify({
+      nodes: [
+        { type: "Requirement", id: "CHK-R", text: "Checkout asks for a phone number" },
+        { type: "GeneralContext", id: "CHK-1", text: "The phone number is required at checkout. Decided by the owner." },
+        { type: "GeneralContext", id: "CHK-2", text: "The phone number is optional at checkout, no longer required. Decided by the owner." },
+      ],
+      links: [{ from: "CHK-R", type: "RESTS_ON", to: "CHK-1" }, { from: "CHK-2", type: "SUPERSEDES", to: "CHK-1" }],
+    }));
+    expect(r.code).toBe(0);
+    const c = await run(["context", "checkout", "asks", "for", "a", "phone", "number"]);
+    const above = c.out.split("# Below")[0]!.split("# Above")[1]!;
+    expect(above).toMatch(/- CHK-1 \[replaced by CHK-2\][^\n]*\n  replaced by CHK-2: The phone number is optional at checkout, no longer required\. Decided by the owner\.\n  CHK-R RESTS_ON CHK-1/);
   });
 
   it("context lists at most 30 nodes each way, closest first, and says how many it left out (teeth)", async () => {

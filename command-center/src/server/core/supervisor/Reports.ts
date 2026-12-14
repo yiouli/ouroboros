@@ -96,9 +96,6 @@ const OVERVIEW_ROWS = 20;
 /** The stages a build's progress counts; its tasks stand for building once it has them (status-card design). */
 const COUNTED: readonly Stage[] = STAGES.filter((s) => s !== "delivered" && s !== "abandoned");
 
-/** The overview as the owner reads it, apart from its time, to tell when it changed. */
-export const shownOverview = (o: Overview): string => JSON.stringify({ ...o, at: 0 });
-
 /** The stages and tasks a build has done, of those done and still expected; building counts as one step until it has tasks. */
 export const progressOf = (w: WorkFacts): { done: number; total: number } => {
   const total = COUNTED.length - 1 + Math.max(1, w.tasks.length);
@@ -138,22 +135,13 @@ const movedAt = (piece: Piece): number =>
  * the build works; stopped on the owner, Waiting on You, or Error when the supervisor's manual-dive blocker
  * is all that stops it; otherwise In Progress, while the supervisor still nudges it.
  */
-export const workStateOf = (
-  key: WorkKey,
-  all: Map<WorkKey, Piece>,
-  db: Pick<SupervisorDb, "answerOf">,
-): WorkState => {
+export const workStateOf = (key: WorkKey, all: Map<WorkKey, Piece>): WorkState => {
   const piece = all.get(key);
   const stage = piece?.work?.stage;
   if (stage === "delivered") return "delivered";
   if (stage === "abandoned") return "abandoned";
   if (piece === undefined || !isHalted(key, all)) return "in_progress";
-  // A blocker the owner answered waits on the session, not on the owner.
-  const waiting = stopsOf(piece).filter(
-    (s) => s.kind !== "need" || db.answerOf(key, s.blocker.opened_at) === null,
-  );
-  if (waiting.length === 0) return "in_progress";
-  return waiting.every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
+  return stopsOf(piece).every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
 };
 
 /** The work's name as the status message shows it: its ticket, else its title, and the title beside a ticket. */
@@ -267,6 +255,8 @@ const shownCardSchema = z.object({
   actions: z.array(z.custom<CardAction>()),
   dive: z.custom<DiveTarget>().nullable(),
 });
+/** A status message's whole card, as the dashboard shows it. */
+const storedCardSchema = z.custom<WorkCard>((v) => shownCardSchema.safeParse(v).success);
 
 const parseRow = <T>(json: string, schema: z.ZodType<T>): T | null => {
   try {
@@ -471,19 +461,20 @@ export class Reports {
       }
       await this.deps.records
         ?.block(w)
-        .catch((error: unknown) => this.deps.log(`manual-dive blocker for ${key} not recorded: ${String(error)}`));
+        .catch((error: unknown) =>
+          this.deps.log(`manual-dive blocker for ${key} not recorded: ${String(error)}`),
+        );
     }
   }
 
   /**
    * The owner's answer to one of the build's blockers changed: redraws every place that shows its
-   * blockers now, its status message, its blockers reply and the overview.
+   * blockers now, its status message and its blockers reply.
    */
   async answerChanged(key: WorkKey): Promise<void> {
     const all = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
     await this.refreshCards(all, this.now());
     await this.refreshReplies(all, key);
-    await this.refreshOverview();
   }
 
   /** Edits each halted build's open blockers reply, or only `only`'s, when what it lists changed. */
@@ -589,10 +580,13 @@ export class Reports {
     rows.sort(byOverviewOrder);
     const shown = rows.slice(0, OVERVIEW_ROWS);
     const groups: Overview["groups"] = [];
+    const roots = db.roots();
     for (const { project, ...row } of shown) {
+      const root = row.thread === null ? undefined : roots.find((r) => r.ts === row.thread?.id);
+      const build = { row, card: parseRow(root?.text ?? "", storedCardSchema) };
       const group = groups.find((g) => g.project === project);
-      if (group === undefined) groups.push({ project, rows: [row] });
-      else group.rows.push(row);
+      if (group === undefined) groups.push({ project, builds: [build] });
+      else group.builds.push(build);
     }
     const delivered = new Set(
       db
@@ -627,7 +621,10 @@ export class Reports {
       const w = piece.work;
       if (w !== null) {
         if (w.projectDir === projectDir && inProgress(w))
-          builds.push({ ...this.rowOf(key, piece, w, all), sessionId: sessionOf(piece)?.id ?? null });
+          builds.push({
+            ...this.rowOf(key, piece, w, all),
+            sessionId: sessionOf(piece)?.id ?? null,
+          });
         continue;
       }
       for (const s of piece.sessions)
@@ -645,7 +642,7 @@ export class Reports {
     const root = this.deps.db.roots().find((r) => r.work_key === key);
     return {
       ...namesOf(piece),
-      state: workStateOf(key, all, this.deps.db),
+      state: workStateOf(key, all),
       progress: `${STAGE_WORDS[w.stage]}${w.tasks.length === 0 ? "" : ` ${done}/${w.tasks.length} tasks`}`,
       movedAt: movedAt(piece),
       thread: root === undefined ? null : { channel: root.channel, id: root.ts },
@@ -750,7 +747,6 @@ export class Reports {
     for (const h of halts) await this.halt(h.key, h.at, all, now);
     await this.refreshCards(all, now);
     await this.refreshReplies(all);
-    await this.refreshOverview();
     await this.sendWritten(all, now);
     await this.sendCheckFailures(all, now);
     await this.sendSummaries(now);
@@ -763,7 +759,9 @@ export class Reports {
     if (w === null || !openBlockers(w).some(isManualDive)) return;
     await this.deps.records
       ?.unblock(w)
-      .catch((error: unknown) => this.deps.log(`manual-dive blocker for ${key} not cleared: ${String(error)}`));
+      .catch((error: unknown) =>
+        this.deps.log(`manual-dive blocker for ${key} not cleared: ${String(error)}`),
+      );
   }
 
   /** A nudge the runner couldn't deliver is reported as is. */
@@ -902,7 +900,7 @@ export class Reports {
     const n = milestone === null ? null : Number(/^m(\d)/.exec(milestone.cause)?.[1]);
     return {
       workKey: key,
-      state: workStateOf(key, all, db),
+      state: workStateOf(key, all),
       ...namesOf(piece),
       stage: w.kind === "setup" && w.stage === "building" ? "Setting up" : STAGE_WORDS[w.stage],
       progress: progressOf(w),
@@ -952,29 +950,6 @@ export class Reports {
         this.deps.log(`[Supervisor] a build's root is gone in Slack; posting a new one`);
         if (inProgress(w)) await this.threadOf(row.work_key, all, now);
       }
-    }
-  }
-
-  /**
-   * After each snapshot, edits the overview in the owner's direct messages when what it shows
-   * changed (GH-1116). An overview Slack says is gone is forgotten.
-   */
-  private async refreshOverview(): Promise<void> {
-    const { db } = this.deps;
-    const [row] = db.openSent("overview");
-    const overview = row === undefined ? null : this.overview();
-    if (row === undefined || overview === null) return;
-    const text = shownOverview(overview);
-    if (text === row.text) return;
-    try {
-      await this.deps.messenger.update(
-        { channel: row.channel, id: row.ts },
-        { kind: "overview", overview },
-      );
-      db.setSentText(row.id, text);
-    } catch (error) {
-      if (error instanceof MessengerError && error.kind === "gone") db.forgetSent(row.id);
-      else this.deps.log(`[Supervisor] couldn't edit the overview: ${errorText(error)}`);
     }
   }
 
@@ -1081,13 +1056,19 @@ export class Reports {
       } else if (stop.kind === "request") {
         const name = escapeMrkdwn(stop.session.title);
         const limited = stop.session.status === "usage_limit";
-        push("request", limited ? `${name} reached its usage limit` : `Answer the permission prompt or question of ${name}`, {
-          actions: limited
-            ? `The session ${name} stopped at the account's usage limit. Dive in and send "continue" once it resets.`
-            : `Answer the permission prompt or question of the session ${name}, posted below.`,
-          why: null,
-          question: null,
-        });
+        push(
+          "request",
+          limited
+            ? `${name} reached its usage limit`
+            : `Answer the permission prompt or question of ${name}`,
+          {
+            actions: limited
+              ? `The session ${name} stopped at the account's usage limit. Dive in and send "continue" once it resets.`
+              : `Answer the permission prompt or question of the session ${name}, posted below.`,
+            why: null,
+            question: null,
+          },
+        );
       } else {
         const from = sessionOf(piece);
         const last = from === undefined ? null : ((await this.deps.lastReply?.(from.id)) ?? null);
@@ -1340,9 +1321,8 @@ export class Reports {
       }
       if (!(await this.deliver(text, [{ workKey: MACHINE_KEY, kind: "summary" }], [row.id], now)))
         return;
-      // The dashboard follows at the bottom, below the summary's In progress section.
-      const overview = this.overview();
-      if (overview !== null) await this.send({ kind: "overview", overview, dashboard: true });
+      // The Open status dashboard button follows at the bottom, below the summary's In progress section.
+      await this.send({ kind: "dashboard" });
     }
   }
 

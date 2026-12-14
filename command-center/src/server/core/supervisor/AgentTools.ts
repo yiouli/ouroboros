@@ -20,9 +20,10 @@ export type AgentToolsDeps = {
     | "pieceOf"
     | "details"
     | "askSession"
+    | "tellSession"
     | "abandonWork"
     | "startIn"
-    | "postOverview"
+    | "postDashboard"
     | "postCard"
     | "offerDive"
     | "watch"
@@ -132,14 +133,12 @@ const TOOLS: Tool[] = [
   {
     name: "show_overview",
     description:
-      "Post the overview of all work in this thread: what needs the owner, what is in progress and what was delivered. Use it when the owner asks how the work is going as a whole.",
+      "Post the Open status dashboard button in this thread. A click opens the live overview of all work: what needs the owner, what is in progress and what was delivered. Use it when the owner asks how the work is going as a whole.",
     args: z.object({}),
-    run: async (deps, root) =>
-      (await deps.owner.postOverview(root))
-        ? ok("posted")
-        : refused(
-            "The overview isn't ready yet: the supervisor has taken no snapshot since it started.",
-          ),
+    run: async (deps, root) => {
+      await deps.owner.postDashboard(root);
+      return ok("posted");
+    },
   },
   {
     name: "show_status",
@@ -173,21 +172,25 @@ const TOOLS: Tool[] = [
   {
     name: "start_session",
     description:
-      "Start a build in a project: a new Claude Code session that runs /ob:build with the owner's task, and post that it started with Dive in. Only for building or changing something in a project's files, such as a feature, a fix or a design. Ask which project with ask_choice when the owner named none.",
+      "Start a new Claude Code session in a project, and post that it started with Dive in. kind build runs /ob:build with the task: for any work that changes a project's files, such as a feature, a fix or a design to build. kind session starts a plain session with the task as its first message: only for work that is clearly not a build, such as an investigation or an operation on this machine. When you can't tell which, ask the owner with ask_choice and start nothing. Ask which project with ask_choice when the owner named none.",
     args: z.object({
       project: z.string().describe("The project's name from list_projects"),
-      task: z.string().describe("What to build: the owner's task, in their words"),
+      kind: z
+        .enum(["build", "session"])
+        .describe("build for work that changes a project's files; session for other work"),
+      task: z.string().describe("The work to do: the owner's task, in their words"),
     }),
     run: async (deps, root, a) => {
       const project = String(a["project"]);
+      const kind = a["kind"] === "session" ? "session" : "build";
       if (!deps.projects().some((p) => p.name === project || p.dir === project))
         return refused(`No project named ${project}. Call list_projects for the names.`);
-      const id = await deps.owner.startIn(project, String(a["task"]), root);
+      const id = await deps.owner.startIn(project, kind, String(a["task"]), root);
       return id === null
-        ? refused("The build didn't start. The thread already tells the owner why.")
+        ? refused(`The ${kind} didn't start. The thread already tells the owner why.`)
         : ok({
             sessionId: id,
-            told: "The thread already tells the owner the build started, with a button to go to it.",
+            told: `The thread already tells the owner the ${kind} started, with a button to go to it.`,
           });
     },
   },
@@ -208,7 +211,7 @@ const TOOLS: Tool[] = [
   {
     name: "ask_session",
     description:
-      "Ask the session working on a piece of work a question of your own, when neither the work's details nor its transcript answer what the owner asked. The question goes as yours, never as the owner's words, and the session's answer comes back in this thread. Never use it to tell a session what the owner wants: the owner tells it themselves, in the build's thread or its dive.",
+      "Ask the session working on a piece of work a question of your own, when neither the work's details nor its transcript answer what the owner asked. The question goes as yours, never as the owner's words, and the session's answer comes back in this thread. To tell a session something for the owner, use send_to_session.",
     args: z.object({
       work: WORK,
       question: z.string().describe("Your question for the session"),
@@ -219,6 +222,24 @@ const TOOLS: Tool[] = [
       return (await deps.owner.askSession(String(a["question"]), root, f.piece))
         ? ok("Asked. Its answer comes back in this thread.")
         : refused("Not asked. The thread already tells the owner why.");
+    },
+  },
+  {
+    name: "send_to_session",
+    description:
+      "Send the session working on a piece of work a message on the owner's behalf: an instruction, an answer or more information the owner wants it to have. It reaches the session marked as from you, for the owner, and the thread says whether it was delivered.",
+    args: z.object({
+      work: WORK,
+      message: z
+        .string()
+        .describe("The message for the session, keeping every fact, name and link the owner gave"),
+    }),
+    run: async (deps, root, a) => {
+      const f = found(deps, a["work"]);
+      if (!("piece" in f)) return f;
+      return (await deps.owner.tellSession(String(a["message"]), root, f.piece))
+        ? ok("Delivered. The thread already tells the owner it was delivered.")
+        : refused("Not delivered. The thread already tells the owner why.");
     },
   },
   {
@@ -243,7 +264,7 @@ const TOOLS: Tool[] = [
       try {
         return ok(await deps.updates.check());
       } catch (err) {
-        return refused(`The check failed: ${(err as Error).message}`);
+        return refused(`The check failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     },
   },
@@ -267,7 +288,7 @@ const TOOLS: Tool[] = [
             )
           : refused(`Not started: ${r.message ?? "ob gave no reason"}`);
       } catch (err) {
-        return refused(`Not started: ${(err as Error).message}`);
+        return refused(`Not started: ${err instanceof Error ? err.message : String(err)}`);
       }
     },
   },

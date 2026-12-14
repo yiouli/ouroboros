@@ -189,7 +189,8 @@ export const isManualDive = (b: Blocker): boolean => b.by === "supervisor";
  */
 export const stopsOf = (piece: Piece): Stop[] => [
   ...openBlockers(piece.work).map(
-    (blocker): Stop => (isManualDive(blocker) ? { kind: "cannot_resume" } : { kind: "need", blocker }),
+    (blocker): Stop =>
+      isManualDive(blocker) ? { kind: "cannot_resume" } : { kind: "need", blocker },
   ),
   ...piece.sessions
     .filter(
@@ -402,8 +403,7 @@ export const resumed = ({ db, all }: Rule): SupervisorEvent[] => {
       .filter((r) => r.cause === "blocker:cannot_resume")
       .map((r) => r.work_key),
   );
-  for (const [key, piece] of all)
-    if (openBlockers(piece.work).some(isManualDive)) open.add(key);
+  for (const [key, piece] of all) if (openBlockers(piece.work).some(isManualDive)) open.add(key);
   return [...open].flatMap((key): SupervisorEvent[] => {
     if (!isWorkKey(key)) return [];
     const piece = all.get(key);

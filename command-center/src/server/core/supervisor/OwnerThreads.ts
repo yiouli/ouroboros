@@ -4,17 +4,17 @@ import {
   type IncomingMessage,
   markdownToMrkdwn,
   type Messenger,
-  type Overview,
   type ThreadRef,
   type WorkCard,
 } from "@pixie/command-center-relay";
 import type { MirrorEntry } from "../chat/threads/transcriptEntries.ts";
+import type { SendOutcome } from "../runner/SessionRunner.ts";
 import type { Route, RouteInput, WriterWork } from "./ai.ts";
 import type { CheckNotice } from "./Checks.ts";
 import { errorText, isWorkKey, lastActive, localTime } from "./common.ts";
 import { type Delivery, deliver, type DeliverDeps } from "./deliver.ts";
 import { needCause, type Piece, pieces, sessionOf, type SupervisorEvent } from "./events.ts";
-import { shownOverview, workOf } from "./Reports.ts";
+import { workOf } from "./Reports.ts";
 import { DEFAULT_SETTINGS, type SupervisorSettings } from "./settings.ts";
 import {
   type Blocker,
@@ -41,6 +41,8 @@ const MACHINE_KEY = "machine";
 /** The supervisor's own question to a session opens with this, so the session knows who asks. */
 export const SUPERVISOR_ASKS = "From the command center's supervisor, asking for itself";
 const ASK_TAIL = "Answer in one short paragraph, which the supervisor reads. Then carry on.";
+/** The supervisor's message to a session, on the owner's behalf, opens with this. */
+export const SUPERVISOR_TELLS = "From the command center's supervisor, for the owner";
 
 /**
  * The owner's words as a session gets them: unchanged, after one line naming the blocker they
@@ -60,6 +62,44 @@ const whyNot = (outcome: Exclude<Delivery, "sent" | "queued">): string =>
     : "failed" in outcome
       ? outcome.failed
       : outcome.held_elsewhere;
+
+/** Why the owner's words wait for the session, as the thread says it (CC-40). */
+const WAITS = {
+  slot: "every place for a running session is taken, so it starts when one frees.",
+  restart: "it restarts with its new settings when its turn ends, and takes your words then.",
+  rename: "it is being renamed, and takes your words once that's done.",
+} as const;
+
+/**
+ * The owner's words typed into the session, the way a dive's message goes, never as a message
+ * between sessions (CC-41): a session another process runs idle is taken over first (CC-39); one
+ * mid-turn there is left running, for the take-over question (CC-30).
+ */
+const typeIn = async (
+  runner: NonNullable<OwnerThreadsDeps["runner"]>,
+  sessionId: string,
+  text: string,
+): Promise<"sent" | "queued" | { mid_turn: "terminal" | "background" } | { not: string }> => {
+  try {
+    const first = await runner.send(sessionId, text, "chat");
+    if (typeof first !== "object") return first;
+    const runs = first.held_elsewhere.where === "terminal" ? "terminal" : "background session";
+    try {
+      if (typeof (await runner.takeOverIdle(sessionId)) === "object")
+        return { mid_turn: first.held_elsewhere.where };
+    } catch (error) {
+      return {
+        not: `the command center couldn't take it over from its ${runs}: ${errorText(error)}`,
+      };
+    }
+    const again = await runner.send(sessionId, text, "chat");
+    return typeof again === "object"
+      ? { not: `it runs in a ${runs}, outside the command center` }
+      : again;
+  } catch (error) {
+    return { not: errorText(error) };
+  }
+};
 
 /** What the command center posts in a build's thread before the supervisor answers a reply the router sent it. */
 export const FROM_BUILD =
@@ -106,11 +146,29 @@ export type OwnerThreadsDeps = {
     stop: (sessionId: string) => void;
   };
   /** The runner, which takes the owner's words to a session as typed input, resuming it when no process runs it. */
-  runner?: DeliverDeps["runner"] & { inTurn: (sessionId: string) => boolean };
+  runner?: DeliverDeps["runner"] & {
+    inTurn: (sessionId: string) => boolean;
+    /** The runner's typed send, which resumes a session no process runs. */
+    send: (sessionId: string, text: string, origin: "chat") => Promise<SendOutcome>;
+    /** Ends the process another program, such as a terminal, runs the session in (SV-R26). */
+    takeOver: (sessionId: string) => Promise<void>;
+    waitsFor: (sessionId: string) => "restart" | "rename" | "slot";
+  };
   /** Records the owner's words delivered to a session, so its dive shows them as the owner's. */
   recordDelivery?: (sessionId: string, text: string) => void;
   /** Sends text to a session another program runs, such as a terminal, as a message between Claude Code sessions. */
   peers: DeliverDeps["peers"];
+  /** Records a supervisor message that reached a session, so its dive shows it as the supervisor's. */
+  delivered: DeliverDeps["delivered"];
+  /**
+   * Posts the take-over question the owner's channel messages get, in `thread`; its answer comes
+   * back through {@link OwnerThreads.takeOverAnswered}.
+   */
+  askTakeOver: (
+    sessionId: string,
+    thread: { channel: string; root: string },
+    where: "terminal" | "background",
+  ) => Promise<void>;
   /**
    * The owner's words for a session with an open request (GH-1017): an open question takes them as
    * its answer, an open permission is denied.
@@ -135,8 +193,6 @@ export type OwnerThreadsDeps = {
   projects?: () => { name: string; dir: string }[];
   /** Starts a new session in `dir` with its first message, as New session does. */
   startSession?: (s: { dir: string; firstMessage: string }) => Promise<{ sessionId: string }>;
-  /** The overview of all work from the latest snapshot; null before the first. */
-  overview?: () => Overview | null;
   /** The router: where an owner's reply goes, as a label; null when it fails (owner-replies design). */
   route?: (input: RouteInput) => Promise<Route | null>;
   /** Redraws every place that shows the build's blockers, after its answer state changed. */
@@ -197,6 +253,11 @@ export const ABANDON_WORDS = "I abandoned this work. Stop working on it, and end
  */
 export class OwnerThreads {
   private readonly deps: OwnerThreadsDeps;
+  /** Each session's owner's words waiting on the take-over question, with how to deliver them. */
+  private readonly waiting = new Map<
+    string,
+    { words: string; root: string; piece: Piece; o: Parameters<OwnerThreads["toSession"]>[3] }
+  >();
   private statusFailed = false;
   /** The threads something was posted in since their agent's turn started. */
   private readonly postedIn = new Set<string>();
@@ -447,7 +508,7 @@ export class OwnerThreads {
       thread: root,
     });
     const outcome = await deliver(
-      { runner, peers: this.deps.peers, log: this.deps.log },
+      { runner, peers: this.deps.peers, delivered: this.deps.delivered, log: this.deps.log },
       session.id,
       text,
       true,
@@ -458,6 +519,35 @@ export class OwnerThreads {
     }
     this.deps.db.removeCheck(check);
     await this.post(`I couldn't ask the session working on ${name}: ${whyNot(outcome)}.`, root);
+    return false;
+  }
+
+  /**
+   * The supervisor agent's message to the session working on `piece`, on the owner's behalf: an
+   * instruction or more information. Says under `root` whether it was delivered.
+   */
+  async tellSession(message: string, root: string, piece: Piece): Promise<boolean> {
+    const name = dmNameOf(piece);
+    const session = sessionOf(piece);
+    const runner = this.deps.runner;
+    if (session === undefined || runner === undefined) {
+      await this.post(`No session works on ${name}, so I couldn't pass it on.`, root);
+      return false;
+    }
+    const outcome = await deliver(
+      { runner, peers: this.deps.peers, delivered: this.deps.delivered, log: this.deps.log },
+      session.id,
+      `${SUPERVISOR_TELLS}:\n\n${message}`,
+      true,
+    );
+    if (outcome === "sent" || outcome === "queued") {
+      await this.post(`Delivered to the session working on ${name}.`, root);
+      return true;
+    }
+    await this.post(
+      `I couldn't pass it on to the session working on ${name}: ${whyNot(outcome)}.`,
+      root,
+    );
     return false;
   }
 
@@ -503,35 +593,15 @@ export class OwnerThreads {
   }
 
   /**
-   * The overview of all work, in the owner's direct messages: at the top level, or under `root`
-   * when it answers a message there. False before the first snapshot. Only the newest overview
-   * stays: the one before is deleted, and the reports edit the new one as work moves (GH-1116).
+   * The Open status dashboard button, in the owner's direct messages: at the top level, or under
+   * `root` when it answers a message there. A click opens the live overview in a modal.
    */
-  async postOverview(root?: string): Promise<boolean> {
-    const overview = this.deps.overview?.() ?? null;
-    if (overview === null) return false;
-    const { db, messenger } = this.deps;
-    const earlier = db.openSent("overview");
-    const channel = (await messenger.ownerDm()).id;
-    const at = await messenger.post(root === undefined ? { channel } : { channel, root }, {
-      kind: "overview",
-      overview,
-    });
-    db.addSent({
-      workKey: MACHINE_KEY,
-      kind: "overview",
-      channel: at.channel,
-      ts: at.id,
-      ...(root === undefined ? {} : { threadTs: root }),
-      sentAt: this.now(),
-      text: shownOverview(overview),
+  async postDashboard(root?: string): Promise<void> {
+    const channel = (await this.deps.messenger.ownerDm()).id;
+    await this.deps.messenger.post(root === undefined ? { channel } : { channel, root }, {
+      kind: "dashboard",
     });
     if (root !== undefined) this.postedIn.add(root);
-    for (const row of earlier) {
-      await messenger.delete({ channel: row.channel, id: row.ts });
-      db.forgetSent(row.id);
-    }
-    return true;
   }
 
   /** A build's status card, as a supervisor agent's show_status posts it in the thread `root`. */
@@ -542,15 +612,20 @@ export class OwnerThreads {
   }
 
   /**
-   * Starts a build in the project named `picked`, a session whose first message is `/ob:build <task>`
-   * (GH-37), and posts under `root` that it started, with Dive in; asks which project when none is
-   * named so. The new session's id, or null.
+   * Starts a session in the project named `picked` and posts under `root` that it started, with Dive
+   * in; asks which project when none is named so. A build's first message is `/ob:build <task>`
+   * (GH-37), a plain session's the task alone. The new session's id, or null.
    */
-  async startIn(picked: string, task: string, root: string): Promise<string | null> {
+  async startIn(
+    picked: string,
+    kind: "build" | "session",
+    task: string,
+    root: string,
+  ): Promise<string | null> {
     const projects = this.deps.projects?.() ?? [];
     const startSession = this.deps.startSession;
     if (startSession === undefined || projects.length === 0) {
-      await this.post("No project is set up on this machine, so I can't start a build.", root);
+      await this.post(`No project is set up on this machine, so I can't start a ${kind}.`, root);
       return null;
     }
     const project = projects.find((p) => p.name === picked || p.dir === picked);
@@ -563,18 +638,21 @@ export class OwnerThreads {
     }
     let sessionId: string;
     try {
-      ({ sessionId } = await startSession({ dir: project.dir, firstMessage: `/ob:build ${task}` }));
+      const firstMessage = kind === "build" ? `/ob:build ${task}` : task;
+      ({ sessionId } = await startSession({ dir: project.dir, firstMessage }));
     } catch (error) {
-      await this.post(`I couldn't start the build: ${errorText(error)}.`, root);
+      await this.post(`I couldn't start the ${kind}: ${errorText(error)}.`, root);
       return null;
     }
     const quoted = escapeMrkdwn(task)
       .split("\n")
       .map((l) => `> ${l}`)
       .join("\n");
-    await this.post(`I started a build in *${escapeMrkdwn(project.name)}* with:\n${quoted}`, root, [
-      { action: "dive", label: "Dive in", value: sessionId, dive: true },
-    ]);
+    await this.post(
+      `I started a ${kind} in *${escapeMrkdwn(project.name)}* with:\n${quoted}`,
+      root,
+      [{ action: "dive", label: "Dive in", value: sessionId, dive: true }],
+    );
     return sessionId;
   }
 
@@ -810,8 +888,37 @@ export class OwnerThreads {
     const answers = o.answers;
     if (answers !== undefined) await this.answerState(answers, words, "sent");
     const reached = await this.reach(words, root, piece, session.id, runner, o);
+    // Words waiting on the take-over question stay sent until the owner answers it.
+    if (reached === "asked") {
+      this.waiting.set(session.id, { words, root, piece, o });
+      return false;
+    }
     if (answers !== undefined) await this.answerState(answers, words, reached ? "delivered" : null);
     return reached;
+  }
+
+  /**
+   * The owner answered the take-over question asked for words in a build's thread (CC-30): once the
+   * other process stopped they go as typed input; otherwise they go nowhere, and the thread says so.
+   */
+  async takeOverAnswered(
+    sessionId: string,
+    outcome: "taken_over" | "cancelled" | "failed",
+  ): Promise<void> {
+    const w = this.waiting.get(sessionId);
+    if (w === undefined) return;
+    this.waiting.delete(sessionId);
+    if (outcome === "taken_over") {
+      await this.toSession(w.words, w.root, w.piece, w.o);
+      return;
+    }
+    if (w.o.answers !== undefined) await this.answerState(w.o.answers, w.words, null);
+    await this.post(
+      outcome === "cancelled"
+        ? "You cancelled the take-over, so the session keeps running where it is and didn't get your words."
+        : "The command center couldn't take the session over, so it didn't get your words.",
+      w.root,
+    );
   }
 
   /** Records the owner's answer to a blocker, or opens it again with null, and redraws what shows it. */
@@ -833,7 +940,7 @@ export class OwnerThreads {
     sessionId: string,
     runner: NonNullable<OwnerThreadsDeps["runner"]>,
     o: { person?: { id: string }; answers?: { blocker: Blocker }; relay?: boolean },
-  ): Promise<boolean> {
+  ): Promise<boolean | "asked"> {
     const name = dmNameOf(piece);
     if (o.person !== undefined && this.deps.requests?.open(sessionId) === true) {
       const done = await this.deps.requests.typed(sessionId, words, o.person);
@@ -855,13 +962,18 @@ export class OwnerThreads {
             thread: root,
           })
         : null;
-    const outcome = await deliver(
-      { runner, peers: this.deps.peers, log: this.deps.log },
-      sessionId,
-      text,
-      true,
-      "chat",
-    );
+    const outcome = await typeIn(runner, sessionId, text);
+    if (typeof outcome === "object" && "mid_turn" in outcome) {
+      if (check !== null) this.deps.db.removeCheck(check);
+      const runs = outcome.mid_turn === "terminal" ? "a terminal" : "a background session";
+      await this.post(
+        `The session working on ${name} is mid-turn in ${runs}. Stop it and send your words, or cancel, below.`,
+        root,
+      );
+      const channel = (await this.deps.messenger.ownerDm()).id;
+      await this.deps.askTakeOver(sessionId, { channel, root }, outcome.mid_turn);
+      return "asked";
+    }
     const reached = outcome === "sent" || outcome === "queued";
     if (reached) this.deps.recordDelivery?.(sessionId, text);
     if (check !== null) {
@@ -874,8 +986,8 @@ export class OwnerThreads {
         ? `Delivered to the session working on ${name}. It's mid-turn, so it takes your message when its current turn ends.`
         : `Delivered to the session working on ${name}.`;
     else if (outcome === "queued")
-      line = `Queued for the session working on ${name}: every place for a running session is taken, so it starts when one frees.`;
-    else line = `I couldn't pass it on to the session working on ${name}: ${whyNot(outcome)}.`;
+      line = `Queued for the session working on ${name}: ${WAITS[runner.waitsFor(sessionId)]}`;
+    else line = `I couldn't pass it on to the session working on ${name}: ${outcome.not}.`;
     await this.post(line, root);
     return reached;
   }

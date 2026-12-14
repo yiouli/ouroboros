@@ -7,17 +7,21 @@ import { join } from "node:path";
 import {
   type ActionView,
   type ActivityView,
+  AppSettingsLogin,
   type Logger,
+  markdownToMrkdwn,
   type MessageRef,
   type Messenger,
   type MessengerHandlers,
   type Overview,
   SlackMessenger,
   SocketModeTransport,
+  setupContext,
   statePaths,
   WebMessengerApi,
 } from "@pixie/command-center-relay";
 import { Context, Effect, Layer, Runtime } from "effect";
+import { isSignedOutMessage, signedOutReply } from "../../../lib/signed-out/signedOut.ts";
 import { EventBus } from "../events/services/EventBus.ts";
 import { configuredProjectId } from "../project/functions/matchProject.ts";
 import { ProjectRepository } from "../project/infrastructure/ProjectRepository.ts";
@@ -35,13 +39,14 @@ import {
   SUPERVISOR_AGENT,
   SUPERVISOR_AGENT_NAME,
 } from "../supervisor/AgentTools.ts";
-import { Ai, spawnClaude } from "../supervisor/ai.ts";
+import { Ai, probeSignIn, spawnClaude } from "../supervisor/ai.ts";
 import { Checks } from "../supervisor/Checks.ts";
 import { OwnerThreads } from "../supervisor/OwnerThreads.ts";
 import { sendToPeer } from "../supervisor/peers.ts";
 import { ProjectManager, runFailure } from "../supervisor/ProjectManager.ts";
 import { type ProjectOverview, Reports } from "../supervisor/Reports.ts";
 import { loadSupervisorSettings, obCommand } from "../supervisor/settings.ts";
+import { SignIn } from "../supervisor/SignIn.ts";
 import { obCommands, runOb, SnapshotCollector, type WorkKey } from "../supervisor/Snapshot.ts";
 import { Supervisor } from "../supervisor/Supervisor.ts";
 import { SupervisorDb } from "../supervisor/SupervisorDb.ts";
@@ -101,6 +106,17 @@ const readOrNull = (read: (file: string) => string | null, file: string): string
   } catch {
     return null;
   }
+};
+
+/**
+ * Whether a stream-json assistant message came from a model call that went through: no error, and
+ * not a placeholder Claude Code wrote itself (its model `<synthetic>`).
+ */
+const workedCall = (m: Record<string, unknown>): boolean => {
+  const message: unknown = m["message"];
+  const model =
+    typeof message === "object" && message !== null && "model" in message ? message.model : null;
+  return m["error"] === undefined && model !== "<synthetic>";
 };
 
 /** The text blocks of a stream-json assistant message, joined; "" for one of tool calls only. */
@@ -225,6 +241,16 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           );
         // `setup project` authenticates to this service with it (design §7.1).
         writeAdminToken(launch.stateDir);
+        // App settings the launcher couldn't push wait on the Slack CLI's login, which the owner renews from the DMs.
+        const dm = messenger;
+        const appSettings = new AppSettingsLogin({
+          ctx: setupContext({ stateDir: launch.stateDir }),
+          teamId: launch.slack.teamId,
+          appName: launch.slack.appName,
+          machine,
+          post: async (text, thread) => (await dm.postDm(text, thread)).id,
+          log: (msg) => Runtime.runFork(runtime)(Effect.logInfo(msg)),
+        });
         const chatDb = openChatDb(statePaths(launch.stateDir).chatDb);
         const threads = new Threads(chatDb);
         // A session's conversation is its dive, a thread in the owner's direct messages, which the
@@ -284,7 +310,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
         statusLine = status;
         const entriesOf = (sessionId: string, uuid: string | null) => {
           const found = lastEntry.get(sessionId);
-          return found ? readEntriesAfter(found.filePath, uuid) : [];
+          return found ? readEntriesAfter(found.filePath, uuid, machine) : [];
         };
         const originOf = (sessionId: string) =>
           runner.state(sessionId)?.origin === "web" ? ("web" as const) : ("terminal" as const);
@@ -301,7 +327,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           status,
           entriesAfter: (sessionId, uuid) => {
             const found = lastEntry.get(sessionId);
-            return found ? readEntriesAfter(found.filePath, uuid) : [];
+            return found ? readEntriesAfter(found.filePath, uuid, machine) : [];
           },
           originOf,
         });
@@ -324,7 +350,10 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           open: async (row) => {
             const found = await chatSession(row.session_id);
             lastEntry.set(row.session_id, found);
-            await catchUp.recap(row, found === null ? [] : contextWindowEntries(found.filePath));
+            await catchUp.recap(
+              row,
+              found === null ? [] : contextWindowEntries(found.filePath, machine),
+            );
             await approvals.copyWaiting(row, runner.openRequests(row.session_id));
             await interruptions.owed(row.session_id);
           },
@@ -335,6 +364,10 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
         const router = new DeliveryRouter({
           prompts: new TakeoverPrompts(chatDb),
           takeOver: (sessionId) => runner.takeOver(sessionId),
+          takeOverIdle: (sessionId) => runner.takeOverIdle(sessionId),
+          waitsFor: (sessionId) => runner.waitsFor(sessionId),
+          answered: async (sessionId, outcome) =>
+            ownerThreads?.takeOverAnswered(sessionId, outcome),
           messenger,
           threads,
           inbox,
@@ -428,6 +461,13 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             void router.takeOverAnswered(e).catch(report("answering a take-over question")),
           // The owner's message in a dive goes to its session; every other direct message to the supervisor.
           directMessage: (m) => {
+            // The code Slack gave for the Slack CLI's login, replied in the thread that asked for it.
+            if (appSettings.takes(m.thread.root)) {
+              // Handled here, so the supervisor's catch-up after a reconnect doesn't answer it too.
+              supervisorDb.markHandled(m.at.id, m.thread.root ?? null, Date.now());
+              void appSettings.reply(m.text).catch(report("finishing the Slack CLI's login"));
+              return;
+            }
             const dive = dives.of(m.thread);
             if (dive === null)
               void ownerThreads?.message(m).catch(report("answering a direct message"));
@@ -489,16 +529,54 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           info: (msg: string) => Runtime.runFork(runtime)(Effect.logInfo(msg)),
           warn: (msg: string) => Runtime.runFork(runtime)(Effect.logWarning(msg)),
         };
+        const dmMessenger = messenger;
+        // Ends the session's process, when the runner runs one, once it has exited.
+        const stopped = (sessionId: string) =>
+          new Promise<void>((resolve) => {
+            if (runner.state(sessionId) === null) return resolve();
+            const off = runner.subscribe((e) => {
+              if (e.type !== "exited" || e.sessionId !== sessionId) return;
+              off();
+              resolve();
+            });
+            runner.stop(sessionId);
+          });
+        const agentDir = join(launch.stateDir, "supervisor", "agent");
+        // Whether Claude Code is signed out on this machine, which the owner hears of in a direct
+        // message (SV-R78). A session that missed a message gets the supervisor's word once it
+        // works again; a supervisor agent's thread as the owner's next message there.
+        const signIn = new SignIn({
+          db: supervisorDb,
+          machine,
+          postDm: (text) => dmMessenger.postDm(markdownToMrkdwn(text)),
+          // A process started while signed out may keep failing, so the session starts afresh.
+          resend: async (sessionId, text, stopTurn) => {
+            if (!stopTurn && runner.state(sessionId)?.phase === "turn") return;
+            await stopped(sessionId);
+            return supervisorDb.agentRootOf(sessionId) === null
+              ? runner.send(sessionId, text, "supervisor")
+              : runner.send(sessionId, text, "chat", { dir: agentDir, converse: SUPERVISOR_AGENT });
+          },
+          probe: () =>
+            probeSignIn({
+              claudeCommand: () => runner.claudeCommand(),
+              cwd: join(launch.stateDir, "supervisor"),
+              env: sessionEnv(obEnv, desktopEnv()),
+            }),
+          log: supervisorLog.warn,
+        });
+        signIn.start();
+        cleanups.push(() => signIn.stop());
         // The writer: one-shot claude calls in <state dir>/supervisor, never through the runner.
         const ai = new Ai({
           claudeCommand: () => runner.claudeCommand(),
           cwd: join(launch.stateDir, "supervisor"),
           env: sessionEnv(obEnv, desktopEnv()),
           log: supervisorLog.warn,
+          signIn,
         });
         // The owner's questions and decisions reach a session as the supervisor's message,
         // resuming it when no process runs it, as a typed message would.
-        const dmMessenger = messenger;
         const supervisorMessenger = {
           postDm: dmMessenger.postDm.bind(dmMessenger),
           post: dmMessenger.post.bind(dmMessenger),
@@ -509,7 +587,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           markReceived: dmMessenger.markReceived.bind(dmMessenger),
           dmHistory: dmMessenger.dmHistory.bind(dmMessenger),
         };
-        // A session another program runs gets the supervisor's text as a message between sessions (SV-R53).
+        // Every supervisor message reaches its session as a message between sessions (SV-R66).
         const peers = (sessionId: string, text: string) =>
           sendToPeer(
             {
@@ -522,6 +600,16 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             sessionId,
             text,
           );
+        // What the supervisor's messages need of the runner: the shared take-over step and an idle resume.
+        const supervisorRunner = {
+          state: (sessionId: string) => runner.state(sessionId),
+          takeOverIdle: (sessionId: string) => runner.takeOverIdle(sessionId),
+          resumeIdle: (sessionId: string, opened: () => void) =>
+            runner.resumeIdle(sessionId, opened),
+        };
+        // The session's dive shows a supervisor message as the supervisor's, not the owner's.
+        const supervisorDelivered = (sessionId: string, text: string) =>
+          conversations.recordDelivery(sessionId, text, Date.now(), "supervisor");
         ownerThreads = new OwnerThreads({
           messenger: supervisorMessenger,
           db: supervisorDb,
@@ -533,7 +621,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             newSessionId: () => crypto.randomUUID(),
             stop: (sessionId) => runner.stop(sessionId),
             send: async (sessionId, text, first) => {
-              const dir = join(launch.stateDir, "supervisor", "agent");
+              const dir = agentDir;
               mkdirSync(dir, { recursive: true });
               if (first)
                 await runner.start({
@@ -547,12 +635,15 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             },
           },
           runner: {
-            send: (sessionId, text, origin, options) =>
-              runner.send(sessionId, text, origin, options),
+            ...supervisorRunner,
+            send: (sessionId, text, origin) => runner.send(sessionId, text, origin),
             inTurn: (sessionId) => runner.state(sessionId)?.phase === "turn",
             takeOver: (sessionId) => runner.takeOver(sessionId),
+            waitsFor: (sessionId) => runner.waitsFor(sessionId),
           },
           peers,
+          delivered: supervisorDelivered,
+          askTakeOver: (sessionId, thread, where) => router.askTakeOver(sessionId, thread, where),
           entries: transcriptEntries,
           settings: supervisorSettings,
           owners: launch.owners,
@@ -580,21 +671,17 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             await runner.start({ dir, sessionId, firstMessage, origin: "chat" });
             return { sessionId };
           },
-          overview: () => summaries.overview(),
           answerChanged: (key) => summaries.answerChanged(key),
         });
         {
           const owner = ownerThreads;
-          // Checks go through the runner as the supervisor, only to a process it runs; their
-          // answers are read from the end of the session's transcript.
+          // Checks go as messages between sessions (SV-R66); their answers are read from the end
+          // of the session's transcript.
           const checks = new Checks({
             db: supervisorDb,
-            runner: {
-              send: (sessionId, text, origin, options) =>
-                runner.send(sessionId, text, origin, options),
-              takeOver: (sessionId) => runner.takeOver(sessionId),
-            },
+            runner: supervisorRunner,
             peers,
+            delivered: supervisorDelivered,
             entries: transcriptEntries,
             log: supervisorLog.warn,
           });
@@ -764,7 +851,21 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
                 void ownerThreads
                   ?.agentStarted(event.sessionId, m["agents"].map(String))
                   .catch(report("checking a supervisor agent's definition"));
-              if (m["type"] === "assistant") lastText.set(event.sessionId, assistantText(m));
+              if (m["type"] === "assistant") {
+                // A turn that failed on the sign-in says what the owner's direct message says (SV-R80).
+                const signedOut = isSignedOutMessage(m);
+                const text = assistantText(m);
+                lastText.set(
+                  event.sessionId,
+                  signedOut ? markdownToMrkdwn(signedOutReply(machine, text)) : text,
+                );
+                if (signedOut)
+                  void signIn
+                    .failed(event.sessionId, runner.state(event.sessionId)?.startedAt)
+                    .catch(report("following the sign-in"));
+                else if (workedCall(m))
+                  void signIn.worked(event.sessionId).catch(report("following the sign-in"));
+              }
               return;
             }
             // Not at the result message: for a queued message, the runner starts the next turn before it.
@@ -776,11 +877,6 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             }
             if (event.type === "exited") lastText.delete(event.sessionId);
             if (event.type === "turn_started") ownerThreads?.agentTurnStarted(event.sessionId);
-            // The session's dive shows a supervisor message as the supervisor's, not the owner's.
-            if (event.type === "delivered") {
-              conversations.recordDelivery(event.sessionId, event.text, Date.now(), event.origin);
-              return;
-            }
             if (event.type === "message_taken") {
               if (event.queued) router.queuedTaken(event.sessionId);
               return;
@@ -852,6 +948,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
               drainOnce();
               // The owner's direct messages sent while the service was away get their answer.
               void ownerThreads?.reconnected().catch(report("catching up direct messages"));
+              void appSettings.check().catch(report("pushing the app settings"));
               // The dashboards and session channels an earlier build left go, once (quiet-slack design).
               void cleanUpLegacySlack({
                 db: chatDb,

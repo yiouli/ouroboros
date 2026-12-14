@@ -12,9 +12,9 @@ description: How a merged command center change ships and how to read which buil
 ## How a change ships
 
 The command center ships inside the ob plugin; there is no release workflow and no GitHub release to read.
-After a change to `command-center/` merges, the bundles workflow (`.github/workflows/bundles.yml`) rebuilds the bundle in
-`plugins/ouroboros/command-center/` and commits it to `main`, which publishes it with the plugin, as the deploy-ob
-skill describes. A pull request carries no rebuilt bundle.
+After a change to `command-center/` merges and ci passes on `main`, the bundles workflow
+(`.github/workflows/bundles.yml`) rebuilds the bundle in `plugins/ouroboros/command-center/` and commits it to
+`main`, which publishes it with the plugin, as the deploy-ob skill describes. A pull request carries no rebuilt bundle.
 
 Each machine runs its own command center as the user service `pixie-relay` (launcher and web app on port
 3400), from `~/.pixie-relay/install/current`, a copy of a plugin folder. Once Claude Code has installed the

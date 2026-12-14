@@ -33,14 +33,15 @@ Then read your brief, the `LaneBrief` JSON your prompt holds. On a resume, its `
   stead: the question comes back. A check on Pixie runs in the unit's service of the repo's
   environment, launched as Run launches it, with Run's lifecycle (`places.md`). A credential is the engineer's real one or
   a parked question, never a placeholder, and its value is never printed or written.
-- Commit and push nothing. In the worktree, write only your unit's skills and drivers for the activities
-  in your brief, and name each such file in `files`. A shared file (an environment spec, a container
+- Commit and push nothing. In the worktree, write only your unit's skill templates
+  (`.ouroboros/skills/<name>/SKILL.md`, naming each profile value as `{{profile:<path>}}`) and drivers for
+  the activities in your brief, and name each such file in `files`. A shared file (an environment spec, a container
   build, a root config) has one writer, the main session: return what your unit needs in it as
   `envChanges` in your `LanePlan`, and never run `pixie-env up` or `pixie-env down` (`lanes.md`, The
   phases). Never write a path of this machine, such as `/home/<user>/…`, into any file.
 - A check is anything the repo runs to find a problem without starting the unit; a run that starts the
-  unit, such as an end-to-end suite or an eval, is not one. Write the unit's checks into `check-<unit>`
-  whole, as a catalog an agent picks from: each check set up and proven on its own, with what it costs
+  unit, such as an end-to-end suite or an eval, is not one. Write the unit's checks into `check-<unit>`'s
+  template whole, as a catalog an agent picks from: each check set up and proven on its own, with what it costs
   in time and resources. Its commands go in the skill, never in the profile (`skills.md`).
 - Prove each check with its one-file form, then start each whole check in the background with its output
   in the run folder, and read the results before you return (`lanes.md`, Proving a check).

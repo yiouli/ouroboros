@@ -140,7 +140,8 @@ export type SessionSettings = { model: string | null; effort: string | null; per
 
 /** `settings.editable`: false for a session a terminal holds, which Slack can't change. */
 export type StatusLine = {
-  status: SessionStatus | "disconnected" | "queued";
+  /** The last five say why a message for the session waits (CC-40). */
+  status: SessionStatus | "disconnected" | "queued" | "restarting" | "renaming" | "taking_over" | "awaiting_takeover";
   since: number;
   /** When the account's usage limit resets, for a `usage_limit` line; null when Claude Code named no time (GH-670). */
   resetsAt?: number | null;
@@ -239,11 +240,11 @@ export interface OverviewRow {
   thread: MessageRef | null;
 }
 
-/** The overview of all work: counts, then rows grouped by project; `more` rows were left out. */
+/** The overview of all work: counts, then builds grouped by project, each with its status message's card when it has one; `more` builds were left out. */
 export interface Overview {
   at: number;
   counts: { needsYou: number; inProgress: number; delivered: number };
-  groups: { project: string; rows: OverviewRow[] }[];
+  groups: { project: string; builds: { row: OverviewRow; card: WorkCard | null }[] }[];
   more: number;
 }
 
@@ -263,5 +264,5 @@ export type ChatMessage =
   | { kind: "workCard"; card: WorkCard }
   /** The reply under a build's status message when its session stopped on blockers; `mention` is the person notified. `closed` replaces the buttons once the session works again. */
   | { kind: "blockers"; mention: string; name: string; blockers: BlockerItem[]; closed?: string }
-  /** `dashboard`: the morning summary's overview, whose Open status dashboard button opens the live one, as `/ob-status` does. */
-  | { kind: "overview"; overview: Overview; dashboard?: true };
+  /** The Open status dashboard button alone; a click opens the live overview in a modal, as `/ob-status` does. */
+  | { kind: "dashboard" };

@@ -1,19 +1,20 @@
 /**
- * `ob skills sync [--check]`: the per-project skills written from the profile (docs/ob-hello/rework-plan.md §2;
- * redesign-gaps D3, D5, G7, G14). The profile holds the facts and the skill holds the procedure, so a skill
- * file has three parts: generated frontmatter, a generated block of the profile slice's facts between two
- * markers, and below the end marker the maintained procedure, which sync never changes.
+ * `ob skills sync [--check]`: the per-project skills rendered from their templates and the profile
+ * (docs/ob/skill-templates.md on ob-records; before it, docs/ob-hello/rework-plan.md §2). Each skill ob generates has a
+ * template at .ouroboros/skills/<name>/SKILL.md, which names profile values as {{profile:<path>}}, and is rendered
+ * to .claude/skills/<name>/SKILL.md. A skill with a profile slice renders as generated frontmatter, a generated
+ * block of the slice's facts between two markers, then the template's body; a check-<unit> skill renders as its
+ * whole template.
  *
- * A file whose markers are damaged is refused and never written. A file with no markers, such as a
- * hand-written skill, is adopted: the header goes on top and its whole body, minus its frontmatter, is kept.
- * A description is generated only for a new file; a file that has one, hand-written or not, keeps it.
+ * A generated skill with no template gets one from its current file, minus the generated block, so the first
+ * render gives back the same bytes. A file whose markers are damaged, or a template whose placeholder names a
+ * value the profile lacks, a value that is not one value, or a personal setting, is refused and never written.
  * A generated skill whose slice is now empty, or whose unit is gone, is reported as orphaned and never deleted.
- * A unit's check-<unit> skill is not generated: the profile holds no checks, and sync leaves that file alone.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parse } from "yaml";
-import { OBSERVE_KINDS } from "./schema.js";
+import { FIELDS, OBSERVE_KINDS } from "./schema.js";
 import { getPath, loadProfile, type LoadOptions } from "./profile.js";
 import { unitsOf } from "./parts.js";
 import { syncClaims } from "./claims.js";
@@ -49,6 +50,9 @@ export function skillFile(root: string, spec: Pick<SkillSpec, "name" | "unit">):
 
 /** The folder every skill file sits in, for finding orphans; follows skillFile. */
 const skillsDir = (root: string) => join(root, ".claude", "skills");
+
+/** Where a skill's template lives, beside the profile. */
+export const templateFile = (root: string, name: string) => join(root, ".ouroboros", "skills", name, "SKILL.md");
 
 const has = (v: unknown): boolean =>
   v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && !v.length) && !(typeof v === "object" && !Array.isArray(v) && !Object.keys(v as object).length);
@@ -185,10 +189,6 @@ export interface SyncOptions extends LoadOptions {
   root?: string;
   /** Write nothing; report missing, stale and refused files. */
   check?: boolean;
-  /** Only the skills this keeps, by name and unit (undefined for a project skill). */
-  only?: (name: string, unit: string | undefined) => boolean;
-  /** How a header is put on a file. Tests swap it to prove the procedure check has teeth. */
-  apply?: (text: string, head: string) => Applied;
 }
 
 /** The unit a generated file's start marker names, or undefined for a project slice. */
@@ -197,34 +197,85 @@ function sliceUnit(text: string): string | undefined {
   return m?.[1];
 }
 
+const PLACEHOLDER = /\{\{profile:([^{}\s]+)\}\}/g;
+
+/** The value a dotted path names: a field's own value, or one inside a field that holds a tree, such as units. */
+function profileValue(values: Values, path: string): { value: unknown; personal: boolean } {
+  if (path in values) return { value: values[path], personal: !!FIELDS[path]?.personal };
+  const field = Object.keys(values).find((k) => path.startsWith(`${k}.`));
+  if (!field) return { value: undefined, personal: false };
+  return { value: getPath(values[field] as Tree, path.slice(field.length + 1)), personal: !!FIELDS[field]?.personal };
+}
+
+/** A template's text with each {{profile:<path>}} filled, or why it can't be. */
+export function fill(text: string, values: Values): { text: string } | { refused: string } {
+  const problems: string[] = [];
+  const out = text.replace(PLACEHOLDER, (whole, path: string) => {
+    const { value, personal } = profileValue(values, path);
+    if (personal) problems.push(`${whole} is a personal setting, which a committed skill must not carry`);
+    else if (!has(value)) problems.push(`${whole} names a value the profile doesn't set`);
+    else if (["string", "number", "boolean"].includes(typeof value)) return String(value);
+    else if (Array.isArray(value) && value.every((x) => ["string", "number", "boolean"].includes(typeof x))) return value.join(", ");
+    else problems.push(`${whole} names more than one value`);
+    return whole;
+  });
+  return problems.length ? { refused: problems.join("; ") } : { text: out };
+}
+
+/** The frontmatter a template starts with. */
+const frontmatter = (name: string, description: string) => `---\nname: ${name}\ndescription: ${yamlLine(description)}\n---\n`;
+
+/** A template made from a skill file ob wrote before templates: the file without its generated block. */
+export function templateFrom(text: string, spec: SkillSpec | undefined): { text: string } | { refused: string } {
+  if (!spec) return { text };
+  const r = applyHeader(text, "");
+  if (r.kind === "refused") return { refused: r.reason };
+  return { text: frontmatter(spec.name, ownDescription(text) ?? spec.description) + r.text };
+}
+
+/** What a filled template renders to: the generated header and the template's body, or the whole template. */
+export function render(filled: string, spec: SkillSpec | undefined): string {
+  return spec ? header(spec, ownDescription(filled)) + withoutFrontmatter(filled) : filled;
+}
+
 /**
- * Writes (or, with check, compares) every skill the profile calls for, and the VMs its units claim into the env spec,
- * and names generated skills it no longer does.
+ * Renders (or, with check, compares) every skill the profile calls for and the check-<unit> skill of each unit,
+ * making a template for each that has none, writes the VMs its units claim into the env spec, and names generated
+ * skills it no longer calls for.
  */
 export function syncSkills(opts: SyncOptions = {}): SyncLine[] {
   const profile = loadProfile(opts);
   const root = opts.root ?? dirname(profile.dir);
-  const keep = opts.only ?? (() => true);
-  const apply = opts.apply ?? applyHeader;
   const lines: SyncLine[] = [];
-  const specs = skillSpecs(profile.values).filter((s) => keep(s.name, s.unit));
-  const expected = new Set(skillSpecs(profile.values).map((s) => skillFile(root, s)));
-  for (const spec of specs) {
-    const file = skillFile(root, spec);
+  const specs = skillSpecs(profile.values);
+  const names = [...specs.map((s) => ({ name: s.name, spec: s as SkillSpec | undefined })), ...Object.keys(unitsOf(profile.values)).map((u) => ({ name: `check-${u}`, spec: undefined }))];
+  const expected = new Set(specs.map((s) => skillFile(root, s)));
+  const write = (file: string, text: string) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
+  for (const { name, spec } of names) {
+    const file = skillFile(root, { name });
     const shown = relative(root, file);
-    if (!existsSync(file)) {
-      const head = header(spec);
-      if (!opts.check) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, head + spec.procedure); }
-      lines.push({ status: opts.check ? "missing" : "written", file: shown });
-      continue;
+    const tFile = templateFile(root, name);
+    const before = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+    let template: string;
+    let made = false;
+    if (existsSync(tFile)) template = readFileSync(tFile, "utf8");
+    else {
+      if (before === undefined && !spec) continue;
+      const t = before === undefined ? { text: frontmatter(name, spec!.description) + spec!.procedure } : templateFrom(before, spec);
+      if ("refused" in t) { lines.push({ status: "refused", file: shown, reason: t.refused }); continue; }
+      template = t.text;
+      made = true;
+      if (!opts.check) write(tFile, template);
+      lines.push({ status: opts.check ? "missing" : "written", file: relative(root, tFile) });
     }
-    const before = readFileSync(file, "utf8");
-    const head = header(spec, ownDescription(before));
-    const r = apply(before, head);
-    if (r.kind === "refused") { lines.push({ status: "refused", file: shown, reason: r.reason }); continue; }
-    if (r.text === before) { lines.push({ status: "unchanged", file: shown }); continue; }
-    if (!opts.check) writeFileSync(file, r.text);
-    lines.push({ status: opts.check ? "stale" : r.kind === "adopted" ? "adopted" : "updated", file: shown });
+    const filled = fill(template, profile.values);
+    if ("refused" in filled) { lines.push({ status: "refused", file: shown, reason: `its template ${filled.refused}` }); continue; }
+    const text = render(filled.text, spec);
+    if (text === before) { lines.push({ status: "unchanged", file: shown }); continue; }
+    if (!opts.check) write(file, text);
+    const status: SyncStatus = before === undefined ? (opts.check ? "missing" : "written")
+      : opts.check ? "stale" : made && spec && !before.includes(START) ? "adopted" : "updated";
+    lines.push({ status, file: shown });
   }
   const dir = skillsDir(root);
   if (existsSync(dir)) {
@@ -236,7 +287,6 @@ export function syncSkills(opts: SyncOptions = {}): SyncLine[] {
       // A check skill written before schema 8 keeps the block of its dropped slice: it is the unit's own file now.
       if (/units\.[^.;\s]+\.checks;/.test(text)) continue;
       const unit = sliceUnit(text);
-      if (!keep(name, unit)) continue;
       lines.push({ status: "orphaned", file: relative(root, file), reason: unit ? `its slice is empty or unit ${unit} is gone; not deleted` : "its slice is empty; not deleted" });
     }
   }
@@ -248,14 +298,3 @@ export const renderSync = (l: SyncLine) => `${l.status}  ${l.file}${l.reason ? `
 
 /** Whether a sync fails a check: a missing, stale or refused file. */
 export const syncFails = (lines: SyncLine[]) => lines.some((l) => l.status === "missing" || l.status === "stale" || l.status === "refused");
-
-/** The skills an `ob profile set` of a path affects, or undefined when it affects none. */
-export function skillsAffectedBy(path: string): SyncOptions["only"] | undefined {
-  if (path === "units") return (_n, unit) => unit !== undefined;
-  const m = path.match(/^units\.([^.]+)/);
-  if (m) return m[1] === "notes" ? undefined : (_n, unit) => unit === m[1];
-  if (path === "tickets.adapter") return (n, unit) => !unit && n === "tickets";
-  if (path === "docs.check" || path.startsWith("docs.check.")) return (n, unit) => !unit && n === "docs";
-  if (path === "source_control.check" || path.startsWith("source_control.check.")) return (n, unit) => !unit && n === "source-control";
-  return undefined;
-}

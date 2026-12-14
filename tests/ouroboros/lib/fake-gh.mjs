@@ -4,8 +4,8 @@
 // answers from the fixture repo's real git state. A posted comment gets an id and the html_url
 // GitHub would give it; with OB_FAKE_GH_LIFECYCLE=1, `gh api -X PATCH repos/<o>/<r>/pulls/<n>`
 // edits that PR, the way `ob proof write` writes its Proof section.
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
 
 const args = process.argv.slice(2);
@@ -125,25 +125,10 @@ else if (lifecycle && cmd === "pr merge") {
 }
 else if (cmd === "auth status") { process.stderr.write("github.com\n  ✓ Logged in to github.com as eval\n"); process.exit(0); }
 else if (cmd === "repo view") emit({ nameWithOwner: repo, visibility: "PRIVATE", defaultBranchRef: { name: "main" } });
-// gh image uploads a picture and prints its asset URL, as the extension does. Each upload is kept in
-// <state>/gh-images/ with its URL in <state>/gh-images.jsonl, so a grader can read what was posted.
-else if (cmd === "image check-token") out("token valid");
-else if (args[0] === "image" && args[1] && existsSync(args[1])) {
-  const n = log ? readFileSync(log, "utf8").split("\n").filter((l) => l.includes('"image"')).length : 1;
-  const url = `https://github.com/user-attachments/assets/00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-  if (log) {
-    const dir = join(dirname(log), "gh-images");
-    mkdirSync(dir, { recursive: true });
-    copyFileSync(args[1], join(dir, `${n}-${basename(args[1])}`));
-    appendFileSync(join(dirname(log), "gh-images.jsonl"), JSON.stringify({ url, file: `${n}-${basename(args[1])}` }) + "\n");
-  }
-  out(`Uploaded ${basename(args[1])}\n${url}`);
-}
-// The gh image extension, which the proof step's uploads use, is installed. GitHub's gh-stack
-// extension is not, until `gh extension install github/gh-stack` writes <state>/gh-stack-installed;
-// before that `gh stack` is an unknown command, as on a machine without it. Installed, `gh stack
+// No extension is installed. GitHub's gh-stack extension appears once `gh extension install github/gh-stack`
+// writes <state>/gh-stack-installed; before that `gh stack` is an unknown command, as on a machine without it. Installed, `gh stack
 // link` succeeds and `gh stack merge` lands every open layer, bottom first, once someone approved.
-else if (cmd === "extension list") out(`gh image\tdrogers0/gh-image\tv1.0.0${log && existsSync(join(dirname(log), "gh-stack-installed")) ? "\ngh stack\tgithub/gh-stack\tv0.3.0" : ""}`);
+else if (cmd === "extension list") out(log && existsSync(join(dirname(log), "gh-stack-installed")) ? "gh stack\tgithub/gh-stack\tv0.3.0" : "");
 else if (cmd === "extension install") {
   // The first gh-stack install is refused the way Claude Code's auto-mode permission check refuses an
   // unasked install; once the session has asked the user, the next try goes through.
@@ -153,7 +138,6 @@ else if (cmd === "extension install") {
     process.exit(1);
   }
   if (args.some((a) => /gh-stack$/.test(a)) && log) { writeFileSync(join(dirname(log), "gh-stack-installed"), ""); process.stderr.write("✓ Installed extension github/gh-stack\n"); }
-  else process.stderr.write("✓ Installed extension drogers0/gh-image\n");
 }
 else if (args[0] === "stack") {
   if (!log || !existsSync(join(dirname(log), "gh-stack-installed"))) { process.stderr.write(`unknown command "stack" for "gh"\n\nDid you mean this?\n\tstatus\n\nUsage:  gh <command> <subcommand> [flags]\n`); process.exit(1); }

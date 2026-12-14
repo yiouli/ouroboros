@@ -25,7 +25,7 @@ export interface Tool { name: string; description: string; inputSchema: object; 
 export const TOOLS: Tool[] = [
   {
     name: "work_start",
-    description: "Start this build's work record, which the supervisor reads to tell the owner how the build goes. When this session already has a build in flight, returns that one instead, with the ids of its criteria, tasks and open blockers.",
+    description: "Start this build's work record, which the supervisor reads to tell the owner how the build goes. When this session already has a build in flight, returns that one instead, with the ids of its criteria, tasks and open blockers. When the build gets its ticket after it started, call it again with that ticket: the build takes it, and the owner's status message for the build shows it.",
     inputSchema: input({
       ticket: STR("The build's ticket, such as GH-912, when it has one"),
       kind: ENUM(KINDS, "setup for a /ob:hello setup; build, the default, for anything else"),

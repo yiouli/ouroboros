@@ -3,7 +3,7 @@ project:
   name: ouroboros
   repo: yiouli/ouroboros
 source_control:
-  trunk: dev
+  trunk: main
   check:
     call: gh repo view yiouli/ouroboros --json viewerPermission
     expect: WRITE|MAINTAIN|ADMIN
@@ -22,7 +22,7 @@ queue:
     - ^pixie-env up\b.*--runtime local-compose
 docs:
   check:
-    call: Artifact {"action":"list","limit":1}
+    call: mcp__claude-artifacts__list_artifacts {"limit":1}
     expect: ""
 units:
   ob:
@@ -146,8 +146,9 @@ units:
         - pnpm 11 through corepack (corepack enable)
         - Docker, for the local-compose runtime and the Docker e2e suite
       setup: pixie-env up --services envd --wait 1800
-      build: pixie-env up --services envd --wait 1800 && pixie-env exec "$(pixie-env status | awk
-        'NR==1{print $1}')" envd -- pnpm --filter "@pixie/envd..." build
+      build: pixie-env up --services envd --wait 1800 && pixie-env exec "$(pixie-env
+        status | awk 'NR==1{print $1}')" envd -- pnpm --filter "@pixie/envd..."
+        build
       launch: pixie-env up --services envd --wait 1800
       ready:
         check: pixie-env status | grep -q '· envd running (healthy)'

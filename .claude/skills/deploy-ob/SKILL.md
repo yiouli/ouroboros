@@ -11,14 +11,15 @@ description: How a merged change to ob (the Ouroboros Claude Code plugin in plug
 
 ## How a change ships
 
-ob has no deploy job and no release workflow. The plugin's marketplace is this repo itself
-(`.claude-plugin/marketplace.json`, source `./plugins/ouroboros`), which Claude Code reads from GitHub at
-`yiouli/ouroboros@main`. So merging to `main` publishes the change; a merge into `dev`, the trunk, publishes nothing until the owner
-merges `dev` into `main`. Each machine runs the change once it updates:
+Every merge into `main` deploys. The plugin's marketplace is this repo itself (`.claude-plugin/marketplace.json`,
+source `./plugins/ouroboros`), which Claude Code reads from GitHub at `yiouli/ouroboros@main`. Each machine runs
+the change once it updates:
 
-- The bundles ship as committed files. After a change to `packages/ob-cli/src` or `packages/ouroboros-engine/src`
-  merges, the bundles workflow (`.github/workflows/bundles.yml`) rebuilds `plugins/ouroboros/bin/ob` and `bin/ob-engine` and commits them
-  to `main`, a few minutes later; the change is live from that commit. A PR carries no rebuilt bundles.
+- The bundles ship as committed files, and rebuilding them is the deploy. When ci passes on the push to `main`,
+  the bundles workflow (`.github/workflows/bundles.yml`) rebuilds `plugins/ouroboros/bin/ob`, `bin/ob-engine` and
+  the other bundles from the commit ci tested and commits them to `main`, about 15 minutes after the merge; a
+  change to `packages/ob-cli/src` or `packages/ouroboros-engine/src` is live from that commit. A red ci on `main`
+  holds every deploy until a fix merges. A PR carries no rebuilt bundles.
 - A machine picks it up with `claude plugin marketplace update ouroboros`, then
   `claude plugin update ob@ouroboros`, then a restart of each Claude Code session (the update says "restart
   required to apply"). Sessions started before the update keep the plugin they loaded.
@@ -45,4 +46,5 @@ second, this machine runs the latest ob; otherwise, after `git fetch origin main
 - **The plugin cache lags `main`** until someone runs the two update commands: a merged change is not on this
   machine by itself.
 - **A merged change with no `chore(bundles): rebuild from <sha>` commit after it** is not in the bundles yet:
-  `gh run list -w bundles` shows whether the workflow's run is pending or failed.
+  `gh run list -w ci -b main` and `gh run list -w bundles` show whether ci failed on that commit, or the deploy
+  is pending or failed. A deploy that finds `main` has moved on stops and leaves it to the newer commit's run.
