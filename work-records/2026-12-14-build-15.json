@@ -41,7 +41,7 @@
     {
       "id": "C6",
       "text": "The command center's unit tests, lint, format and type check pass (check-command-center), with tool tests for start_session kind build, kind session, missing kind refused, and send_to_session.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -69,5 +69,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T10:13:03.778Z"
+  "updated_at": "2026-12-14T10:16:36.251Z"
 }
