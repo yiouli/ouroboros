@@ -17,7 +17,7 @@
     {
       "id": "C1",
       "text": "C1: A hosted bench run saves each case to GitHub as it finishes. Verify: run `node tests/ouroboros/hosted/run.mjs hello-bench --case <one case>`; yiouli/ob-eval-results then has a commit adding hello-bench/runs/<run>/<case>/ with result.json and transcripts/, and no out.tgz; the same folder is still in ~/.cache/ob-hello-bench/runs/<run>/<case>/.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -63,5 +63,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T01:07:06.834Z"
+  "updated_at": "2026-12-14T04:14:38.335Z"
 }
