@@ -49,7 +49,7 @@
     {
       "id": "T5",
       "title": "Project manager: the z-project-manager skill gives every owner message as said, and its sync eval gains a scenario where the owner's correction is a Slack reply the command center delivered into the build's session. Done when that scenario passes in the ob service and fails with the trunk's engine.",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T6",
@@ -63,5 +63,5 @@
     "criteria": 10,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T04:38:51.416Z"
+  "updated_at": "2026-12-14T04:38:51.443Z"
 }
