@@ -47,7 +47,7 @@
     {
       "id": "C7",
       "text": "C7 Owner build-thread reply, idle elsewhere: an owner reply in a build's thread for a session an idle other process runs is taken over and delivered as typed input, never as a message between sessions; mid-turn elsewhere, the thread says it couldn't pass it on because the session is mid-turn elsewhere. Verified by unit tests of OwnerThreads.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C8",
@@ -83,5 +83,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T03:31:15.595Z"
+  "updated_at": "2026-12-14T03:31:15.622Z"
 }
