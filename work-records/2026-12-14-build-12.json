@@ -31,7 +31,7 @@
     {
       "id": "C9",
       "text": "No regression: every case of the supervisor eval passes in 1 full-suite sample (stale cases brought in line with trunk's decided behavior), and the relay's and command center's unit tests for the touched files pass, including new tests showing read_thread returns the thread's owner and bot posts in order with their text.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C10",
@@ -62,5 +62,5 @@
     "criteria": 10,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:44:49.952Z"
+  "updated_at": "2026-12-14T09:44:50.074Z"
 }
