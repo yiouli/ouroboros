@@ -42,7 +42,7 @@
     {
       "id": "C14",
       "text": "Recovery: once the sign-in works again, within 10 minutes the direct messages get one message saying Claude Code works again on the machine, naming the morning summary and the sessions that missed messages. The waiting summary appears, the chat session answers both missed messages, and the supervisor answers the question in its thread. No second signed-out message follows. Verified by reading the direct messages and thread with the bot's token, and screenshots of the web session and the thread.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C15",
@@ -98,5 +98,5 @@
     "criteria": 16,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:51:28.253Z"
+  "updated_at": "2026-12-14T02:51:28.338Z"
 }
