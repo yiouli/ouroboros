@@ -42,7 +42,7 @@
     {
       "id": "C16",
       "text": "The engine never reads the command center's chat.db: no chat.db or sqlite reference in the engine source or bundle",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C17",
@@ -95,5 +95,5 @@
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:29:10.414Z"
+  "updated_at": "2026-12-14T19:29:10.443Z"
 }
