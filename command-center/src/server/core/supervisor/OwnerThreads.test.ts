@@ -1243,9 +1243,9 @@ describe("OwnerThreads: starting a session for the agent (quiet-slack design)", 
   it("starts a build in the named project, with /ob:build and the task, and offers Dive in", async () => {
     const w = setup();
     const m = ownerSays(w, "start a session in pixie-swe to fix the flaky Reports test");
-    expect(await w.owner.startIn("pixie-swe", "Fix the flaky Reports test.", m.at.id)).toBe(
-      "new-session",
-    );
+    expect(
+      await w.owner.startIn("pixie-swe", "build", "Fix the flaky Reports test.", m.at.id),
+    ).toBe("new-session");
     expect(w.started).toEqual([
       { dir: "/work/pixie-swe", firstMessage: "/ob:build Fix the flaky Reports test." },
     ]);
@@ -1258,10 +1258,26 @@ describe("OwnerThreads: starting a session for the agent (quiet-slack design)", 
     });
   });
 
+  it("starts a plain session with the task alone, and says it started a session", async () => {
+    const w = setup();
+    const m = ownerSays(w, "start a session in pixie-swe to find why the nightly job is slow");
+    expect(
+      await w.owner.startIn("pixie-swe", "session", "Find why the nightly job is slow.", m.at.id),
+    ).toBe("new-session");
+    expect(w.started).toEqual([
+      { dir: "/work/pixie-swe", firstMessage: "Find why the nightly job is slow." },
+    ]);
+    expect(w.messenger.posts.at(-1)?.message).toEqual({
+      kind: "mrkdwn",
+      text: "I started a session in *pixie-swe* with:\n> Find why the nightly job is slow.",
+      buttons: [{ action: "dive", label: "Dive in", value: "new-session", dive: true }],
+    });
+  });
+
   it("asks which project, and starts nothing, for a project that isn't set up", async () => {
     const w = setup();
     const m = ownerSays(w, "start a session to fix the flaky test");
-    expect(await w.owner.startIn("nowhere", "Fix the flaky test.", m.at.id)).toBeNull();
+    expect(await w.owner.startIn("nowhere", "build", "Fix the flaky test.", m.at.id)).toBeNull();
     expect(w.started).toEqual([]);
     expect(replies(w.messenger)).toEqual([
       [m.at.id, "Which project should it work in: pixie-swe, ouroboros?"],
