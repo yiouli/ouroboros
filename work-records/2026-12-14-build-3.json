@@ -46,7 +46,7 @@
     {
       "id": "C7",
       "text": "The project's skills describe the new flow: source-control, deploy-ob, deploy-command-center, check-ob and check-command-center on main name main as the trunk, say every merge to main deploys after CI passes, and no longer mention dev, a release PR or 'CI runs no check' for ob or the command center (`grep -nw dev` in them finds nothing about a branch).",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -89,5 +89,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T01:39:18.092Z"
+  "updated_at": "2026-12-14T01:39:18.240Z"
 }
