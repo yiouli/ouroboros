@@ -63,7 +63,7 @@
     {
       "id": "T3",
       "title": "T-hello: /ob:hello's skill, references (skills.md, lanes.md, gap.md, questions.md) and the onboard-lane agent tell writers to write templates with placeholders and commit .ouroboros/skills/. Done when the grep in C13 shows no instruction to write the rendered file.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T4",
@@ -82,5 +82,5 @@
     "criteria": 14,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:12:18.328Z"
+  "updated_at": "2026-12-14T01:12:19.293Z"
 }
