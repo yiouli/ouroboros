@@ -7,13 +7,49 @@
   "stage": "setting_criteria",
   "requirements": "Problem: the command center's launcher pushes the Slack app's manifest through the Slack CLI only when a launch goes through `slack run`. When the CLI's login has lapsed, that launch fails, the launcher records settings-wait.json, and every later launch starts directly without the new manifest. Nobody is told. On magicbox this has lasted since 2026-12-14 05:05 UTC, so `/ob-status-magicbox` never reached Slack.\n\nUser: the machine's owner, in the bot's Slack direct messages.\n\nGoals:\n1. When the running command center finds that this build's app settings were not applied (the kept manifest hash differs from the build's) and the launcher started it directly, it tries the push itself with `slack manifest sync --manifest-source local` on the app this state folder created.\n2. If the push fails because the Slack CLI's login lapsed, it starts a ticket login (`slack login --no-prompt`) and DMs the owner once: the app settings couldn't be updated because the Slack CLI's login lapsed; send `/slackauthticket <ticket>` in Slack, then reply in this thread with the code Slack sends back.\n3. When the owner replies in that thread with the code, the command center runs `slack login --ticket … --challenge …`, pushes the manifest, and replies in the thread whether the push succeeded, naming the status command. On success it keeps the new manifest hash and ends the wait, so the next launch starts directly. A rejected or expired code gets a fresh ticket in the same thread.\n4. If the push fails for a reason other than the login, it DMs the owner once with Slack's error.\n5. No spam: one DM per manifest per lapse. Restarts and launcher retries reuse the open thread and post nothing new. A later manifest change or a later lapse gets a new DM, so it works every time, not only once.\n\nOut of scope: reinstalling the app when a manifest adds bot scopes (the push updates settings; new scopes still need the next start through the Slack CLI); a manually set up command center (no Slack CLI app); renewing the login when no manifest change is waiting.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "Lapsed login gets one DM with the ticket. Verified in the hosted test copy: the Slack CLI is installed and logged out, the state folder holds the test app's record and a kept manifest hash that differs from the build's, and the copy starts. Within 2 minutes the test user's DM with the test bot shows one new top-level message that says the app settings could not be updated because the Slack CLI's login lapsed, gives `/slackauthticket <ticket>` to send, and asks for the code as a reply in its thread. Screenshot from the test browser.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Reply with the code completes the login and the push. Verified as the test user in the test browser: send the DM's `/slackauthticket <ticket>` in Slack, read the code Slack answers with, and reply with it in the bot's thread. The bot answers in that thread that it signed in and pushed the app settings, naming the status command. In the container, `slack manifest info --source remote` shows that status command, `manifest.sha256` equals the build's manifest hash, and `settings-wait.json` is gone. Screenshot of the thread.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "No spam on retries. Verified in the test copy while a login DM is open: restart the copy twice. The bot's top-level messages containing `slackauthticket` in the test user's DM, read with the bot token through `conversations.history`, stay at one.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "A wrong code gets a fresh ticket in the same thread. Verified as the test user: reply `000000` in the open thread. The bot answers in that thread that the code was not accepted, with a new `/slackauthticket <ticket>`, and posts no new top-level message.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "It works every time. Verified in the test copy after a successful push: log the Slack CLI out and make the kept manifest hash stale again, then restart. A new top-level DM with a new ticket arrives.",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "A push that fails for another reason is reported once. Verified in the test copy with the CLI logged in, a stale kept hash and an app record naming an app id that does not exist: after start, one DM says the app settings push failed and quotes the Slack CLI's error; a restart posts nothing new.",
+      "status": "pending"
+    },
+    {
+      "id": "C7",
+      "text": "The command center's checks pass: lint, format, typecheck and the relay's and command center's tests in the hosted environment, with new unit tests covering the decision to push, the one-DM rule, the code reply and the wrong-code path, each seen failing before the change.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 7,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T08:46:09.128Z"
+  "updated_at": "2026-12-14T08:46:47.280Z"
 }
