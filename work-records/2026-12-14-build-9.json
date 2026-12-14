@@ -16,7 +16,7 @@
     {
       "id": "C11",
       "text": "The plugin ships the skill ob:z-communication-design (with references for pictures, the design doc, the change doc and Mermaid) and the agent ob:design-explainer, and none of the removed bookkeeping comes back: `bash tests/ouroboros/lint-skills.sh` names no problem in either, and `grep -rE 'design.yaml|ob design (render|check)|ob context decide|agreement reader|cold reader' plugins/ouroboros/skills plugins/ouroboros/agents` prints nothing.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C12",
@@ -67,5 +67,5 @@
     "criteria": 15,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T09:03:31.472Z"
+  "updated_at": "2026-12-14T09:03:34.629Z"
 }
