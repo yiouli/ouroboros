@@ -335,6 +335,10 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
         const router = new DeliveryRouter({
           prompts: new TakeoverPrompts(chatDb),
           takeOver: (sessionId) => runner.takeOver(sessionId),
+          takeOverIdle: (sessionId) => runner.takeOverIdle(sessionId),
+          waitsFor: (sessionId) => runner.waitsFor(sessionId),
+          answered: async (sessionId, outcome) =>
+            ownerThreads?.takeOverAnswered(sessionId, outcome),
           messenger,
           threads,
           inbox,
@@ -509,7 +513,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           markReceived: dmMessenger.markReceived.bind(dmMessenger),
           dmHistory: dmMessenger.dmHistory.bind(dmMessenger),
         };
-        // A session another program runs gets the supervisor's text as a message between sessions (SV-R53).
+        // Every supervisor message reaches its session as a message between sessions (SV-R66).
         const peers = (sessionId: string, text: string) =>
           sendToPeer(
             {
@@ -522,6 +526,16 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             sessionId,
             text,
           );
+        // What the supervisor's messages need of the runner: the shared take-over step and an idle resume.
+        const supervisorRunner = {
+          state: (sessionId: string) => runner.state(sessionId),
+          takeOverIdle: (sessionId: string) => runner.takeOverIdle(sessionId),
+          resumeIdle: (sessionId: string, opened: () => void) =>
+            runner.resumeIdle(sessionId, opened),
+        };
+        // The session's dive shows a supervisor message as the supervisor's, not the owner's.
+        const supervisorDelivered = (sessionId: string, text: string) =>
+          conversations.recordDelivery(sessionId, text, Date.now(), "supervisor");
         ownerThreads = new OwnerThreads({
           messenger: supervisorMessenger,
           db: supervisorDb,
@@ -547,12 +561,15 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             },
           },
           runner: {
-            send: (sessionId, text, origin, options) =>
-              runner.send(sessionId, text, origin, options),
+            ...supervisorRunner,
+            send: (sessionId, text, origin) => runner.send(sessionId, text, origin),
             inTurn: (sessionId) => runner.state(sessionId)?.phase === "turn",
             takeOver: (sessionId) => runner.takeOver(sessionId),
+            waitsFor: (sessionId) => runner.waitsFor(sessionId),
           },
           peers,
+          delivered: supervisorDelivered,
+          askTakeOver: (sessionId, thread, where) => router.askTakeOver(sessionId, thread, where),
           entries: transcriptEntries,
           settings: supervisorSettings,
           owners: launch.owners,
@@ -585,16 +602,13 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
         });
         {
           const owner = ownerThreads;
-          // Checks go through the runner as the supervisor, only to a process it runs; their
-          // answers are read from the end of the session's transcript.
+          // Checks go as messages between sessions (SV-R66); their answers are read from the end
+          // of the session's transcript.
           const checks = new Checks({
             db: supervisorDb,
-            runner: {
-              send: (sessionId, text, origin, options) =>
-                runner.send(sessionId, text, origin, options),
-              takeOver: (sessionId) => runner.takeOver(sessionId),
-            },
+            runner: supervisorRunner,
             peers,
+            delivered: supervisorDelivered,
             entries: transcriptEntries,
             log: supervisorLog.warn,
           });
@@ -776,11 +790,6 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             }
             if (event.type === "exited") lastText.delete(event.sessionId);
             if (event.type === "turn_started") ownerThreads?.agentTurnStarted(event.sessionId);
-            // The session's dive shows a supervisor message as the supervisor's, not the owner's.
-            if (event.type === "delivered") {
-              conversations.recordDelivery(event.sessionId, event.text, Date.now(), event.origin);
-              return;
-            }
             if (event.type === "message_taken") {
               if (event.queued) router.queuedTaken(event.sessionId);
               return;

@@ -87,45 +87,68 @@ const openDb = () => {
   return db;
 };
 
-type Outcome = Awaited<ReturnType<ChecksDeps["runner"]["send"]>>;
+/** A runner whose own process runs the session, idle. */
+const runsIt: ChecksDeps["runner"] = {
+  state: () => ({ phase: "idle", origin: "chat", since: T0, startedAt: T0 }),
+  takeOverIdle: () => Promise.resolve("free"),
+  resumeIdle: (_sessionId, opened) => {
+    opened();
+    return "resumed";
+  },
+};
 
-/** Checks over a fake runner that answers `outcome` and a transcript the test appends to. */
-const setup = (
-  outcome: () => Outcome | Promise<Outcome> = () => "sent",
-  takeOver: (sessionId: string) => Promise<void> = () => Promise.resolve(),
-  peers: (sessionId: string, text: string) => Promise<string | null> = () =>
-    Promise.resolve("no live Claude Code session to message"),
-) => {
+/**
+ * The runner as the checks see it: whether it runs the session, and what another program's process
+ * for it is doing; `peers` is what a message between sessions answers.
+ */
+type RunnerWorld = {
+  running?: boolean;
+  other?: "idle" | "mid_turn" | null;
+  takeOverFails?: string;
+  peers?: string | null;
+  resumeFails?: string;
+};
+
+/** Checks over a fake runner in the world `o` describes, and a transcript the test appends to. */
+const setup = (o: RunnerWorld = {}) => {
   const db = openDb();
   const tookOver: string[] = [];
-  const messaged: { sessionId: string; text: string }[] = [];
-  const sent: { sessionId: string; text: string; origin: string; resume?: boolean }[] = [];
+  const resumed: string[] = [];
+  const sent: { sessionId: string; text: string }[] = [];
+  const delivered: { sessionId: string; text: string }[] = [];
   const transcript: MirrorEntry[] = [];
+  let running = o.running ?? true;
   const checks = new Checks({
     db,
     runner: {
-      send: (sessionId, text, origin, options) => {
-        sent.push({
-          sessionId,
-          text,
-          origin,
-          ...(options?.resume === undefined ? {} : { resume: options.resume }),
-        });
-        return Promise.resolve(outcome());
-      },
-      takeOver: (sessionId) => {
+      state: () => (running ? { phase: "idle", origin: "chat", since: T0, startedAt: T0 } : null),
+      takeOverIdle: (sessionId) => {
+        if (o.takeOverFails !== undefined) return Promise.reject(new Error(o.takeOverFails));
+        if (o.other === "mid_turn")
+          return Promise.resolve({
+            mid_turn: { where: "terminal", pid: 4242, shortId: "11111111" },
+          });
+        if (o.other !== "idle") return Promise.resolve("free");
         tookOver.push(sessionId);
-        return takeOver(sessionId);
+        return Promise.resolve("taken_over");
+      },
+      resumeIdle: (sessionId, opened) => {
+        if (o.resumeFails !== undefined) throw { kind: "folder_missing", detail: o.resumeFails };
+        resumed.push(sessionId);
+        running = true;
+        opened();
+        return "resumed";
       },
     },
     peers: (sessionId, text) => {
-      messaged.push({ sessionId, text });
-      return peers(sessionId, text);
+      sent.push({ sessionId, text });
+      return Promise.resolve(o.peers ?? null);
     },
+    delivered: (sessionId, text) => delivered.push({ sessionId, text }),
     entries: () => transcript,
     log: () => {},
   });
-  return { db, sent, transcript, checks, tookOver, messaged };
+  return { db, sent, transcript, checks, tookOver, resumed, delivered };
 };
 
 const stall: SupervisorEvent = {
@@ -169,8 +192,8 @@ describe("the stop nudge (supervisor design, Movement checks)", () => {
     );
   });
 
-  it("resumes a stopped session through the runner with the stop nudge, as for a message typed in its channel", async () => {
-    const w = setup();
+  it("resumes a stopped session no process runs, then sends it the stop nudge between sessions (SV-R66)", async () => {
+    const w = setup({ running: false });
     const ended = session({ status: "idle", process: null, processStartedAt: null });
     const notices = await w.checks.raise(
       [{ kind: "stopped", key: "work:w1", sessionId: "s1" }],
@@ -178,26 +201,16 @@ describe("the stop nudge (supervisor design, Movement checks)", () => {
       T0,
     );
     expect(notices).toEqual([]);
-    expect(w.sent).toEqual([
-      {
-        sessionId: "s1",
-        text: stoppedText(T0, "GH-717", "building"),
-        origin: "supervisor",
-        resume: true,
-      },
-    ]);
+    expect(w.resumed).toEqual(["s1"]);
+    expect(w.sent).toEqual([{ sessionId: "s1", text: stoppedText(T0, "GH-717", "building") }]);
+    expect(w.delivered).toEqual(w.sent);
     expect(w.db.checksOf("s1")).toEqual([
       expect.objectContaining({ reason: "stopped", sent_at: T0, outcome: "delivered" }),
     ]);
   });
 
   it("takes a stopped session over from the terminal that runs it, then nudges it (SV-R26, teeth)", async () => {
-    let held = true;
-    const w = setup(() => {
-      if (!held) return "sent";
-      held = false;
-      return { held_elsewhere: { where: "terminal", pid: 4242, shortId: "11111111" } };
-    });
+    const w = setup({ running: false, other: "idle" });
     const waiting = session({
       status: "waiting_for_input",
       process: "elsewhere",
@@ -210,17 +223,18 @@ describe("the stop nudge (supervisor design, Movement checks)", () => {
     );
     expect(notices).toEqual([]);
     expect(w.tookOver).toEqual(["s1"]);
-    expect(w.sent.map((s) => s.resume)).toEqual([true, true]);
+    expect(w.resumed).toEqual(["s1"]);
+    expect(w.sent.map((m) => m.text)).toEqual([stoppedText(T0, "GH-717", "building")]);
     expect(w.db.checksOf("s1")).toEqual([
       expect.objectContaining({ reason: "stopped", outcome: "delivered" }),
     ]);
   });
 
   it("reports a stop it couldn't take over from the terminal as undelivered, with why", async () => {
-    const w = setup(
-      () => ({ held_elsewhere: { where: "terminal", pid: 4242, shortId: "11111111" } }),
-      () => Promise.reject(new Error("the session's terminal was still running after 15 seconds")),
-    );
+    const w = setup({
+      running: false,
+      takeOverFails: "the session's terminal was still running after 15 seconds",
+    });
     const notices = await w.checks.raise(
       [{ kind: "stopped", key: "work:w1", sessionId: "s1" }],
       snap(T0, [session({ status: "waiting_for_input", process: "elsewhere" })], [work()]),
@@ -230,20 +244,21 @@ describe("the stop nudge (supervisor design, Movement checks)", () => {
       {
         kind: "undelivered",
         checkId: w.db.checksOf("s1")[0]?.id,
-        why: "the command center couldn't take it over from its terminal: the session's terminal was still running after 15 seconds",
+        why: "the command center couldn't take it over from the process that runs it: the session's terminal was still running after 15 seconds",
       },
     ]);
   });
 });
 
 describe("sending checks", () => {
-  it("sends a no-movement check through the runner with the supervisor origin and records it delivered", async () => {
+  it("sends a no-movement check to a session the runner runs between sessions, never typed, and records it delivered (SV-R66)", async () => {
     const w = setup();
     const notices = await w.checks.raise([stall], snap(T0, [session()], [work()]), T0);
     expect(notices).toEqual([]);
     expect(w.sent).toEqual([
-      { sessionId: "s1", text: noMovementText(T0, "GH-717", T0 - 2 * HOUR), origin: "supervisor" },
+      { sessionId: "s1", text: noMovementText(T0, "GH-717", T0 - 2 * HOUR) },
     ]);
+    expect(w.resumed).toEqual([]);
     const [row] = w.db.checksOf("s1");
     expect(row).toMatchObject({
       reason: "no_movement",
@@ -269,55 +284,53 @@ describe("sending checks", () => {
     expect(w.db.checksOf("s1")).toEqual([]);
   });
 
-  it("sends a session a terminal runs its check as a message between sessions, and records it delivered (SV-R53, teeth)", async () => {
-    const w = setup(
-      () => ({ held_elsewhere: { where: "terminal", pid: 4242, shortId: "11111111" } }),
-      undefined,
-      () => Promise.resolve(null),
-    );
+  it("takes over a session a terminal runs idle, resumes it, and sends its check between sessions (CC-39, SV-R66, teeth)", async () => {
+    const w = setup({ running: false, other: "idle" });
     const notices = await w.checks.raise(
       [stall],
       snap(T0, [session({ process: "elsewhere" })], [work()]),
       T0,
     );
     expect(notices).toEqual([]);
-    expect(w.messaged).toEqual([
+    expect(w.tookOver).toEqual(["s1"]);
+    expect(w.resumed).toEqual(["s1"]);
+    expect(w.sent).toEqual([
       { sessionId: "s1", text: noMovementText(T0, "GH-717", T0 - 2 * HOUR) },
     ]);
-    expect(w.tookOver).toEqual([]);
     expect(w.db.checksOf("s1")).toEqual([
       expect.objectContaining({ reason: "no_movement", outcome: "delivered" }),
     ]);
   });
 
-  it("nudges a stopped session a terminal holds by a message, without taking it over, when the message goes (SV-R53)", async () => {
-    const w = setup(
-      () => ({ held_elsewhere: { where: "terminal", pid: 4242, shortId: "11111111" } }),
-      undefined,
-      () => Promise.resolve(null),
-    );
+  it("sends a session mid-turn in a terminal its nudge between sessions, stopping nothing (GH-59-D6)", async () => {
+    const w = setup({ running: false, other: "mid_turn" });
     const notices = await w.checks.raise(
       [{ kind: "stopped", key: "work:w1", sessionId: "s1" }],
       snap(T0, [session({ status: "waiting_for_input", process: "elsewhere" })], [work()]),
       T0,
     );
     expect(notices).toEqual([]);
-    expect(w.messaged.map((m) => m.text)).toEqual([stoppedText(T0, "GH-717", "building")]);
+    expect(w.sent.map((m) => m.text)).toEqual([stoppedText(T0, "GH-717", "building")]);
     expect(w.tookOver).toEqual([]);
+    expect(w.resumed).toEqual([]);
     expect(w.db.checksOf("s1")[0]).toMatchObject({ reason: "stopped", outcome: "delivered" });
   });
 
-  it("writes nothing and keeps no check when the runner's process ended before the send (not running)", async () => {
-    const w = setup(() => "not_running");
+  it("writes nothing and keeps no check when no process runs the session and the check resumes none (not running)", async () => {
+    const w = setup({ running: false });
     const notices = await w.checks.raise([stall], snap(T0, [session()], [work()]), T0);
     expect(notices).toEqual([]);
+    expect(w.sent).toEqual([]);
+    expect(w.resumed).toEqual([]);
     expect(w.db.checksOf("s1")).toEqual([]);
   });
 
-  it("reports a check another program holds the session for as undelivered, with why, and never waits for its answer", async () => {
-    const w = setup(() => ({
-      held_elsewhere: { where: "terminal", pid: 4242, shortId: "11111111" },
-    }));
+  it("reports a check for a session mid-turn elsewhere that the message didn't reach as undelivered, with why, and never waits for its answer", async () => {
+    const w = setup({
+      running: false,
+      other: "mid_turn",
+      peers: "no live Claude Code session to message",
+    });
     const notices = await w.checks.raise([stall], snap(T0, [session()], [work()]), T0);
     const [row] = w.db.checksOf("s1");
     expect(row?.outcome).toBe("held_elsewhere");
@@ -328,7 +341,7 @@ describe("sending checks", () => {
   });
 
   it("reports a check the runner failed to deliver, with the runner's reason", async () => {
-    const w = setup(() => Promise.reject({ kind: "folder_missing", detail: "the folder is gone" }));
+    const w = setup({ running: false, other: "idle", resumeFails: "the folder is gone" });
     const notices = await w.checks.raise([stall], snap(T0, [session()], [work()]), T0);
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({ kind: "undelivered", checkId: w.db.checksOf("s1")[0]?.id });
@@ -353,13 +366,9 @@ describe("answers read from the transcript", () => {
     expect(answerAfter(entries, "another text")).toBeNull();
   });
 
-  it("also finds the answer after the check sent as a message between sessions, which Claude Code wraps", () => {
+  it("also finds the answer after the check sent as a message between sessions (SV-R66)", () => {
     const entries: MirrorEntry[] = [
-      {
-        uuid: "b",
-        kind: "user",
-        text: 'Another Claude session sent a message:\n<agent-message from="supervisor">\nthe check\n</agent-message>',
-      },
+      { uuid: "b", kind: "peer", text: "the check" },
       { uuid: "d", kind: "reply", text: "Back on it; nothing blocks me." },
     ];
     expect(answerAfter(entries, "the check")?.text).toBe("Back on it; nothing blocks me.");
@@ -494,14 +503,12 @@ describe("the supervisor's loop with checks", () => {
     const transcript: MirrorEntry[] = [];
     const checks = new Checks({
       db,
-      runner: {
-        send: (_id, text) => {
-          sent.push(text);
-          return Promise.resolve("sent");
-        },
-        takeOver: () => Promise.resolve(),
+      runner: runsIt,
+      peers: (_id, text) => {
+        sent.push(text);
+        return Promise.resolve(null);
       },
-      peers: () => Promise.resolve(null),
+      delivered: () => {},
       entries: () => transcript,
       log: () => {},
     });
@@ -556,8 +563,9 @@ describe("checks nobody answers (review of #739)", () => {
     let reads = 0;
     const checks = new Checks({
       db,
-      runner: { send: () => Promise.resolve("sent"), takeOver: () => Promise.resolve() },
+      runner: runsIt,
       peers: () => Promise.resolve(null),
+      delivered: () => {},
       entries: () => {
         reads += 1;
         return [];
@@ -616,8 +624,9 @@ describe("no answer after a restart (GH-717 live run)", () => {
     // The index is read asynchronously, as after a restart nothing is cached yet.
     const checks = new Checks({
       db,
-      runner: { send: () => Promise.resolve("sent"), takeOver: () => Promise.resolve() },
+      runner: runsIt,
       peers: () => Promise.resolve(null),
+      delivered: () => {},
       entries: () => Promise.resolve(transcript),
       log: () => {},
     });
@@ -651,28 +660,19 @@ describe("stale work records (GH-1040)", () => {
   });
 
   it("sends the request the way it sends the stop nudge, resuming a session no process runs", async () => {
-    const w = setup();
+    const w = setup({ running: false });
     const ended = session({ status: "idle", process: null, processStartedAt: null });
     const notices = await w.checks.raise([staleEvent], snap(T0, [ended], [work()]), T0);
     expect(notices).toEqual([]);
-    expect(w.sent).toEqual([
-      {
-        sessionId: "s1",
-        text: staleRecordText(T0, "GH-717", FINDING),
-        origin: "supervisor",
-        resume: true,
-      },
-    ]);
+    expect(w.resumed).toEqual(["s1"]);
+    expect(w.sent).toEqual([{ sessionId: "s1", text: staleRecordText(T0, "GH-717", FINDING) }]);
     expect(w.db.checksOf("s1")).toEqual([
       expect.objectContaining({ reason: "stale_record", sent_at: T0, outcome: "delivered" }),
     ]);
   });
 
   it("reports a request it couldn't deliver, as an undelivered nudge", async () => {
-    const w = setup(
-      () => ({ held_elsewhere: { where: "terminal", pid: 4242, shortId: "11111111" } }),
-      () => Promise.reject(new Error("the session's terminal was still running after 15 seconds")),
-    );
+    const w = setup({ takeOverFails: "the session's terminal was still running after 15 seconds" });
     const notices = await w.checks.raise(
       [staleEvent],
       snap(T0, [session({ status: "waiting_for_input", process: "elsewhere" })], [work()]),

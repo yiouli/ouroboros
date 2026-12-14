@@ -148,6 +148,10 @@ const STATUS_TEXT: Record<StatusLine["status"], string> = {
   idle: ":white_circle: Idle",
   disconnected: ":red_circle: Disconnected: the command center is not running",
   queued: ":clock3: Queued: every session slot is busy",
+  restarting: ":clock3: Waiting: the session restarts with its new settings when this turn ends",
+  renaming: ":clock3: Waiting: the session is being renamed",
+  taking_over: ":clock3: Taking the session over from the other process that runs it",
+  awaiting_takeover: ":clock3: Waiting for your answer: the session is mid-turn in another process",
 };
 
 /** The message a click came from; its id is empty when Slack doesn't say. */
