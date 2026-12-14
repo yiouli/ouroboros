@@ -5,7 +5,7 @@
  * Every hook but services does nothing outside a project set up for ob, or in a nested session.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
@@ -18,47 +18,15 @@ import { renderSync, syncSkills, templateFile } from "./skills.js";
 import { checkProse } from "./prose-rules.js";
 import { readerWords } from "./prose.js";
 import { proseFingerprint } from "./prose-read.js";
+import { segments, tokenize } from "./shell.js";
+import { loadProfile } from "./profile.js";
+import { claudeAbove, describePeak, heavyIn, limitsOf, obHome, readUsage, thisMachine, type Machine } from "./usage.js";
 
 export interface HookResult { code: 0 | 2; stderr?: string; stdout?: string }
 const allow: HookResult = { code: 0 };
 
 type Payload = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-
-// ---- reading a command -----------------------------------------------------------------------
-
-const SEPARATORS = new Set(["&&", "||", "|", ";", "&", "\n"]);
-
-/** Shell-aware tokens with separators kept as their own tokens. Throws on an unclosed quote. */
-export function tokenize(cmd: string): string[] {
-  const out: string[] = [];
-  let cur = "";
-  let has = false;
-  const push = () => { if (has) out.push(cur); cur = ""; has = false; };
-  for (let i = 0; i < cmd.length; i++) {
-    const c = cmd[i]!;
-    if (c === "'" || c === '"') {
-      const end = cmd.indexOf(c, i + 1);
-      if (end < 0) throw new Error("unclosed quote");
-      cur += cmd.slice(i + 1, end);
-      has = true;
-      i = end;
-    } else if (c === "\\" && i + 1 < cmd.length) { cur += cmd[++i]; has = true; }
-    else if (c === "\n" || c === ";") { push(); out.push(c); }
-    else if (c === "&" || c === "|") { push(); const two = cmd[i + 1] === c; out.push(two ? c + c : c); if (two) i++; }
-    else if (/\s/.test(c)) push();
-    else { cur += c; has = true; }
-  }
-  push();
-  return out;
-}
-
-function* segments(tokens: string[]): Generator<string[]> {
-  let cur: string[] = [];
-  for (const t of tokens) { if (SEPARATORS.has(t)) { if (cur.length) yield cur; cur = []; } else cur.push(t); }
-  if (cur.length) yield cur;
-}
-
 
 /** gh's flags that take a value, so a value is never read as a positional argument. */
 const GH_VALUE_FLAGS = new Set([
@@ -390,6 +358,50 @@ export function ingestHook(p: Payload, d: { stateDir?: string; start?: (args: st
   return allow;
 }
 
+// ---- heavy work ------------------------------------------------------------------------------------
+
+interface HeavyDeps { env?: NodeJS.ProcessEnv; machine?: Machine; start?: (command: string) => void }
+
+/** Starts `ob usage watch` outside the session, to measure the Bash call the hook saw. */
+function startWatch(command: string, cwd: string, env: NodeJS.ProcessEnv): void {
+  const claude = claudeAbove();
+  if (!claude) return;
+  spawn(process.execPath, [process.argv[1]!, "usage", "watch"], { cwd, detached: true, stdio: "ignore", env: { ...env, OB_USAGE_COMMAND: command, OB_USAGE_CLAUDE: String(claude) } }).unref();
+}
+
+/**
+ * The heavy hook, before each Bash call (docs/ob/gh-69-drop-queue-measure-usage.md on ob-records). When the engineer
+ * chose to run heavy work in the remote environment, it stops an agent's first try in a session at a command
+ * measured heavy on this machine, and recommends the environment; the same command again goes through. Every call
+ * it lets through is measured. Inside the remote environment (OB_REMOTE_ENV) it does nothing.
+ */
+export function heavyHook(p: Payload, d: HeavyDeps = {}): HookResult {
+  const env = d.env ?? process.env;
+  const command = str(((p.tool_input ?? {}) as Payload).command);
+  if (str(p.tool_name) !== "Bash" || !command.trim() || env.OB_REMOTE_ENV) return allow;
+  const cwd = str(p.cwd) && existsSync(str(p.cwd)) ? str(p.cwd) : process.cwd();
+  const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+  const stateDir = repoStateDir(cwd);
+  const start = () => { (d.start ?? ((c) => startWatch(c, cwd, env)))(command); return allow; };
+  if (loadProfile({ dir: join(root, ".ouroboros") }).values["heavy.place"] !== "pixie") return start();
+  const home = obHome(env);
+  const limits = limitsOf(d.machine ?? thisMachine(home), home);
+  const usage = readUsage(stateDir);
+  const hit = heavyIn(command, usage, limits);
+  if (!hit) return start();
+  let skills: string[] = [];
+  try { skills = readdirSync(join(root, ".claude", "skills")).filter((n) => /^(check|run)-/.test(n)).sort(); } catch { /* none written */ }
+  const said = `ob: \`${hit}\` peaked at ${describePeak(usage[hit]!)} on this machine, above one session's share of ${describePeak(limits)} (this machine's total over ${limits.maxSessions} sessions). The engineer chose to run heavy work in the remote environment: run it there, as the project's ${skills.length ? skills.join(", ") : "check- and run-"} skill${skills.length === 1 ? " says" : "s say"}. Running the same command again runs it here.`;
+  const mark = join(stateDir, "hooks", "heavy", `${str(p.session_id)}_${createHash("sha256").update(hit).digest("hex").slice(0, 16)}`.replace(/[^A-Za-z0-9_./-]/g, "_"));
+  if (!existsSync(mark)) {
+    mkdirSync(dirname(mark), { recursive: true });
+    writeFileSync(mark, "");
+    return { code: 2, stderr: said };
+  }
+  start();
+  return { code: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: said } }) };
+}
+
 /**
  * The skills hook, on Edit, Write and MultiEdit (docs/ob/skill-templates.md on ob-records). Before an edit of a
  * rendered skill whose template exists, it refuses and names the template, since the next render would drop the
@@ -446,6 +458,7 @@ function dispatch(name: string, p: Payload): HookResult {
     if (name === "requirements") { logOwner(p); return requirementsJudge(p); }
     if (name === "ingest") return ingestHook(p);
     if (name === "skills") return skillsHook(p);
+    if (name === "heavy") return heavyHook(p);
   } catch {
     return allow;
   }
