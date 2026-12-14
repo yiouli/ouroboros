@@ -11,10 +11,25 @@
   "criteria": [],
   "tasks": [],
   "prs": [],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Type `! ob browser-login --profile test https://app.slack.com` at a Claude Code prompt on alienware, and sign in as the Slack test user in the test workspace, never your own account. Then answer Done.",
+      "why": "The build checks in real Slack that you get the signed-out direct message and that a session's failure reply uses the same words. That check acts as the Slack test user, who isn't signed in on this machine: ob browser-check finds no saved sign-in. Without it, the criteria about what the owner sees in Slack can't be proven.",
+      "question": {
+        "text": "So the build can check the new Slack messages as the test user, please sign the Slack test user in on this machine.",
+        "options": [
+          "Done",
+          "Skip"
+        ]
+      },
+      "opened_at": "2026-12-14T01:00:21.364Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T00:58:02.096Z"
+  "updated_at": "2026-12-14T01:00:21.364Z"
 }
