@@ -63,7 +63,7 @@
     {
       "id": "T3",
       "title": "Open the PRs with proof, merge, and re-run the checks and the app settings step on the trunk",
-      "state": "pending"
+      "state": "done"
     }
   ],
   "prs": [],
@@ -72,5 +72,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:44:12.085Z"
+  "updated_at": "2026-12-14T09:44:12.187Z"
 }
