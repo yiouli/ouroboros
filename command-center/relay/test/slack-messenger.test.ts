@@ -899,7 +899,8 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
     expect(blocks[1].text.text).toBe("1. Run /ob:hello\n2. Add a remote");
   });
 
-  it("renders the overview with counts, project groups and an Open thread link per row, within Slack's block cap", () => {
+  it("draws the status dashboard's modal with counts, project groups and an Open thread link per row, within Slack's block cap", async () => {
+    const { api, transport, status } = await setup();
     const row = (i: number) => ({ state: "in_progress" as const, name: `GH-${i}`, title: `Work ${i}`, link: null, progress: "Building 3/5 tasks", movedAt: 1_800_000_000_000, thread: { channel: DM, id: `1800000000.0012${String(i).padStart(2, "0")}` } });
     const overview: Overview = {
       at: 1_800_000_000_000,
@@ -910,12 +911,11 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
       ],
       more: 7,
     };
-    const [only, ...rest] = renderMessage({ kind: "overview", overview }, "https://acme.slack.com/");
-    expect(rest).toEqual([]);
-    const blocks = only?.blocks as any[];
+    status.reply = { overview };
+    await transport.send("slash_commands", { command: "/ob-status", text: "", user_id: ALICE, channel_id: CHANNEL, trigger_id: "TS" });
+    const blocks = api.opened[0]?.view.blocks as any[];
     expect(blocks.length).toBeLessThanOrEqual(MAX_BLOCKS);
     expect(textOf(blocks)).not.toContain("cc_dive");
-    expect(blocks[0]).toMatchObject({ type: "header", text: { text: "Work overview" } });
     expect(textOf(blocks)).toContain(":red_circle: *1* need you");
     expect(textOf(blocks)).toContain(":large_green_circle: *20* in progress");
     expect(textOf(blocks)).toContain(":white_check_mark: *3* delivered in the last 24 hours");
@@ -928,9 +928,12 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
     expect(rows[0].text.text).toContain("Building 3/5 tasks");
   });
 
-  it("shows no button on an overview row whose build has no status message yet", () => {
+  it("shows no button on an overview row whose build has no status message yet", async () => {
+    const { api, transport, status } = await setup();
     const overview: Overview = { at: 1_800_000_000_000, counts: { needsYou: 0, inProgress: 1, delivered: 0 }, groups: [{ project: "pixie-swe", rows: [{ state: "in_progress", name: "GH-1", title: null, link: null, progress: "Designing", movedAt: 1_800_000_000_000, thread: null }] }], more: 0 };
-    const blocks = renderMessage({ kind: "overview", overview }, "https://acme.slack.com/")[0]?.blocks as any[];
+    status.reply = { overview };
+    await transport.send("slash_commands", { command: "/ob-status", text: "", user_id: ALICE, channel_id: CHANNEL, trigger_id: "TS" });
+    const blocks = api.opened[0]?.view.blocks as any[];
     expect(blocks.filter((b) => b.accessory !== undefined)).toEqual([]);
   });
 
@@ -955,20 +958,10 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
     expect(status.asked).toEqual([ALICE, "UBOB", ALICE]);
   });
 
-  it("puts Open status dashboard at the bottom of the morning summary's overview only", () => {
-    const overview: Overview = { at: 1_800_000_000_000, counts: { needsYou: 0, inProgress: 1, delivered: 0 }, groups: [{ project: "pixie-swe", rows: [{ state: "in_progress", name: "GH-1", title: null, link: null, progress: "Designing", movedAt: 1_800_000_000_000, thread: null }] }], more: 0 };
-    const morning = renderMessage({ kind: "overview", overview, dashboard: true }, "https://acme.slack.com/")[0]?.blocks as any[];
-    expect(morning.at(-1)).toEqual({ type: "actions", elements: [{ type: "button", action_id: ACTION.dashboard, text: { type: "plain_text", text: "Open status dashboard" } }] });
-    const asked = renderMessage({ kind: "overview", overview }, "https://acme.slack.com/")[0]?.blocks as any[];
-    expect(asked.some((b) => b.type === "actions")).toBe(false);
-  });
-
-  it("keeps the morning summary's overview within Slack's blocks with its button", () => {
-    const rows = Array.from({ length: 60 }, (_, i) => ({ state: "in_progress" as const, name: `GH-${i}`, title: null, link: null, progress: "Designing", movedAt: 1_800_000_000_000, thread: null }));
-    const overview: Overview = { at: 1_800_000_000_000, counts: { needsYou: 0, inProgress: 60, delivered: 0 }, groups: [{ project: "pixie-swe", rows }], more: 0 };
-    const blocks = renderMessage({ kind: "overview", overview, dashboard: true }, "https://acme.slack.com/")[0]?.blocks as any[];
-    expect(blocks.length).toBeLessThanOrEqual(MAX_BLOCKS);
-    expect(blocks.at(-1)?.type).toBe("actions");
+  it("draws the dashboard message as the Open status dashboard button alone, with no overview in it", () => {
+    const [only, ...rest] = renderMessage({ kind: "dashboard" }, "https://acme.slack.com/");
+    expect(rest).toEqual([]);
+    expect(only).toEqual({ text: "Open status dashboard", blocks: [{ type: "actions", elements: [{ type: "button", action_id: ACTION.dashboard, text: { type: "plain_text", text: "Open status dashboard" } }] }] });
   });
 
   it("opens the live overview for Open status dashboard, as /ob-status does, and tells the clicker alone the note otherwise", async () => {

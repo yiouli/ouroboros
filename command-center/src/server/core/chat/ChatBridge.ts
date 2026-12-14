@@ -580,7 +580,6 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             await runner.start({ dir, sessionId, firstMessage, origin: "chat" });
             return { sessionId };
           },
-          overview: () => summaries.overview(),
           answerChanged: (key) => summaries.answerChanged(key),
         });
         {

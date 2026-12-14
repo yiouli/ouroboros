@@ -22,7 +22,7 @@ export type AgentToolsDeps = {
     | "askSession"
     | "abandonWork"
     | "startIn"
-    | "postOverview"
+    | "postDashboard"
     | "postCard"
     | "offerDive"
     | "watch"
@@ -132,14 +132,12 @@ const TOOLS: Tool[] = [
   {
     name: "show_overview",
     description:
-      "Post the overview of all work in this thread: what needs the owner, what is in progress and what was delivered. Use it when the owner asks how the work is going as a whole.",
+      "Post the Open status dashboard button in this thread. A click opens the live overview of all work: what needs the owner, what is in progress and what was delivered. Use it when the owner asks how the work is going as a whole.",
     args: z.object({}),
-    run: async (deps, root) =>
-      (await deps.owner.postOverview(root))
-        ? ok("posted")
-        : refused(
-            "The overview isn't ready yet: the supervisor has taken no snapshot since it started.",
-          ),
+    run: async (deps, root) => {
+      await deps.owner.postDashboard(root);
+      return ok("posted");
+    },
   },
   {
     name: "show_status",

@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Overview, WorkCard } from "@pixie/command-center-relay";
+import type { WorkCard } from "@pixie/command-center-relay";
 import { FakeMessenger } from "@pixie/command-center-relay/testing";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -68,13 +68,6 @@ const snapshot: Snapshot = {
   obErrors: {},
 };
 
-const overview: Overview = {
-  at: T0,
-  counts: { needsYou: 0, inProgress: 1, delivered: 1 },
-  groups: [],
-  more: 0,
-};
-
 const card: WorkCard = {
   workKey: "work:w1",
   state: "in_progress",
@@ -123,7 +116,6 @@ const setup = (
       started.push(s);
       return Promise.resolve({ sessionId: "new-session" });
     },
-    overview: () => overview,
     abandon: (_dir, workId) => {
       abandoned.push(workId);
       return Promise.resolve();
@@ -255,12 +247,12 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     expect(text).toContain("Tests pass; opening the PR.");
   });
 
-  it("posts the work overview in the agent's thread", async () => {
+  it("posts the Open status dashboard button in the agent's thread, not the overview", async () => {
     const { call, messenger } = setup();
     await call("show_overview");
-    const posted = messenger.posts.find((p) => p.message.kind === "overview");
+    const posted = messenger.posts.at(-1);
     expect(posted?.thread.root).toBe(ROOT);
-    expect(posted?.message).toEqual({ kind: "overview", overview });
+    expect(posted?.message).toEqual({ kind: "dashboard" });
   });
 
   it("posts a build's status card in the agent's thread", async () => {
