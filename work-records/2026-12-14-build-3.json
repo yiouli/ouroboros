@@ -58,7 +58,7 @@
     {
       "id": "T2",
       "title": "T2 Fix the ob checks that fail on the trunk: ob-cli unit tests and the plugin harness. Done when the ob job passes on the PR.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -89,5 +89,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T01:06:07.738Z"
+  "updated_at": "2026-12-14T01:28:27.055Z"
 }
