@@ -21,7 +21,7 @@
     {
       "id": "C2",
       "text": "Asking about the work: the test user writes \"How is the work going?\" to the bot; the supervisor's answer in the thread holds an \"Open status dashboard\" button and no inline overview (no \"Work overview\" header, counts or rows in the thread). Verified by the run-command-center Slack driver, updated to wait for the button, plus a screenshot.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -57,5 +57,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T01:06:29.408Z"
+  "updated_at": "2026-12-14T01:12:05.225Z"
 }
