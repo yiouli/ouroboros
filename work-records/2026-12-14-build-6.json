@@ -26,7 +26,7 @@
     {
       "id": "C3",
       "text": "A blocker answered from the dashboard shows as answered there. Verified in Slack: in the dialog opened from the dashboard, clicking Staging makes the dialog say the answer is passed on; after Close, the dashboard's card for that build shows \"Answered: “Staging”\" without reopening the dashboard, and the session got Staging as its latest input (screenshot, and the driver's transcript check).",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -62,5 +62,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T08:19:55.830Z"
+  "updated_at": "2026-12-14T08:19:55.858Z"
 }
