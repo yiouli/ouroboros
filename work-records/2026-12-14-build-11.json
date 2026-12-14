@@ -36,7 +36,7 @@
     {
       "id": "C5",
       "text": "It works every time. Verified in the test copy after a successful push: log the Slack CLI out and make the kept manifest hash stale again, then restart. A new top-level DM with a new ticket arrives.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C6",
@@ -72,5 +72,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:17:26.114Z"
+  "updated_at": "2026-12-14T09:17:26.244Z"
 }
