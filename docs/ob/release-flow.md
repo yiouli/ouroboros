@@ -1,5 +1,7 @@
 # The trunk and the release branch
 
+**Replaced on 2026-12-14 by `trunk-cd.md`**: `main` is the only trunk, `dev` is deleted, and every merge to `main` deploys once CI passes. Pull request #49, which built this flow, was closed unmerged.
+
 `dev` is the trunk: every build branches from it and every pull request targets it, unless it stacks on another
 open one. `main` is the release branch: only the owner merges into it, by a pull request from `dev`, and users
 install the plugin from it. CI runs on that release pull request.
