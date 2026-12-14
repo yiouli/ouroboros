@@ -29,12 +29,23 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1: work_start records a ticket on a build in flight, and the tool description and /ob:build skill tell builds to call it again with a late ticket. Done when: a work.test.ts test (held build without ticket, then GH-7, then none) fails before and passes after; the work MCP server in the ob service replies with the new ticket; check-ob typecheck and tests pass. One PR.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2: after merge, file the GitHub issue for this bug, record it on this build through the merged ob, and see this build's Slack status message change to the issue's link and title. Depends on T1.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 3,
-    "tasks": 0
+    "tasks": 2
   },
-  "updated_at": "2026-12-14T09:25:42.437Z"
+  "updated_at": "2026-12-14T09:25:42.555Z"
 }
