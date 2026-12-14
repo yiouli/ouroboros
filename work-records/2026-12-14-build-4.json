@@ -85,12 +85,12 @@
       "needs": "1. Read the Proof section of https://github.com/yiouli/ouroboros/pull/58.\n2. Merge it into dev if it's what you want, or comment with what to change.\n3. Tell this session it's merged. I'll then run check-ob and the template proofs again on dev.",
       "why": "The change adds two hooks that run on every Edit and Write in projects set up for ob, and it changes how /ob:hello writes skills. That's your review to make before it lands on the trunk. Every criterion passed on the branch; the final run on the merged trunk waits for the merge.",
       "opened_at": "2026-12-14T01:32:54.973Z",
-      "cleared_at": null
+      "cleared_at": "2026-12-14T04:15:15.909Z"
     }
   ],
   "issued": {
     "criteria": 21,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:32:54.973Z"
+  "updated_at": "2026-12-14T04:15:15.909Z"
 }
