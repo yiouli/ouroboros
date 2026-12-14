@@ -37,7 +37,7 @@
     {
       "id": "C13",
       "text": "Same words in the web app: the web app shows the failed turn with the same headline and action, naming this machine. Verified by a screenshot of the session page.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C14",
@@ -98,5 +98,5 @@
     "criteria": 16,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:51:28.210Z"
+  "updated_at": "2026-12-14T02:51:28.253Z"
 }
