@@ -84,10 +84,26 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/53"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Answer the question below. If you pick \"I merge it myself\", merge pull request 53 on GitHub with a merge commit (https://github.com/yiouli/ouroboros/pull/53), then tell me it's merged.",
+      "why": "Merging pull request 53 into main deploys at once. It ships dev's 40 commits that main lacks to everyone who installs the plugin, and so far only the owner has merged into main. Everything before the merge is done: all four CI jobs are green, and a throwaway pull request showed CI catches breaks. What waits on the merge: watching the first gated deploy, requiring the ob and command-center checks in main's ruleset, and deleting dev.",
+      "question": {
+        "text": "Pull request 53 is green and ready. Merging it into main deploys dev's 40 commits to plugin users. Who merges it?",
+        "options": [
+          "You merge it now, then finish the follow-up steps (Recommended)",
+          "I merge it myself, then tell you",
+          "Hold the merge"
+        ]
+      },
+      "opened_at": "2026-12-14T01:44:16.695Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T01:39:18.240Z"
+  "updated_at": "2026-12-14T01:44:16.695Z"
 }
