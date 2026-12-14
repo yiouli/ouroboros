@@ -21,7 +21,7 @@
     {
       "id": "C2",
       "text": "Reply with the code completes the login and the push. Verified as the test user in the test browser: send the DM's `/slackauthticket <ticket>` in Slack, read the code Slack answers with, and reply with it in the bot's thread. The bot answers in that thread that it signed in and pushed the app settings, naming the status command. In the container, `slack manifest info --source remote` shows that status command, `manifest.sha256` equals the build's manifest hash, and `settings-wait.json` is gone. Screenshot of the thread.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -72,5 +72,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:17:25.820Z"
+  "updated_at": "2026-12-14T09:17:25.909Z"
 }
