@@ -8,7 +8,8 @@
 // included), runs the eval's hosted/setup.sh there once when it has one, and brings Claude Code to the version this
 // machine runs. It then deals the cases out between the environments, starts tests/ouroboros/<eval>/hosted/driver.mjs
 // once per case, all at once unless --parallel says otherwise, polls each case's /work/<id>/status.json, and copies
-// /work/<id>/out.tgz out as each case finishes (hosted/case.mjs). Results land in ~/.cache/ob-<eval>/runs/<time>/<case id>/.
+// /work/<id>/out.tgz out as each case finishes (hosted/case.mjs). Results land in ~/.cache/ob-<eval>/runs/<time>/<case id>/, and
+// each case is saved to the private results repo as it lands (lib/save-results.mjs).
 //
 //   node run.mjs <eval> [--case <id>]... [--envs a,b] [--parallel N] [--poll-sec 60] [--out <dir>] [--no-clean]
 //                [any other option, passed to every case's driver, such as --model claude-opus-5-5 or --ob]
@@ -21,6 +22,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resultsPath, saveResults } from "../lib/save-results.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const [bench, ...argv] = process.argv.slice(2);
@@ -129,7 +131,7 @@ while (queue.length || running.size) {
   for (const s of statuses.filter((x) => x.phase === "lost")) { running.delete(s.id); record({ id: s.id, status: "lost", error: "the driver stopped without finishing" }); say(`${s.id}: lost`); }
   for (const s of statuses.filter((x) => x.phase === "finished")) {
     const c = running.get(s.id); running.delete(s.id);
-    try { const r = fetchOut(c); record(r); say(`${c.id}: ${r.status}${r.minutes != null ? ` after ${r.minutes.toFixed(1)} min` : ` ${r.error ?? ""}`.slice(0, 300)}`); }
+    try { const r = fetchOut(c); record(r); say(`${c.id}: ${r.status}${r.minutes != null ? ` after ${r.minutes.toFixed(1)} min` : ` ${r.error ?? ""}`.slice(0, 300)}`); saveResults(join(outRoot, c.id), resultsPath(bench, join(outRoot, c.id)), { say: (m) => say(`${c.id}: ${m}`) }); }
     catch (e) { record({ id: c.id, status: "fetch-failed", error: String(e.message) }); say(`${c.id}: results not copied: ${e.message}`); }
   }
 }

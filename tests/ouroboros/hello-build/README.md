@@ -39,7 +39,8 @@ pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" ob -- node tests/ou
 
 The last line checks the cases load, with no session.
 
-Each case writes to `~/.cache/ob-hello-build/runs/<time>/<case id>/`:
+Each case writes to `~/.cache/ob-hello-build/runs/<time>/<case id>/`, and is also saved to the private results repo,
+`yiouli/ob-eval-results`, under `hello-build/runs/<time>/<case id>/`:
 
 | file | what |
 |---|---|

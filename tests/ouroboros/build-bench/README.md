@@ -109,9 +109,10 @@ Each run writes to `~/.cache/ob-build-bench/runs/<time>/<case id>/`:
 | `stream.jsonl` | the session's stream-json, with the runner's messages and verdicts |
 | `transcripts/` | Claude Code's own transcript |
 | `proxy/requests.jsonl`, `proxy/blocked.jsonl` | every request the box made, and every refusal |
-| `repo/` | the checkout as the agent left it |
 
-`summary.json` in the run folder collects every case's result.
+`summary.json` in the run folder collects every case's result. The checkout the agent worked in is removed once
+`changes.patch` holds its change, unless `--keep` is given. Each case is also saved to the private results repo,
+`yiouli/ob-eval-results`, under `build-bench/runs/<time>/<case id>/` (`../lib/save-results.mjs`).
 
 ## Refreshing tasks
 

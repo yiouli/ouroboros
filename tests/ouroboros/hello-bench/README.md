@@ -74,7 +74,8 @@ Each case writes to `~/.cache/ob-hello-bench/runs/<time>/<case id>/`:
 | `ob-state/` | ob's state folder: the sitting's run record and each lane's return |
 | `runner.log` | the driver's log |
 
-`summary.json` and `runner.log` in the run folder cover every case.
+`summary.json` and `runner.log` in the run folder cover every case. Each case is also saved to the private results
+repo, `yiouli/ob-eval-results`, under `hello-bench/runs/<time>/<case id>/`, as soon as it is copied out.
 
 ## What the environment can't do
 
