@@ -7,13 +7,39 @@
   "stage": "setting_criteria",
   "requirements": "Problem: /ob:build's proof tooling breaks for agents. host-proof.sh uploads through the third-party `gh image` extension, which must be installed and needs a browser session token; clips and slideshows need ffmpeg; and the script refuses any public repository. Agents stall on installs, sign-ins and the refusal instead of posting proof.\n\nUsers: agents running /ob:build (on the owner's machine, other engineers' machines and Pixie's hosted environments), and the owner reading the Proof section.\n\nGoals: posting a picture needs only what a build already has: git with push access to the repo, gh signed in, and node. No extension, no ffmpeg, no browser token, no refusal for public repos. Recording a walk produces something the PR shows inline, also without ffmpeg. The proof guide tells agents the one way to do it, short.\n\nDecisions: pictures go to an `ob-proof` branch of the same repository with plain git, and the PR links them by commit, so they share the code's visibility. A recorded walk becomes an animated PNG slideshow of the screens the scenario snaps, assembled in plain Node, instead of a GIF through ffmpeg. The MP4 and --slides options go.\n\nOut of scope: the verify package's own ffmpeg-based clip checks, and the eval stand-ins beyond what the new upload path needs.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "C1 Posting needs no extra tools: with a PATH holding only git, gh and node (no gh image, no ffmpeg), `host-proof.sh shot.png` in a checkout of the public yiouli/ouroboros prints one `![shot.png](https://github.com/yiouli/ouroboros/blob/<sha>/...?raw=true)` line, and curl of that URL answers 200 with image/png. Verified by running it on this machine with the restricted PATH.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "C2 Pictures render in a PR on a public and on a private repo: a PR body holding the printed line shows the picture on GitHub, in yiouli/ouroboros and in the private yiouli/pixie-swe-scratch. Verified by GitHub's rendered body (the pull request's body_html) pointing at an image URL that answers image/png for the signed-in gh, and a screenshot of the public PR page.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "C3 Recording a walk needs no ffmpeg: `node record.mjs scenario.mjs out.png` with a scenario that snaps three screens of a page writes an animated PNG with one frame per snap plus the last screen, with ffmpeg off the PATH. Verified by reading the file's frame count and viewing its frames.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "C4 An agent posts proof without stalling: a real headless Claude Code session with the plugin, on a machine with no gh image and no ffmpeg, asked to open a PR whose Proof section shows a given screenshot, runs host-proof.sh, puts its line in the Proof section, and tries no install and no sign-in. Verified by a new eval scenario passing in the hosted environment, and failing (teeth) with the old host-proof.sh back.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "C5 The ob unit's checks still pass: the build skill's rules suite (tests/ouroboros/skills/build/run.sh) passes with the new tool names.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 5,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T07:58:08.583Z"
+  "updated_at": "2026-12-14T07:58:08.749Z"
 }
