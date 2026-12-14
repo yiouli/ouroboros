@@ -59,7 +59,7 @@
     {
       "id": "T1",
       "title": "T1 Runner: takeOverIdle (shared step), HeldElsewhere.busy, resumeIdle, waitsFor; unit tests in SessionRunnerService.test.ts",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -83,5 +83,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:10:35.942Z"
+  "updated_at": "2026-12-14T02:10:39.718Z"
 }
