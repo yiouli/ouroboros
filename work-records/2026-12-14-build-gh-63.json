@@ -22,7 +22,7 @@
     {
       "id": "C7",
       "text": "Everything else a program submitted in another session stays refused. In the same setup, `ob context record` refuses, with \"nothing was written: ... no session of this project holds ...\" and exit 1: a sentence of a program prompt the delivery log doesn't record; one the log records only as the supervisor's; the \"Re: your blocker\" line's question; and the reply itself when chat.db is absent.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C8",
@@ -63,5 +63,5 @@
     "criteria": 10,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T04:36:31.498Z"
+  "updated_at": "2026-12-14T04:36:31.635Z"
 }
