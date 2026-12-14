@@ -157109,6 +157109,7 @@ var RECENT_MESSAGE_CHARS = 2e3;
 var MACHINE_KEY2 = "machine";
 var SUPERVISOR_ASKS = "From the command center's supervisor, asking for itself";
 var ASK_TAIL = "Answer in one short paragraph, which the supervisor reads. Then carry on.";
+var SUPERVISOR_TELLS = "From the command center's supervisor, for the owner";
 var ownerText = (words, blocker, open4) => {
   if (blocker === void 0 || open4 < 2) return words;
   const first2 = (blocker.question?.text ?? blocker.needs).split("\n").find((l) => l.trim() !== "") ?? "";
@@ -157430,6 +157431,36 @@ ${ASK_TAIL}`;
     await this.post(`I couldn't ask the session working on ${name2}: ${whyNot(outcome)}.`, root);
     return false;
   }
+  /**
+   * The supervisor agent's message to the session working on `piece`, on the owner's behalf: an
+   * instruction or more information. Says under `root` whether it was delivered.
+   */
+  async tellSession(message, root, piece) {
+    const name2 = dmNameOf(piece);
+    const session = sessionOf(piece);
+    const runner = this.deps.runner;
+    if (session === void 0 || runner === void 0) {
+      await this.post(`No session works on ${name2}, so I couldn't pass it on.`, root);
+      return false;
+    }
+    const outcome = await deliver(
+      { runner, peers: this.deps.peers, delivered: this.deps.delivered, log: this.deps.log },
+      session.id,
+      `${SUPERVISOR_TELLS}:
+
+${message}`,
+      true
+    );
+    if (outcome === "sent" || outcome === "queued") {
+      await this.post(`Delivered to the session working on ${name2}.`, root);
+      return true;
+    }
+    await this.post(
+      `I couldn't pass it on to the session working on ${name2}: ${whyNot(outcome)}.`,
+      root
+    );
+    return false;
+  }
   /** Watches the build `key` reach `point` for the agent of the thread `root`; the watch's id. */
   watch(root, key, point2) {
     return this.deps.db.addWatch(root, key, point2, this.now());
@@ -157481,15 +157512,15 @@ ${ASK_TAIL}`;
     this.postedIn.add(root);
   }
   /**
-   * Starts a build in the project named `picked`, a session whose first message is `/ob:build <task>`
-   * (GH-37), and posts under `root` that it started, with Dive in; asks which project when none is
-   * named so. The new session's id, or null.
+   * Starts a session in the project named `picked` and posts under `root` that it started, with Dive
+   * in; asks which project when none is named so. A build's first message is `/ob:build <task>`
+   * (GH-37), a plain session's the task alone. The new session's id, or null.
    */
-  async startIn(picked, task, root) {
+  async startIn(picked, kind, task, root) {
     const projects2 = this.deps.projects?.() ?? [];
     const startSession = this.deps.startSession;
     if (startSession === void 0 || projects2.length === 0) {
-      await this.post("No project is set up on this machine, so I can't start a build.", root);
+      await this.post(`No project is set up on this machine, so I can't start a ${kind}.`, root);
       return null;
     }
     const project3 = projects2.find((p) => p.name === picked || p.dir === picked);
@@ -157502,16 +157533,19 @@ ${ASK_TAIL}`;
     }
     let sessionId;
     try {
-      ({ sessionId } = await startSession({ dir: project3.dir, firstMessage: `/ob:build ${task}` }));
+      const firstMessage = kind === "build" ? `/ob:build ${task}` : task;
+      ({ sessionId } = await startSession({ dir: project3.dir, firstMessage }));
     } catch (error64) {
-      await this.post(`I couldn't start the build: ${errorText2(error64)}.`, root);
+      await this.post(`I couldn't start the ${kind}: ${errorText2(error64)}.`, root);
       return null;
     }
     const quoted2 = escapeMrkdwn(task).split("\n").map((l) => `> ${l}`).join("\n");
-    await this.post(`I started a build in *${escapeMrkdwn(project3.name)}* with:
-${quoted2}`, root, [
-      { action: "dive", label: "Dive in", value: sessionId, dive: true }
-    ]);
+    await this.post(
+      `I started a ${kind} in *${escapeMrkdwn(project3.name)}* with:
+${quoted2}`,
+      root,
+      [{ action: "dive", label: "Dive in", value: sessionId, dive: true }]
+    );
     return sessionId;
   }
   /** Posts under `root` a Dive in button that opens the live conversation of the session working on `piece`. */
@@ -158000,19 +158034,21 @@ var TOOLS = [
   },
   {
     name: "start_session",
-    description: "Start a build in a project: a new Claude Code session that runs /ob:build with the owner's task, and post that it started with Dive in. Only for building or changing something in a project's files, such as a feature, a fix or a design. Ask which project with ask_choice when the owner named none.",
+    description: "Start a new Claude Code session in a project, and post that it started with Dive in. kind build runs /ob:build with the task: for any work that changes a project's files, such as a feature, a fix or a design to build. kind session starts a plain session with the task as its first message: only for work that is clearly not a build, such as an investigation or an operation on this machine. When you can't tell which, ask the owner with ask_choice and start nothing. Ask which project with ask_choice when the owner named none.",
     args: external_exports.object({
       project: external_exports.string().describe("The project's name from list_projects"),
-      task: external_exports.string().describe("What to build: the owner's task, in their words")
+      kind: external_exports.enum(["build", "session"]).describe("build for work that changes a project's files; session for other work"),
+      task: external_exports.string().describe("The work to do: the owner's task, in their words")
     }),
     run: async (deps, root, a) => {
       const project3 = String(a["project"]);
+      const kind = a["kind"] === "session" ? "session" : "build";
       if (!deps.projects().some((p) => p.name === project3 || p.dir === project3))
         return refused(`No project named ${project3}. Call list_projects for the names.`);
-      const id3 = await deps.owner.startIn(project3, String(a["task"]), root);
-      return id3 === null ? refused("The build didn't start. The thread already tells the owner why.") : ok({
+      const id3 = await deps.owner.startIn(project3, kind, String(a["task"]), root);
+      return id3 === null ? refused(`The ${kind} didn't start. The thread already tells the owner why.`) : ok({
         sessionId: id3,
-        told: "The thread already tells the owner the build started, with a button to go to it."
+        told: `The thread already tells the owner the ${kind} started, with a button to go to it.`
       });
     }
   },
@@ -158031,7 +158067,7 @@ var TOOLS = [
   },
   {
     name: "ask_session",
-    description: "Ask the session working on a piece of work a question of your own, when neither the work's details nor its transcript answer what the owner asked. The question goes as yours, never as the owner's words, and the session's answer comes back in this thread. Never use it to tell a session what the owner wants: the owner tells it themselves, in the build's thread or its dive.",
+    description: "Ask the session working on a piece of work a question of your own, when neither the work's details nor its transcript answer what the owner asked. The question goes as yours, never as the owner's words, and the session's answer comes back in this thread. To tell a session something for the owner, use send_to_session.",
     args: external_exports.object({
       work: WORK,
       question: external_exports.string().describe("Your question for the session")
@@ -158040,6 +158076,19 @@ var TOOLS = [
       const f = found(deps, a["work"]);
       if (!("piece" in f)) return f;
       return await deps.owner.askSession(String(a["question"]), root, f.piece) ? ok("Asked. Its answer comes back in this thread.") : refused("Not asked. The thread already tells the owner why.");
+    }
+  },
+  {
+    name: "send_to_session",
+    description: "Send the session working on a piece of work a message on the owner's behalf: an instruction, an answer or more information the owner wants it to have. It reaches the session marked as from you, for the owner, and the thread says whether it was delivered.",
+    args: external_exports.object({
+      work: WORK,
+      message: external_exports.string().describe("The message for the session, keeping every fact, name and link the owner gave")
+    }),
+    run: async (deps, root, a) => {
+      const f = found(deps, a["work"]);
+      if (!("piece" in f)) return f;
+      return await deps.owner.tellSession(String(a["message"]), root, f.piece) ? ok("Delivered. The thread already tells the owner it was delivered.") : refused("Not delivered. The thread already tells the owner why.");
     }
   },
   {
