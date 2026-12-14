@@ -21,7 +21,7 @@
     {
       "id": "C2",
       "text": "C2 Pictures render in a PR on a public and on a private repo: a PR body holding the printed line shows the picture on GitHub, in yiouli/ouroboros and in the private yiouli/pixie-swe-scratch. Verified by GitHub's rendered body (the pull request's body_html) pointing at an image URL that answers image/png for the signed-in gh, and a screenshot of the public PR page.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -74,5 +74,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T08:16:19.600Z"
+  "updated_at": "2026-12-14T08:16:50.888Z"
 }
