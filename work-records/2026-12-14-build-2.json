@@ -38,7 +38,7 @@
     {
       "id": "T6",
       "title": "Fix the nine stale ob-cli tests on main (access message, mcp config, graph-storage git identity, the graph group test's own repo).",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T7",
@@ -64,5 +64,5 @@
     "criteria": 9,
     "tasks": 9
   },
-  "updated_at": "2026-12-14T01:28:27.651Z"
+  "updated_at": "2026-12-14T01:28:32.774Z"
 }
