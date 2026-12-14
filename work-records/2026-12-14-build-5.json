@@ -55,7 +55,7 @@
     {
       "id": "C19",
       "text": "This repo's profile has heavy.place pixie and shared.resources.slack-test-app, and no queue section; the ob service's spec sets OB_REMOTE_ENV=1.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C20",
@@ -124,5 +124,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T08:11:50.532Z"
+  "updated_at": "2026-12-14T08:11:50.573Z"
 }
