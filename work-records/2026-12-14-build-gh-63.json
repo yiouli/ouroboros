@@ -8,13 +8,39 @@
   "stage": "setting_criteria",
   "requirements": "Problem: `ob context record` checks each `said` quote of the owner against Claude Code's session transcripts. The command center passes the owner's Slack replies into a build's session as program prompts that open with \"From the command center's supervisor, passing on the owner's words:\". The check accepts a program's prompt only in the session running the command, so the project manager, which runs in its own session, can't quote those replies. The check also has a second path, `relayed`, that looks for words in the command center's relay sessions, which stopped being used on 23 November; it never matches.\n\nUsers: the project manager (the z-project-manager skill the command center runs after a build), and anyone running `ob context record`.\n\nGoals:\n- A `said` quote is accepted when it is the owner's words in a passed-on Slack reply in any session of the project: the text after the opening line, without the \"Answer in one short paragraph…\" tail the supervisor adds to questions.\n- Every other program prompt of another session stays refused, including the supervisor's opening line and tail themselves and prompts that only copy the owner's words.\n- The relay session test (`relayedWords` and the relay folder lookup) is removed. Because the `relayed` field of `ob context record` and its `session` field exist only for that test, they go too, and the z-project-manager skill gives a passed-on reply's words as `said`.\n\nOut of scope: changing how the command center passes replies; the command center's own code; nodes already in the graph that carry a `relayed` attribute (left as they are).",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "A quote from another session's passed-on Slack reply is accepted. In the ob service of this worktree's Pixie environment, a build session's transcript holds two program prompts the supervisor sent: a decision (\"From the command center's supervisor, passing on the owner's words:\\n\\n<words>\") and a question (the same, plus the tail \"Answer in one short paragraph, which the supervisor passes back to the owner. Then carry on.\"). Running the real `ob context record` from a different session, with a node whose `said` is the owner's words of either, prints \"recorded 1 node and 0 links\" and the node shows in the environment's graph.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Everything else a program submitted in another session stays refused. In the same setup, `ob context record` with `said` set to the supervisor's opening line, to the question's tail, or to words found only in another program prompt of the build's session (one that doesn't open with the supervisor's line) prints \"nothing was written: ... no session of this project holds ...\" and exits 1.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "The relay session test is gone. `packages/ouroboros-engine/src/graph/quotes.ts` holds no `relayedWords`, relay folder or `PIXIE_RELAY_STATE_DIR`; `ob context record` with a node field `relayed` or a document field `session` prints that record doesn't know that field and writes nothing; the z-project-manager skill tells the agent to give a passed-on reply's words as `said`.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "The project manager quotes a passed-on Slack reply end to end. A new scenario of the z-project-manager sync eval, where the owner's correction reached the build as a passed-on Slack reply in the build's session, passes in the ob service: the project manager, in its own session, records an owner's-words node whose `said` holds the reply's words, and the owner's decision rests on it. The same scenario fails on the trunk's engine, because record refuses the quote.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "ob's checks pass: check-ob's typecheck and bundle check pass, and its test suites show no failure beyond those check-ob lists as failing on the trunk.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 5,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T04:09:49.277Z"
+  "updated_at": "2026-12-14T04:10:26.712Z"
 }
