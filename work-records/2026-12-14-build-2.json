@@ -26,7 +26,7 @@
     {
       "id": "C8",
       "text": "The envd wait test no longer depends on the clock: it passes in the unit job of the combined run, and the change only moves the caller's timeout from 1 ms to 0.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C9",
@@ -69,5 +69,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:22:18.987Z"
+  "updated_at": "2026-12-14T01:22:19.184Z"
 }
