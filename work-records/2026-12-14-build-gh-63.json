@@ -37,7 +37,7 @@
     {
       "id": "C15",
       "text": "The project manager records a Slack reply passed into the build's session as the owner's quoted words: the sync eval's reply scenario passes, and the whole sync eval passes with its teeth",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C16",
@@ -95,5 +95,5 @@
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:29:10.443Z"
+  "updated_at": "2026-12-14T19:32:07.241Z"
 }
