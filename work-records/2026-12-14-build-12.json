@@ -34,12 +34,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "read_thread tool: the relay's Messenger.replies returns each message's text; OwnerThreads.thread(root) gives the thread's posts as owner/supervisor with text; the supervisor's read_thread tool returns them. Done when new unit tests in relay and OwnerThreads/AgentTools pass, having failed first.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Brief instructions and eval: rewrite supervisor.md's \"Starting a build\" and start_session's task description; add the three eval cases (discussion then short reply, short reply with no context, an answer the agent never saw). Done when the cases fail on trunk's instructions and pass 3 of 3 with the change, and the whole eval passes 1 sample.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "Live check and PR: run the test copy in real Slack, have the test user discuss and reply \"go with option 2\", screenshot the started-build post; open the PR with the Proof section. Done when the screenshot shows the brief and the PR is ready.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 5,
-    "tasks": 0
+    "tasks": 3
   },
-  "updated_at": "2026-12-14T09:01:36.244Z"
+  "updated_at": "2026-12-14T09:18:19.602Z"
 }
