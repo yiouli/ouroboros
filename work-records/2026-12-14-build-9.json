@@ -53,7 +53,7 @@
     {
       "id": "T3",
       "title": "/ob:build: step 3 hands the brief to the explainer in the background and calls work_design with its URL; step 5 starts it again at PR ready and puts a Design: line in the PR description.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T4",
@@ -67,5 +67,5 @@
     "criteria": 10,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T08:40:21.005Z"
+  "updated_at": "2026-12-14T08:40:21.034Z"
 }
