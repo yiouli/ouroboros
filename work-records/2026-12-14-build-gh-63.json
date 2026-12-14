@@ -27,7 +27,7 @@
     {
       "id": "C13",
       "text": "The relay session test is gone, and a document with the old relayed or session field is refused: unit tests and the end-to-end record run",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C14",
@@ -95,5 +95,5 @@
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:29:10.358Z"
+  "updated_at": "2026-12-14T19:29:10.386Z"
 }
