@@ -53,7 +53,7 @@
     {
       "id": "T9",
       "title": "Prove the fixes with #53's workflow on a throwaway merge, and the checks' teeth with a deliberately broken branch; open #55 into main and close #51.",
-      "state": "pending"
+      "state": "done"
     }
   ],
   "prs": [
@@ -64,5 +64,5 @@
     "criteria": 9,
     "tasks": 9
   },
-  "updated_at": "2026-12-14T01:27:29.425Z"
+  "updated_at": "2026-12-14T01:28:27.651Z"
 }
