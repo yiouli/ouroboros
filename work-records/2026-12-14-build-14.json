@@ -21,7 +21,7 @@
     {
       "id": "C2",
       "text": "C2 Cleanup keeps what holds unmerged work, and says why. Same suite: a branch with an open PR keeps everything; a worktree with uncommitted changes keeps its worktree, local branch and env; a local branch with commits after the merged PR's head keeps them; a remote branch with commits after the merged head is kept; `main` and `ob-records` are refused. Each case prints a `kept ... because ...` line and leaves the named things in place.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -57,5 +57,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:00:39.489Z"
+  "updated_at": "2026-12-14T09:00:39.549Z"
 }
