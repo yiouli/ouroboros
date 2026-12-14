@@ -48,7 +48,7 @@
     {
       "id": "T8",
       "title": "Fix envd's wait test timing race.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T9",
@@ -64,5 +64,5 @@
     "criteria": 9,
     "tasks": 9
   },
-  "updated_at": "2026-12-14T01:22:25.156Z"
+  "updated_at": "2026-12-14T01:27:29.425Z"
 }
