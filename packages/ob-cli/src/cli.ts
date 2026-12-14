@@ -25,7 +25,7 @@ import { storeCommand } from "./store.js";
 import { clashes, commitRecords, freshen, mergeRows, pushRecords, recordsHome, recordUrl, unpushed, withRecordsLock } from "./records.js";
 import { proseCommand, PROSE_USAGE } from "./prose.js";
 import { adapterFor, showPullRequests, showTicket } from "./tracker/index.js";
-import { renderSync, skillsAffectedBy, syncFails, syncSkills } from "./skills.js";
+import { renderSync, syncFails, syncSkills } from "./skills.js";
 
 const USAGE = `usage: ob <profile|skills|part|work|tracker|access|queue|envd|context|prose|tools|services|hook|mcp-config|work-mcp|context-mcp|browser-mcp|browser-login|browser-state|browser-check|root> ...
 
@@ -36,8 +36,8 @@ ob profile <command>
                               --unconfirmed records a value nobody confirmed yet (never for a never-guessed field);
                               units.<name>.<path> merges one value into a unit, such as units.web.run.launch,
                               and units.<name> takes a whole unit as JSON, with paths
-                              a set of units.*, tickets.adapter, docs.check.* or source_control.check.* re-syncs
-                              the skills it affects (ob skills sync) and prints what changed; a refusal only warns
+                              every set re-renders the skills (ob skills sync) and prints what changed; a refusal
+                              only warns
   set units.<name> --unset    remove a unit
   redetect <field>            detect one field again, after a command failed or a path vanished
   init                        create .ouroboros/ and detect everything the repo can answer
@@ -50,15 +50,18 @@ ob profile <command>
                               that checkout's .ouroboros/ profile and state folder, while commands run from this repo
   lint-prose <file>...        report profile paths named in prose that the schema lacks
 
-ob skills <command>           the per-project skills written from the profile, at .claude/skills/<skill>/SKILL.md
-  sync [--check]              write run-<unit>, check-<unit>, deploy-<unit> and observe-<unit> for each unit whose
-                              slice has a value, and tickets, docs and source-control for the project; only the
-                              frontmatter and the block between the ob:generated markers are rewritten, the
-                              procedure below stays byte for byte. A file with no markers is adopted (its body
-                              kept), one with damaged markers is refused, and a generated skill whose slice is
-                              empty or whose unit is gone is reported as orphaned, never deleted. One line per
-                              file: written, updated, unchanged, adopted, refused or orphaned. --check writes
-                              nothing and exits 1 when a file is missing, stale or refused
+ob skills <command>           the per-project skills, rendered from their templates at .ouroboros/skills/<skill>/SKILL.md
+                              to .claude/skills/<skill>/SKILL.md; a template names a profile value as {{profile:<path>}}
+  sync [--check]              render run-<unit>, deploy-<unit> and observe-<unit> for each unit whose slice has a
+                              value, check-<unit> for each unit, and tickets, docs and source-control for the
+                              project. A skill with a slice gets generated frontmatter and the slice's facts
+                              between the ob:generated markers above its template's body. A generated skill with
+                              no template gets one from its current file, minus the generated block. A file with
+                              damaged markers, or a template naming a value the profile lacks, more than one value
+                              or a personal setting, is refused; a generated skill whose slice is empty or whose
+                              unit is gone is reported as orphaned, never deleted. One line per file: written,
+                              updated, unchanged, adopted, refused or orphaned. --check writes nothing and exits 1
+                              when a file is missing, stale or refused
 
 ${PART_USAGE}
 
@@ -270,12 +273,12 @@ export function main(argv: string[], io: Io = { out: (s) => process.stdout.write
         if (rest.includes("--unset")) {
           if (!path || value !== undefined || rest.includes("--unconfirmed")) { io.err(USAGE); return 64; }
           io.out(unsetField(path));
-          autoSync(path, io);
+          autoSync(io);
           return 0;
         }
         if (!path || value === undefined) { io.err(USAGE); return 64; }
         io.out(setField(path, value, { unconfirmed: rest.includes("--unconfirmed") }));
-        autoSync(path, io);
+        autoSync(io);
         // The first personal value creates profile.local.yaml, which must never be committed.
         if (existsSync(localProfilePath(profileDir())) && ignoreLocal(profileDir())) io.out("added .ouroboros/profile.local.yaml to .gitignore");
         return 0;
@@ -337,13 +340,11 @@ export function main(argv: string[], io: Io = { out: (s) => process.stdout.write
   }
 }
 
-/** After `ob profile set`: re-syncs the skills the path affects and prints what changed; a refusal or failure only warns. */
-function autoSync(path: string, io: Io): void {
-  const only = skillsAffectedBy(path);
-  if (!only) return;
+/** After `ob profile set`: re-renders every skill and prints what changed; a refusal or failure only warns. */
+function autoSync(io: Io): void {
   try {
-    for (const l of syncSkills({ only })) {
-      if (l.status === "unchanged") continue;
+    for (const l of syncSkills()) {
+      if (l.status === "unchanged" || l.status === "orphaned") continue;
       if (l.status === "refused") io.err(`ob: warning: skill not synced: ${renderSync(l)}`);
       else io.out(`skill ${renderSync(l)}`);
     }

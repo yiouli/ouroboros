@@ -140,7 +140,8 @@ export type SessionSettings = { model: string | null; effort: string | null; per
 
 /** `settings.editable`: false for a session a terminal holds, which Slack can't change. */
 export type StatusLine = {
-  status: SessionStatus | "disconnected" | "queued";
+  /** The last five say why a message for the session waits (CC-40). */
+  status: SessionStatus | "disconnected" | "queued" | "restarting" | "renaming" | "taking_over" | "awaiting_takeover";
   since: number;
   /** When the account's usage limit resets, for a `usage_limit` line; null when Claude Code named no time (GH-670). */
   resetsAt?: number | null;

@@ -7,6 +7,9 @@ import { type Spawn, spawnClaude } from "./ai.ts";
 
 /** How long the one-shot call that carries a nudge between sessions may take. */
 const PEER_TIMEOUT_MS = 120_000;
+/** How long to wait for a live name, which a process just resumed writes within seconds of starting. */
+const NAME_WAIT_MS = 30_000;
+const NAME_POLL_MS = 500;
 
 /** What Claude Code writes for each live session in `~/.claude/sessions/<pid>.json`: the fields read here. */
 const liveSessionSchema = z.object({
@@ -65,19 +68,25 @@ export type PeersDeps = {
   cwd: string;
   env?: NodeJS.ProcessEnv;
   spawn?: Spawn;
+  nameWaitMs?: number;
 };
 
 /**
- * Sends the supervisor's nudge to a session another program runs, such as a terminal, as a message
- * between Claude Code sessions (SV-R53), through a one-shot `claude -p` that may use only
- * SendMessage. Returns null once sent, or why it wasn't.
+ * Sends the supervisor's message to a live session, whatever process runs it, as a message between
+ * Claude Code sessions (SV-R66), through a one-shot `claude -p` that may use only SendMessage. It
+ * waits up to 30 seconds for the session's live name. Returns null once sent, or why it wasn't.
  */
 export const sendToPeer = async (
   deps: PeersDeps,
   sessionId: string,
   text: string,
 ): Promise<string | null> => {
-  const name = peerName(deps.sessionsDir, sessionId);
+  let name = peerName(deps.sessionsDir, sessionId);
+  for (let waited = 0; name === null && waited < (deps.nameWaitMs ?? NAME_WAIT_MS); ) {
+    await new Promise((r) => setTimeout(r, NAME_POLL_MS));
+    waited += NAME_POLL_MS;
+    name = peerName(deps.sessionsDir, sessionId);
+  }
   if (name === null) return "no live Claude Code session to message";
   const args = [
     "-p",

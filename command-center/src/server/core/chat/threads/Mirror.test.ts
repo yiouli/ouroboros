@@ -88,6 +88,22 @@ describe("Mirror", () => {
     ]);
   });
 
+  it("posts a supervisor message sent between sessions as the supervisor's, and another session's message not at all (SV-R66)", async () => {
+    const { mirror, messenger, transcript, threads } = setup();
+    const text = "From the command center's supervisor, not the owner, at 14:05: how are things?";
+    threads.recordDelivery(S1, text, Date.now() - 60 * 60_000, "supervisor");
+    transcript.push(
+      { uuid: "a", kind: "peer", text: "a sub-agent's report" },
+      { uuid: "b", kind: "peer", text },
+      { uuid: "c", kind: "reply", text: "Building; nothing blocks me." },
+    );
+    await mirror.sessionChanged(S1);
+    expect(messenger.posts.map((p) => p.message)).toEqual([
+      { kind: "elsewhere", text, from: "supervisor" },
+      { kind: "reply", text: "Building; nothing blocks me." },
+    ]);
+  });
+
   it("posts every message of a live burst, however many (GH-413)", async () => {
     const world = threadWorld();
     const transcript: MirrorEntry[] = Array.from({ length: 30 }, (_, i) => ({

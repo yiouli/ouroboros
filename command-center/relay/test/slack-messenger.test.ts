@@ -192,6 +192,23 @@ describe("chat threads", () => {
     expect(moved.id).not.toBe(line.id);
   });
 
+  it("setStatus names why a message waits, and says every session slot is busy only for a full cap (CC-40)", async () => {
+    const { api, messenger } = await setup();
+    const thread = { channel: "G1", root: "1.0" };
+    const texts: Record<string, string> = {};
+    for (const status of ["queued", "restarting", "renaming", "taking_over", "awaiting_takeover"] as const) {
+      await messenger.setStatus(thread, { status, since: 1_800_000_000_000 });
+      texts[status] = String(api.posted.at(-1)?.text);
+    }
+    expect(texts["queued"]).toContain("Queued: every session slot is busy");
+    for (const status of ["restarting", "renaming", "taking_over", "awaiting_takeover"])
+      expect(texts[status]).not.toContain("slot");
+    expect(texts["restarting"]).toContain("restarts with its new settings");
+    expect(texts["renaming"]).toContain("being renamed");
+    expect(texts["taking_over"]).toContain("Taking the session over");
+    expect(texts["awaiting_takeover"]).toContain("mid-turn in another process");
+  });
+
   it("converts a reply to mrkdwn and splits it at 3,000 characters", () => {
     const parts = renderMessage({ kind: "reply", text: `**Done.**\n${"a".repeat(3500)}` });
     expect(parts).toHaveLength(2);

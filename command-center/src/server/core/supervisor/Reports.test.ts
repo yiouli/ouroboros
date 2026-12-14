@@ -1179,6 +1179,8 @@ describe("the dashboard button the supervisor posts on request", () => {
       machine: "yol-desktop",
       log: () => {},
       peers: () => Promise.resolve(null),
+      delivered: () => {},
+      askTakeOver: () => Promise.resolve(),
     });
     const moved = async (over: Partial<WorkFacts>) => {
       const s = snap(w.clock.t, [session()], [work(over)]);

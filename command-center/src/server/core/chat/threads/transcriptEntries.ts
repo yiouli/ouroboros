@@ -15,6 +15,8 @@ export type MirrorEntry =
    * holding its text, never as a user entry. Only a supervisor's is posted (GH-717).
    */
   | { uuid: string; kind: "queued"; text: string; at?: number }
+  /** A message another Claude Code session sent, such as the supervisor's (SV-R66), with its words as sent. */
+  | { uuid: string; kind: "peer"; text: string; at?: number }
   | { uuid: string; kind: "other"; at?: number };
 
 /** The model Claude Code names on a reply it wrote itself rather than the model (GH-492). */
@@ -60,9 +62,10 @@ export const toMirrorEntries = (conversations: readonly ExtendedConversation[]):
     if (c.type === "user") {
       // Tool results, command caveats and other meta entries are not something a person typed.
       const text = typedText(c);
-      return [
-        text === null ? { uuid, kind: "other", ...when } : { uuid, kind: "user", text, ...when },
-      ];
+      if (text !== null) return [{ uuid, kind: "user", text, ...when }];
+      if (c.origin?.kind === "peer" && c.origin.body !== undefined)
+        return [{ uuid, kind: "peer", text: c.origin.body, ...when }];
+      return [{ uuid, kind: "other", ...when }];
     }
     if (
       c.type === "attachment" &&

@@ -14,9 +14,10 @@ product is not a gap: the build fixes that in its own work.
    being a few words of the gap. A build that is on an earlier gap branch for the same unit adds to that
    branch instead.
 2. **Read the setup as it stands**: the unit's `units.<unit>` in `.ouroboros/profile.yaml`, `run-<unit>`'s
-   skill and its driver, and the environment spec it launches.
+   skill, its template `.ouroboros/skills/run-<unit>/SKILL.md` and its driver, and the environment spec it launches.
 3. **Fix it the way the lane guide sets a unit up** (`lanes.md`): The driver, Credentials and Outside apps
-   say what each part holds, and `skills.md` says what the skill's text holds. A gap in the test copy itself,
+   say what each part holds, and `skills.md` says what the skill's text holds. Edit the skill's template, never the
+   rendered skill, and name a profile value as `{{profile:<path>}}`. A gap in the test copy itself,
    such as its image, its fixture or its spec, is fixed there. Change no product code.
 4. **Ask the engineer only what only they can do**, in one `AskUserQuestion` for all of it. That covers
    making an account, a sign-in (`! ob browser-login --profile test <url>`), storing a secret or a token, or
@@ -30,7 +31,7 @@ product is not a gap: the build fixes that in its own work.
    `ob access prove test_browser --part <unit>` when the test browser changed. Each obstacle you hit becomes
    a Gotcha or a Troubleshooting entry.
 6. **Record and open the pull request**: `ob profile set` for each changed setting, then `ob skills sync`,
-   then commit and push. Open the pull request against the trunk, titled `verification setup: <unit>: <gap>`.
+   then commit the templates and the skills it rendered, and push. Open the pull request against the trunk, titled `verification setup: <unit>: <gap>`.
    Its body says what was missing, what changed and what the proving run printed, and lists any step the
    engineer skipped.
 7. **Return** the branch, the pull request's link and any step that was skipped. The build merges the branch
