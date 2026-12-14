@@ -21,7 +21,7 @@
     {
       "id": "C17",
       "text": "Given a brief for a design with two real options, the design-explainer agent writes a lasting design doc at docs/<area>/<part>.md and a change doc at docs/<area>/changes/<date>-<slug>.md. Verified by a new eval (design-explainer, run in the hosted environment with run-ob's evals.sh, 2 of 3 samples passing): the design doc holds a Mermaid diagram and none of the change words 'now', 'no longer', 'adds', 'new:'; the change doc holds a before/after (two Mermaid diagrams or a Before/After table), names the recommended option and the alternative, says 'costly to undo' or 'not costly to undo', and links the design doc; no prose paragraph in either runs past 60 words.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C18",
@@ -67,5 +67,5 @@
     "criteria": 20,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T09:21:52.853Z"
+  "updated_at": "2026-12-14T09:21:52.880Z"
 }
