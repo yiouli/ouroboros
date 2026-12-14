@@ -26,7 +26,7 @@
     {
       "id": "C3",
       "text": "C3 Recording a walk needs no ffmpeg: `node record.mjs scenario.mjs out.png` with a scenario that snaps three screens of a page writes an animated PNG with one frame per snap plus the last screen, with ffmpeg off the PATH. Verified by reading the file's frame count and viewing its frames.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -72,5 +72,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T08:16:12.455Z"
+  "updated_at": "2026-12-14T08:16:12.480Z"
 }
