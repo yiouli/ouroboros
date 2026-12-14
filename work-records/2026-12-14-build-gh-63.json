@@ -59,7 +59,7 @@
     {
       "id": "T8",
       "title": "Command center: name the owner's sessions in the project manager's run, with a test",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T9",
@@ -95,5 +95,5 @@
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:08:23.722Z"
+  "updated_at": "2026-12-14T19:08:23.749Z"
 }
