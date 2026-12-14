@@ -16,7 +16,7 @@
     {
       "id": "C1",
       "text": "Lapsed login gets one DM with the ticket. Verified in the hosted test copy: the Slack CLI is installed and logged out, the state folder holds the test app's record and a kept manifest hash that differs from the build's, and the copy starts. Within 2 minutes the test user's DM with the test bot shows one new top-level message that says the app settings could not be updated because the Slack CLI's login lapsed, gives `/slackauthticket <ticket>` to send, and asks for the code as a reply in its thread. Screenshot from the test browser.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -72,5 +72,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:17:20.672Z"
+  "updated_at": "2026-12-14T09:17:25.820Z"
 }
