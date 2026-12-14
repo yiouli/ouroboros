@@ -22,7 +22,7 @@
     {
       "id": "C12",
       "text": "ob context record still refuses a program prompt in an unnamed session, the supervisor's own message, the blocker line's question, and a judge's copy in another session: engine unit tests and the end-to-end record run",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C13",
@@ -95,5 +95,5 @@
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:29:10.331Z"
+  "updated_at": "2026-12-14T19:29:10.358Z"
 }
