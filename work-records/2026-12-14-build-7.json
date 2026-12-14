@@ -39,12 +39,38 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 host-proof.sh pushes files to the ob-proof branch and prints commit-pinned Markdown lines; proven by C1 and C2",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 record.mjs writes an animated PNG of snapped screens without ffmpeg; proven by C3",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 proof.md guide and the rules suite updated to the new tools; fake gh comment fixed; proven by C5",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "T4 Eval scenario: an agent posts a screenshot to the Proof section with no gh image and no ffmpeg, with teeth; proven by C4",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "T5 Open the PR with the Proof section, merge, re-check on main",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 5,
-    "tasks": 0
+    "tasks": 5
   },
-  "updated_at": "2026-12-14T07:58:44.552Z"
+  "updated_at": "2026-12-14T07:58:44.601Z"
 }
