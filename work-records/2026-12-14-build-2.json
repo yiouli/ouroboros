@@ -14,28 +14,23 @@
   ],
   "criteria": [
     {
-      "id": "C1",
-      "text": "A draft pull request whose base is not main (this build's own, stacked on #49's branch) starts the ci workflow, and its run lists the jobs unit, docker-e2e, ob and command-center, each with every check step run (none skipped for lack of changed files, the bundle check aside). Verified with `gh run view` on the pull request's run.",
+      "id": "C6",
+      "text": "With this build's fixes and #53's ci workflow together (a throwaway branch merging the two, run by hand), the ob job passes every step: Type check, Unit tests, the bundles step, and the plugin's lint, validation and hermetic suites. Verified with `gh run view` on that run.",
       "status": "pending"
     },
     {
-      "id": "C2",
-      "text": "Every job of that run passes on the pull request's final commit: `gh pr checks` lists unit, docker-e2e, ob and command-center as pass.",
+      "id": "C7",
+      "text": "The fixes are each a test or lint brought in line with the code, not a check weakened: the lint still catches its 24 broken plugin copies (`lint-skills.sh --teeth` prints all 24 caught, in the ob job's log), and the ob job fails when a type error is added to ob-cli (the teeth run's Type check step fails with TS2322).",
       "status": "pending"
     },
     {
-      "id": "C3",
-      "text": "Each new job catches a break: on a throwaway branch with a type error added to ob-cli and a lint error added to the command center, a by-hand ci run fails the ob job at Type check and the command-center job at Lint. Verified with `gh run view` on that run.",
+      "id": "C8",
+      "text": "The envd wait test no longer depends on the clock: it passes in the unit job of the combined run, and the change only moves the caller's timeout from 1 ms to 0.",
       "status": "pending"
     },
     {
-      "id": "C4",
-      "text": "The workflow runs on pushes to dev and main: its `on:` lists push to [dev, main], and after the merge into dev a push run of ci appears for dev's head commit in `gh run list --branch dev --event push`. If the owner has not merged by delivery, this second half is reported as not yet seen.",
-      "status": "pending"
-    },
-    {
-      "id": "C5",
-      "text": "The bundle check runs only where the bundles must be fresh: in the pull request run its step shows as skipped (base is not main), and in the by-hand run it runs.",
+      "id": "C9",
+      "text": "The pull request into main holds only the fixes: its diff touches no workflow file and no command-center file, so it merges beside #53 without a conflict (`git merge-tree` of the two branches reports none).",
       "status": "pending"
     }
   ],
@@ -69,8 +64,8 @@
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 5,
+    "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:07:12.432Z"
+  "updated_at": "2026-12-14T01:12:06.663Z"
 }
