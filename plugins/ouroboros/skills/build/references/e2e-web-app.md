@@ -15,4 +15,4 @@ A user opens the app in a browser, signs in, clicks and reads. Test the change t
 - The evidence is the screenshots and what they show, such as "the cart page lists both items and the total
   is 42.00".
 - In the Proof section, show the screenshots themselves, a grid of them in a table when the change has several
-  states, and a GIF when the criterion is about something that moves. `proof.md` says how to record and post them.
+  states, and an animated slideshow when the criterion is about something that moves. `proof.md` says how to record and post them.
