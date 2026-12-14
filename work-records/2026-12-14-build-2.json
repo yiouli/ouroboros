@@ -16,7 +16,7 @@
     {
       "id": "C6",
       "text": "With this build's fixes and #53's ci workflow together (a throwaway branch merging the two, run by hand), the ob job passes every step: Type check, Unit tests, the bundles step, and the plugin's lint, validation and hermetic suites. Verified with `gh run view` on that run.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C7",
@@ -69,5 +69,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:21:35.132Z"
+  "updated_at": "2026-12-14T01:21:57.707Z"
 }
