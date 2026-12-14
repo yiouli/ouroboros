@@ -1,55 +1,28 @@
-# The bundle check, type checks, unit suites and the Docker suites that fit a hosted runner, before a merge into main: on a pull
-# request into main that is opened ready, marked ready, or pushed to while ready, and by hand. main takes only
-# commits whose unit and docker-e2e checks passed (GH-18), and only a pull request's own run counts for it.
-# Drafts and pull requests into dev or a stack branch run nothing (GH-16).
+# Every unit's checks that fit a hosted runner, on every pull request (drafts too, whatever its base), on every push
+# to dev and main, and by hand. The repository is public, so standard runners cost nothing; this replaces GH-16's
+# limit to pull requests into main, which saved the minutes of a private repository. main's ruleset requires the
+# unit and docker-e2e jobs (GH-18), so those two keep their names.
 name: ci
 
 on:
   pull_request:
-    branches: [main]
-    types: [opened, reopened, ready_for_review, synchronize]
+  push:
+    branches: [dev, main]
   workflow_dispatch:
 
+# A newer push to a pull request replaces its older run; every push to dev and main keeps its own.
 concurrency:
-  group: ci-${{ github.event.pull_request.head.ref || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  # A pull request that changes none of the files the suites below test skips them; a skipped job still passes
-  # main's required checks (GH-29). The unit job's bundle check runs on every pull request.
-  changes:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    outputs:
-      tested: ${{ steps.files.outputs.tested }}
-    steps:
-      - id: files
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          if [ -z "$PR" ]; then echo tested=true >> "$GITHUB_OUTPUT"; exit 0; fi
-          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
-          if grep -qE '^(packages/(envd|env-spec|verify)/|scripts/check-open-boundary|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|tsconfig\.base\.json$|\.github/workflows/ci\.yml$)' <<<"$files"; then
-            echo tested=true >> "$GITHUB_OUTPUT"
-          else
-            echo tested=false >> "$GITHUB_OUTPUT"
-          fi
-
+  # envd, env-spec and verify, the bundle check, the back-merge and the open boundary.
   unit:
-    needs: changes
-    # It always runs, for the bundle check; a failed or skipped changes job leaves tested empty, so the suites run
-    # rather than passing on a skip.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      TESTED: ${{ needs.changes.outputs.tested != 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -58,31 +31,25 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       # What the owner merges into main is what users install, so the committed bundles must be the ones the
-      # sources build. The bundles workflow commits them to dev after each merge there.
+      # sources build. On dev they lag the sources until the bundles workflow commits them after each merge.
       - name: The committed bundles match the sources
+        if: github.base_ref == 'main' || github.ref_name == 'main' || github.event_name == 'workflow_dispatch'
         run: pnpm --filter @pixie/ob-cli --filter @pixie/ouroboros-engine --filter @pixie/envd --filter @pixie/command-center --no-bail bundle:check
       - name: The back-merge after a release leaves dev holding main
         run: node --test scripts/back-merge.test.mjs
       # The open packages must never come to need the hosted service's private code (the open boundary).
       - name: The open packages reach nothing private
-        if: env.TESTED == 'true'
         run: |
           node --test scripts/check-open-boundary.test.mjs
           node scripts/check-open-boundary.mjs
       - name: Build the envd packages and what they import
-        if: env.TESTED == 'true'
         run: pnpm --filter "@pixie/envd..." build
       - name: Type check
-        if: env.TESTED == 'true'
         run: pnpm --filter "@pixie/envd..." typecheck
       - name: Unit tests
-        if: env.TESTED == 'true'
         run: pnpm --filter "@pixie/envd..." test
 
   docker-e2e:
-    needs: changes
-    # A failed or skipped changes job leaves tested empty, so the suite runs rather than passing on a skip.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.changes.outputs.tested != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -113,3 +80,54 @@ jobs:
             ${{ runner.temp }}/pixie/pixie-img-e2e-*/builder/local/builds/*/log
             ${{ runner.temp }}/pixie/pixie-img-e2e-*/builder/local/builds/*/result.json
           if-no-files-found: ignore
+
+  # ob-cli, ob-engine and the plugin's harness. The evals start real Claude Code sessions, so they stay out.
+  ob:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # The harness's plugin validate step runs Claude Code, pinned as in the ob unit's image.
+      - run: npm install -g @anthropic-ai/claude-code@2.1.333
+      - name: Type check
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @pixie/ob-cli --filter @pixie/ouroboros-engine --no-bail typecheck
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @pixie/ob-cli --filter @pixie/ouroboros-engine --no-bail exec vitest run
+      - name: The plugin's lint, validation and hermetic suites
+        if: ${{ !cancelled() }}
+        env:
+          OB_CLAUDE_BIN: claude
+        run: bash tests/ouroboros/run-all.sh
+
+  # The command center and its relay package.
+  command-center:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Build, the relay package first
+        run: pnpm --filter "@pixie/command-center..." build
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @pixie/command-center lint:oxlint
+      - name: Format
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @pixie/command-center lint:oxfmt
+      - name: Type check
+        if: ${{ !cancelled() }}
+        run: pnpm --filter "@pixie/command-center..." --no-bail typecheck
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: pnpm --filter "@pixie/command-center..." --no-bail exec vitest run --testTimeout=30000 --maxWorkers=4
