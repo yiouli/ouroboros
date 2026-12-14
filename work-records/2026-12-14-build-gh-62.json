@@ -79,12 +79,12 @@
       "needs": "Merge #65 yourself, in one of two ways: type `! gh pr merge 65 --merge --repo yiouli/ouroboros` at this Claude Code prompt, or click Merge at https://github.com/yiouli/ouroboros/pull/65 . Then reply \"merged\".",
       "why": "You asked the build to merge #65, but ob's merge guard refused it: the guard lets only you merge into main, and its advice to merge into dev no longer applies because dev was deleted. The build can't get past the guard by another route. #65 merges cleanly and all four CI checks pass. Until it merges, the build can't re-check the merged main.",
       "opened_at": "2026-12-14T07:37:33.514Z",
-      "cleared_at": null
+      "cleared_at": "2026-12-14T07:39:55.756Z"
     }
   ],
   "issued": {
     "criteria": 4,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T07:37:33.514Z"
+  "updated_at": "2026-12-14T07:39:55.756Z"
 }
