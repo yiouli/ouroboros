@@ -36,7 +36,7 @@
     {
       "id": "C20",
       "text": "Asked 'why is it built this way?' in a session (on-demand), the agent answers with the alternative it set aside and what it costs, and shows it as a table, example or diagram rather than paragraphs only. Verified by an eval scenario in the same design-explainer target: the reply holds a table row, code block or Mermaid block, names the alternative, and no paragraph runs past 60 words.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -67,5 +67,5 @@
     "criteria": 20,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T09:21:52.906Z"
+  "updated_at": "2026-12-14T09:21:52.932Z"
 }
