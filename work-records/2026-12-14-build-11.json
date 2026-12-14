@@ -46,7 +46,7 @@
     {
       "id": "C7",
       "text": "The command center's checks pass: lint, format, typecheck and the relay's and command center's tests in the hosted environment, with new unit tests covering the decision to push, the one-DM rule, the code reply and the wrong-code path, each seen failing before the change.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -72,5 +72,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:33:46.729Z"
+  "updated_at": "2026-12-14T09:39:29.526Z"
 }
