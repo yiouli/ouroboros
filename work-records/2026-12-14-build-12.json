@@ -48,7 +48,7 @@
     {
       "id": "T2",
       "title": "Brief instructions and eval: rewrite supervisor.md's \"Starting a build\" and start_session's task description; add the three eval cases (discussion then short reply, short reply with no context, an answer the agent never saw). Done when the cases fail on trunk's instructions and pass 3 of 3 with the change, and the whole eval passes 1 sample.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -62,5 +62,5 @@
     "criteria": 10,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:44:50.200Z"
+  "updated_at": "2026-12-14T09:44:50.348Z"
 }
