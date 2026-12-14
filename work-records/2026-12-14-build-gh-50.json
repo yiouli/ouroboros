@@ -27,7 +27,7 @@
     {
       "id": "C11",
       "text": "Same words in the session's Slack view: the failed session's dive in Slack shows each failed turn with the same headline and action as the direct message, with Claude Code's own words quoted under them. Verified by a screenshot of the dive.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C12",
@@ -98,5 +98,5 @@
     "criteria": 16,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:51:28.130Z"
+  "updated_at": "2026-12-14T02:51:28.172Z"
 }
