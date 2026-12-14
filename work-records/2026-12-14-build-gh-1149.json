@@ -27,7 +27,7 @@
     {
       "id": "C12",
       "text": "In the command center running in this worktree's environment on Pixie's hosted service, a session started from the web app opens a question request with its own token (curl from a Bash call) that nobody polls, and ends its turn. After the turn ends, the session reads 'Waiting for you' in the web app's sessions list and waiting_for_input in /api/overview. On trunk's code the same run reads 'Needs approval'. Verified with before and after screenshots and the API's JSON.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C13",
@@ -55,5 +55,5 @@
     "criteria": 14,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T21:21:35.684Z"
+  "updated_at": "2026-12-14T21:21:35.782Z"
 }
