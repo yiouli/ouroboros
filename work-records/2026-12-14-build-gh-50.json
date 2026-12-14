@@ -5,7 +5,7 @@
     "35f72c61-3510-48cf-b962-0c41846d60b5"
   ],
   "ticket": "GH-50",
-  "stage": "planning_tasks",
+  "stage": "building",
   "requirements": "Problem: when Claude Code's sign-in on a machine expires, every Claude call the command center starts there fails. The owner learns of it only from a missing morning summary and a raw \"Failed to authenticate: OAuth session expired\" reply in a Slack thread, with no word on what to do. Users: the owner, in their Slack direct messages with the command center's bot. Goals (SV-R78 to SV-R80): on the first call that fails for this reason, the command center sends the owner one direct message, unasked, saying Claude Code is signed out on that machine (by name) and asking them to sign it in again there with the command to run. Every failure reply about it, a session's Slack reply and the supervisor's thread replies included, uses the same words and says what happens once they sign in. Defaults from the confirmation on issue 50: a message a session missed while signed out reaches it again on its own after sign-in; one direct message per lapse, not per failed call; a second direct message says when Claude Code works again and what went out late, such as the morning summary; nothing is sent before a call fails; the web app shows the same words. Out of scope: warning ahead of the expiry, renewing the sign-in automatically, and failures with other causes, such as usage limits.",
   "designs": [
     {
@@ -98,5 +98,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T01:20:26.072Z"
+  "updated_at": "2026-12-14T01:20:36.964Z"
 }
