@@ -58,7 +58,7 @@
     {
       "id": "T4",
       "title": "Run the eval in the hosted environment until it passes 2 of 3, run it with --broken, open the PR with Proof.",
-      "state": "pending"
+      "state": "verifying"
     }
   ],
   "prs": [],
@@ -67,5 +67,5 @@
     "criteria": 10,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T08:40:21.034Z"
+  "updated_at": "2026-12-14T08:40:21.060Z"
 }
