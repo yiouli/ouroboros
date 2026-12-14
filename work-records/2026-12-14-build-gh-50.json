@@ -77,7 +77,9 @@
       "state": "verifying"
     }
   ],
-  "prs": [],
+  "prs": [
+    "https://github.com/yiouli/ouroboros/pull/60"
+  ],
   "blockers": [
     {
       "id": "B1",
@@ -98,5 +100,5 @@
     "criteria": 16,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:51:28.379Z"
+  "updated_at": "2026-12-14T03:04:22.351Z"
 }
