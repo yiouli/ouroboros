@@ -27,7 +27,7 @@
     {
       "id": "C3",
       "text": "A real Claude Code session in the ob service, with the plugin loaded and the graph holding SHIP-1 and SHIP-2, calls context_lookup on free shipping; the tool's result in the session's stream holds SHIP-2's text 'over 80 dollars', and the session's answer names 80 dollars as the threshold. Verified by driving the session with run-ob and reading its stream-json.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -48,5 +48,5 @@
     "criteria": 4,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T04:20:19.296Z"
+  "updated_at": "2026-12-14T04:20:19.730Z"
 }
