@@ -6,6 +6,16 @@ tier: interface
 runner: command
 run:
   cwd: command-center
-  argv: [pnpm, exec, vitest, run, src/server/core/supervisor/settings.test.ts, src/server/core/supervisor/Reports.test.ts, -t, "GH-885"]
+  argv:
+    [
+      pnpm,
+      exec,
+      vitest,
+      run,
+      src/server/core/supervisor/settings.test.ts,
+      src/server/core/supervisor/Reports.test.ts,
+      -t,
+      "GH-885",
+    ]
   expect:
     exit: 0

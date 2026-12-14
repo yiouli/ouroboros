@@ -468,7 +468,9 @@ export class Reports {
       }
       await this.deps.records
         ?.block(w)
-        .catch((error: unknown) => this.deps.log(`manual-dive blocker for ${key} not recorded: ${String(error)}`));
+        .catch((error: unknown) =>
+          this.deps.log(`manual-dive blocker for ${key} not recorded: ${String(error)}`),
+        );
     }
   }
 
@@ -623,7 +625,10 @@ export class Reports {
       const w = piece.work;
       if (w !== null) {
         if (w.projectDir === projectDir && inProgress(w))
-          builds.push({ ...this.rowOf(key, piece, w, all), sessionId: sessionOf(piece)?.id ?? null });
+          builds.push({
+            ...this.rowOf(key, piece, w, all),
+            sessionId: sessionOf(piece)?.id ?? null,
+          });
         continue;
       }
       for (const s of piece.sessions)
@@ -758,7 +763,9 @@ export class Reports {
     if (w === null || !openBlockers(w).some(isManualDive)) return;
     await this.deps.records
       ?.unblock(w)
-      .catch((error: unknown) => this.deps.log(`manual-dive blocker for ${key} not cleared: ${String(error)}`));
+      .catch((error: unknown) =>
+        this.deps.log(`manual-dive blocker for ${key} not cleared: ${String(error)}`),
+      );
   }
 
   /** A nudge the runner couldn't deliver is reported as is. */
@@ -1053,13 +1060,19 @@ export class Reports {
       } else if (stop.kind === "request") {
         const name = escapeMrkdwn(stop.session.title);
         const limited = stop.session.status === "usage_limit";
-        push("request", limited ? `${name} reached its usage limit` : `Answer the permission prompt or question of ${name}`, {
-          actions: limited
-            ? `The session ${name} stopped at the account's usage limit. Dive in and send "continue" once it resets.`
-            : `Answer the permission prompt or question of the session ${name}, posted below.`,
-          why: null,
-          question: null,
-        });
+        push(
+          "request",
+          limited
+            ? `${name} reached its usage limit`
+            : `Answer the permission prompt or question of ${name}`,
+          {
+            actions: limited
+              ? `The session ${name} stopped at the account's usage limit. Dive in and send "continue" once it resets.`
+              : `Answer the permission prompt or question of the session ${name}, posted below.`,
+            why: null,
+            question: null,
+          },
+        );
       } else {
         const from = sessionOf(piece);
         const last = from === undefined ? null : ((await this.deps.lastReply?.(from.id)) ?? null);

@@ -137,12 +137,12 @@ const setup = (
       { name: "pixie-swe", dir: "/work/pixie-swe" },
       { name: "ouroboros", dir: "/work/ouroboros" },
     ],
-    card: async (key) => (key === "work:w1" ? card : null),
+    card: (key) => Promise.resolve(key === "work:w1" ? card : null),
     updates: {
-      check: async () => '{"outdated":true,"plugin":{"installed":"aaa","latest":"bbb"}}',
-      start: async (force) => {
+      check: () => Promise.resolve('{"outdated":true,"plugin":{"installed":"aaa","latest":"bbb"}}'),
+      start: (force) => {
         updatesStarted.push(force);
-        return startResult;
+        return Promise.resolve(startResult);
       },
       busy: () => busy,
     },

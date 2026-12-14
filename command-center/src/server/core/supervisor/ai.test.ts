@@ -274,5 +274,4 @@ describe("the writer call (supervisor design, Reader and writer)", () => {
     expect(cases.length).toBeGreaterThanOrEqual(6);
     for (const c of cases) expect(writerInputSchema.safeParse(c.input).error).toBeUndefined();
   });
-
 });

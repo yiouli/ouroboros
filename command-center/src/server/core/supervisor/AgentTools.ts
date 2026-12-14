@@ -241,7 +241,7 @@ const TOOLS: Tool[] = [
       try {
         return ok(await deps.updates.check());
       } catch (err) {
-        return refused(`The check failed: ${(err as Error).message}`);
+        return refused(`The check failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     },
   },
@@ -265,7 +265,7 @@ const TOOLS: Tool[] = [
             )
           : refused(`Not started: ${r.message ?? "ob gave no reason"}`);
       } catch (err) {
-        return refused(`Not started: ${(err as Error).message}`);
+        return refused(`Not started: ${err instanceof Error ? err.message : String(err)}`);
       }
     },
   },

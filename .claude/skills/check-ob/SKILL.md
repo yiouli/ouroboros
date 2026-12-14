@@ -11,7 +11,7 @@ description: Build, typecheck, test and bundle-check the ob unit (the Ouroboros 
 ## Run (agent path)
 
 ob's checks run in this worktree's environment on Pixie's hosted service, in its compose service `ob`, the one
-the run-ob skill launches. CI runs no job for this unit, so the checks are the packages' own scripts. The `ob`
+the run-ob skill launches. CI's `ob` job runs the same checks, the plugin's harness (`tests/ouroboros/run-all.sh`) among them, on every pull request. The `ob`
 image holds the repo at `/repo` with pnpm and both packages' dependencies installed
 (`packages/ob-cli/env/Dockerfile`), so nothing is installed or built on this machine. Each command above starts
 with the launch, `pixie-env up --wait 1800`, which takes about 7 s when the environment is already up and current,
@@ -32,23 +32,20 @@ and many minutes when the `ob` image has to rebuild. Run them from the worktree 
 `<env>` is the first word of `pixie-env status`'s first line, as the commands above find it.
 
 A change to `packages/ob-cli/src` or `packages/ouroboros-engine/src` reaches the plugin only through the bundles,
-which the bundles workflow (`.github/workflows/bundles.yml`) rebuilds and commits to `main` after the merge:
+which the bundles workflow (`.github/workflows/bundles.yml`) rebuilds and commits to `main` once ci passes after the merge:
 don't commit `plugins/ouroboros/bin/` with the change. On a branch the bundle check fails until the bundles are
 rebuilt, so run it after the run-ob skill's Build command, to see the bundles still build and run standalone.
 
 ## What fails on the trunk today
 
-Checked on this machine on 2026-12-01, before the checks moved to the environment, so a red run of these is not
-your change:
-
-- **Seven tests failed**: in ob-cli, `cli.test.ts` (an `--unconfirmed` design.yaml line in `profile context hello`),
-  `context.test.ts` (`fieldsFor hello` lacks `source_control.commit.types`), `profile-live.test.ts` (migrate
-  leaves schema 3, expected 6) and `queue.test.ts` (no "waiting for a held build" line); in the engine,
-  `context/area`, `context/index` and `context/open`, and `context/repo.test.ts` errors at load because it copies
-  the repo's own `.ouroboros/` profile, which this branch does not track.
-- **The bundle check failed on both bundles in a worktree on this machine** only because of the `node_modules`
-  path esbuild writes into the bundles' comments. In the environment, where `node_modules` sits at `/repo`, both
-  bundle checks pass.
+- **Nothing in CI.** From 2026-12-14 CI's `ob` job passes on `main`: both packages' type checks and tests, the
+  bundles built and run standalone, and the plugin's harness (`tests/ouroboros/run-all.sh`). The skills lint
+  lets `hello/SKILL.md` run to 664 lines, its length then, and every other skill to 500.
+- **In the environment**, three ob-cli tests (in `access-environment.test.ts` and `envd-config.test.ts`) and the
+  engine's `evals-cli.test.ts` fail, and pass on CI: a red run of those alone is the environment, not your change.
+- **The bundle check fails in a worktree on this machine** only because of the `node_modules` path esbuild
+  writes into the bundles' comments. In the environment, where `node_modules` sits at `/repo`, both bundle checks
+  pass.
 
 ## Not checks
 

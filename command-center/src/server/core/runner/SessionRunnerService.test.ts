@@ -600,15 +600,14 @@ describe("runner routes: the plugin's approval round trip", () => {
         sessionId: S1,
         pid: spawned[0]?.pid,
         origin: "chat",
-        state: expect.objectContaining({ phase: "turn" }),
       }),
       expect.objectContaining({
         sessionId: S2,
         pid: spawned[1]?.pid,
         origin: "web",
-        state: expect.objectContaining({ phase: "idle" }),
       }),
     ]);
+    expect(runner.list().map((p) => p.state.phase)).toEqual(["turn", "idle"]);
   });
 
   it("answers 410 once the turn is stopped", async () => {

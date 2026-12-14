@@ -1,16 +1,27 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 // Builds the command center's plugin bundle, plugins/ouroboros/command-center/ (docs/command-center,
 // design §7.6): the service and its index worker, the setup commands, the web app, the runner's plugin
 // and the native terminal library for each supported platform, so a copy of the plugin folder runs
 // with Node alone. --check builds into a temporary folder and fails when any file differs from the
 // committed bundle.
 import { build } from "esbuild";
-import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
-import { createHash } from "node:crypto";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const CC = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = join(CC, "..");
@@ -35,13 +46,21 @@ const banner = [
 const nativePlugin = {
   name: "command-center-native",
   setup(b) {
-    const byPackage = Object.fromEntries(Object.entries(PLATFORMS).map(([platform, pkg]) => [pkg, platform]));
+    const byPackage = Object.fromEntries(
+      Object.entries(PLATFORMS).map(([platform, pkg]) => [pkg, platform]),
+    );
     b.onResolve({ filter: /^@replit\/ruspty-/ }, (args) => {
       const platform = byPackage[args.path];
       return { path: platform ? `../native/ruspty.${platform}.node` : args.path, external: true };
     });
-    b.onResolve({ filter: /^\.\/ruspty\..*\.node$/ }, (args) => ({ path: args.path, external: true }));
-    b.onResolve({ filter: /^(bufferutil|utf-8-validate)$/ }, (args) => ({ path: args.path, external: true }));
+    b.onResolve({ filter: /^\.\/ruspty\..*\.node$/ }, (args) => ({
+      path: args.path,
+      external: true,
+    }));
+    b.onResolve({ filter: /^(bufferutil|utf-8-validate)$/ }, (args) => ({
+      path: args.path,
+      external: true,
+    }));
   },
 };
 
@@ -65,12 +84,18 @@ const common = {
  * another checkout (../../../pixie-swe/node_modules/...) instead of a real install (../../node_modules/...).
  * Naming every pnpm package from node_modules/.pnpm/ makes both setups build the same bytes.
  */
-const portable = (js) => js.replace(/(?:\.\.\/)+(?:[\w@.+-]+\/)*?node_modules\/\.pnpm\//g, "node_modules/.pnpm/");
+const portable = (js) =>
+  js.replace(/(?:\.\.\/)+(?:[\w@.+-]+\/)*?node_modules\/\.pnpm\//g, "node_modules/.pnpm/");
 
 /** The prebuilt native file for one platform, from ruspty's npm package at the pinned version, cached between runs. */
 function nativeFile(platform) {
   const pkg = PLATFORMS[platform];
-  const cache = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "pixie-command-center-native", RUSPTY_VERSION, platform);
+  const cache = join(
+    process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"),
+    "pixie-command-center-native",
+    RUSPTY_VERSION,
+    platform,
+  );
   const file = join(cache, `ruspty.${platform}.node`);
   if (existsSync(file)) return file;
   const local = join(CC, "node_modules", ...pkg.split("/"));
@@ -82,7 +107,13 @@ function nativeFile(platform) {
   }
   const tmp = mkdtempSync(join(tmpdir(), "cc-native-"));
   try {
-    const tgz = execFileSync("npm", ["pack", `${pkg}@${RUSPTY_VERSION}`, "--silent"], { cwd: tmp, encoding: "utf8" }).trim().split("\n").pop();
+    const tgz = execFileSync("npm", ["pack", `${pkg}@${RUSPTY_VERSION}`, "--silent"], {
+      cwd: tmp,
+      encoding: "utf8",
+    })
+      .trim()
+      .split("\n")
+      .pop();
     execFileSync("tar", ["-xzf", join(tmp, tgz), "-C", tmp]);
     cpSync(join(tmp, "package", found(join(tmp, "package"))), file);
   } finally {
@@ -106,7 +137,17 @@ function filesOf(dir) {
 }
 
 /** The web app's inputs: every tracked file Vite reads, and the lockfile that pins its packages. */
-const WEB_INPUTS = ["src", "public", "index.html", "vite.config.ts", "lingui.config.ts", "tsconfig.json", "postcss.config.json", "components.json", "package.json"];
+const WEB_INPUTS = [
+  "src",
+  "public",
+  "index.html",
+  "vite.config.ts",
+  "lingui.config.ts",
+  "tsconfig.json",
+  "postcss.config.json",
+  "components.json",
+  "package.json",
+];
 const INPUTS_FILE = join("dist", "static", ".inputs");
 
 /**
@@ -114,7 +155,13 @@ const INPUTS_FILE = join("dist", "static", ".inputs");
  * so the web app's bytes differ from one checkout to the next; --check compares this hash instead.
  */
 function webInputsHash() {
-  const files = execFileSync("git", ["ls-files", "-z", "--", ...WEB_INPUTS], { cwd: CC, encoding: "utf8" }).split("\0").filter(Boolean).sort();
+  const files = execFileSync("git", ["ls-files", "-z", "--", ...WEB_INPUTS], {
+    cwd: CC,
+    encoding: "utf8",
+  })
+    .split("\0")
+    .filter(Boolean)
+    .sort();
   const hash = createHash("sha256");
   for (const f of [...files.map((f) => join(CC, f)), join(REPO, "pnpm-lock.yaml")]) {
     hash.update(relative(REPO, f));
@@ -146,7 +193,9 @@ function refuseLinkedNodeModules() {
   for (const dir of [REPO, CC]) {
     const nm = join(dir, "node_modules");
     if (existsSync(nm) && lstatSync(nm).isSymbolicLink()) {
-      console.error(`${relative(REPO, nm) || "node_modules"} is a link to another checkout, so the web app would build differently; run \`pnpm install\` in this checkout first.`);
+      console.error(
+        `${relative(REPO, nm) || "node_modules"} is a link to another checkout, so the web app would build differently; run \`pnpm install\` in this checkout first.`,
+      );
       process.exit(1);
     }
   }
@@ -157,7 +206,10 @@ async function bundle(out) {
   // The committed web app stays when its inputs are unchanged: another checkout's build differs only by path.
   const inputs = webInputsHash();
   const kept = join(mkdtempSync(join(tmpdir(), "cc-web-")), "static");
-  const keep = out === TARGET && existsSync(join(TARGET, INPUTS_FILE)) && readFileSync(join(TARGET, INPUTS_FILE), "utf8").trim() === inputs;
+  const keep =
+    out === TARGET &&
+    existsSync(join(TARGET, INPUTS_FILE)) &&
+    readFileSync(join(TARGET, INPUTS_FILE), "utf8").trim() === inputs;
   if (keep) cpSync(join(TARGET, "dist", "static"), kept, { recursive: true });
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
@@ -166,16 +218,28 @@ async function bundle(out) {
   const bin = (name) => join(CC, "node_modules", ".bin", name);
   execFileSync(bin("lingui"), ["compile", "--typescript"], { cwd: CC, stdio: "inherit" });
   if (keep) cpSync(kept, join(out, "dist", "static"), { recursive: true });
-  else execFileSync(bin("vite"), ["build", "--outDir", join(out, "dist", "static"), "--emptyOutDir", "--logLevel", "warn"], { cwd: CC, stdio: "inherit" });
+  else
+    execFileSync(
+      bin("vite"),
+      ["build", "--outDir", join(out, "dist", "static"), "--emptyOutDir", "--logLevel", "warn"],
+      { cwd: CC, stdio: "inherit" },
+    );
   rmSync(dirname(kept), { recursive: true, force: true });
 
   await build({
     ...common,
-    entryPoints: { main: join(CC, "src", "server", "main.ts"), ingestWorker: join(CC, "src", "server", "core", "transcript-store", "ingestWorker.ts") },
+    entryPoints: {
+      main: join(CC, "src", "server", "main.ts"),
+      ingestWorker: join(CC, "src", "server", "core", "transcript-store", "ingestWorker.ts"),
+    },
     outdir: join(out, "dist"),
   });
-  cpSync(join(CC, "src", "server", "lib", "db", "migrations"), join(out, "dist", "migrations"), { recursive: true });
-  cpSync(join(CC, "src", "server", "core", "supervisor", "prompts"), join(out, "dist", "prompts"), { recursive: true });
+  cpSync(join(CC, "src", "server", "lib", "db", "migrations"), join(out, "dist", "migrations"), {
+    recursive: true,
+  });
+  cpSync(join(CC, "src", "server", "core", "supervisor", "prompts"), join(out, "dist", "prompts"), {
+    recursive: true,
+  });
 
   await build({
     ...common,
@@ -184,18 +248,29 @@ async function bundle(out) {
   });
   cpSync(join(CC, "relay", "slack-app"), join(out, "relay", "slack-app"), { recursive: true });
 
-  cpSync(join(CC, "plugin", ".claude-plugin"), join(out, "plugin", ".claude-plugin"), { recursive: true });
+  cpSync(join(CC, "plugin", ".claude-plugin"), join(out, "plugin", ".claude-plugin"), {
+    recursive: true,
+  });
   cpSync(join(CC, "plugin", "agents"), join(out, "plugin", "agents"), { recursive: true });
   mkdirSync(join(out, "plugin", "hooks"), { recursive: true });
-  for (const f of ["hooks.json", "register.ts"]) cpSync(join(CC, "plugin", "hooks", f), join(out, "plugin", "hooks", f));
+  for (const f of ["hooks.json", "register.ts"])
+    cpSync(join(CC, "plugin", "hooks", f), join(out, "plugin", "hooks", f));
 
   mkdirSync(join(out, "native"), { recursive: true });
-  for (const platform of Object.keys(PLATFORMS)) cpSync(nativeFile(platform), join(out, "native", `ruspty.${platform}.node`));
+  for (const platform of Object.keys(PLATFORMS))
+    cpSync(nativeFile(platform), join(out, "native", `ruspty.${platform}.node`));
 
-  for (const f of [join(out, "dist", "main.js"), join(out, "dist", "ingestWorker.js"), join(out, "relay", "dist", "bin", "command-center.js")])
+  for (const f of [
+    join(out, "dist", "main.js"),
+    join(out, "dist", "ingestWorker.js"),
+    join(out, "relay", "dist", "bin", "command-center.js"),
+  ])
     writeFileSync(f, portable(readFileSync(f, "utf8")));
   writeFileSync(join(out, INPUTS_FILE), `${inputs}\n`);
-  writeFileSync(join(out, "dist", "build-info.json"), `${JSON.stringify({ version: bundleVersion(out) })}\n`);
+  writeFileSync(
+    join(out, "dist", "build-info.json"),
+    `${JSON.stringify({ version: bundleVersion(out) })}\n`,
+  );
 }
 
 /**
@@ -203,11 +278,21 @@ async function bundle(out) {
  * hash, not its bytes, and the stamp by whether it names the committed files' own version.
  */
 function differences(a, b) {
-  const skip = (f) => f.startsWith(join("dist", "static") + "/") && f !== INPUTS_FILE || f === join("dist", "build-info.json");
+  const skip = (f) =>
+    (f.startsWith(join("dist", "static") + "/") && f !== INPUTS_FILE) ||
+    f === join("dist", "build-info.json");
   const fa = existsSync(a) ? filesOf(a).filter((f) => !skip(f)) : [];
   const fb = filesOf(b).filter((f) => !skip(f));
-  const stamped = existsSync(join(a, "dist", "build-info.json")) ? JSON.parse(readFileSync(join(a, "dist", "build-info.json"), "utf8")).version : null;
-  const own = existsSync(a) ? [stamped === bundleVersion(a) ? null : "differs: dist/build-info.json names another version than its files"].filter(Boolean) : [];
+  const stamped = existsSync(join(a, "dist", "build-info.json"))
+    ? JSON.parse(readFileSync(join(a, "dist", "build-info.json"), "utf8")).version
+    : null;
+  const own = existsSync(a)
+    ? [
+        stamped === bundleVersion(a)
+          ? null
+          : "differs: dist/build-info.json names another version than its files",
+      ].filter(Boolean)
+    : [];
   const diff = [];
   for (const f of new Set([...fa, ...fb])) {
     if (!fa.includes(f)) diff.push(`missing from the committed bundle: ${f}`);
@@ -223,7 +308,9 @@ if (process.argv.includes("--check")) {
     await bundle(join(tmp, "command-center"));
     const diff = differences(TARGET, join(tmp, "command-center"));
     if (diff.length) {
-      console.error(`${relative(REPO, TARGET)} is stale; run \`pnpm --filter @pixie/command-center bundle\`:`);
+      console.error(
+        `${relative(REPO, TARGET)} is stale; run \`pnpm --filter @pixie/command-center bundle\`:`,
+      );
       for (const d of diff.slice(0, 20)) console.error(`  ${d}`);
       process.exit(1);
     }
@@ -233,5 +320,7 @@ if (process.argv.includes("--check")) {
   }
 } else {
   await bundle(TARGET);
-  console.log(`wrote ${relative(REPO, TARGET)}, version ${JSON.parse(readFileSync(join(TARGET, "dist", "build-info.json"), "utf8")).version}`);
+  console.log(
+    `wrote ${relative(REPO, TARGET)}, version ${JSON.parse(readFileSync(join(TARGET, "dist", "build-info.json"), "utf8")).version}`,
+  );
 }
