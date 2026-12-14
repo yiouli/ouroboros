@@ -26,7 +26,7 @@
     {
       "id": "C17",
       "text": "A template edit by an agent re-renders the skill: in a real headless Claude Code session with the plugin loaded, an Edit of `.ouroboros/skills/check-ob/SKILL.md` that adds a line is followed, with no other command, by `.claude/skills/check-ob/SKILL.md` holding that line; and an Edit of `.ouroboros/profile.yaml` changing `source_control.trunk` from dev to main makes source-control say `Its trunk is `main``. Verified by a driver in the ob service that runs the session and greps both files after it, printing ok or FAIL.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C18",
@@ -84,5 +84,5 @@
     "criteria": 21,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:32:53.219Z"
+  "updated_at": "2026-12-14T01:32:53.360Z"
 }
