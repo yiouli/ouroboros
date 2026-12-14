@@ -23,7 +23,7 @@ function fakeEngine(code: number): string {
   return file;
 }
 
-afterEach(() => { delete process.env.OB_ENGINE_BIN; });
+afterEach(() => { delete process.env.OB_ENGINE_BIN; delete process.env.OB_PROFILE_ROOT; });
 
 describe("ob context", () => {
   it("runs ob-engine context with the same arguments and prints what it prints", () => {
@@ -76,6 +76,10 @@ describe("ob context, the project's group in the graph", () => {
     const engine = join(mkdtempSync(join(tmpdir(), "ob-store-")), "ob-engine");
     writeFileSync(engine, `#!/usr/bin/env node\nprocess.stdout.write(String(process.env.OB_GRAPH_GROUP));\n`);
     process.env.OB_ENGINE_BIN = engine;
-    expect(run("context", "status").out).toBe("yiouli__pixie-swe");
+    const repo = mkdtempSync(join(tmpdir(), "ob-store-repo-"));
+    execFileSync("git", ["init", "-q"], { cwd: repo });
+    execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/shop.app.git"], { cwd: repo });
+    process.env.OB_PROFILE_ROOT = repo;
+    expect(run("context", "status").out).toBe("acme__shop-app");
   });
 });
