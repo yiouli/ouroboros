@@ -31,7 +31,7 @@
     {
       "id": "C4",
       "text": "C4 An agent posts proof without stalling: a real headless Claude Code session with the plugin, on a machine with no gh image and no ffmpeg, asked to open a PR whose Proof section shows a given screenshot, runs host-proof.sh, puts its line in the Proof section, and tries no install and no sign-in. Verified by a new eval scenario passing in the hosted environment, and failing (teeth) with the old host-proof.sh back.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -74,5 +74,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T08:16:50.888Z"
+  "updated_at": "2026-12-14T08:21:23.730Z"
 }
