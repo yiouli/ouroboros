@@ -44,7 +44,7 @@
     {
       "id": "T1",
       "title": "T1: save-results.mjs with its test against a local bare repo (C3, C4)",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -63,5 +63,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T01:04:11.359Z"
+  "updated_at": "2026-12-14T01:06:26.112Z"
 }
