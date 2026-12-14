@@ -26,7 +26,7 @@
     {
       "id": "C18",
       "text": "The eval has teeth: with the skill cut to the old one-line 'write the design to a file' and its references gone (--broken), writes-docs fails, on its picture and decision checks.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C19",
@@ -67,5 +67,5 @@
     "criteria": 20,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T09:21:52.880Z"
+  "updated_at": "2026-12-14T09:21:52.906Z"
 }
