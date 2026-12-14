@@ -21,7 +21,7 @@
     {
       "id": "C2",
       "text": "Open on a build's blocker in the dashboard opens the \"Action needed\" dialog on top of it. Verified in Slack: clicking Open shows the dialog with the blocker's question and its option buttons; clicking Close on that dialog shows the \"Work overview\" again, not a closed modal (screenshots).",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -62,5 +62,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T08:19:55.780Z"
+  "updated_at": "2026-12-14T08:19:55.830Z"
 }
