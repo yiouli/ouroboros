@@ -16,7 +16,7 @@
     {
       "id": "C1",
       "text": "A build can record its ticket after it started. Verified through ob's work MCP server (the server the work_* tools run on) with this branch's ob, in the ob service of the hosted environment: work_start with no ticket, then work_start with ticket GH-7 for the same session, replies with the same build id and ticket \"GH-7\"; `ob work list --json --all` then shows that record with ticket GH-7; a later work_start with no ticket leaves GH-7.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -47,5 +47,5 @@
     "criteria": 3,
     "tasks": 2
   },
-  "updated_at": "2026-12-14T09:25:42.958Z"
+  "updated_at": "2026-12-14T09:25:43.326Z"
 }
