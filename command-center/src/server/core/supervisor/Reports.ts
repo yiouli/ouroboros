@@ -135,22 +135,13 @@ const movedAt = (piece: Piece): number =>
  * the build works; stopped on the owner, Waiting on You, or Error when the supervisor's manual-dive blocker
  * is all that stops it; otherwise In Progress, while the supervisor still nudges it.
  */
-export const workStateOf = (
-  key: WorkKey,
-  all: Map<WorkKey, Piece>,
-  db: Pick<SupervisorDb, "answerOf">,
-): WorkState => {
+export const workStateOf = (key: WorkKey, all: Map<WorkKey, Piece>): WorkState => {
   const piece = all.get(key);
   const stage = piece?.work?.stage;
   if (stage === "delivered") return "delivered";
   if (stage === "abandoned") return "abandoned";
   if (piece === undefined || !isHalted(key, all)) return "in_progress";
-  // A blocker the owner answered waits on the session, not on the owner.
-  const waiting = stopsOf(piece).filter(
-    (s) => s.kind !== "need" || db.answerOf(key, s.blocker.opened_at) === null,
-  );
-  if (waiting.length === 0) return "in_progress";
-  return waiting.every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
+  return stopsOf(piece).every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
 };
 
 /** The work's name as the status message shows it: its ticket, else its title, and the title beside a ticket. */
@@ -646,7 +637,7 @@ export class Reports {
     const root = this.deps.db.roots().find((r) => r.work_key === key);
     return {
       ...namesOf(piece),
-      state: workStateOf(key, all, this.deps.db),
+      state: workStateOf(key, all),
       progress: `${STAGE_WORDS[w.stage]}${w.tasks.length === 0 ? "" : ` ${done}/${w.tasks.length} tasks`}`,
       movedAt: movedAt(piece),
       thread: root === undefined ? null : { channel: root.channel, id: root.ts },
@@ -904,7 +895,7 @@ export class Reports {
     const n = milestone === null ? null : Number(/^m(\d)/.exec(milestone.cause)?.[1]);
     return {
       workKey: key,
-      state: workStateOf(key, all, db),
+      state: workStateOf(key, all),
       ...namesOf(piece),
       stage: w.kind === "setup" && w.stage === "building" ? "Setting up" : STAGE_WORDS[w.stage],
       progress: progressOf(w),

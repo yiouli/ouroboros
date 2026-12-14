@@ -185,6 +185,25 @@ if slack_of "$B1" | grep "^reply " | grep -qF "stopped and needs you"; then
   echo "build $NONCE-1's blockers reply: answered with Staging"
 fi
 echo "build $NONCE-1's status message: answered with Staging"
+# The headline follows the session and the open blocker, not the answer (SV-R75): once the session's turn on the
+# pick ends, with its blocker still open, the build reads waiting_on_you. The supervisor's snapshot must first show
+# the session idle with an entry after the pick, within 3 minutes.
+idle=""
+for _ in $(seq 1 90); do
+  idle=$(cc node -e 'const {DatabaseSync}=require("node:sqlite"); const {execSync}=require("node:child_process"); const id=process.argv[1];
+    const t=execSync(`cat /tmp/ccv/home/.claude/projects/*/${id}.jsonl`, {encoding: "utf8"}).split("\n").filter(Boolean).map(l=>JSON.parse(l));
+    const picked=t.findLast(e=>e.type==="user" && JSON.stringify(e.message?.content ?? "").includes("Staging"));
+    const r=new DatabaseSync("/tmp/ccv/home/.pixie-relay/supervisor.db").prepare("SELECT json FROM snapshot WHERE key = ?").get("session:"+id);
+    const s=r && JSON.parse(r.json);
+    console.log(picked && s && s.status!=="working" && (s.lastEntryAt ?? 0) > Date.parse(picked.timestamp) ? s.status : "");' "$SESSION" 2>/dev/null | tail -1)
+  [ -n "$idle" ] && break
+  sleep 2
+done
+[ -n "$idle" ] || fail "build $NONCE-1's session didn't end its turn on the pick within 3 minutes, in the supervisor's snapshot"
+state=$(curl -sf -H "Authorization: Bearer $PASSWORD" "$URL/api/overview/$(printf '%s' "$projects" | json "j.projects.find(p=>JSON.stringify(p).includes('\"$PROJECT\"'))?.id")" \
+  | json "j.builds.find(b=>b.sessionId===\"$SESSION\")?.state") || fail "/api/overview lists no build for build $NONCE-1's session"
+[ "$state" = waiting_on_you ] || fail "build $NONCE-1 reads $state with its session $idle and its answered blocker open, not waiting_on_you"
+echo "build $NONCE-1's session is $idle with its answered blocker open: the overview reads it waiting_on_you"
 slack_of "$B2" | grep -F "Answered:" && fail "build $NONCE-2's blocker shows answered though the pick didn't reach a session"
 echo "build $NONCE-2: the blocker shows open again"
 # The session clears the blocker it was answered; the build then asks another, answered in its dialog's words.

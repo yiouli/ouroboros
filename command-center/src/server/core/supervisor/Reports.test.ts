@@ -735,10 +735,12 @@ describe("a reply only when the build stops on blockers (quiet-slack design)", (
     w.db.setAnswer("work:w1", asked.opened_at, "Staging", "sent", T0);
     await w.reports.answerChanged("work:w1");
     const sent = { words: "Staging", delivered: false };
-    expect(shown()).toEqual({ state: "in_progress", card: sent, reply: sent, dialog: sent });
+    // The headline follows the open blocker and the idle session, not the answer (SV-R75).
+    expect(shown()).toEqual({ state: "waiting_on_you", card: sent, reply: sent, dialog: sent });
     w.db.setAnswer("work:w1", asked.opened_at, "Staging", "delivered", T0);
     await w.reports.answerChanged("work:w1");
     expect(shown().reply).toEqual({ words: "Staging", delivered: true });
+    expect(shown().state).toBe("waiting_on_you");
     w.db.removeAnswer("work:w1", asked.opened_at);
     await w.reports.answerChanged("work:w1");
     expect(shown()).toEqual({
