@@ -67,6 +67,10 @@ Every job of CI passed on main on 2026-12-14 (runs 49336608555 and 49338094446),
 
 ## Gotchas
 
+- **The `docker-e2e` job's IMG-12 test is flaky**: "with envd killed mid-build, the builds go on; the restarted
+  envd reattaches …" failed after 2 minutes in one of two runs of the same commit on 2026-12-14
+  (`expect([da.startedAt! < killedAt, db.startedAt! < killedAt])` got `false`). When it is the job's only failure,
+  start CI again before you blame your change.
 - **The container runs the image's copy of the repo**, not the worktree: an edit reaches the checks only through
   the launch at the start of each command, which rebuilds the `envd` image when a file in its build paths
   (`x-env.build.envd.paths` in `compose.env.yaml`) changed. Run the whole command, launch included, after an edit.
