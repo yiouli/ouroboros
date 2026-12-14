@@ -7,13 +7,39 @@
   "stage": "setting_criteria",
   "requirements": "Problem: the owner can't make good technical calls (approving a PR, settling a requirement, picking between options) without asking the build why, what the alternative was and what it costs. The old design skills (removed from pixie-swe on 2 Dec) wrote design pages, but spent most of the build's time on bookkeeping (requirement rows, decision records, design.yaml, render/check scripts, three review gates) and still explained in too many words.\n\nUser: the project owner, reading a design or a decision once, with nothing else open.\n\nGoals:\n1. Bring back design explanation as a skill (ob:z-communication-design, the method) and a background agent (ob:design-explainer, the writer). The build only hands the agent a short brief and never waits on it; a failed explanation can't block the build.\n2. Each build with a design gets two documents on the project's records (the ob-records branch, docs/<area>/): a lasting design doc of the part as it is (updated in place, no change wording), and a change doc for this build in docs/<area>/changes/ (before and after, why, each real decision as recommended option, alternative and whether it is costly to undo, effects outside the request).\n3. Explanations are written at two points of a build: when it designs (before it commits to a design with real alternatives) and when its PR is ready (brought up to what was built). And on demand, when the owner asks why or asks for an explanation in any session.\n4. Fewer words: every structure, flow, data shape, screen and choice is shown as a picture, table or real example, with short prose only for what a picture can't show.\n5. The design doc reaches the owner the way designs already do: work_design links it in status reports and on the dashboard, and the PR description links it.\n\nOut of scope: requirement rows, decision records, design.yaml and its render/check scripts, review gates (agreement reader, cold reader, repo check, outside reader), rewriting from the rows down, moving existing docs on ob-records into the new layout.\n\nChecked against the code: status reporting already links designs (work_design → the supervisor's \"Design ready: <title>\" message with its link, and the dashboard's Designs section). PR descriptions link the design only by habit (5 of the last 8 merged PRs have a \"Design:\" line); /ob:build's instructions never ask for it, so the build gets one line asking for it.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "The plugin ships the skill ob:z-communication-design (with references for pictures, the design doc, the change doc and Mermaid) and the agent ob:design-explainer, and none of the removed bookkeeping comes back: `bash tests/ouroboros/lint-skills.sh` names no problem in either (only the 6 problems already on main), and `grep -rE 'design.yaml|ob design (render|check)|ob context decide|agreement reader|cold reader' plugins/ouroboros` prints nothing.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Given a brief for a design with two real options, the design-explainer agent writes a lasting design doc at docs/<area>/<part>.md and a change doc at docs/<area>/changes/<date>-<slug>.md. Verified by a new eval (design-explainer, run in the hosted environment with run-ob's evals.sh, 2 of 3 samples passing): the design doc holds a Mermaid diagram and none of the change words 'now', 'no longer', 'adds', 'new:'; the change doc holds a before/after (two Mermaid diagrams or a Before/After table), names the recommended option and the alternative, says 'costly to undo' or 'not costly to undo', and links the design doc; no prose paragraph in either runs past 60 words.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "The eval has teeth: with the skill's guidance on pictures and words replaced by the old one-line 'write the design to a file', the word and picture checks fail (run with --broken).",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "/ob:build hands its design to the explainer in the background and keeps going: in an eval of /ob:build on a fixture whose request has two real options, the session's events show an Agent call to ob:design-explainer with run_in_background not false, the build's next tool calls start before that agent's result arrives, work_design is called with the change doc's path or URL, and the PR description holds a 'Design:' line linking it.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "Asked 'why is it built this way?' in a session (on-demand), the agent answers with the alternative it set aside and what it costs, and shows it as a table, example or diagram rather than paragraphs only. Verified by an eval scenario in the same design-explainer target: the reply holds a table row, code block or Mermaid block, names the alternative, and no paragraph runs past 60 words.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 5,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T08:36:00.981Z"
+  "updated_at": "2026-12-14T08:36:24.031Z"
 }
