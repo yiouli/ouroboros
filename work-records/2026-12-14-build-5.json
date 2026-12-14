@@ -77,7 +77,7 @@
     {
       "id": "T11",
       "title": "T-b Measuring: ob usage (watch, list, forget, set max-sessions), patterns, the usage file, the heavy threshold; the Bash PreToolUse hook starts the watcher. Tests first. (C13, C14, C15)",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T12",
@@ -124,5 +124,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T07:49:50.927Z"
+  "updated_at": "2026-12-14T07:49:54.603Z"
 }
