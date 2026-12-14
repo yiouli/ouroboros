@@ -58,7 +58,7 @@
     {
       "id": "T4",
       "title": "The command center's lint and format pass: fix the 15 oxlint errors and format the 7 files. Done when the command-center job's Lint and Format steps pass.",
-      "state": "pending"
+      "state": "verifying"
     },
     {
       "id": "T5",
@@ -72,5 +72,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:07:11.979Z"
+  "updated_at": "2026-12-14T01:07:12.158Z"
 }
