@@ -135,8 +135,19 @@ const setup = (
       },
       inTurn: () => false,
       takeOver: () => Promise.resolve(),
+      takeOverIdle: () => Promise.resolve("free"),
+      state: () => ({ phase: "idle", origin: "chat", since: T0, startedAt: T0 }),
+      resumeIdle: (_sessionId, opened) => {
+        opened();
+        return "resumed";
+      },
+      waitsFor: () => "slot",
     },
-    peers: () => Promise.resolve(null),
+    peers: (sessionId, text) => {
+      sent.push({ sessionId, text });
+      return Promise.resolve(null);
+    },
+    delivered: () => {},
     entries: () => [{ kind: "reply", text: "Tests pass; opening the PR.", uuid: "u1", at: T0 }],
   });
   const deps: AgentToolsDeps = {

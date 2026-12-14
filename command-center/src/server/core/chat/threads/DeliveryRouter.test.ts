@@ -47,6 +47,7 @@ const setup = (
     signal?: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
     /** Runs as each message is handed to the runner. */
     onSend?: (text: string) => void;
+    maxRunning?: number;
   } = {},
 ) => {
   const world = threadWorld();
@@ -68,7 +69,7 @@ const setup = (
     claudeCommand: "claude",
     pluginDir: "/plugin",
     apiUrl: () => "http://127.0.0.1:0",
-    maxRunning: 4,
+    maxRunning: o.maxRunning ?? 4,
     idleEndHours: 4,
     env: {},
     spawn: ({ cwd }) => {
@@ -112,6 +113,8 @@ const setup = (
   const router = new DeliveryRouter({
     prompts,
     takeOver: (sessionId) => runner.takeOver(sessionId),
+    takeOverIdle: (sessionId) => runner.takeOverIdle(sessionId),
+    waitsFor: (sessionId) => runner.waitsFor(sessionId),
     messenger: world.messenger,
     threads,
     inbox,
@@ -317,7 +320,7 @@ describe("DeliveryRouter: the take-over question (GH-717)", () => {
     expect(marked(messenger)).toEqual([]);
     expect(threads.isDelivered(S1, "update the docs", Date.now())).toBe(false);
     const lines = messenger.calls.filter((c) => c.method === "setStatus").map((c) => c.args[1]);
-    expect(lines.at(-1)).toMatchObject({ status: "queued" });
+    expect(lines.at(-1)).toMatchObject({ status: "awaiting_takeover" });
   });
 
   it("asks with where: background for a session running in the background", async () => {
@@ -403,6 +406,81 @@ describe("DeliveryRouter: the take-over question (GH-717)", () => {
       at,
       "expired",
     ]);
+  });
+});
+
+describe("DeliveryRouter: a session another process runs idle (GH-59)", () => {
+  const idle: RunningAgent = {
+    sessionId: S1,
+    pid: 4242,
+    shortId: "11111111",
+    name: null,
+    cwd: null,
+    kind: "interactive",
+    busy: false,
+  };
+  const statuses = (messenger: { calls: { method: string; args: unknown[] }[] }) =>
+    messenger.calls
+      .filter((c) => c.method === "setStatus")
+      .map((c) => (c.args[1] as { status: string }).status);
+
+  it("takes it over without asking and delivers the message as typed input (CC-39)", async () => {
+    let listed = [idle];
+    const signals: [number, string][] = [];
+    const { router, messenger, spawned, prompts, inbox } = setup({
+      listed: () => listed,
+      signal: (pid, sig) => {
+        signals.push([pid, sig]);
+        listed = [];
+      },
+    });
+    expect(await router.route(messenger.say(THREAD, OWNER, "signed in"))).toBe("delivered");
+    expect(signals).toEqual([[4242, "SIGTERM"]]);
+    expect(messenger.calls.filter((c) => c.method === "askTakeOver")).toEqual([]);
+    expect(prompts.get(S1)).toBeNull();
+    expect(spawned[0]?.written).toEqual(["signed in"]);
+    expect(inbox.takeoverFor(S1)).toEqual([]);
+    expect(statuses(messenger)).toContain("taking_over");
+    expect(statuses(messenger)).not.toContain("queued");
+  });
+
+  it("marks the message undelivered with the reason when stopping the other process fails, asking nothing", async () => {
+    const { router, messenger, spawned, inbox } = setup({
+      listed: () => [{ ...idle, pid: null, kind: "background", shortId: "bg123456" }],
+      stopAgent: () => Promise.reject(new Error("no such session")),
+    });
+    const m = messenger.say(THREAD, OWNER, "signed in");
+    expect(await router.route(m)).toBe("undelivered");
+    const marked = messenger.calls.find((c) => c.method === "markUndelivered");
+    expect(marked?.args[0]).toEqual(m.at);
+    expect(String(marked?.args[2])).toMatch(/^The session couldn't be taken over: /);
+    expect(messenger.calls.filter((c) => c.method === "askTakeOver")).toEqual([]);
+    expect(spawned).toHaveLength(0);
+    expect(inbox.queuedFor(S1)).toEqual([]);
+  });
+});
+
+describe("DeliveryRouter: why a message waits (CC-40)", () => {
+  const lastStatus = (messenger: { calls: { method: string; args: unknown[] }[] }) =>
+    (
+      messenger.calls.findLast((c) => c.method === "setStatus")?.args[1] as
+        | { status: string }
+        | undefined
+    )?.status;
+
+  it("says every session slot is busy only when every place under the cap is mid-turn", async () => {
+    const { router, messenger, runner } = setup({ maxRunning: 1 });
+    await runner.send("22222222-2222-4222-8222-222222222222", "busy", "chat");
+    expect(await router.route(messenger.say(THREAD, OWNER, "next"))).toBe("queued");
+    expect(lastStatus(messenger)).toBe("queued");
+  });
+
+  it("says the session restarts with its new settings when the message waits for that", async () => {
+    const { router, messenger, runner } = setup();
+    await router.route(messenger.say(THREAD, OWNER, "work"));
+    runner.setSettings(S1, { effort: "high" });
+    expect(await router.route(messenger.say(THREAD, OWNER, "more"))).toBe("queued");
+    expect(lastStatus(messenger)).toBe("restarting");
   });
 });
 

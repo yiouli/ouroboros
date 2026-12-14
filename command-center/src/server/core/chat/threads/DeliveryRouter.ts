@@ -46,6 +46,10 @@ export type RouterDeps = {
   prompts: TakeoverPrompts;
   /** The runner's take-over: stops the process another program runs the session in; rejects with a runner error. */
   takeOver: (sessionId: string) => Promise<void>;
+  /** The take-over step shared with the supervisor's messages: stops the other process only when it is idle. */
+  takeOverIdle: (sessionId: string) => Promise<"free" | "taken_over" | { mid_turn: unknown }>;
+  /** Why a message the runner answered "queued" for waits. */
+  waitsFor: (sessionId: string) => "restart" | "rename" | "slot";
   /** Whether the runner's process for the session is mid-turn, so a message waits behind it. */
   inTurn: (sessionId: string) => boolean;
   now?: () => number;
@@ -59,6 +63,9 @@ const REASONS: Record<RouterError["error"], string> = {
   busy_elsewhere: "The session is open in another process",
   takeover_failed: "The session couldn't be taken over",
 };
+
+/** The status line while a message waits, for each reason the runner gives (CC-40). */
+const WAITING = { slot: "queued", restart: "restarting", rename: "renaming" } as const;
 
 const ONLY_OWNERS = "Only owners can take over sessions.";
 const EXPIRED = "This question has expired.";
@@ -74,10 +81,17 @@ export const undeliveredReason = (
   error: { kind: RouterError["error"]; detail: string },
 ): string => `${REASONS[error.kind]}: ${error.detail}`;
 
+/** A runner error's detail, or the error itself as text. */
+const detailOf = (error: unknown): string =>
+  typeof error === "object" && error !== null && "detail" in error
+    ? String(error.detail)
+    : String(error);
+
 /**
  * Delivers an owner's message in a chat thread to its session wherever it runs (design
- * "Delivery"): the next turn of a running process, a resume in the session's folder, or, while
- * another program runs it, a resume once the owner confirms stopping that program.
+ * "Delivery"), always as typed input (CC-41): the next turn of a running process, a resume in the
+ * session's folder, or, while another program runs it, a resume once that program is stopped:
+ * at once when it is idle, after the owner confirms when it is mid-turn (CC-30).
  */
 export class DeliveryRouter {
   private readonly deps: RouterDeps;
@@ -110,6 +124,7 @@ export class DeliveryRouter {
   private async deliver(
     row: Pick<ThreadRow, "session_id">,
     m: Pick<IncomingMessage, "at" | "thread" | "text">,
+    tookOver = false,
   ): Promise<"delivered" | "queued" | "undelivered"> {
     const behind = this.deps.inTurn(row.session_id);
     // Kept from before the runner has it until its own turn starts, so a stop that catches it
@@ -126,9 +141,18 @@ export class DeliveryRouter {
       throw error;
     });
     if (typeof outcome === "object" && "held_elsewhere" in outcome) {
+      // An idle process elsewhere is taken over without asking (CC-39), and the message sent again.
+      if (!tookOver) {
+        const step = await this.takeOverIdle(row.session_id, m);
+        if (step === "undelivered") return step;
+        if (step === "taken_over") {
+          this.deps.inbox.deleteQueued(m.at.id);
+          return this.deliver(row, m, true);
+        }
+      }
       // Nothing was written: the message waits on the owner's take-over question, with its text.
       this.deps.inbox.holdForTakeOver(m.at.id, m.text);
-      await this.deps.status.override(row.session_id, "queued");
+      await this.deps.status.override(row.session_id, "awaiting_takeover");
       await this.ask(row.session_id, m.thread, outcome.held_elsewhere.where);
       return "queued";
     }
@@ -136,7 +160,11 @@ export class DeliveryRouter {
     if (!waits) this.deps.inbox.deleteQueued(m.at.id);
     if (outcome === "sent" || outcome === "queued") {
       this.deps.threads.recordDelivery(row.session_id, m.text, this.now());
-      if (outcome === "queued") await this.deps.status.override(row.session_id, "queued");
+      if (outcome === "queued")
+        await this.deps.status.override(
+          row.session_id,
+          WAITING[this.deps.waitsFor(row.session_id)],
+        );
       return outcome === "sent" ? "delivered" : "queued";
     }
     await this.deps.messenger.markUndelivered(
@@ -145,6 +173,33 @@ export class DeliveryRouter {
       undeliveredReason(row.session_id, { kind: outcome.error, detail: outcome.detail }),
     );
     return "undelivered";
+  }
+
+  /**
+   * The shared take-over step for a message to a session another process runs (GH-59-D5), saying
+   * meanwhile that the session is being taken over: `taken_over` once nothing else runs it,
+   * `mid_turn` for the question, or `undelivered` with the reason when the stop failed.
+   */
+  private async takeOverIdle(
+    sessionId: string,
+    m: Pick<IncomingMessage, "at" | "thread">,
+  ): Promise<"taken_over" | "mid_turn" | "undelivered"> {
+    await this.deps.status.override(sessionId, "taking_over");
+    try {
+      return typeof (await this.deps.takeOverIdle(sessionId)) === "object"
+        ? "mid_turn"
+        : "taken_over";
+    } catch (error) {
+      this.deps.inbox.deleteQueued(m.at.id);
+      await this.deps.messenger.markUndelivered(
+        m.at,
+        m.thread,
+        undeliveredReason(sessionId, { kind: "takeover_failed", detail: detailOf(error) }),
+      );
+      return "undelivered";
+    } finally {
+      await this.deps.status.override(sessionId, null);
+    }
   }
 
   /** Posts the session's take-over question, unless one is open or being posted. */
@@ -195,11 +250,10 @@ export class DeliveryRouter {
     try {
       await this.deps.takeOver(e.sessionId);
     } catch (error) {
-      const detail =
-        typeof error === "object" && error !== null && "detail" in error
-          ? String(error.detail)
-          : String(error);
-      const reason = undeliveredReason(e.sessionId, { kind: "takeover_failed", detail });
+      const reason = undeliveredReason(e.sessionId, {
+        kind: "takeover_failed",
+        detail: detailOf(error),
+      });
       for (const m of waiting) await this.undelivered(m, reason);
       await this.deps.messenger.updateTakeOver(e.at, "failed");
       await this.deps.status.override(e.sessionId, null);

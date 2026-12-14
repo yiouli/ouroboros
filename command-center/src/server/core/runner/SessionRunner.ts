@@ -31,16 +31,11 @@ export type HeldElsewhere = {
 };
 
 /**
- * What `send` did with a message: `queued` waits for a free process at the cap; `held_elsewhere`:
+ * What `send` did with a message: `queued` waits (see `waitsFor`); `held_elsewhere`:
  * another program runs the session, nothing was written, and a take-over must stop that process
  * first (design §13.2).
  */
 export type SendOutcome = "sent" | "queued" | { held_elsewhere: HeldElsewhere };
-/**
- * What `send` did with a supervisor message, which goes only to a process the runner runs:
- * `not_running` when none runs the session, or the one that does is closing; nothing was written.
- */
-export type SupervisorSendOutcome = SendOutcome | "not_running";
 
 export type RunnerRequest =
   | { kind: "permission"; tool: string; input: unknown }
@@ -68,8 +63,6 @@ export type RunnerEvent =
       pid: number;
     }
   | { type: "message"; sessionId: string; message: Record<string, unknown> }
-  /** A supervisor message was written to the session's process, so its channel shows it as the supervisor's. */
-  | { type: "delivered"; sessionId: string; text: string; origin: "supervisor" }
   | { type: "request"; sessionId: string; requestId: string; request: RunnerRequest }
   | { type: "request_closed"; sessionId: string; requestId: string; answer: RunnerAnswer | null }
   | { type: "queued"; sessionId: string }
@@ -417,53 +410,17 @@ export class SessionRunner {
 
   /**
    * Sends a message: the next turn of a running process, or a resume in the session's folder.
-   * "queued" when every process is mid-turn at the cap; it is written once one frees.
-   * `held_elsewhere` when another program, a terminal or `claude --bg`, runs the session: nothing
-   * is written; from the web app, which can't ask the owner to take it over, that is the
-   * `busy_elsewhere` error instead. A supervisor message goes only to a running process, unless
-   * `resume` is set: then it reaches the session as a typed message would, resuming it when no
-   * process runs it (supervisor design, Owner's questions and decisions).
+   * "queued" when it waits: for a free process at the cap, a restart for a new setting, or a rename
+   * (`waitsFor` says which). `held_elsewhere` when another program, a terminal or `claude --bg`,
+   * runs the session: nothing is written; from the web app, which can't ask the owner to take it
+   * over, that is the `busy_elsewhere` error instead.
    */
-  send(
-    sessionId: string,
-    content: UserContent,
-    origin: "supervisor",
-    options?: SessionOptions & { dir?: string; fromQueue?: boolean; resume?: boolean },
-  ): Promise<SupervisorSendOutcome>;
-  send(
-    sessionId: string,
-    content: UserContent,
-    origin: "web" | "chat",
-    options?: SessionOptions & { dir?: string; fromQueue?: boolean },
-  ): Promise<SendOutcome>;
-  send(
-    sessionId: string,
-    content: UserContent,
-    origin: Origin,
-    options?: SessionOptions & { dir?: string; fromQueue?: boolean; resume?: boolean },
-  ): Promise<SupervisorSendOutcome>;
   async send(
     sessionId: string,
     content: UserContent,
     origin: Origin,
-    options: SessionOptions & { dir?: string; fromQueue?: boolean; resume?: boolean } = {},
-  ): Promise<SupervisorSendOutcome> {
-    if (origin !== "supervisor") return this.sendTyped(sessionId, content, origin, options);
-    if (options.resume !== true) return this.sendSupervisor(sessionId, content);
-    // sendTyped reaches the session however it can, resuming it, so `resume` needs no handling there.
-    const outcome = await this.sendTyped(sessionId, content, origin, options);
-    if (outcome === "sent" || outcome === "queued")
-      this.emit({ type: "delivered", sessionId, text: textOf(content), origin: "supervisor" });
-    return outcome;
-  }
-
-  /** A message that reaches the session however it can: the running process, or a resume. */
-  private async sendTyped(
-    sessionId: string,
-    content: UserContent,
-    origin: Origin,
-    options: SessionOptions & { dir?: string; fromQueue?: boolean },
-  ): Promise<SupervisorSendOutcome> {
+    options: SessionOptions & { dir?: string; fromQueue?: boolean } = {},
+  ): Promise<SendOutcome> {
     const fromQueue = options.fromQueue === true;
     this.recordOptions(sessionId, options);
     const running = this.entries.get(sessionId);
@@ -517,28 +474,6 @@ export class SessionRunner {
     return "sent";
   }
 
-  /**
-   * A supervisor message (supervisor design, Movement checks): written only to a process the
-   * runner runs and isn't closing, as its next turn; it never starts or resumes a process, and
-   * never waits for a free one. `held_elsewhere` when another program holds the session after all.
-   */
-  private async sendSupervisor(
-    sessionId: string,
-    content: UserContent,
-  ): Promise<SupervisorSendOutcome> {
-    const running = this.entries.get(sessionId);
-    if (running === undefined || running.closeAfterTurn || running.command !== null)
-      return "not_running";
-    if (running.state.phase === "idle" && this.now() - running.state.since > RECHECK_IDLE_MS) {
-      const other = await this.otherProcess(sessionId, running.process.pid);
-      if (other !== null) return held(sessionId, other, "supervisor");
-    }
-    if (this.entries.get(sessionId) !== running) return "not_running";
-    this.write(running, content, "supervisor");
-    this.emit({ type: "delivered", sessionId, text: textOf(content), origin: "supervisor" });
-    return "sent";
-  }
-
   /** A failure found after the caller had its answer, reported as an exit that started nothing. */
   private reportFailure(sessionId: string, error: RunnerError): void {
     this.emit({
@@ -570,6 +505,63 @@ export class SessionRunner {
     const own = this.entries.get(sessionId);
     if (own !== undefined && own.state.phase === "idle" && own.command === null) this.close(own);
     return other;
+  }
+
+  /**
+   * The take-over step the owner's messages and the supervisor's share (GH-59-D5): another program's
+   * process for the session is stopped when it is idle (CC-39). `free`: none runs it; `taken_over`:
+   * it was stopped; `mid_turn`: it runs a turn and is left alone, for the caller to ask or go around
+   * it. A stop that fails throws `takeover_failed`.
+   */
+  async takeOverIdle(
+    sessionId: string,
+  ): Promise<"free" | "taken_over" | { mid_turn: HeldElsewhere }> {
+    const other = await this.otherProcess(sessionId, this.entries.get(sessionId)?.process.pid);
+    if (other === null) return "free";
+    if (other.busy) return { mid_turn: heldOf(other) };
+    await this.takeOver(sessionId);
+    return "taken_over";
+  }
+
+  /**
+   * Starts the session's process with no message, for a message between sessions to reach it
+   * (SV-R66), and calls `opened` once it runs: at once, or `queued` while every place under the cap
+   * is mid-turn, once one frees. A process already running counts as opened.
+   */
+  resumeIdle(sessionId: string, opened: () => void): "resumed" | "queued" {
+    if (this.entries.has(sessionId)) {
+      opened();
+      return "resumed";
+    }
+    const dir = this.config.cwdOf(sessionId);
+    if (dir === null || !this.config.folderExists(dir))
+      throw runnerError("folder_missing", `the folder of session ${sessionId} is gone`);
+    const start = () => {
+      if (!this.entries.has(sessionId)) {
+        const entry = this.spawn(sessionId, dir, {}, "supervisor", { resumeId: sessionId });
+        // Idle, so the turn the message starts on its own shows as one (see `spawn`).
+        entry.state = { ...entry.state, phase: "idle" };
+        this.closeWhenQuiet(entry);
+      }
+      opened();
+    };
+    if (this.hasCapacity()) {
+      start();
+      return "resumed";
+    }
+    void this.whenCapacity(sessionId).then(start);
+    return "queued";
+  }
+
+  /**
+   * Why a message `send` answered "queued" for waits (CC-40), in the order `send` checks: the process
+   * closes at its turn's end for a new setting, a rename runs in it, or every place is mid-turn.
+   */
+  waitsFor(sessionId: string): "restart" | "rename" | "slot" {
+    const running = this.entries.get(sessionId);
+    if (running?.closeAfterTurn === true) return "restart";
+    if (running !== undefined && running.command !== null) return "rename";
+    return "slot";
   }
 
   /**
@@ -1083,19 +1075,23 @@ export class SessionRunner {
       this.close(entry);
       // The resume carries the new settings; messages held for it go in as its turns.
       for (const held of entry.held.splice(0))
-        void this.sendTyped(entry.sessionId, held.content, held.origin, { fromQueue: true }).catch(
+        void this.send(entry.sessionId, held.content, held.origin, { fromQueue: true }).catch(
           () => {},
         );
       return;
     }
-    // A quiet process is closed; the next message resumes it.
+    this.closeWhenQuiet(entry);
+    this.drainWaiting();
+  }
+
+  /** A quiet process is closed; the next message resumes it. */
+  private closeWhenQuiet(entry: Entry): void {
     const idleMs =
       entry.converse === undefined
         ? this.config.idleEndHours * 3_600_000
         : entry.converse.idleEndMinutes * 60_000;
     entry.idleTimer = setTimeout(() => this.close(entry), idleMs);
     entry.idleTimer.unref?.();
-    this.drainWaiting();
   }
 
   private onExit(
@@ -1144,7 +1140,7 @@ export class SessionRunner {
     // Messages held behind a command that never ended go to a resumed process, as after a close.
     if (command !== null && !stopping)
       for (const held of entry.held.splice(0))
-        void this.sendTyped(entry.sessionId, held.content, held.origin, { fromQueue: true }).catch(
+        void this.send(entry.sessionId, held.content, held.origin, { fromQueue: true }).catch(
           () => {},
         );
     // A rename that waited for this process resumes the session now.
@@ -1158,8 +1154,7 @@ export class SessionRunner {
     while (this.waiting.length > 0 && this.hasCapacity()) {
       const next = this.waiting.shift();
       if (next === undefined) return;
-      // A held supervisor message was already reported as delivered, and reaches the session as typed.
-      this.sendTyped(next.sessionId, next.content, next.origin, {
+      this.send(next.sessionId, next.content, next.origin, {
         ...next.options,
         fromQueue: true,
       }).then(
@@ -1204,11 +1199,16 @@ export const isRunnerError = (value: unknown): value is RunnerError =>
  * has no take-over question, the `busy_elsewhere` error it already shows (design §13.2).
  */
 const held = (sessionId: string, other: RunningAgent, origin: Origin): SendOutcome => {
-  const where = other.kind === "background" ? "background" : "terminal";
   if (origin === "web")
     throw runnerError(
       "busy_elsewhere",
-      `session ${sessionId} is open in ${where === "background" ? "the background" : "a terminal"}`,
+      `session ${sessionId} is open in ${other.kind === "background" ? "the background" : "a terminal"}`,
     );
-  return { held_elsewhere: { where, pid: other.pid, shortId: other.shortId } };
+  return { held_elsewhere: heldOf(other) };
 };
+
+const heldOf = (other: RunningAgent): HeldElsewhere => ({
+  where: other.kind === "background" ? "background" : "terminal",
+  pid: other.pid,
+  shortId: other.shortId,
+});

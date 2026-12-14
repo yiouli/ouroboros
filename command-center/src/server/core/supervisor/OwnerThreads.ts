@@ -9,6 +9,7 @@ import {
   type WorkCard,
 } from "@pixie/command-center-relay";
 import type { MirrorEntry } from "../chat/threads/transcriptEntries.ts";
+import type { SendOutcome } from "../runner/SessionRunner.ts";
 import type { Route, RouteInput, WriterWork } from "./ai.ts";
 import type { CheckNotice } from "./Checks.ts";
 import { errorText, isWorkKey, lastActive, localTime } from "./common.ts";
@@ -61,6 +62,44 @@ const whyNot = (outcome: Exclude<Delivery, "sent" | "queued">): string =>
       ? outcome.failed
       : outcome.held_elsewhere;
 
+/** Why the owner's words wait for the session, as the thread says it (CC-40). */
+const WAITS = {
+  slot: "every place for a running session is taken, so it starts when one frees.",
+  restart: "it restarts with its new settings when its turn ends, and takes your words then.",
+  rename: "it is being renamed, and takes your words once that's done.",
+} as const;
+
+/**
+ * The owner's words typed into the session, the way a dive's message goes, never as a message
+ * between sessions (CC-41): a session another process runs idle is taken over first (CC-39), one
+ * mid-turn there is left running.
+ */
+const typeIn = async (
+  runner: NonNullable<OwnerThreadsDeps["runner"]>,
+  sessionId: string,
+  text: string,
+): Promise<"sent" | "queued" | { not: string }> => {
+  try {
+    const first = await runner.send(sessionId, text, "chat");
+    if (typeof first !== "object") return first;
+    const runs = first.held_elsewhere.where === "terminal" ? "terminal" : "background session";
+    try {
+      if (typeof (await runner.takeOverIdle(sessionId)) === "object")
+        return {
+          not: `it is mid-turn in a ${runs}, outside the command center; dive in to stop it and send them, or reply again once its turn ends`,
+        };
+    } catch (error) {
+      return { not: `the command center couldn't take it over from its ${runs}: ${errorText(error)}` };
+    }
+    const again = await runner.send(sessionId, text, "chat");
+    return typeof again === "object"
+      ? { not: `it runs in a ${runs}, outside the command center` }
+      : again;
+  } catch (error) {
+    return { not: errorText(error) };
+  }
+};
+
 /** What the command center posts in a build's thread before the supervisor answers a reply the router sent it. */
 export const FROM_BUILD =
   "I'm answering this myself, not the build's session, because it asks about more than that session knows.";
@@ -106,11 +145,20 @@ export type OwnerThreadsDeps = {
     stop: (sessionId: string) => void;
   };
   /** The runner, which takes the owner's words to a session as typed input, resuming it when no process runs it. */
-  runner?: DeliverDeps["runner"] & { inTurn: (sessionId: string) => boolean };
+  runner?: DeliverDeps["runner"] & {
+    inTurn: (sessionId: string) => boolean;
+    /** The runner's typed send, which resumes a session no process runs. */
+    send: (sessionId: string, text: string, origin: "chat") => Promise<SendOutcome>;
+    /** Ends the process another program, such as a terminal, runs the session in (SV-R26). */
+    takeOver: (sessionId: string) => Promise<void>;
+    waitsFor: (sessionId: string) => "restart" | "rename" | "slot";
+  };
   /** Records the owner's words delivered to a session, so its dive shows them as the owner's. */
   recordDelivery?: (sessionId: string, text: string) => void;
   /** Sends text to a session another program runs, such as a terminal, as a message between Claude Code sessions. */
   peers: DeliverDeps["peers"];
+  /** Records a supervisor message that reached a session, so its dive shows it as the supervisor's. */
+  delivered: DeliverDeps["delivered"];
   /**
    * The owner's words for a session with an open request (GH-1017): an open question takes them as
    * its answer, an open permission is denied.
@@ -447,7 +495,7 @@ export class OwnerThreads {
       thread: root,
     });
     const outcome = await deliver(
-      { runner, peers: this.deps.peers, log: this.deps.log },
+      { runner, peers: this.deps.peers, delivered: this.deps.delivered, log: this.deps.log },
       session.id,
       text,
       true,
@@ -855,13 +903,7 @@ export class OwnerThreads {
             thread: root,
           })
         : null;
-    const outcome = await deliver(
-      { runner, peers: this.deps.peers, log: this.deps.log },
-      sessionId,
-      text,
-      true,
-      "chat",
-    );
+    const outcome = await typeIn(runner, sessionId, text);
     const reached = outcome === "sent" || outcome === "queued";
     if (reached) this.deps.recordDelivery?.(sessionId, text);
     if (check !== null) {
@@ -874,8 +916,8 @@ export class OwnerThreads {
         ? `Delivered to the session working on ${name}. It's mid-turn, so it takes your message when its current turn ends.`
         : `Delivered to the session working on ${name}.`;
     else if (outcome === "queued")
-      line = `Queued for the session working on ${name}: every place for a running session is taken, so it starts when one frees.`;
-    else line = `I couldn't pass it on to the session working on ${name}: ${whyNot(outcome)}.`;
+      line = `Queued for the session working on ${name}: ${WAITS[runner.waitsFor(sessionId)]}`;
+    else line = `I couldn't pass it on to the session working on ${name}: ${outcome.not}.`;
     await this.post(line, root);
     return reached;
   }

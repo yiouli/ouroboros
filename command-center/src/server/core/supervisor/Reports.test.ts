@@ -1190,6 +1190,7 @@ describe("the live work overview (GH-1116)", () => {
       log: (m) => logged.push(m),
       overview: () => reports.overview(),
       peers: () => Promise.resolve(null),
+      delivered: () => {},
     });
     return { reports, owner };
   };

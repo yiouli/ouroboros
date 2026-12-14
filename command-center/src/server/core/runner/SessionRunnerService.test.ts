@@ -260,44 +260,6 @@ describe("SessionRunner", () => {
     });
   });
 
-  it("writes a supervisor message only to a process it runs, reporting the delivery, and never starts one (supervisor design, Movement checks)", async () => {
-    const { runner, spawned, events } = makeRunner();
-    expect(await runner.send(S1, "check", "supervisor")).toBe("not_running");
-    expect(spawned).toHaveLength(0);
-    expect(runner.state(S1)).toBeNull();
-    await runner.send(S1, "work", "chat");
-    expect(await runner.send(S1, "From the command center's supervisor", "supervisor")).toBe(
-      "sent",
-    );
-    expect(spawned).toHaveLength(1);
-    expect(spawned[0]?.written).toEqual(["work", "From the command center's supervisor"]);
-    expect(events).toContainEqual({
-      type: "delivered",
-      sessionId: S1,
-      text: "From the command center's supervisor",
-      origin: "supervisor",
-    });
-    expect(events.filter((e) => e.type === "delivered")).toHaveLength(1);
-  });
-
-  it("resumes a session no process runs for a supervisor message with resume, as for a typed message, reporting the delivery (supervisor design, Owner's questions and decisions)", async () => {
-    const { runner, spawned, events } = makeRunner();
-    const text = "From the command center's supervisor, passing on the owner's words: go with B";
-    expect(await runner.send(S1, text, "supervisor", { resume: true })).toBe("sent");
-    expect(spawned).toHaveLength(1);
-    expect(spawned[0]?.args).toEqual(expect.arrayContaining(["--resume", S1]));
-    expect(spawned[0]?.written).toEqual([text]);
-    expect(events).toContainEqual({ type: "delivered", sessionId: S1, text, origin: "supervisor" });
-    expect(runner.state(S1)?.origin).toBe("supervisor");
-    // A terminal holds another session: nothing is written and nothing starts.
-    const held = makeRunner({ listAgents: () => Promise.resolve([terminal(S2, false)]) });
-    expect(await held.runner.send(S2, text, "supervisor", { resume: true })).toEqual({
-      held_elsewhere: { where: "terminal", pid: 4242, shortId: "22222222" },
-    });
-    expect(held.spawned).toHaveLength(0);
-    expect(held.events.some((e) => e.type === "delivered")).toBe(false);
-  });
-
   it("at the cap closes the process idle longest, and queues only when every process is mid-turn", async () => {
     let clock = 0;
     const { runner, spawned, events } = makeRunner({ maxRunning: 2, now: () => clock });
@@ -1128,6 +1090,86 @@ describe("SessionRunner: taking over a session another process holds (GH-717)", 
     await tick();
     expect(spawned[0]?.killed).toBe(false);
     expect(runner.state(S1)?.phase).toBe("idle");
+  });
+});
+
+describe("SessionRunner: the shared take-over step and an idle resume (GH-59)", () => {
+  it("stops an idle other process, leaves a mid-turn one running, and answers free when none runs it", async () => {
+    let listed: RunningAgent[] = [terminal(S1, false)];
+    const signals: [number, string][] = [];
+    const { runner } = makeRunner({
+      listAgents: () => Promise.resolve(listed),
+      signal: (pid, sig) => {
+        signals.push([pid, sig]);
+        listed = [];
+      },
+    });
+    expect(await runner.takeOverIdle(S1)).toBe("taken_over");
+    expect(signals).toEqual([[4242, "SIGTERM"]]);
+    listed = [terminal(S1, true)];
+    expect(await runner.takeOverIdle(S1)).toEqual({
+      mid_turn: { where: "terminal", pid: 4242, shortId: "11111111" },
+    });
+    expect(signals).toHaveLength(1);
+    listed = [];
+    expect(await runner.takeOverIdle(S1)).toBe("free");
+  });
+
+  it("resumes a session with no message, idle, and notices the turn a message between sessions starts there", async () => {
+    const { runner, spawned, events } = makeRunner();
+    const opened: string[] = [];
+    expect(runner.resumeIdle(S1, () => opened.push(S1))).toBe("resumed");
+    expect(opened).toEqual([S1]);
+    expect(spawned[0]?.args).toEqual(expect.arrayContaining(["--resume", S1]));
+    expect(spawned[0]?.written).toEqual([]);
+    expect(runner.state(S1)?.phase).toBe("idle");
+    // Already running: opened at once, nothing more started.
+    expect(runner.resumeIdle(S1, () => opened.push("again"))).toBe("resumed");
+    expect(opened).toEqual([S1, "again"]);
+    expect(spawned).toHaveLength(1);
+    await Promise.resolve();
+    spawned[0]?.emit("message", { type: "assistant", message: { role: "assistant", content: [] } });
+    expect(runner.state(S1)?.phase).toBe("turn");
+    spawned[0]?.result();
+    expect(runner.state(S1)?.phase).toBe("idle");
+    expect(events.filter((e) => e.type === "turn_started" || e.type === "turn_ended")).toHaveLength(
+      2,
+    );
+  });
+
+  it("waits for a free place at the cap before an idle resume, and refuses a folder that is gone", async () => {
+    const { runner, spawned } = makeRunner({ maxRunning: 1 });
+    await runner.send(S2, "busy", "chat");
+    const opened: string[] = [];
+    expect(runner.resumeIdle(S1, () => opened.push(S1))).toBe("queued");
+    expect(opened).toEqual([]);
+    spawned[0]?.result();
+    await wait(0);
+    expect(opened).toEqual([S1]);
+    expect(spawned[1]?.args).toEqual(expect.arrayContaining(["--resume", S1]));
+    expect(spawned[1]?.written).toEqual([]);
+    const gone = makeRunner({ folderExists: () => false });
+    expect(() => gone.runner.resumeIdle(S1, () => {})).toThrow(
+      expect.objectContaining({ kind: "folder_missing" }),
+    );
+  });
+
+  it("says why a queued message waits: a restart for a new setting, a rename, or every place mid-turn (CC-40)", async () => {
+    const { runner, spawned } = makeRunner({ maxRunning: 1 });
+    expect(runner.waitsFor(S1)).toBe("slot");
+    await runner.send(S1, "work", "chat");
+    runner.setSettings(S1, { effort: "high" });
+    expect(await runner.send(S1, "more", "chat")).toBe("queued");
+    expect(runner.waitsFor(S1)).toBe("restart");
+    spawned[0]?.result();
+    await wait(0);
+    const renamed = makeRunner();
+    await renamed.runner.send(S1, "work", "chat");
+    renamed.spawned[0]?.result();
+    void renamed.runner.rename(S1, "new name");
+    await wait(0);
+    expect(await renamed.runner.send(S1, "after", "chat")).toBe("queued");
+    expect(renamed.runner.waitsFor(S1)).toBe("rename");
   });
 });
 

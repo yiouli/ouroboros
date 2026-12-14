@@ -1,31 +1,27 @@
-import type { Origin, SupervisorSendOutcome } from "../runner/SessionRunner.ts";
+import type { HeldElsewhere, RunState } from "../runner/SessionRunner.ts";
 import { errorText } from "./common.ts";
 
 export type DeliverDeps = {
-  /**
-   * The runner's send. A supervisor message without `resume` goes only to a process it runs, never
-   * starting one; with `resume`, and an owner's message always, it goes as a message typed in the
-   * session's channel, resuming a session no process runs.
-   */
   runner: {
-    send: (
+    state: (sessionId: string) => RunState | null;
+    /** The take-over step the owner's messages share (GH-59-D5): stops another program's idle process. */
+    takeOverIdle: (
       sessionId: string,
-      text: string,
-      origin: Origin,
-      options?: { resume?: boolean },
-    ) => Promise<SupervisorSendOutcome>;
-    /** Ends the process another program, such as a terminal, runs the session in (SV-R26). */
-    takeOver: (sessionId: string) => Promise<void>;
+    ) => Promise<"free" | "taken_over" | { mid_turn: HeldElsewhere }>;
+    /** Starts the session's process with no message, calling `opened` once it runs. */
+    resumeIdle: (sessionId: string, opened: () => void) => "resumed" | "queued";
   };
-  /** Sends text to a session another program runs as a message between Claude Code sessions: null once sent, else why not. */
+  /** Sends text to a live session as a message between Claude Code sessions: null once sent, else why not. */
   peers: (sessionId: string, text: string) => Promise<string | null>;
+  /** Records a message that reached the session, so its dive shows it as the supervisor's. */
+  delivered: (sessionId: string, text: string) => void;
   log: (msg: string) => void;
 };
 
 /**
- * What became of a supervisor message: `sent` or `queued` reached the session or waits for a free
- * place; `not_running` found no process to write to without `resume`; `held_elsewhere` and `failed`
- * didn't reach it, with why.
+ * What became of a supervisor message: `sent` reached the session; `queued` goes once a place
+ * frees for its resume; `not_running` found no process and wasn't asked to resume one;
+ * `held_elsewhere` and `failed` didn't reach it, with why.
  */
 export type Delivery =
   | "sent"
@@ -35,39 +31,60 @@ export type Delivery =
   | { failed: string };
 
 /**
- * The one way a supervisor message, or the owner's words with the `chat` origin, reaches a working
- * session (SV-R66): the runner's process; a message between sessions when another program runs it
- * (SV-R53); with `resume`, a session no process runs is resumed (SV-R55), and one whose other
- * program the message didn't reach is taken over and sent again (SV-R26).
+ * The one way a supervisor message reaches a working session (SV-R66): always as a message between
+ * Claude Code sessions. A session another program runs idle is taken over and resumed first
+ * (SV-R26); one mid-turn there gets the message where it runs, nothing stopped (GH-59-D6); one
+ * nothing runs is resumed only with `resume` (SV-R55).
  */
 export const deliver = async (
   deps: DeliverDeps,
   sessionId: string,
   text: string,
   resume: boolean,
-  origin: "supervisor" | "chat" = "supervisor",
 ): Promise<Delivery> => {
-  const send = () =>
-    deps.runner.send(sessionId, text, origin, ...(resume ? [{ resume: true }] : []));
+  const send = async (): Promise<string | null> => {
+    const why = await deps.peers(sessionId, text);
+    if (why === null) deps.delivered(sessionId, text);
+    return why;
+  };
   try {
-    const outcome = await send();
-    if (typeof outcome !== "object") return outcome;
-    const runs = outcome.held_elsewhere.where === "terminal" ? "terminal" : "background session";
-    const peerWhy = await deps.peers(sessionId, text);
-    if (peerWhy === null) return "sent";
-    deps.log(`[Supervisor] message for session ${sessionId} not sent between sessions: ${peerWhy}`);
-    if (!resume) return { held_elsewhere: `it runs in a ${runs}, outside the command center` };
+    let step;
     try {
-      await deps.runner.takeOver(sessionId);
+      step = await deps.runner.takeOverIdle(sessionId);
     } catch (error) {
       return {
-        held_elsewhere: `the command center couldn't take it over from its ${runs}: ${errorText(error)}`,
+        held_elsewhere: `the command center couldn't take it over from the process that runs it: ${errorText(error)}`,
       };
     }
-    const again = await send();
-    return typeof again === "object"
-      ? { held_elsewhere: `it runs in a ${runs}, outside the command center` }
-      : again;
+    if (typeof step === "object") {
+      const runs = step.mid_turn.where === "terminal" ? "terminal" : "background session";
+      const why = await send();
+      return why === null
+        ? "sent"
+        : { held_elsewhere: `it is mid-turn in a ${runs}, and the message to it failed: ${why}` };
+    }
+    if (deps.runner.state(sessionId) === null) {
+      if (step === "free" && !resume) return "not_running";
+      let waited = false;
+      const sendWhenOpen = () => {
+        if (!waited) return;
+        void send().then(
+          (why) => {
+            if (why !== null)
+              deps.log(`[Supervisor] queued message for session ${sessionId} not sent: ${why}`);
+          },
+          (error: unknown) =>
+            deps.log(
+              `[Supervisor] queued message for session ${sessionId} not sent: ${errorText(error)}`,
+            ),
+        );
+      };
+      // At once, `opened` runs before this returns, and the message goes below instead.
+      waited = deps.runner.resumeIdle(sessionId, sendWhenOpen) === "queued";
+      if (waited) return "queued";
+    }
+    const why = await send();
+    return why === null ? "sent" : { failed: `the message between sessions failed: ${why}` };
   } catch (error) {
     return { failed: errorText(error) };
   }

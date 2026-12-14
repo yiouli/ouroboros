@@ -5,7 +5,7 @@ import type { IncomingMessage, Overview, WorkCard } from "@pixie/command-center-
 import { FakeMessenger } from "@pixie/command-center-relay/testing";
 import { describe, expect, it } from "vitest";
 import type { MirrorEntry } from "../chat/threads/transcriptEntries.ts";
-import type { SupervisorSendOutcome } from "../runner/SessionRunner.ts";
+import type { SendOutcome } from "../runner/SessionRunner.ts";
 import type { Route, RouteInput, WriterInput, WriterOutput } from "./ai.ts";
 import { pieces, type SupervisorEvent } from "./events.ts";
 import {
@@ -78,10 +78,10 @@ const snap = (sessions: SessionFacts[], works: WorkFacts[]): Snapshot => ({
 
 type Options = {
   write?: (input: WriterInput) => WriterOutput | null;
-  send?: (
-    sessionId: string,
-    text: string,
-  ) => SupervisorSendOutcome | Promise<SupervisorSendOutcome>;
+  /** What the runner's typed send answers. */
+  send?: (sessionId: string, text: string) => SendOutcome | Promise<SendOutcome>;
+  /** What another program's process for the session is doing, for the take-over step. */
+  other?: "idle" | "mid_turn";
   inTurn?: boolean;
   snapshot?: Snapshot;
   entries?: Record<string, MirrorEntry[]>;
@@ -90,7 +90,7 @@ type Options = {
   enabled?: { on: boolean };
   /** What Abandon's `ob work abandon` does; it records the call either way. */
   abandon?: () => Promise<void>;
-  /** What the runner's take-over does; it records the call either way. */
+  /** What the runner's take-over, and the shared take-over step's stop, does; it records the call either way. */
   takeOver?: () => Promise<void>;
   /** What a reply typed under a session's open request does to it (GH-1017). */
   typed?: "answered" | "denied" | "none";
@@ -118,7 +118,7 @@ const setup = (o: Options = {}) => {
   db.saveSnapshot(snapshot, () => T0);
   const logged: string[] = [];
   const toAgent: { sessionId: string; text: string; first: boolean }[] = [];
-  const sent: { sessionId: string; text: string; origin: string; options: unknown }[] = [];
+  const sent: { sessionId: string; text: string; origin: string }[] = [];
   /** The owner's words recorded for each session's dive. */
   const deliveries: { sessionId: string; text: string }[] = [];
   const abandoned: { dir: string; workId: string }[] = [];
@@ -181,8 +181,8 @@ const setup = (o: Options = {}) => {
           },
         }),
     runner: {
-      send: async (sessionId, text, origin, options) => {
-        sent.push({ sessionId, text, origin, options });
+      send: async (sessionId, text, origin) => {
+        sent.push({ sessionId, text, origin });
         return o.send ? o.send(sessionId, text) : "sent";
       },
       inTurn: () => o.inTurn ?? false,
@@ -190,11 +190,26 @@ const setup = (o: Options = {}) => {
         tookOver.push(sessionId);
         await o.takeOver?.();
       },
+      takeOverIdle: async (sessionId) => {
+        if (o.other === "mid_turn")
+          return { mid_turn: { where: "terminal", pid: 688642, shortId: "s1" } };
+        if (o.other !== "idle") return "free";
+        tookOver.push(sessionId);
+        await o.takeOver?.();
+        return "taken_over";
+      },
+      state: () => ({ phase: "idle", origin: "chat", since: T0, startedAt: T0 }),
+      resumeIdle: (_sessionId, opened) => {
+        opened();
+        return "resumed";
+      },
+      waitsFor: () => "slot",
     },
     peers: (sessionId, text) => {
       toPeer.push({ sessionId, text });
       return Promise.resolve(o.peers ?? null);
     },
+    delivered: () => {},
     entries: (sessionId) => o.entries?.[sessionId] ?? [],
     answerChanged: (key) => {
       const blockers = pieces(db.loadSnapshot() ?? snapshot).get(key)?.work?.blockers ?? [];
@@ -625,7 +640,7 @@ describe("OwnerThreads: the owner's words reach the session unchanged (owner-rep
     const root = await reportThread(w);
     await passOn(w, "Only under needs you.", root);
     expect(w.sent).toEqual([
-      { sessionId: "s1", text: "Only under needs you.", origin: "chat", options: { resume: true } },
+      { sessionId: "s1", text: "Only under needs you.", origin: "chat" },
     ]);
     expect(w.deliveries).toEqual([{ sessionId: "s1", text: "Only under needs you." }]);
     expect(replies(w.messenger)).toEqual([[root, expect.stringMatching(/delivered/i)]]);
@@ -655,20 +670,7 @@ describe("OwnerThreads: the owner's words reach the session unchanged (owner-rep
   const decisionCheck = (w: World) =>
     w.db.checksOf("s1").find((c) => c.reason === "owner_decision");
 
-  it("messages a session only a work record lists, held by a live terminal, with the same words, and waits for its answer (SV-R53)", async () => {
-    const w = setup({
-      snapshot: snap([session({ origin: "work_record", process: "elsewhere" })], [work()]),
-      send: () => terminal,
-    });
-    const root = await reportThread(w);
-    await passOn(w, "Merge", root);
-    expect(w.toPeer).toEqual([{ sessionId: "s1", text: "Merge" }]);
-    expect(decisionCheck(w)?.thread).toBe(root);
-    expect(decisionCheck(w)?.text).toBe("Merge");
-    expect(replies(w.messenger)).toEqual([[root, "Delivered to the session working on GH-717."]]);
-  });
-
-  it("takes a session over when the message between sessions fails, and delivers the words (SV-R26)", async () => {
+  it("takes over a session only a work record lists that an idle terminal holds, and types the words in, never between sessions (CC-39, CC-41)", async () => {
     let held = true;
     const w = setup({
       snapshot: snap([session({ origin: "work_record", process: "elsewhere" })], [work()]),
@@ -677,20 +679,40 @@ describe("OwnerThreads: the owner's words reach the session unchanged (owner-rep
         held = false;
         return terminal;
       },
-      peers: "no live Claude Code session to message",
+      other: "idle",
     });
-    await passOn(w, "Merge");
+    const root = await reportThread(w);
+    await passOn(w, "Merge", root);
     expect(w.tookOver).toEqual(["s1"]);
-    expect(w.sent).toHaveLength(2);
-    expect(decisionCheck(w)).toBeDefined();
-    expect(replies(w.messenger)[0]?.[1]).toBe("Delivered to the session working on GH-717.");
+    expect(w.toPeer).toEqual([]);
+    expect(w.sent.map((m) => [m.text, m.origin])).toEqual([
+      ["Merge", "chat"],
+      ["Merge", "chat"],
+    ]);
+    expect(decisionCheck(w)?.thread).toBe(root);
+    expect(replies(w.messenger)).toEqual([[root, "Delivered to the session working on GH-717."]]);
   });
 
-  it("says plainly why, and keeps no check, when the take-over fails too", async () => {
+  it("leaves a session mid-turn in a terminal running, and says the words didn't go and why (CC-30, CC-41)", async () => {
     const w = setup({
       snapshot: snap([session({ process: "elsewhere" })], [work()]),
       send: () => terminal,
-      peers: "no live Claude Code session to message",
+      other: "mid_turn",
+    });
+    await passOn(w, "go with B");
+    expect(w.tookOver).toEqual([]);
+    expect(w.toPeer).toEqual([]);
+    expect(decisionCheck(w)).toBeUndefined();
+    expect(replies(w.messenger)[0]?.[1]).toBe(
+      "I couldn't pass it on to the session working on GH-717: it is mid-turn in a terminal, outside the command center; dive in to stop it and send them, or reply again once its turn ends.",
+    );
+  });
+
+  it("says plainly why, and keeps no check, when the take-over fails", async () => {
+    const w = setup({
+      snapshot: snap([session({ process: "elsewhere" })], [work()]),
+      send: () => terminal,
+      other: "idle",
       takeOver: () =>
         Promise.reject(new Error("the session's terminal was still running after 15 seconds")),
     });
@@ -756,7 +778,7 @@ describe("OwnerThreads: the owner's answer to a blocker (owner-replies design)",
   it("opens the blocker again everywhere when the words don't reach the session", async () => {
     const w = setup({
       snapshot: snap([session()], [work({ blockers: [first] })]),
-      send: () => "not_running",
+      send: () => Promise.reject({ kind: "resume_failed", detail: "No conversation found" }),
     });
     await passOn(w, "Use the staging database", tsAt(T0), first.opened_at);
     expect(w.answered).toEqual([
@@ -865,17 +887,16 @@ describe("OwnerThreads: where the owner's message goes (owner-replies design, Ro
 });
 
 describe("OwnerThreads: the supervisor agent's own question to a session", () => {
-  it("sends it as the supervisor's, never as the owner's words, and waits for the answer in the thread", async () => {
+  it("sends it as the supervisor's message between sessions, never as the owner's typed words, and waits for the answer in the thread (SV-R66)", async () => {
     const w = setup();
     const found = w.owner.pieceOf("GH-717");
     if (found === null) throw new Error("no GH-717 in the snapshot");
     expect(await w.owner.askSession("Why SQLite?", "root-1", found.piece)).toBe(true);
-    expect(w.sent).toEqual([
+    expect(w.sent).toEqual([]);
+    expect(w.toPeer).toEqual([
       {
         sessionId: "s1",
         text: `${SUPERVISOR_ASKS}:\n\nWhy SQLite?\n\nAnswer in one short paragraph, which the supervisor reads. Then carry on.`,
-        origin: "supervisor",
-        options: { resume: true },
       },
     ]);
     expect(w.deliveries).toEqual([]);
@@ -1009,7 +1030,7 @@ describe("OwnerThreads: a click on a blocker's option (GH-1017)", () => {
   it("settles the click with the buttons back, and lists the blocker again, when the pick can't reach the session", async () => {
     const w = setup({
       snapshot: snap([session()], [work({ blockers: [blocker] })]),
-      send: () => "not_running",
+      send: () => Promise.reject({ kind: "resume_failed", detail: "No conversation found" }),
     });
     const { root, at } = await asked(w);
     const settled = await click(w, {
@@ -1101,7 +1122,7 @@ describe("OwnerThreads: Resume and Abandon (GH-1135)", () => {
       await click(w, { person: { id: "U0OWNER" }, action: "resume", value: "work:w1", at }),
     ).toEqual(["_You resumed it._"]);
     expect(w.sent).toEqual([
-      { sessionId: "s1", text: RESUME_WORDS, origin: "chat", options: { resume: true } },
+      { sessionId: "s1", text: RESUME_WORDS, origin: "chat" },
     ]);
   });
 

@@ -25,6 +25,7 @@ const world = (result: Partial<SpawnResult>, ...files: object[]) => {
     claudeCommand: () => "claude",
     cwd: "/",
     spawn,
+    nameWaitMs: 0,
   };
   return { deps, calls };
 };
@@ -59,6 +60,13 @@ describe("sending a nudge between sessions (SV-R53)", () => {
       "no live Claude Code session to message",
     );
     expect(w.calls).toEqual([]);
+  });
+
+  it("waits for the live name of a session whose process is just starting (SV-R66)", async () => {
+    const w = world({ stdout: JSON.stringify({ result: "sent" }) });
+    setTimeout(() => writeFileSync(join(w.deps.sessionsDir, "late.json"), JSON.stringify(live)), 600);
+    expect(await sendToPeer({ ...w.deps, nameWaitMs: 5000 }, "s1", "the nudge")).toBeNull();
+    expect(w.calls[0]?.input).toBe(peerPrompt("pixie-swe-6f", "the nudge"));
   });
 
   it("says why when the send failed or timed out", async () => {

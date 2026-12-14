@@ -90,7 +90,7 @@ describe("toMirrorEntries, only what a person typed (GH-438)", () => {
       },
     );
     expect(toMirrorEntries(parseJsonl(handback))).toMatchObject([
-      { uuid: "b9745f0b-b408-4318-9137-555a5f2ac58b", kind: "other" },
+      { uuid: "b9745f0b-b408-4318-9137-555a5f2ac58b", kind: "peer" },
     ]);
   });
 
@@ -109,8 +109,13 @@ describe("toMirrorEntries, only what a person typed (GH-438)", () => {
         },
       },
     );
-    expect(toMirrorEntries(parseJsonl(peer))).toMatchObject([
-      { uuid: "5c1f6a3e-1111-4c2b-9a77-1d0f3b2e4a10", kind: "other" },
+    expect(toMirrorEntries(parseJsonl(peer))).toEqual([
+      {
+        uuid: "5c1f6a3e-1111-4c2b-9a77-1d0f3b2e4a10",
+        kind: "peer",
+        text: "Please also update the changelog.",
+        at: expect.any(Number),
+      },
     ]);
   });
 
