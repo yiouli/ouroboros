@@ -39,12 +39,38 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "The ci workflow: four jobs (unit, docker-e2e, ob, command-center) on every pull request, every push to dev and main and by hand, no changed-files skip, bundle check only toward main. Done when the pull request's run lists the four jobs with their steps run.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "ob's tests pass on the runner: fix the 9 failing ob-cli tests (access message, git identity in graph-storage, test-browser in mcp-config, the repo's group name in store). Done when the ob job's Unit tests step passes.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "The plugin harness passes on the runner: fix the skills lint's 7 problems and the z-communication-confirm-request suite's lost rules. Done when the ob job's harness step passes.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "The command center's lint and format pass: fix the 15 oxlint errors and format the 7 files. Done when the command-center job's Lint and Format steps pass.",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "Teeth: a by-hand ci run on a throwaway branch with a type error in ob-cli and a lint error in the command center fails ob at Type check and command-center at Lint, and runs the bundle check.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 5,
-    "tasks": 0
+    "tasks": 5
   },
-  "updated_at": "2026-12-14T00:56:44.477Z"
+  "updated_at": "2026-12-14T00:56:44.563Z"
 }
