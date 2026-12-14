@@ -73,7 +73,7 @@
     {
       "id": "T5",
       "title": "T-verify: rebuild bundles, run check-ob, drive the criteria in the ob service with a headless session, open the PR with Proof. Depends on all.",
-      "state": "verifying"
+      "state": "done"
     }
   ],
   "prs": [
@@ -84,5 +84,5 @@
     "criteria": 21,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:32:53.981Z"
+  "updated_at": "2026-12-14T01:32:54.154Z"
 }
