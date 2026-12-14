@@ -71,11 +71,26 @@
       "why": "Merging to main ships the plugin to every install, and it changes what /ob:build does at its design step, so it needs your yes. All five criteria passed on the branch in the hosted environment; only the merge and the check on main are left.",
       "opened_at": "2026-12-14T10:10:17.055Z",
       "cleared_at": "2026-12-14T20:47:26.564Z"
+    },
+    {
+      "id": "B2",
+      "needs": "Open https://claude.ai/artifact/SZvyt6LK7h8fPFPBjcqSdA. Say which of its eight examples the explainer should learn from, and which of the three ways to grade explanations you want.",
+      "why": "The rework of PR #81's skill, agent and eval depends on these two choices. Until you make them, I can't settle which examples the explainer learns from or what the eval's judges check. PR #81 stays unmerged meanwhile.",
+      "question": {
+        "text": "How should the eval grade a design explanation?",
+        "options": [
+          "A: comprehension test (a judge with no other context answers questions against a fixed answer key), plus a six-question yes/no checklist",
+          "B: the yes/no checklist alone",
+          "C: pairwise comparison against a gold explanation we write, judged in both orders"
+        ]
+      },
+      "opened_at": "2026-12-14T20:53:44.587Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 20,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T20:47:26.633Z"
+  "updated_at": "2026-12-14T20:53:44.587Z"
 }
