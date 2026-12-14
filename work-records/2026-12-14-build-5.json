@@ -40,7 +40,7 @@
     {
       "id": "C16",
       "text": "The nudge with the remote environment chosen: in a run-ob session of a project whose profile has heavy.place pixie, OB_REMOTE_ENV unset, the measured heavy command is refused on its first try with a message naming the remote environment and the check-/run- skills, and the same command again runs.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C17",
@@ -124,5 +124,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T08:11:50.460Z"
+  "updated_at": "2026-12-14T08:11:50.496Z"
 }
