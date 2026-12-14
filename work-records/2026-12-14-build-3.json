@@ -26,7 +26,7 @@
     {
       "id": "C3",
       "text": "CI is green on the trunk's code: on this build's PR every one of the four jobs passes, including ob's unit tests and plugin harness and the command center's lint, format, type check and tests, and a `bundles build and run standalone` step.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -89,5 +89,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T01:39:17.983Z"
+  "updated_at": "2026-12-14T01:39:18.092Z"
 }
