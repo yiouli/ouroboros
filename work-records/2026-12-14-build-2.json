@@ -7,13 +7,39 @@
   "stage": "setting_criteria",
   "requirements": "Problem: CI in yiouli/ouroboros checks only envd (packages/envd, env-spec, verify), only on pull requests into main, and skips its suites when no envd file changed. ob (ob-cli, ouroboros-engine, the plugin harness) and the command center (and its relay) have no CI at all, so their lint, type and test failures pile up unseen. That limit came from Actions minutes running short (CI-R1, GH-16-D1); the repo is now public, so standard runners cost nothing, and the owner wants CI on everything.\nUsers: the owner and the agents whose pull requests land in dev and main.\nGoals: every unit's hosted-runner checks run in GitHub Actions on every pull request (any base, drafts included), on every push to dev and main, and by hand. ob: typecheck, vitest for ob-cli and ob-engine, and the plugin harness (tests/ouroboros/run-all.sh, less what needs a real claude). Command center: lint, format, typecheck and tests for it and its relay. envd: as today, without the changed-files skip. The bundle check and docker e2e stay. The checks are green on the branch, fixing what fails today, so a red run means a new break.\nBuilds on PR #49 (dev/main release flow): this work stacks on its branch build/trunk-release-flow.\nOut of scope: evals and e2e suites that start real Claude Code sessions or need secrets (tests/ouroboros/evals.sh, e2e/, verify's hosted env, supervisor evals); changing main's required-checks ruleset (owner's setting; I will name what to add).",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "A draft pull request whose base is not main (this build's own, stacked on #49's branch) starts the ci workflow, and its run lists the jobs unit, docker-e2e, ob and command-center, each with every check step run (none skipped for lack of changed files, the bundle check aside). Verified with `gh run view` on the pull request's run.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Every job of that run passes on the pull request's final commit: `gh pr checks` lists unit, docker-e2e, ob and command-center as pass.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "Each new job catches a break: on a throwaway branch with a type error added to ob-cli and a lint error added to the command center, a by-hand ci run fails the ob job at Type check and the command-center job at Lint. Verified with `gh run view` on that run.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "The workflow runs on pushes to dev and main: its `on:` lists push to [dev, main], and after the merge into dev a push run of ci appears for dev's head commit in `gh run list --branch dev --event push`. If the owner has not merged by delivery, this second half is reported as not yet seen.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "The bundle check runs only where the bundles must be fresh: in the pull request run its step shows as skipped (base is not main), and in the by-hand run it runs.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 5,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T00:55:15.137Z"
+  "updated_at": "2026-12-14T00:55:38.249Z"
 }
