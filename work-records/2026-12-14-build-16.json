@@ -43,7 +43,7 @@
     {
       "id": "T2",
       "title": "T2 Add a step to run-command-center's drive.sh: after build 1's session got Staging and went idle, GET /api/overview/<project> lists build 1 as waiting_on_you; the whole driver ends \"run-command-center: driven\", exit 0. Then open the PR with its Proof.",
-      "state": "building"
+      "state": "done"
     }
   ],
   "prs": [
@@ -54,5 +54,5 @@
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-14T16:41:46.294Z"
+  "updated_at": "2026-12-14T16:47:16.046Z"
 }
