@@ -9477,9 +9477,9 @@ var require_lexer = __commonJS({
         }
       }
       *parseQuotedScalar() {
-        const quote = this.charAt(0);
-        let end6 = this.buffer.indexOf(quote, this.pos + 1);
-        if (quote === "'") {
+        const quote2 = this.charAt(0);
+        let end6 = this.buffer.indexOf(quote2, this.pos + 1);
+        if (quote2 === "'") {
           while (end6 !== -1 && this.buffer[end6 + 1] === "'")
             end6 = this.buffer.indexOf("'", end6 + 2);
         } else {
@@ -10806,9 +10806,9 @@ function parseSettings(raw2) {
   if (legacyProjects) warnings.push("legacy key projects: a mapping is the earlier relay's project channels; the command center reads a list");
   known(r, "", ["slack", "owners", "sessions", "updates", "projects", "machine", "web", ...LEGACY_KEYS]);
   const machine = r.machine === void 0 ? hostname().split(".")[0] : str(r.machine, "machine");
-  const slack = obj(r.slack, "slack");
-  known(slack, "slack.", ["app_token", "bot_token", "team_id", "app_name"]);
-  const appName = slack.app_name === void 0 ? defaultAppName(machine) : str(slack.app_name, "slack.app_name");
+  const slack2 = obj(r.slack, "slack");
+  known(slack2, "slack.", ["app_token", "bot_token", "team_id", "app_name"]);
+  const appName = slack2.app_name === void 0 ? defaultAppName(machine) : str(slack2.app_name, "slack.app_name");
   if (appName.length > MAX_APP_NAME) throw new ConfigError("slack.app_name", `expected at most ${MAX_APP_NAME} characters`);
   const owners = list(r.owners, "owners").map((v, i) => str(v, `owners[${i}]`));
   if (owners.length !== 1) throw new ConfigError("owners", "exactly one owner is required");
@@ -10843,7 +10843,7 @@ function parseSettings(raw2) {
   });
   return {
     config: {
-      slack: { app_token: str(slack.app_token, "slack.app_token"), bot_token: str(slack.bot_token, "slack.bot_token"), team_id: str(slack.team_id, "slack.team_id"), app_name: appName },
+      slack: { app_token: str(slack2.app_token, "slack.app_token"), bot_token: str(slack2.bot_token, "slack.bot_token"), team_id: str(slack2.team_id, "slack.team_id"), app_name: appName },
       owners,
       machine,
       web: { port },
@@ -22353,7 +22353,7 @@ var require_client_h1 = __commonJS({
       kHTTPContext,
       kClosed
     } = require_symbols();
-    var constants3 = require_constants2();
+    var constants4 = require_constants2();
     var EMPTY_BUF = Buffer.alloc(0);
     var FastBuffer = Buffer[Symbol.species];
     var removeAllListeners = util.removeAllListeners;
@@ -22490,7 +22490,7 @@ var require_client_h1 = __commonJS({
          */
       constructor(client, socket, { exports: exports2 }) {
         this.llhttp = exports2;
-        this.ptr = this.llhttp.llhttp_alloc(constants3.TYPE.RESPONSE);
+        this.ptr = this.llhttp.llhttp_alloc(constants4.TYPE.RESPONSE);
         this.client = client;
         this.socket = socket;
         this.timeout = null;
@@ -22589,11 +22589,11 @@ var require_client_h1 = __commonJS({
             currentParser = null;
             currentBufferRef = null;
           }
-          if (ret !== constants3.ERROR.OK) {
+          if (ret !== constants4.ERROR.OK) {
             const data = chunk3.subarray(llhttp.llhttp_get_error_pos(this.ptr) - currentBufferPtr);
-            if (ret === constants3.ERROR.PAUSED_UPGRADE) {
+            if (ret === constants4.ERROR.PAUSED_UPGRADE) {
               this.onUpgrade(data);
-            } else if (ret === constants3.ERROR.PAUSED) {
+            } else if (ret === constants4.ERROR.PAUSED) {
               this.paused = true;
               socket.unshift(data);
             } else {
@@ -22628,10 +22628,10 @@ var require_client_h1 = __commonJS({
         } finally {
           currentParser = null;
         }
-        if (ret === constants3.ERROR.OK) {
+        if (ret === constants4.ERROR.OK) {
           return null;
         }
-        if (ret === constants3.ERROR.PAUSED || ret === constants3.ERROR.PAUSED_UPGRADE) {
+        if (ret === constants4.ERROR.PAUSED || ret === constants4.ERROR.PAUSED_UPGRADE) {
           this.paused = true;
           return null;
         }
@@ -22648,7 +22648,7 @@ var require_client_h1 = __commonJS({
           const len = new Uint8Array(llhttp.memory.buffer, ptr).indexOf(0);
           message = "Response does not match the HTTP/1.1 protocol (" + Buffer.from(llhttp.memory.buffer, ptr, len).toString() + ")";
         }
-        return new HTTPParserError(message, constants3.ERROR[ret], data);
+        return new HTTPParserError(message, constants4.ERROR[ret], data);
       }
       destroy() {
         assert4(currentParser === null);
@@ -22864,7 +22864,7 @@ var require_client_h1 = __commonJS({
           socket[kBlocking] = false;
           client[kResume]();
         }
-        return pause ? constants3.ERROR.PAUSED : 0;
+        return pause ? constants4.ERROR.PAUSED : 0;
       }
       /**
        * @param {Buffer} buf
@@ -22890,7 +22890,7 @@ var require_client_h1 = __commonJS({
         }
         this.bytesRead += buf.length;
         if (request2.onResponseData(buf) === false) {
-          return constants3.ERROR.PAUSED;
+          return constants4.ERROR.PAUSED;
         }
         return 0;
       }
@@ -22930,13 +22930,13 @@ var require_client_h1 = __commonJS({
         if (socket[kWriting]) {
           assert4(client[kRunning] === 0);
           util.destroy(socket, new InformationalError("reset"));
-          return constants3.ERROR.PAUSED;
+          return constants4.ERROR.PAUSED;
         } else if (!shouldKeepAlive) {
           util.destroy(socket, new InformationalError("reset"));
-          return constants3.ERROR.PAUSED;
+          return constants4.ERROR.PAUSED;
         } else if (socket[kReset] && client[kRunning] === 0) {
           util.destroy(socket, new InformationalError("reset"));
-          return constants3.ERROR.PAUSED;
+          return constants4.ERROR.PAUSED;
         } else if (client[kPipelining] == null || client[kPipelining] === 1) {
           setImmediate(client[kResume]);
         } else {
@@ -25555,11 +25555,11 @@ var require_fixed_queue = __commonJS({
       }
       /** @returns {T|null} */
       shift() {
-        const tail = this.tail;
-        const next4 = tail.shift();
-        if (tail.isEmpty() && tail.next !== null) {
-          this.tail = tail.next;
-          tail.next = null;
+        const tail2 = this.tail;
+        const next4 = tail2.shift();
+        if (tail2.isEmpty() && tail2.next !== null) {
+          this.tail = tail2.next;
+          tail2.next = null;
         }
         return next4;
       }
@@ -31014,7 +31014,7 @@ var require_snapshot_recorder = __commonJS({
   "node_modules/.pnpm/undici@8.11.2/node_modules/undici/lib/mock/snapshot-recorder.js"(exports, module) {
     "use strict";
     var { writeFile: writeFile3, readFile: readFile3, mkdir: mkdir2 } = __require("node:fs/promises");
-    var { dirname: dirname11, resolve: resolve5 } = __require("node:path");
+    var { dirname: dirname12, resolve: resolve5 } = __require("node:path");
     var { setTimeout: setTimeout2, clearTimeout: clearTimeout2 } = __require("node:timers");
     var { InvalidArgumentError: InvalidArgumentError2, UndiciError } = require_errors4();
     var { hashId, isUrlExcludedFactory, normalizeHeaders, createHeaderFilters } = require_snapshot_utils();
@@ -31260,7 +31260,7 @@ var require_snapshot_recorder = __commonJS({
           throw new InvalidArgumentError2("Snapshot path is required");
         }
         const resolvedPath = resolve5(path);
-        await mkdir2(dirname11(resolvedPath), { recursive: true });
+        await mkdir2(dirname12(resolvedPath), { recursive: true });
         const data = Array.from(this.#snapshots.entries()).map(([hash3, snapshot]) => ({
           hash: hash3,
           snapshot
@@ -32722,20 +32722,20 @@ var require_cache = __commonJS({
         directives.push({ value: value.substring(start5), fromMalformedQuote: false });
         return directives;
       }
-      const tail = value.substring(start5);
+      const tail2 = value.substring(start5);
       const quoteOffset = quoteStart - start5;
       let tailStart = 0;
-      for (let i = 0; i < tail.length; i++) {
-        if (tail[i] === ",") {
+      for (let i = 0; i < tail2.length; i++) {
+        if (tail2[i] === ",") {
           directives.push({
-            value: tail.substring(tailStart, i),
+            value: tail2.substring(tailStart, i),
             fromMalformedQuote: tailStart > quoteOffset
           });
           tailStart = i + 1;
         }
       }
       directives.push({
-        value: tail.substring(tailStart),
+        value: tail2.substring(tailStart),
         fromMalformedQuote: tailStart > quoteOffset
       });
       return directives;
@@ -35934,7 +35934,7 @@ var require_sqlite_cache_store = __commonJS({
     "use strict";
     var { Writable } = __require("node:stream");
     var { assertCacheKey, assertCacheValue } = require_cache();
-    var DatabaseSync8;
+    var DatabaseSync9;
     var VERSION = 3;
     var MAX_ENTRY_SIZE = 2 * 1e3 * 1e3 * 1e3;
     module.exports = class SqliteCacheStore {
@@ -35996,10 +35996,10 @@ var require_sqlite_cache_store = __commonJS({
             this.#maxCount = opts.maxCount;
           }
         }
-        if (!DatabaseSync8) {
-          DatabaseSync8 = __require("node:sqlite").DatabaseSync;
+        if (!DatabaseSync9) {
+          DatabaseSync9 = __require("node:sqlite").DatabaseSync;
         }
-        this.#db = new DatabaseSync8(opts?.location ?? ":memory:");
+        this.#db = new DatabaseSync9(opts?.location ?? ":memory:");
         this.#db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
@@ -36431,10 +36431,10 @@ var require_headers = __commonJS({
         const lowercaseName = isLowerCase ? name2 : name2.toLowerCase();
         const exists5 = this.headersMap.get(lowercaseName);
         if (exists5) {
-          const delimiter = lowercaseName === "cookie" ? "; " : ", ";
+          const delimiter2 = lowercaseName === "cookie" ? "; " : ", ";
           this.headersMap.set(lowercaseName, {
             name: exists5.name,
-            value: `${exists5.value}${delimiter}${value}`
+            value: `${exists5.value}${delimiter2}${value}`
           });
         } else {
           this.headersMap.set(lowercaseName, { name: name2, value });
@@ -41204,7 +41204,7 @@ var require_permessage_deflate = __commonJS({
     var { createInflateRaw, Z_DEFAULT_WINDOWBITS } = __require("node:zlib");
     var { isValidClientWindowBits } = require_util5();
     var { MessageSizeExceededError } = require_errors4();
-    var tail = Buffer.from([0, 0, 255, 255]);
+    var tail2 = Buffer.from([0, 0, 255, 255]);
     var kBuffer = /* @__PURE__ */ Symbol("kBuffer");
     var kLength = /* @__PURE__ */ Symbol("kLength");
     var PerMessageDeflate2 = class {
@@ -41262,7 +41262,7 @@ var require_permessage_deflate = __commonJS({
         }
         this.#inflate.write(chunk3);
         if (fin) {
-          this.#inflate.write(tail);
+          this.#inflate.write(tail2);
         }
         this.#inflate.flush(() => {
           if (!this.#inflate) {
@@ -46670,7 +46670,7 @@ var require_websocket2 = __commonJS({
     var http = __require("http");
     var net = __require("net");
     var tls = __require("tls");
-    var { randomBytes: randomBytes5, createHash: createHash3 } = __require("crypto");
+    var { randomBytes: randomBytes5, createHash: createHash4 } = __require("crypto");
     var { Duplex, Readable: Readable3 } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate2 = require_permessage_deflate2();
@@ -47338,7 +47338,7 @@ var require_websocket2 = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash3("sha1").update(key + GUID).digest("base64");
+        const digest = createHash4("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -47707,7 +47707,7 @@ var require_websocket_server = __commonJS({
     var EventEmitter2 = __require("events");
     var http = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash: createHash3 } = __require("crypto");
+    var { createHash: createHash4 } = __require("crypto");
     var extension2 = require_extension();
     var PerMessageDeflate2 = require_permessage_deflate2();
     var subprotocol2 = require_subprotocol();
@@ -48014,7 +48014,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash3("sha1").update(key + GUID).digest("base64");
+        const digest = createHash4("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -54731,7 +54731,7 @@ var require_client_h12 = __commonJS({
       kHTTPContext,
       kClosed
     } = require_symbols2();
-    var constants3 = require_constants8();
+    var constants4 = require_constants8();
     var EMPTY_BUF = Buffer.alloc(0);
     var FastBuffer = Buffer[Symbol.species];
     var removeAllListeners = util.removeAllListeners;
@@ -54866,7 +54866,7 @@ var require_client_h12 = __commonJS({
          */
       constructor(client, socket, { exports: exports2 }) {
         this.llhttp = exports2;
-        this.ptr = this.llhttp.llhttp_alloc(constants3.TYPE.RESPONSE);
+        this.ptr = this.llhttp.llhttp_alloc(constants4.TYPE.RESPONSE);
         this.client = client;
         this.socket = socket;
         this.timeout = null;
@@ -54962,11 +54962,11 @@ var require_client_h12 = __commonJS({
             currentParser = null;
             currentBufferRef = null;
           }
-          if (ret !== constants3.ERROR.OK) {
+          if (ret !== constants4.ERROR.OK) {
             const data = chunk3.subarray(llhttp.llhttp_get_error_pos(this.ptr) - currentBufferPtr);
-            if (ret === constants3.ERROR.PAUSED_UPGRADE) {
+            if (ret === constants4.ERROR.PAUSED_UPGRADE) {
               this.onUpgrade(data);
-            } else if (ret === constants3.ERROR.PAUSED) {
+            } else if (ret === constants4.ERROR.PAUSED) {
               this.paused = true;
               socket.unshift(data);
             } else {
@@ -54989,10 +54989,10 @@ var require_client_h12 = __commonJS({
         } finally {
           currentParser = null;
         }
-        if (ret === constants3.ERROR.OK) {
+        if (ret === constants4.ERROR.OK) {
           return null;
         }
-        if (ret === constants3.ERROR.PAUSED || ret === constants3.ERROR.PAUSED_UPGRADE) {
+        if (ret === constants4.ERROR.PAUSED || ret === constants4.ERROR.PAUSED_UPGRADE) {
           this.paused = true;
           return null;
         }
@@ -55009,7 +55009,7 @@ var require_client_h12 = __commonJS({
           const len = new Uint8Array(llhttp.memory.buffer, ptr).indexOf(0);
           message = "Response does not match the HTTP/1.1 protocol (" + Buffer.from(llhttp.memory.buffer, ptr, len).toString() + ")";
         }
-        return new HTTPParserError(message, constants3.ERROR[ret], data);
+        return new HTTPParserError(message, constants4.ERROR[ret], data);
       }
       destroy() {
         assert4(currentParser === null);
@@ -55220,7 +55220,7 @@ var require_client_h12 = __commonJS({
           socket[kBlocking] = false;
           client[kResume]();
         }
-        return pause ? constants3.ERROR.PAUSED : 0;
+        return pause ? constants4.ERROR.PAUSED : 0;
       }
       /**
        * @param {Buffer} buf
@@ -55246,7 +55246,7 @@ var require_client_h12 = __commonJS({
         }
         this.bytesRead += buf.length;
         if (request2.onData(buf) === false) {
-          return constants3.ERROR.PAUSED;
+          return constants4.ERROR.PAUSED;
         }
         return 0;
       }
@@ -55286,13 +55286,13 @@ var require_client_h12 = __commonJS({
         if (socket[kWriting]) {
           assert4(client[kRunning] === 0);
           util.destroy(socket, new InformationalError("reset"));
-          return constants3.ERROR.PAUSED;
+          return constants4.ERROR.PAUSED;
         } else if (!shouldKeepAlive) {
           util.destroy(socket, new InformationalError("reset"));
-          return constants3.ERROR.PAUSED;
+          return constants4.ERROR.PAUSED;
         } else if (socket[kReset] && client[kRunning] === 0) {
           util.destroy(socket, new InformationalError("reset"));
-          return constants3.ERROR.PAUSED;
+          return constants4.ERROR.PAUSED;
         } else if (client[kPipelining] == null || client[kPipelining] === 1) {
           setImmediate(client[kResume]);
         } else {
@@ -57307,11 +57307,11 @@ var require_fixed_queue2 = __commonJS({
       }
       /** @returns {T|null} */
       shift() {
-        const tail = this.tail;
-        const next4 = tail.shift();
-        if (tail.isEmpty() && tail.next !== null) {
-          this.tail = tail.next;
-          tail.next = null;
+        const tail2 = this.tail;
+        const next4 = tail2.shift();
+        if (tail2.isEmpty() && tail2.next !== null) {
+          this.tail = tail2.next;
+          tail2.next = null;
         }
         return next4;
       }
@@ -61993,7 +61993,7 @@ var require_snapshot_recorder2 = __commonJS({
   "node_modules/.pnpm/undici@7.30.1/node_modules/undici/lib/mock/snapshot-recorder.js"(exports, module) {
     "use strict";
     var { writeFile: writeFile3, readFile: readFile3, mkdir: mkdir2 } = __require("node:fs/promises");
-    var { dirname: dirname11, resolve: resolve5 } = __require("node:path");
+    var { dirname: dirname12, resolve: resolve5 } = __require("node:path");
     var { setTimeout: setTimeout2, clearTimeout: clearTimeout2 } = __require("node:timers");
     var { InvalidArgumentError: InvalidArgumentError2, UndiciError } = require_errors5();
     var { hashId, isUrlExcludedFactory, normalizeHeaders, createHeaderFilters } = require_snapshot_utils2();
@@ -62224,7 +62224,7 @@ var require_snapshot_recorder2 = __commonJS({
           throw new InvalidArgumentError2("Snapshot path is required");
         }
         const resolvedPath = resolve5(path);
-        await mkdir2(dirname11(resolvedPath), { recursive: true });
+        await mkdir2(dirname12(resolvedPath), { recursive: true });
         const data = Array.from(this.#snapshots.entries()).map(([hash3, snapshot]) => ({
           hash: hash3,
           snapshot
@@ -63642,20 +63642,20 @@ var require_cache4 = __commonJS({
         directives.push({ value: value.substring(start5), fromMalformedQuote: false });
         return directives;
       }
-      const tail = value.substring(start5);
+      const tail2 = value.substring(start5);
       const quoteOffset = quoteStart - start5;
       let tailStart = 0;
-      for (let i = 0; i < tail.length; i++) {
-        if (tail[i] === ",") {
+      for (let i = 0; i < tail2.length; i++) {
+        if (tail2[i] === ",") {
           directives.push({
-            value: tail.substring(tailStart, i),
+            value: tail2.substring(tailStart, i),
             fromMalformedQuote: tailStart > quoteOffset
           });
           tailStart = i + 1;
         }
       }
       directives.push({
-        value: tail.substring(tailStart),
+        value: tail2.substring(tailStart),
         fromMalformedQuote: tailStart > quoteOffset
       });
       return directives;
@@ -66780,7 +66780,7 @@ var require_sqlite_cache_store2 = __commonJS({
     "use strict";
     var { Writable } = __require("node:stream");
     var { assertCacheKey, assertCacheValue } = require_cache4();
-    var DatabaseSync8;
+    var DatabaseSync9;
     var VERSION = 3;
     var MAX_ENTRY_SIZE = 2 * 1e3 * 1e3 * 1e3;
     module.exports = class SqliteCacheStore {
@@ -66842,10 +66842,10 @@ var require_sqlite_cache_store2 = __commonJS({
             this.#maxCount = opts.maxCount;
           }
         }
-        if (!DatabaseSync8) {
-          DatabaseSync8 = __require("node:sqlite").DatabaseSync;
+        if (!DatabaseSync9) {
+          DatabaseSync9 = __require("node:sqlite").DatabaseSync;
         }
-        this.#db = new DatabaseSync8(opts?.location ?? ":memory:");
+        this.#db = new DatabaseSync9(opts?.location ?? ":memory:");
         this.#db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
@@ -67275,10 +67275,10 @@ var require_headers2 = __commonJS({
         const lowercaseName = isLowerCase ? name2 : name2.toLowerCase();
         const exists5 = this.headersMap.get(lowercaseName);
         if (exists5) {
-          const delimiter = lowercaseName === "cookie" ? "; " : ", ";
+          const delimiter2 = lowercaseName === "cookie" ? "; " : ", ";
           this.headersMap.set(lowercaseName, {
             name: exists5.name,
-            value: `${exists5.value}${delimiter}${value}`
+            value: `${exists5.value}${delimiter2}${value}`
           });
         } else {
           this.headersMap.set(lowercaseName, { name: name2, value });
@@ -72020,7 +72020,7 @@ var require_permessage_deflate3 = __commonJS({
     var { createInflateRaw, Z_DEFAULT_WINDOWBITS } = __require("node:zlib");
     var { isValidClientWindowBits } = require_util11();
     var { MessageSizeExceededError } = require_errors5();
-    var tail = Buffer.from([0, 0, 255, 255]);
+    var tail2 = Buffer.from([0, 0, 255, 255]);
     var kBuffer = /* @__PURE__ */ Symbol("kBuffer");
     var kLength = /* @__PURE__ */ Symbol("kLength");
     var PerMessageDeflate2 = class {
@@ -72078,7 +72078,7 @@ var require_permessage_deflate3 = __commonJS({
         }
         this.#inflate.write(chunk3);
         if (fin) {
-          this.#inflate.write(tail);
+          this.#inflate.write(tail2);
         }
         this.#inflate.flush(() => {
           if (!this.#inflate) {
@@ -74981,7 +74981,7 @@ var require_scan = __commonJS({
 var require_parse3 = __commonJS({
   "node_modules/.pnpm/picomatch@4.0.7/node_modules/picomatch/lib/parse.js"(exports, module) {
     "use strict";
-    var constants3 = require_constants12();
+    var constants4 = require_constants12();
     var utils = require_utils3();
     var {
       MAX_LENGTH,
@@ -74989,7 +74989,7 @@ var require_parse3 = __commonJS({
       REGEX_NON_SPECIAL_CHARS,
       REGEX_SPECIAL_CHARS_BACKREF,
       REPLACEMENTS
-    } = constants3;
+    } = constants4;
     var expandRange = (args2, options) => {
       if (typeof options.expandRange === "function") {
         return options.expandRange(...args2, options);
@@ -75010,7 +75010,7 @@ var require_parse3 = __commonJS({
       const parts2 = [];
       let bracket = 0;
       let paren = 0;
-      let quote = 0;
+      let quote2 = 0;
       let value = "";
       let escaped = false;
       for (const ch of input2) {
@@ -75025,11 +75025,11 @@ var require_parse3 = __commonJS({
           continue;
         }
         if (ch === '"') {
-          quote = quote === 1 ? 0 : 1;
+          quote2 = quote2 === 1 ? 0 : 1;
           value += ch;
           continue;
         }
-        if (quote === 0) {
+        if (quote2 === 0) {
           if (ch === "[") {
             bracket++;
           } else if (ch === "]" && bracket > 0) {
@@ -75106,7 +75106,7 @@ var require_parse3 = __commonJS({
       }
       let bracket = 0;
       let paren = 0;
-      let quote = 0;
+      let quote2 = 0;
       let escaped = false;
       for (let i = 1; i < pattern2.length; i++) {
         const ch = pattern2[i];
@@ -75119,10 +75119,10 @@ var require_parse3 = __commonJS({
           continue;
         }
         if (ch === '"') {
-          quote = quote === 1 ? 0 : 1;
+          quote2 = quote2 === 1 ? 0 : 1;
           continue;
         }
-        if (quote === 1) {
+        if (quote2 === 1) {
           continue;
         }
         if (ch === "[") {
@@ -75198,7 +75198,7 @@ var require_parse3 = __commonJS({
       if (options.maxExtglobRecursion === false) {
         return { risky: false };
       }
-      const max6 = typeof options.maxExtglobRecursion === "number" ? options.maxExtglobRecursion : constants3.DEFAULT_MAX_EXTGLOB_RECURSION;
+      const max6 = typeof options.maxExtglobRecursion === "number" ? options.maxExtglobRecursion : constants4.DEFAULT_MAX_EXTGLOB_RECURSION;
       const branches = splitTopLevel(body).map((branch) => branch.trim());
       if (branches.length > 1) {
         if (branches.some((branch) => branch === "") || branches.some((branch) => /^[*?]+$/.test(branch)) || hasRepeatedCharPrefixOverlap(branches)) {
@@ -75244,8 +75244,8 @@ var require_parse3 = __commonJS({
       const bos = { type: "bos", value: "", output: opts.prepend || "" };
       const tokens = [bos];
       const capture2 = opts.capture ? "" : "?:";
-      const PLATFORM_CHARS = constants3.globChars(opts.windows);
-      const EXTGLOB_CHARS = constants3.extglobChars(PLATFORM_CHARS);
+      const PLATFORM_CHARS = constants4.globChars(opts.windows);
+      const EXTGLOB_CHARS = constants4.extglobChars(PLATFORM_CHARS);
       const {
         DOT_LITERAL,
         PLUS_LITERAL,
@@ -75941,7 +75941,7 @@ var require_parse3 = __commonJS({
         NO_DOTS_SLASH,
         STAR,
         START_ANCHOR
-      } = constants3.globChars(opts.windows);
+      } = constants4.globChars(opts.windows);
       const nodot = opts.dot ? NO_DOTS : NO_DOT;
       const slashDot = opts.dot ? NO_DOTS_SLASH : NO_DOT;
       const capture2 = opts.capture ? "" : "?:";
@@ -75999,7 +75999,7 @@ var require_picomatch = __commonJS({
     var scan3 = require_scan();
     var parse7 = require_parse3();
     var utils = require_utils3();
-    var constants3 = require_constants12();
+    var constants4 = require_constants12();
     var isObject3 = (val) => val && typeof val === "object" && !Array.isArray(val);
     var picomatch2 = (glob, options, returnState = false) => {
       if (Array.isArray(glob)) {
@@ -76127,7 +76127,7 @@ var require_picomatch = __commonJS({
         return /$^/;
       }
     };
-    picomatch2.constants = constants3;
+    picomatch2.constants = constants4;
     module.exports = picomatch2;
   }
 });
@@ -79275,7 +79275,7 @@ var require_buffer = __commonJS({
       const isCompatible = typeof data === "object" && data.constructor.name === "EncoderBuffer" && typeof data.length === "number" && typeof data.join === "function";
       return isCompatible;
     };
-    EncoderBuffer.prototype.join = function join17(out, offset) {
+    EncoderBuffer.prototype.join = function join21(out, offset) {
       if (!out)
         out = Buffer2.alloc(this.length);
       if (!offset)
@@ -80565,8 +80565,8 @@ var require_base = __commonJS({
 var require_constants13 = __commonJS({
   "node_modules/.pnpm/asn1.js@5.4.1/node_modules/asn1.js/lib/asn1/constants/index.js"(exports) {
     "use strict";
-    var constants3 = exports;
-    constants3._reverse = function reverse4(map30) {
+    var constants4 = exports;
+    constants4._reverse = function reverse4(map30) {
       const res = {};
       Object.keys(map30).forEach(function(key) {
         if ((key | 0) == key)
@@ -80576,7 +80576,7 @@ var require_constants13 = __commonJS({
       });
       return res;
     };
-    constants3.der = require_der();
+    constants4.der = require_der();
   }
 });
 
@@ -82299,8 +82299,8 @@ var require_common = __commonJS({
         }
         return debug3;
       }
-      function extend5(namespace, delimiter) {
-        const newDebug = createDebug(this.namespace + (typeof delimiter === "undefined" ? ":" : delimiter) + namespace);
+      function extend5(namespace, delimiter2) {
+        const newDebug = createDebug(this.namespace + (typeof delimiter2 === "undefined" ? ":" : delimiter2) + namespace);
         newDebug.log = this.log;
         return newDebug;
       }
@@ -83673,8 +83673,8 @@ var require_wrapper = __commonJS({
     var require_index = __commonJS2({
       "index.js"(exports2, module2) {
         "use strict";
-        var { existsSync: existsSync13, readFileSync: readFileSync9 } = __require("fs");
-        var { join: join17 } = __require("path");
+        var { existsSync: existsSync18, readFileSync: readFileSync13 } = __require("fs");
+        var { join: join21 } = __require("path");
         var { platform, arch } = process;
         var nativeBinding = null;
         var localFileExisted = false;
@@ -83683,7 +83683,7 @@ var require_wrapper = __commonJS({
           if (!process.report || typeof process.report.getReport !== "function") {
             try {
               const lddPath = __require("child_process").execSync("which ldd").toString().trim();
-              return readFileSync9(lddPath, "utf8").includes("musl");
+              return readFileSync13(lddPath, "utf8").includes("musl");
             } catch (e) {
               return true;
             }
@@ -83696,8 +83696,8 @@ var require_wrapper = __commonJS({
           case "android":
             switch (arch) {
               case "arm64":
-                localFileExisted = existsSync13(
-                  join17(__dirname, "ruspty.android-arm64.node")
+                localFileExisted = existsSync18(
+                  join21(__dirname, "ruspty.android-arm64.node")
                 );
                 try {
                   if (localFileExisted) {
@@ -83710,8 +83710,8 @@ var require_wrapper = __commonJS({
                 }
                 break;
               case "arm":
-                localFileExisted = existsSync13(
-                  join17(__dirname, "ruspty.android-arm-eabi.node")
+                localFileExisted = existsSync18(
+                  join21(__dirname, "ruspty.android-arm-eabi.node")
                 );
                 try {
                   if (localFileExisted) {
@@ -83730,8 +83730,8 @@ var require_wrapper = __commonJS({
           case "win32":
             switch (arch) {
               case "x64":
-                localFileExisted = existsSync13(
-                  join17(__dirname, "ruspty.win32-x64-msvc.node")
+                localFileExisted = existsSync18(
+                  join21(__dirname, "ruspty.win32-x64-msvc.node")
                 );
                 try {
                   if (localFileExisted) {
@@ -83744,8 +83744,8 @@ var require_wrapper = __commonJS({
                 }
                 break;
               case "ia32":
-                localFileExisted = existsSync13(
-                  join17(__dirname, "ruspty.win32-ia32-msvc.node")
+                localFileExisted = existsSync18(
+                  join21(__dirname, "ruspty.win32-ia32-msvc.node")
                 );
                 try {
                   if (localFileExisted) {
@@ -83758,8 +83758,8 @@ var require_wrapper = __commonJS({
                 }
                 break;
               case "arm64":
-                localFileExisted = existsSync13(
-                  join17(__dirname, "ruspty.win32-arm64-msvc.node")
+                localFileExisted = existsSync18(
+                  join21(__dirname, "ruspty.win32-arm64-msvc.node")
                 );
                 try {
                   if (localFileExisted) {
@@ -83776,8 +83776,8 @@ var require_wrapper = __commonJS({
             }
             break;
           case "darwin":
-            localFileExisted = existsSync13(
-              join17(__dirname, "ruspty.darwin-universal.node")
+            localFileExisted = existsSync18(
+              join21(__dirname, "ruspty.darwin-universal.node")
             );
             try {
               if (localFileExisted) {
@@ -83790,8 +83790,8 @@ var require_wrapper = __commonJS({
             }
             switch (arch) {
               case "x64":
-                localFileExisted = existsSync13(
-                  join17(__dirname, "ruspty.darwin-x64.node")
+                localFileExisted = existsSync18(
+                  join21(__dirname, "ruspty.darwin-x64.node")
                 );
                 try {
                   if (localFileExisted) {
@@ -83804,8 +83804,8 @@ var require_wrapper = __commonJS({
                 }
                 break;
               case "arm64":
-                localFileExisted = existsSync13(
-                  join17(__dirname, "ruspty.darwin-arm64.node")
+                localFileExisted = existsSync18(
+                  join21(__dirname, "ruspty.darwin-arm64.node")
                 );
                 try {
                   if (localFileExisted) {
@@ -83825,7 +83825,7 @@ var require_wrapper = __commonJS({
             if (arch !== "x64") {
               throw new Error(`Unsupported architecture on FreeBSD: ${arch}`);
             }
-            localFileExisted = existsSync13(join17(__dirname, "ruspty.freebsd-x64.node"));
+            localFileExisted = existsSync18(join21(__dirname, "ruspty.freebsd-x64.node"));
             try {
               if (localFileExisted) {
                 nativeBinding = __require("./ruspty.freebsd-x64.node");
@@ -83840,8 +83840,8 @@ var require_wrapper = __commonJS({
             switch (arch) {
               case "x64":
                 if (isMusl()) {
-                  localFileExisted = existsSync13(
-                    join17(__dirname, "ruspty.linux-x64-musl.node")
+                  localFileExisted = existsSync18(
+                    join21(__dirname, "ruspty.linux-x64-musl.node")
                   );
                   try {
                     if (localFileExisted) {
@@ -83853,8 +83853,8 @@ var require_wrapper = __commonJS({
                     loadError = e;
                   }
                 } else {
-                  localFileExisted = existsSync13(
-                    join17(__dirname, "ruspty.linux-x64-gnu.node")
+                  localFileExisted = existsSync18(
+                    join21(__dirname, "ruspty.linux-x64-gnu.node")
                   );
                   try {
                     if (localFileExisted) {
@@ -83869,8 +83869,8 @@ var require_wrapper = __commonJS({
                 break;
               case "arm64":
                 if (isMusl()) {
-                  localFileExisted = existsSync13(
-                    join17(__dirname, "ruspty.linux-arm64-musl.node")
+                  localFileExisted = existsSync18(
+                    join21(__dirname, "ruspty.linux-arm64-musl.node")
                   );
                   try {
                     if (localFileExisted) {
@@ -83882,8 +83882,8 @@ var require_wrapper = __commonJS({
                     loadError = e;
                   }
                 } else {
-                  localFileExisted = existsSync13(
-                    join17(__dirname, "ruspty.linux-arm64-gnu.node")
+                  localFileExisted = existsSync18(
+                    join21(__dirname, "ruspty.linux-arm64-gnu.node")
                   );
                   try {
                     if (localFileExisted) {
@@ -83898,8 +83898,8 @@ var require_wrapper = __commonJS({
                 break;
               case "arm":
                 if (isMusl()) {
-                  localFileExisted = existsSync13(
-                    join17(__dirname, "ruspty.linux-arm-musleabihf.node")
+                  localFileExisted = existsSync18(
+                    join21(__dirname, "ruspty.linux-arm-musleabihf.node")
                   );
                   try {
                     if (localFileExisted) {
@@ -83911,8 +83911,8 @@ var require_wrapper = __commonJS({
                     loadError = e;
                   }
                 } else {
-                  localFileExisted = existsSync13(
-                    join17(__dirname, "ruspty.linux-arm-gnueabihf.node")
+                  localFileExisted = existsSync18(
+                    join21(__dirname, "ruspty.linux-arm-gnueabihf.node")
                   );
                   try {
                     if (localFileExisted) {
@@ -83927,8 +83927,8 @@ var require_wrapper = __commonJS({
                 break;
               case "riscv64":
                 if (isMusl()) {
-                  localFileExisted = existsSync13(
-                    join17(__dirname, "ruspty.linux-riscv64-musl.node")
+                  localFileExisted = existsSync18(
+                    join21(__dirname, "ruspty.linux-riscv64-musl.node")
                   );
                   try {
                     if (localFileExisted) {
@@ -83940,8 +83940,8 @@ var require_wrapper = __commonJS({
                     loadError = e;
                   }
                 } else {
-                  localFileExisted = existsSync13(
-                    join17(__dirname, "ruspty.linux-riscv64-gnu.node")
+                  localFileExisted = existsSync18(
+                    join21(__dirname, "ruspty.linux-riscv64-gnu.node")
                   );
                   try {
                     if (localFileExisted) {
@@ -83955,8 +83955,8 @@ var require_wrapper = __commonJS({
                 }
                 break;
               case "s390x":
-                localFileExisted = existsSync13(
-                  join17(__dirname, "ruspty.linux-s390x-gnu.node")
+                localFileExisted = existsSync18(
+                  join21(__dirname, "ruspty.linux-s390x-gnu.node")
                 );
                 try {
                   if (localFileExisted) {
@@ -86491,11 +86491,11 @@ var formatTuple = (ast) => {
   const formattedElements = ast.elements.map(String).join(", ");
   return matchLeft(ast.rest, {
     onEmpty: () => `readonly [${formattedElements}]`,
-    onNonEmpty: (head6, tail) => {
+    onNonEmpty: (head6, tail2) => {
       const formattedHead = String(head6);
       const wrappedHead = formattedHead.includes(" | ") ? `(${formattedHead})` : formattedHead;
-      if (tail.length > 0) {
-        const formattedTail = tail.map(String).join(", ");
+      if (tail2.length > 0) {
+        const formattedTail = tail2.map(String).join(", ");
         if (ast.elements.length > 0) {
           return `readonly [${formattedElements}, ...${wrappedHead}[], ${formattedTail}]`;
         } else {
@@ -89421,10 +89421,10 @@ var ConsProto = {
     return pipeArguments(this, arguments);
   }
 };
-var makeCons = (head6, tail) => {
+var makeCons = (head6, tail2) => {
   const cons2 = Object.create(ConsProto);
   cons2.head = head6;
-  cons2.tail = tail;
+  cons2.tail = tail2;
   return cons2;
 };
 var NilHash = /* @__PURE__ */ string("Nil");
@@ -89468,7 +89468,7 @@ var isList = (u) => hasProperty(u, TypeId9);
 var isNil = (self2) => self2._tag === "Nil";
 var isCons = (self2) => self2._tag === "Cons";
 var nil = () => _Nil;
-var cons = (head6, tail) => makeCons(head6, tail);
+var cons = (head6, tail2) => makeCons(head6, tail2);
 var empty10 = nil;
 var of3 = (value) => makeCons(value, _Nil);
 var appendAll3 = /* @__PURE__ */ dual(2, (self2, that) => prependAll(that, self2));
@@ -89616,30 +89616,30 @@ var patch = /* @__PURE__ */ dual(2, (self2, context9) => {
   const updatedContext = new Map(context9.unsafeMap);
   while (isNonEmpty2(patches)) {
     const head6 = headNonEmpty2(patches);
-    const tail = tailNonEmpty2(patches);
+    const tail2 = tailNonEmpty2(patches);
     switch (head6._tag) {
       case "Empty": {
-        patches = tail;
+        patches = tail2;
         break;
       }
       case "AddService": {
         updatedContext.set(head6.key, head6.service);
-        patches = tail;
+        patches = tail2;
         break;
       }
       case "AndThen": {
-        patches = prepend2(prepend2(tail, head6.second), head6.first);
+        patches = prepend2(prepend2(tail2, head6.second), head6.first);
         break;
       }
       case "RemoveService": {
         updatedContext.delete(head6.key);
-        patches = tail;
+        patches = tail2;
         break;
       }
       case "UpdateService": {
         updatedContext.set(head6.key, head6.update(updatedContext.get(head6.key)));
         wasServiceUpdated = true;
-        patches = tail;
+        patches = tail2;
         break;
       }
     }
@@ -89721,24 +89721,24 @@ var patch2 = /* @__PURE__ */ dual(2, (self2, oldValue) => {
   let patches = of2(self2);
   while (isNonEmpty2(patches)) {
     const head6 = headNonEmpty2(patches);
-    const tail = tailNonEmpty2(patches);
+    const tail2 = tailNonEmpty2(patches);
     switch (head6._tag) {
       case "Empty": {
-        patches = tail;
+        patches = tail2;
         break;
       }
       case "AndThen": {
-        patches = prepend2(head6.first)(prepend2(head6.second)(tail));
+        patches = prepend2(head6.first)(prepend2(head6.second)(tail2));
         break;
       }
       case "Add": {
         set11 = add4(head6.value)(set11);
-        patches = tail;
+        patches = tail2;
         break;
       }
       case "Remove": {
         set11 = remove4(head6.value)(set11);
-        patches = tail;
+        patches = tail2;
       }
     }
   }
@@ -89826,32 +89826,32 @@ var patch3 = /* @__PURE__ */ dual(3, (self2, oldValue, differ3) => {
   let patches = of(self2);
   while (isNonEmptyArray2(patches)) {
     const head6 = headNonEmpty(patches);
-    const tail = tailNonEmpty(patches);
+    const tail2 = tailNonEmpty(patches);
     switch (head6._tag) {
       case "Empty": {
-        patches = tail;
+        patches = tail2;
         break;
       }
       case "AndThen": {
-        tail.unshift(head6.first, head6.second);
-        patches = tail;
+        tail2.unshift(head6.first, head6.second);
+        patches = tail2;
         break;
       }
       case "Append": {
         for (const value of head6.values) {
           readonlyArray2.push(value);
         }
-        patches = tail;
+        patches = tail2;
         break;
       }
       case "Slice": {
         readonlyArray2 = readonlyArray2.slice(head6.from, head6.until);
-        patches = tail;
+        patches = tail2;
         break;
       }
       case "Update": {
         readonlyArray2[head6.index] = differ3.patch(head6.patch, readonlyArray2[head6.index]);
-        patches = tail;
+        patches = tail2;
         break;
       }
     }
@@ -92728,14 +92728,14 @@ var splitPathString = (text3, delim) => {
   const split3 = text3.split(new RegExp(`\\s*${escape(delim)}\\s*`));
   return split3;
 };
-var parsePrimitive = (text3, path, primitive, delimiter, split3) => {
+var parsePrimitive = (text3, path, primitive, delimiter2, split3) => {
   if (!split3) {
     return pipe(primitive.parse(text3), mapBoth2({
       onFailure: prefixed(path),
       onSuccess: of
     }));
   }
-  return pipe(splitPathString(text3, delimiter), forEachSequential((char2) => primitive.parse(char2.trim())), mapError(prefixed(path)));
+  return pipe(splitPathString(text3, delimiter2), forEachSequential((char2) => primitive.parse(char2.trim())), mapError(prefixed(path)));
 };
 var transpose = (array5) => {
   return Object.keys(array5[0]).map((column) => array5.map((row) => row[column]));
@@ -93520,10 +93520,10 @@ var patch6 = /* @__PURE__ */ dual(3, (self2, fiberId3, oldValue) => {
   let patches = of(self2);
   while (isNonEmptyReadonlyArray(patches)) {
     const head6 = headNonEmpty(patches);
-    const tail = tailNonEmpty(patches);
+    const tail2 = tailNonEmpty(patches);
     switch (head6._tag) {
       case OP_EMPTY2: {
-        patches = tail;
+        patches = tail2;
         break;
       }
       case OP_ADD: {
@@ -93532,12 +93532,12 @@ var patch6 = /* @__PURE__ */ dual(3, (self2, fiberId3, oldValue) => {
           fiberRef: head6.fiberRef,
           value: head6.value
         });
-        patches = tail;
+        patches = tail2;
         break;
       }
       case OP_REMOVE: {
         fiberRefs3 = delete_(fiberRefs3, head6.fiberRef);
-        patches = tail;
+        patches = tail2;
         break;
       }
       case OP_UPDATE: {
@@ -93547,11 +93547,11 @@ var patch6 = /* @__PURE__ */ dual(3, (self2, fiberId3, oldValue) => {
           fiberRef: head6.fiberRef,
           value: head6.fiberRef.patch(head6.patch)(value)
         });
-        patches = tail;
+        patches = tail2;
         break;
       }
       case OP_AND_THEN: {
-        patches = prepend(head6.first)(prepend(head6.second)(tail));
+        patches = prepend(head6.first)(prepend(head6.second)(tail2));
         break;
       }
     }
@@ -96285,10 +96285,10 @@ var calculateQuantiles = (error64, sortedQuantiles, sortedSamples) => {
     return empty2();
   }
   const head6 = sortedQuantiles[0];
-  const tail = sortedQuantiles.slice(1);
+  const tail2 = sortedQuantiles.slice(1);
   const resolvedHead = resolveQuantile(error64, sampleCount, none2(), 0, head6, sortedSamples);
   const resolved = of(resolvedHead);
-  tail.forEach((quantile) => {
+  tail2.forEach((quantile) => {
     resolved.push(resolveQuantile(error64, sampleCount, resolvedHead.value, resolvedHead.consumed, quantile, resolvedHead.rest));
   });
   return map3(resolved, (rq) => [rq.quantile, rq.value]);
@@ -109284,10 +109284,10 @@ var take4 = (self2) => self2.take;
 var TPubSubSymbolKey = "effect/TPubSub";
 var TPubSubTypeId = /* @__PURE__ */ Symbol.for(TPubSubSymbolKey);
 var AbsentValue2 = /* @__PURE__ */ Symbol.for("effect/TPubSub/AbsentValue");
-var makeNode2 = (head6, subscribers, tail) => ({
+var makeNode2 = (head6, subscribers, tail2) => ({
   head: head6,
   subscribers,
-  tail
+  tail: tail2
 });
 var TPubSubImpl = class {
   pubsubSize;
@@ -109363,14 +109363,14 @@ var TPubSubImpl = class {
                 return retry5;
               }
               const head6 = node2.head;
-              const tail = node2.tail;
+              const tail2 = node2.tail;
               if (head6 !== AbsentValue2) {
                 const updatedNode2 = makeNode2(AbsentValue2, node2.subscribers, node2.tail);
                 unsafeSet2(currentPublisherHead, updatedNode2, runtime5.journal);
-                unsafeSet2(this.publisherHead, tail, runtime5.journal);
+                unsafeSet2(this.publisherHead, tail2, runtime5.journal);
                 loop3 = false;
               } else {
-                currentPublisherHead = tail;
+                currentPublisherHead = tail2;
               }
             }
           }
@@ -109436,14 +109436,14 @@ var TPubSubSubscriptionImpl = class {
         loop3 = false;
       } else {
         const head6 = node2.head;
-        const tail = node2.tail;
+        const tail2 = node2.tail;
         if (head6 !== AbsentValue2) {
           size16 = size16 + 1;
           if (size16 >= Number.MAX_SAFE_INTEGER) {
             loop3 = false;
           }
         }
-        currentSubscriberHead = tail;
+        currentSubscriberHead = tail2;
       }
     }
     return succeed16(size16);
@@ -109463,12 +109463,12 @@ var TPubSubSubscriptionImpl = class {
         return retry5;
       }
       const head6 = node2.head;
-      const tail = node2.tail;
+      const tail2 = node2.tail;
       if (head6 !== AbsentValue2) {
         value = head6;
         loop3 = false;
       } else {
-        currentSubscriberHead = tail;
+        currentSubscriberHead = tail2;
       }
     }
     return succeed16(value);
@@ -109487,12 +109487,12 @@ var TPubSubSubscriptionImpl = class {
         loop3 = false;
       } else {
         const head6 = node2.head;
-        const tail = node2.tail;
+        const tail2 = node2.tail;
         if (head6 !== AbsentValue2) {
           value = some2(head6);
           loop3 = false;
         } else {
-          currentSubscriberHead = tail;
+          currentSubscriberHead = tail2;
         }
       }
     }
@@ -109509,21 +109509,21 @@ var TPubSubSubscriptionImpl = class {
           loop3 = false;
         } else {
           const head6 = node2.head;
-          const tail = node2.tail;
+          const tail2 = node2.tail;
           if (head6 !== AbsentValue2) {
             const subscribers = node2.subscribers;
             if (subscribers === 1) {
               const size16 = unsafeGet7(this.pubsubSize, journal);
-              const updatedNode = makeNode2(AbsentValue2, 0, tail);
+              const updatedNode = makeNode2(AbsentValue2, 0, tail2);
               unsafeSet2(currentSubscriberHead, updatedNode, journal);
-              unsafeSet2(this.publisherHead, tail, journal);
+              unsafeSet2(this.publisherHead, tail2, journal);
               unsafeSet2(this.pubsubSize, size16 - 1, journal);
             } else {
-              const updatedNode = makeNode2(head6, subscribers - 1, tail);
+              const updatedNode = makeNode2(head6, subscribers - 1, tail2);
               unsafeSet2(currentSubscriberHead, updatedNode, journal);
             }
           }
-          currentSubscriberHead = tail;
+          currentSubscriberHead = tail2;
         }
       }
       const currentSubscriberCount = unsafeGet7(this.subscriberCount, journal);
@@ -109544,24 +109544,24 @@ var TPubSubSubscriptionImpl = class {
         return retry5;
       }
       const head6 = node2.head;
-      const tail = node2.tail;
+      const tail2 = node2.tail;
       if (head6 !== AbsentValue2) {
         const subscribers = node2.subscribers;
         if (subscribers === 1) {
           const size16 = unsafeGet7(this.pubsubSize, runtime5.journal);
-          const updatedNode = makeNode2(AbsentValue2, 0, tail);
+          const updatedNode = makeNode2(AbsentValue2, 0, tail2);
           unsafeSet2(currentSubscriberHead, updatedNode, runtime5.journal);
-          unsafeSet2(this.publisherHead, tail, runtime5.journal);
+          unsafeSet2(this.publisherHead, tail2, runtime5.journal);
           unsafeSet2(this.pubsubSize, size16 - 1, runtime5.journal);
         } else {
-          const updatedNode = makeNode2(head6, subscribers - 1, tail);
+          const updatedNode = makeNode2(head6, subscribers - 1, tail2);
           unsafeSet2(currentSubscriberHead, updatedNode, runtime5.journal);
         }
-        unsafeSet2(this.subscriberHead, tail, runtime5.journal);
+        unsafeSet2(this.subscriberHead, tail2, runtime5.journal);
         value = head6;
         loop3 = false;
       } else {
-        currentSubscriberHead = tail;
+        currentSubscriberHead = tail2;
       }
     }
     return succeed16(value);
@@ -109581,23 +109581,23 @@ var TPubSubSubscriptionImpl = class {
           n = max6;
         } else {
           const head6 = node2.head;
-          const tail = node2.tail;
+          const tail2 = node2.tail;
           if (head6 !== AbsentValue2) {
             const subscribers = node2.subscribers;
             if (subscribers === 1) {
               const size16 = unsafeGet7(this.pubsubSize, runtime5.journal);
-              const updatedNode = makeNode2(AbsentValue2, 0, tail);
+              const updatedNode = makeNode2(AbsentValue2, 0, tail2);
               unsafeSet2(currentSubscriberHead, updatedNode, runtime5.journal);
-              unsafeSet2(this.publisherHead, tail, runtime5.journal);
+              unsafeSet2(this.publisherHead, tail2, runtime5.journal);
               unsafeSet2(this.pubsubSize, size16 - 1, runtime5.journal);
             } else {
-              const updatedNode = makeNode2(head6, subscribers - 1, tail);
+              const updatedNode = makeNode2(head6, subscribers - 1, tail2);
               unsafeSet2(currentSubscriberHead, updatedNode, runtime5.journal);
             }
             builder.push(head6);
             n = n + 1;
           }
-          currentSubscriberHead = tail;
+          currentSubscriberHead = tail2;
         }
       }
       unsafeSet2(this.subscriberHead, currentSubscriberHead, runtime5.journal);
@@ -111555,23 +111555,23 @@ var split = /* @__PURE__ */ dual(2, (self2, predicate) => {
   });
   return new StreamImpl(pipe(toChannel2(self2), pipeTo(loop3(empty5()))));
 });
-var splitOnChunk = /* @__PURE__ */ dual(2, (self2, delimiter) => {
+var splitOnChunk = /* @__PURE__ */ dual(2, (self2, delimiter2) => {
   const next4 = (leftover2, delimiterIndex) => readWithCause({
     onInput: (inputChunk) => {
       let buffer4;
       const [carry, delimiterCursor] = pipe(inputChunk, reduce2([pipe(leftover2, getOrElse2(() => empty5())), delimiterIndex], ([carry2, delimiterCursor2], a) => {
         const concatenated = pipe(carry2, append2(a));
-        if (delimiterCursor2 < delimiter.length && equals(a, pipe(delimiter, unsafeGet4(delimiterCursor2)))) {
-          if (delimiterCursor2 + 1 === delimiter.length) {
+        if (delimiterCursor2 < delimiter2.length && equals(a, pipe(delimiter2, unsafeGet4(delimiterCursor2)))) {
+          if (delimiterCursor2 + 1 === delimiter2.length) {
             if (buffer4 === void 0) {
               buffer4 = [];
             }
-            buffer4.push(pipe(concatenated, take(concatenated.length - delimiter.length)));
+            buffer4.push(pipe(concatenated, take(concatenated.length - delimiter2.length)));
             return [empty5(), 0];
           }
           return [concatenated, delimiterCursor2 + 1];
         }
-        return [concatenated, equals(a, pipe(delimiter, unsafeGet4(0))) ? 1 : 0];
+        return [concatenated, equals(a, pipe(delimiter2, unsafeGet4(0))) ? 1 : 0];
       }));
       const output2 = buffer4 === void 0 ? empty5() : unsafeFromArray(buffer4);
       return flatMap14(write(output2), () => next4(isNonEmpty2(carry) ? some2(carry) : none2(), delimiterCursor));
@@ -112262,8 +112262,8 @@ var zipLatestAll = (...streams) => {
   } else if (streams.length === 1) {
     return map25(streams[0], (x) => [x]);
   }
-  const [head6, ...tail] = streams;
-  return zipLatestWith(head6, zipLatestAll(...tail), (first2, second) => [first2, ...second]);
+  const [head6, ...tail2] = streams;
+  return zipLatestWith(head6, zipLatestAll(...tail2), (first2, second) => [first2, ...second]);
 };
 var zipLatestWith = /* @__PURE__ */ dual(3, (left3, right3, f) => {
   const pullNonEmpty = (pull) => pipe(pull, flatMap12((chunk3) => isEmpty(chunk3) ? pullNonEmpty(pull) : succeed11(chunk3)));
@@ -113103,8 +113103,8 @@ var go = (ast, isDecoding) => {
           }
         }
         if (isNonEmptyReadonlyArray(rest)) {
-          const [head6, ...tail] = rest;
-          for (; i < len - tail.length; i++) {
+          const [head6, ...tail2] = rest;
+          for (; i < len - tail2.length; i++) {
             const te = head6(input2[i], options);
             if (isEither4(te)) {
               if (isLeft2(te)) {
@@ -113143,12 +113143,12 @@ var go = (ast, isDecoding) => {
               }));
             }
           }
-          for (let j = 0; j < tail.length; j++) {
+          for (let j = 0; j < tail2.length; j++) {
             const index2 = i + j;
             if (len < index2 + 1) {
               continue;
             } else {
-              const te = tail[j](input2[index2], options);
+              const te = tail2[j](input2[index2], options);
               if (isEither4(te)) {
                 if (isLeft2(te)) {
                   const e = new Pointer(index2, input2, te.left);
@@ -116429,8 +116429,64 @@ function markdownToMrkdwn(md) {
 // relay/src/launch/manifest.ts
 var import_yaml2 = __toESM(require_dist(), 1);
 init_config();
+var BOT_SCOPES = [
+  "channels:history",
+  "groups:history",
+  // The bot's direct messages: build status, blockers, dives and the supervisor's answers.
+  "im:history",
+  "im:write",
+  "chat:write",
+  "channels:manage",
+  "groups:write",
+  "channels:read",
+  "groups:read",
+  "channels:join",
+  "pins:read",
+  "pins:write",
+  // Mark a message that wasn't delivered.
+  "reactions:write",
+  "users:read",
+  // The supervisor's status line and suggested prompts in the owner's direct messages (supervisor design, "Messenger").
+  "assistant:write",
+  // The `/ob-status` command, which opens the work overview.
+  "commands"
+];
+var BOT_EVENTS = ["message.im", "message.groups", "group_archive", "member_left_channel", "group_deleted", "app_home_opened"];
 var SUGGESTED_PROMPTS = ["What needs me?", "What moved today?", "What's stuck?"].map((p) => ({ title: p, message: p }));
 var STATUS_COMMAND = "/ob-status";
+var MAX_COMMAND = 32;
+function statusCommand(appName) {
+  const machine = appName.replace(new RegExp(`^${DEFAULT_APP_NAME}\\b`, "i"), "").toLowerCase().replace(/[^a-z0-9_]+/g, "-").replace(/^-+|-+$/g, "");
+  return machine === "" ? STATUS_COMMAND : `${STATUS_COMMAND}-${machine}`.slice(0, MAX_COMMAND).replace(/-+$/, "");
+}
+var AGENT_DESCRIPTION = "This machine's command center supervisor: it reports on the work of your Claude Code sessions and answers your questions about it.";
+function renderManifest(opts = {}) {
+  const name2 = opts.appName ?? DEFAULT_APP_NAME;
+  return {
+    display_information: { name: name2, description: "This machine's Claude Code sessions: each build's status in your direct messages, and a live thread of any session you dive into." },
+    features: {
+      bot_user: { display_name: name2, always_online: true },
+      app_home: { messages_tab_enabled: true, messages_tab_read_only_enabled: false },
+      // Slack's agent view (`agent_view`): new apps can no longer turn on the older `assistant_view`.
+      agent_view: { agent_description: AGENT_DESCRIPTION, suggested_prompts: SUGGESTED_PROMPTS.map((p) => ({ ...p })) },
+      // Socket Mode delivers the command, so it needs no request URL.
+      slash_commands: [
+        { command: statusCommand(name2), description: "Show the overview of all work", should_escape: false }
+      ]
+    },
+    oauth_config: { scopes: { bot: [...BOT_SCOPES] } },
+    settings: {
+      event_subscriptions: { bot_events: [...BOT_EVENTS] },
+      interactivity: { is_enabled: true },
+      org_deploy_enabled: false,
+      socket_mode_enabled: true,
+      token_rotation_enabled: false
+    }
+  };
+}
+function manifestText(appName) {
+  return JSON.stringify(renderManifest({ appName })) + "\n";
+}
 
 // relay/src/slack/messenger.ts
 var GONE = /* @__PURE__ */ new Set(["message_not_found", "cant_update_message", "not_found"]);
@@ -116869,14 +116925,14 @@ function closedRequest(reason) {
 function permissionMessage(message) {
   const ask = `:raised_hand: *${escapeMrkdwn(message.tool)}* needs approval
 ${truncate(escapeMrkdwn(message.detail), MAX_TEXT - 200)}`;
-  const tail = message.answered ? { type: "context", elements: [{ type: "mrkdwn", text: `${message.answered.allow ? ":white_check_mark: Allowed" : ":no_entry: Denied"} by ${message.answered.by}` }] } : {
+  const tail2 = message.answered ? { type: "context", elements: [{ type: "mrkdwn", text: `${message.answered.allow ? ":white_check_mark: Allowed" : ":no_entry: Denied"} by ${message.answered.by}` }] } : {
     type: "actions",
     elements: [
       { type: "button", action_id: ACTION.allow, style: "primary", text: { type: "plain_text", text: "Allow" }, value: message.requestId },
       { type: "button", action_id: ACTION.deny, style: "danger", text: { type: "plain_text", text: "Deny" }, value: message.requestId }
     ]
   };
-  return [{ text: `${message.tool} needs approval`, blocks: [{ type: "section", text: { type: "mrkdwn", text: ask } }, tail] }];
+  return [{ text: `${message.tool} needs approval`, blocks: [{ type: "section", text: { type: "mrkdwn", text: ask } }, tail2] }];
 }
 function questionBlocks(message) {
   const blocks = [];
@@ -117528,6 +117584,19 @@ init_config();
 import { spawnSync } from "node:child_process";
 import { existsSync as existsSync2, realpathSync as realpathSync2 } from "node:fs";
 import { basename as basename2, sep } from "node:path";
+
+// relay/src/setup/result.ts
+var SetupFailure = class extends Error {
+  constructor(code, message, details = {}) {
+    super(message);
+    this.code = code;
+    this.details = details;
+  }
+  code;
+  details;
+};
+
+// relay/src/setup/project.ts
 var inside = (folder, top) => folder === top || folder.startsWith(top.endsWith(sep) ? top : top + sep);
 function placeOf(dir3) {
   const r = spawnSync("git", ["-C", dir3, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"], { encoding: "utf8" });
@@ -117614,6 +117683,412 @@ function signalGroup(pid, signal) {
   }
 }
 
+// relay/src/launch/appSettingsLogin.ts
+import { existsSync as existsSync8, readFileSync as readFileSync6, rmSync as rmSync4, writeFileSync as writeFileSync6 } from "node:fs";
+import { join as join8 } from "node:path";
+
+// relay/src/setup/login.ts
+init_config();
+import { rmSync as rmSync3 } from "node:fs";
+
+// relay/src/launch/launchMode.ts
+import { existsSync as existsSync4, readFileSync as readFileSync3, statSync as statSync3 } from "node:fs";
+init_config();
+
+// relay/src/launch/keptTokens.ts
+init_config();
+import { createHash } from "node:crypto";
+import { chmodSync, renameSync as renameSync2, rmSync, writeFileSync as writeFileSync3 } from "node:fs";
+function manifestHash(manifest) {
+  return createHash("sha256").update(manifest).digest("hex");
+}
+function keepAppliedManifest(stateDir, manifest) {
+  const paths = statePaths(stateDir);
+  writeWhole(paths.manifestHash, `${manifestHash(manifest)}
+`);
+  rmSync(paths.settingsWait, { force: true });
+}
+function writeWhole(file2, text3) {
+  const tmp = `${file2}.${process.pid}.tmp`;
+  writeFileSync3(tmp, text3, { mode: 384 });
+  chmodSync(tmp, 384);
+  renameSync2(tmp, file2);
+}
+
+// relay/src/launch/launchMode.ts
+function appSettingsApplied(stateDir, manifest) {
+  const kept = readText(statePaths(stateDir).manifestHash);
+  return kept === null ? null : kept === manifestHash(manifest);
+}
+function readSettingsWait(stateDir) {
+  const text3 = readText(statePaths(stateDir).settingsWait);
+  if (!text3) return null;
+  try {
+    return JSON.parse(text3);
+  } catch {
+    return null;
+  }
+}
+function readText(file2) {
+  return existsSync4(file2) ? readFileSync3(file2, "utf8").trim() : null;
+}
+
+// relay/src/launch/launchFailure.ts
+init_config();
+import { existsSync as existsSync7, readFileSync as readFileSync5, rmSync as rmSync2, writeFileSync as writeFileSync5 } from "node:fs";
+
+// relay/src/setup/verify.ts
+init_config();
+
+// relay/src/launch/app-project.ts
+import { existsSync as existsSync5, mkdirSync, readFileSync as readFileSync4, writeFileSync as writeFileSync4 } from "node:fs";
+import { dirname as dirname2, join as join6 } from "node:path";
+import { fileURLToPath } from "node:url";
+var PACKAGE_ROOT = join6(dirname2(fileURLToPath(import.meta.url)), "..", "..");
+var RELAY_JS = join6(PACKAGE_ROOT, "dist", "bin", "command-center.js");
+var APP_TEMPLATE = join6(PACKAGE_ROOT, "slack-app");
+function appProjectDir(stateDir) {
+  return join6(stateDir, "slack-app");
+}
+function appsFile(stateDir) {
+  return join6(appProjectDir(stateDir), ".slack", "apps.dev.json");
+}
+function readAppId(stateDir, teamId) {
+  const file2 = appsFile(stateDir);
+  if (!existsSync5(file2)) return void 0;
+  let data;
+  try {
+    data = JSON.parse(readFileSync4(file2, "utf8"));
+  } catch {
+    return void 0;
+  }
+  const walk = (o) => {
+    if (Array.isArray(o)) return o.map(walk).find(Boolean);
+    if (!o || typeof o !== "object") return void 0;
+    const r = o;
+    if (typeof r.app_id === "string" && r.app_id && r.team_id === teamId) return r.app_id;
+    return Object.values(r).map(walk).find(Boolean);
+  };
+  return walk(data);
+}
+
+// relay/src/setup/autoUpdate.ts
+init_config();
+var LOCK_MAX_MS = 60 * 6e4;
+
+// relay/src/setup/slack-cli.ts
+import { accessSync, constants, existsSync as existsSync6, mkdirSync as mkdirSync2 } from "node:fs";
+import { delimiter, join as join7 } from "node:path";
+var SLACK_FINGERPRINT = "d41d8cd98f00b204e9800998ecf8427e";
+var SLACK_CLI_INSTALL = "curl -fsSL https://downloads.slack-edge.com/slack-cli/install.sh | bash";
+async function findSlackCli(ctx) {
+  const candidates = [join7(ctx.home, ".slack", "bin", "slack")];
+  for (const dir3 of (ctx.env.PATH ?? "").split(delimiter)) if (dir3) candidates.push(join7(dir3, "slack"));
+  for (const path of candidates) {
+    if (!executable(path)) continue;
+    if (path !== candidates[0]) {
+      const fp = await ctx.exec(path, ["_fingerprint"], { timeoutMs: 15e3 });
+      if (fp.code !== 0 || fp.stdout.trim() !== SLACK_FINGERPRINT) continue;
+    }
+    const v = await ctx.exec(path, ["version", "--skip-update"], { timeoutMs: 15e3 });
+    const version2 = /v?(\d+\.\d+\.\d+)/.exec(v.stdout)?.[1];
+    return version2 ? { path, version: version2 } : { path };
+  }
+  return null;
+}
+async function requireSlackCli(ctx) {
+  const cli = await findSlackCli(ctx);
+  if (!cli) throw new SetupFailure("slack_cli_missing", `the Slack CLI is not installed. Install it with: ${SLACK_CLI_INSTALL}`, { install: SLACK_CLI_INSTALL });
+  return cli;
+}
+function slack(ctx, cli, args2, opts = {}) {
+  const configDir = ctx.env.SLACK_CONFIG_DIR;
+  if (configDir && !existsSync6(configDir)) mkdirSync2(configDir, { recursive: true, mode: 448 });
+  return ctx.exec(cli.path, [...args2, "--skip-update", "--no-color"], { cwd: opts.cwd, input: "", env: ctx.env, timeoutMs: 12e4 });
+}
+function parseTicket(output2) {
+  return /\/slackauthticket\s+(\S+)/.exec(output2)?.[1];
+}
+function parseAuthList(output2) {
+  const teams = [];
+  const re = /^(.*?)\(Team ID: ([TE][A-Z0-9]+)\)/gm;
+  const starts = [...output2.matchAll(re)];
+  starts.forEach((m, i) => {
+    const block = output2.slice(m.index, starts[i + 1]?.index ?? output2.length);
+    const user = /User ID:\s*([UW][A-Z0-9]+)/.exec(block)?.[1] ?? "";
+    const name2 = m[1].replace(/\bACTIVE\b/g, "").replace(/[^\w .'-]/g, "").trim();
+    teams.push({ team_id: m[2], team_name: name2, user_id: user });
+  });
+  return teams;
+}
+async function authorizedTeams(ctx, cli) {
+  const r = await slack(ctx, cli, ["auth", "list"]);
+  return r.code === 0 ? parseAuthList(r.stdout + "\n" + r.stderr) : [];
+}
+function executable(path) {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// relay/src/slack/markStopped.ts
+init_config();
+import { DatabaseSync } from "node:sqlite";
+
+// relay/src/launch/launchFailure.ts
+var LOGIN_LAPSED = /token_expired|invalid_refresh_token|token_revoked|invalid_auth|not_authed|can no longer be refreshed/i;
+function readLaunchFailure(stateDir) {
+  const file2 = statePaths(stateDir).launchFailure;
+  if (!existsSync7(file2)) return null;
+  try {
+    return JSON.parse(readFileSync5(file2, "utf8"));
+  } catch {
+    return null;
+  }
+}
+function clearLaunchFailure(stateDir) {
+  rmSync2(statePaths(stateDir).launchFailure, { force: true });
+}
+
+// relay/src/setup/login.ts
+async function login(ctx, opts) {
+  const cli = await requireSlackCli(ctx);
+  if (opts.ticket || opts.challenge) {
+    if (!opts.ticket || !opts.challenge) throw new SetupFailure("invalid_input", "--ticket and --challenge go together");
+    const before2 = new Set((await authorizedTeams(ctx, cli)).map((t) => t.team_id));
+    const r2 = await slack(ctx, cli, ["login", "--ticket", opts.ticket, "--challenge", opts.challenge]);
+    const text3 = `${r2.stdout}
+${r2.stderr}`;
+    if (r2.code !== 0) throw loginFailure(text3);
+    const teams = await authorizedTeams(ctx, cli);
+    const team = teams.find((t) => !before2.has(t.team_id)) ?? (teams.length === 1 ? teams[0] : void 0);
+    if (!team) throw new SetupFailure("command_failed", "the login completed, but `slack auth list` shows no single team; pass --team to init");
+    clearLaunchFailure(ctx.stateDir);
+    rmSync3(statePaths(ctx.stateDir).settingsWait, { force: true });
+    return { ...team, ...settingsWaiting(ctx) ? { app_settings: "apply_at_next_start" } : {} };
+  }
+  if (!opts.fresh && readLaunchFailure(ctx.stateDir)?.cause !== "slack_login" && readSettingsWait(ctx.stateDir) === null) {
+    const teams = await authorizedTeams(ctx, cli);
+    if (teams.length > 0) return { already_authorized: true, team_id: teams[0].team_id, team_name: teams[0].team_name, user_id: teams[0].user_id, teams };
+  }
+  const r = await slack(ctx, cli, ["login", "--no-prompt"]);
+  const ticket = parseTicket(`${r.stdout}
+${r.stderr}`);
+  if (r.code !== 0 || !ticket) throw new SetupFailure("command_failed", `slack login --no-prompt gave no ticket: ${tail(r.stderr || r.stdout)}`);
+  return { ticket, slash_command: `/slackauthticket ${ticket}` };
+}
+function settingsWaiting(ctx) {
+  try {
+    return appSettingsApplied(ctx.stateDir, manifestText(loadSettings(ctx.configPath).config.slack.app_name)) === false;
+  } catch {
+    return false;
+  }
+}
+function loginFailure(text3) {
+  if (/not.{0,10}member|user_not_found|not_in_team|team_access_not_granted/i.test(text3)) {
+    return new SetupFailure("not_member", "the Slack account that sent the command isn't a member of a workspace the Slack CLI can use");
+  }
+  if (/exchangeAuthTicket|ticket|challenge|expired/i.test(text3)) {
+    return new SetupFailure("ticket_invalid", "the ticket or the code was not accepted. Tickets are single use: start the login again for a new one");
+  }
+  return new SetupFailure("command_failed", `slack login failed: ${tail(text3)}`);
+}
+function tail(text3) {
+  return text3.trim().split("\n").slice(-3).join(" ").slice(0, 400);
+}
+
+// relay/src/launch/appSettingsLogin.ts
+var AppSettingsLogin = class {
+  constructor(deps) {
+    this.deps = deps;
+  }
+  deps;
+  busy = Promise.resolve();
+  /**
+   * At each connection to Slack: pushes this build's app settings when they wait, and tells the owner once per manifest
+   * when that fails. A retry for a manifest the owner already heard of says something only when it works.
+   */
+  check() {
+    return this.serial(async () => {
+      const appId = this.waitingApp();
+      if (appId === void 0) {
+        rmSync4(this.file, { force: true });
+        return;
+      }
+      const asked = this.asked();
+      const push = await this.push(appId);
+      if (push.ok) {
+        if (asked) await this.deps.post(this.pushed(""), asked.thread);
+        return;
+      }
+      if (asked) return;
+      if (!push.lapsed) {
+        const thread2 = await this.deps.post(`This machine's Slack app settings couldn't be pushed, so \`${this.command}\` may be missing or out of date in Slack. The Slack CLI said: ${quote(push.error)}`);
+        this.save({ manifest_sha256: this.hash, thread: thread2, ticket: null });
+        return;
+      }
+      const ticket = await this.ticket();
+      const thread = await this.deps.post(
+        `This machine's Slack app settings couldn't be updated: the Slack CLI's login on ${this.deps.machine} has lapsed, so \`${this.command}\` isn't in Slack yet. Send \`/slackauthticket ${ticket}\` in any Slack message box and confirm it, then reply in this thread with the code Slack shows you.`
+      );
+      this.save({ manifest_sha256: this.hash, thread, ticket });
+    });
+  }
+  /** Whether a direct message in `thread` answers the login this command center asked for. */
+  takes(thread) {
+    const asked = this.asked();
+    return thread !== void 0 && asked?.thread === thread && asked.ticket !== null;
+  }
+  /** The owner's reply in the login thread: the code Slack gave for the ticket. */
+  reply(text3) {
+    return this.serial(async () => {
+      const asked = this.asked();
+      if (!asked?.ticket) return;
+      const code = text3.replace(/[`*_~]/g, "").trim();
+      try {
+        await login(this.deps.ctx, { ticket: asked.ticket, challenge: code });
+      } catch (err) {
+        const ticket = await this.ticket();
+        this.save({ ...asked, ticket });
+        const why = err instanceof SetupFailure && err.code === "ticket_invalid" ? "That code wasn't accepted, or its ticket expired." : `The login failed: ${quote(errorText(err))}`;
+        await this.deps.post(`${why} Send \`/slackauthticket ${ticket}\` in any Slack message box and confirm it, then reply here with the new code.`, asked.thread);
+        return;
+      }
+      const appId = this.waitingApp();
+      const push = appId === void 0 ? { ok: true } : await this.push(appId);
+      if (push.ok) {
+        await this.deps.post(this.pushed("Signed in. "), asked.thread);
+        return;
+      }
+      this.save({ ...asked, ticket: null });
+      await this.deps.post(`Signed in, but the app settings push failed, so \`${this.command}\` isn't in Slack yet. The Slack CLI said: ${quote(push.error)}`, asked.thread);
+    });
+  }
+  get manifest() {
+    return manifestText(this.deps.appName);
+  }
+  get hash() {
+    return manifestHash(this.manifest);
+  }
+  get command() {
+    return statusCommand(this.deps.appName ?? "");
+  }
+  get file() {
+    return join8(this.deps.ctx.stateDir, "app-settings-login.json");
+  }
+  pushed(prefix) {
+    return `${prefix}Pushed the app settings: \`${this.command}\` works in Slack now.`;
+  }
+  /** The app the Slack CLI created, when this build's settings aren't the ones it last applied; a manual setup has none. */
+  waitingApp() {
+    if (appSettingsApplied(this.deps.ctx.stateDir, this.manifest) !== false) return void 0;
+    return readAppId(this.deps.ctx.stateDir, this.deps.teamId);
+  }
+  async push(appId) {
+    const cli = await requireSlackCli(this.deps.ctx);
+    const r = await slack(this.deps.ctx, cli, ["manifest", "sync", "--manifest-source", "local", "--app", appId], { cwd: appProjectDir(this.deps.ctx.stateDir) });
+    const text3 = `${r.stdout}
+${r.stderr}`;
+    if (r.code === 0) {
+      keepAppliedManifest(this.deps.ctx.stateDir, this.manifest);
+      rmSync4(this.file, { force: true });
+      this.deps.log(`[AppSettings] pushed the app settings for ${this.command}`);
+      return { ok: true };
+    }
+    const error64 = lastLines(text3);
+    this.deps.log(`[AppSettings] the app settings push failed: ${error64}`);
+    return { ok: false, lapsed: LOGIN_LAPSED.test(text3), error: error64 };
+  }
+  async ticket() {
+    const r = await login(this.deps.ctx, { fresh: true });
+    if (!("ticket" in r) || !r.ticket) throw new SetupFailure("command_failed", "slack login --no-prompt gave no ticket");
+    return r.ticket;
+  }
+  asked() {
+    if (!existsSync8(this.file)) return null;
+    try {
+      const a = JSON.parse(readFileSync6(this.file, "utf8"));
+      return a.manifest_sha256 === this.hash ? a : null;
+    } catch {
+      return null;
+    }
+  }
+  save(a) {
+    writeFileSync6(this.file, JSON.stringify(a) + "\n", { mode: 384 });
+  }
+  /** One step at a time: a reply that lands while a check runs waits for it. */
+  serial(step4) {
+    const next4 = this.busy.then(step4);
+    this.busy = next4.catch((err) => this.deps.log(`[AppSettings] ${errorText(err)}`));
+    return next4;
+  }
+};
+function lastLines(text3) {
+  const lines3 = text3.split("\n").map((l) => l.trim()).filter((l) => l !== "" && !/slack-debug-.*\.log|^Suggestion$/.test(l));
+  return lines3.slice(-3).join(" ").slice(0, 400);
+}
+function quote(s) {
+  return `\`${s.replace(/`/g, "'")}\``;
+}
+function errorText(err) {
+  return err instanceof Error ? err.message : String(err);
+}
+
+// relay/src/setup/context.ts
+import { execFile } from "node:child_process";
+init_config();
+import { homedir as homedir2 } from "node:os";
+import { join as join9 } from "node:path";
+var realExec = (cmd, args2, opts = {}) => new Promise((resolve5) => {
+  const child = execFile(
+    cmd,
+    args2,
+    { cwd: opts.cwd, env: opts.env ?? process.env, timeout: opts.timeoutMs ?? 12e4, maxBuffer: 16 * 1024 * 1024, encoding: "utf8" },
+    (err, stdout3, stderr3) => {
+      const e = err;
+      const code = !e ? 0 : e.code === "ENOENT" ? 127 : typeof e.code === "number" ? e.code : 1;
+      resolve5({ code, stdout: String(stdout3 ?? ""), stderr: String(stderr3 ?? "") });
+    }
+  );
+  child.stdin?.on("error", () => {
+  });
+  if (opts.input !== void 0) child.stdin?.end(opts.input);
+  else child.stdin?.end();
+});
+function setupContext(opts = {}) {
+  const env3 = opts.env ?? process.env;
+  const stateDir = opts.stateDir ? expandHome(opts.stateDir) : defaultStateDir(env3);
+  const configPath = env3.PIXIE_RELAY_CONFIG ? expandHome(env3.PIXIE_RELAY_CONFIG) : join9(stateDir, "config.yaml");
+  return {
+    stateDir,
+    configPath,
+    configPathIsCustom: configPath !== join9(defaultStateDir({}), "config.yaml"),
+    home: homedir2(),
+    platform: process.platform,
+    arch: process.arch,
+    env: env3,
+    exec: realExec,
+    authTest: slackAuthTest,
+    appTokenTest: slackAppTokenTest,
+    viewerMain: join9(PACKAGE_ROOT, "..", "dist", "main.js"),
+    install: join9(PACKAGE_ROOT, "..", ".."),
+    sleep: (ms2) => new Promise((r) => setTimeout(r, ms2)),
+    now: Date.now
+  };
+}
+async function slackAuthTest(botToken) {
+  const { WebClient: WebClient2 } = await Promise.resolve().then(() => __toESM(require_dist5(), 1));
+  const r = await new WebClient2(botToken, { retryConfig: { retries: 1 } }).auth.test();
+  return { team_id: String(r.team_id), user_id: String(r.user_id), user: String(r.user ?? "") };
+}
+async function slackAppTokenTest(appToken) {
+  const { WebClient: WebClient2 } = await Promise.resolve().then(() => __toESM(require_dist5(), 1));
+  await new WebClient2(appToken, { retryConfig: { retries: 1 } }).apps.connections.open();
+}
+
 // src/server/core/chat/chatLaunch.ts
 var loadChatLaunch = (configPath) => {
   try {
@@ -117627,7 +118102,8 @@ var loadChatLaunch = (configPath) => {
       tokens: {
         app: resolveSecret(config2.slack.app_token),
         bot: resolveSecret(config2.slack.bot_token)
-      }
+      },
+      slack: { teamId: config2.slack.team_id, appName: config2.slack.app_name }
     };
   } finally {
     for (const name2 of SLACK_TOKEN_VARS) delete process.env[name2];
@@ -117709,25 +118185,25 @@ var checkDeprecatedEnvs = Effect_exports.gen(function* () {
 });
 
 // src/server/lib/db/indexDir.ts
-import { copyFileSync, existsSync as existsSync4, mkdirSync } from "node:fs";
-import { join as join6 } from "node:path";
-var homeIndexDir = (homeDirectory) => join6(homeDirectory, ".command-center");
+import { copyFileSync, existsSync as existsSync9, mkdirSync as mkdirSync3 } from "node:fs";
+import { join as join10 } from "node:path";
+var homeIndexDir = (homeDirectory) => join10(homeDirectory, ".command-center");
 var setting = (value) => value === void 0 || value === "" ? null : value;
 var chooseIndexDir = (configPath, env3 = process.env) => {
   if (setting(env3.CC_INDEX_DIR) !== null) return;
   try {
-    loadSettings(configPath ?? env3.PIXIE_RELAY_CONFIG ?? join6(defaultStateDir(env3), "config.yaml"));
+    loadSettings(configPath ?? env3.PIXIE_RELAY_CONFIG ?? join10(defaultStateDir(env3), "config.yaml"));
   } catch {
     return;
   }
-  env3.CC_INDEX_DIR = join6(defaultStateDir(env3), "index");
+  env3.CC_INDEX_DIR = join10(defaultStateDir(env3), "index");
 };
 var indexDirectory = (homeDirectory, env3 = process.env) => setting(env3.CC_INDEX_DIR) ?? homeIndexDir(homeDirectory);
 var seedFolderMemory = (indexDir, homeDirectory) => {
-  const target = join6(indexDir, "folders.json");
-  const source = join6(homeIndexDir(homeDirectory), "folders.json");
-  if (target === source || existsSync4(target) || !existsSync4(source)) return;
-  mkdirSync(indexDir, { recursive: true });
+  const target = join10(indexDir, "folders.json");
+  const source = join10(homeIndexDir(homeDirectory), "folders.json");
+  if (target === source || existsSync9(target) || !existsSync9(source)) return;
+  mkdirSync3(indexDir, { recursive: true });
   copyFileSync(source, target);
 };
 
@@ -119639,9 +120115,9 @@ var runCommand = (fileSystem) => (command) => {
         return pipe(flattened[0], runCommand(fileSystem));
       }
       const head6 = flattened[0];
-      const tail = flattened.slice(1);
-      const initial = tail.slice(0, tail.length - 1);
-      const last5 = tail[tail.length - 1];
+      const tail2 = flattened.slice(1);
+      const initial = tail2.slice(0, tail2.length - 1);
+      const last5 = tail2[tail2.length - 1];
       const stream5 = initial.reduce((stdin3, command2) => pipe(stdin2(command2, stdin3), runCommand(fileSystem), map19((process2) => process2.stdout), unwrapScoped7), pipe(runCommand(fileSystem)(head6), map19((process2) => process2.stdout), unwrapScoped7));
       return pipe(stdin2(last5, stream5), runCommand(fileSystem));
     }
@@ -119843,7 +120319,7 @@ var X_ALREADY_SENT = "x-hono-already-sent";
 
 // node_modules/.pnpm/@hono+node-server@2.1.0_hono@4.13.1/node_modules/@hono/node-server/dist/index.mjs
 import { STATUS_CODES, createServer } from "node:http";
-import { Http2ServerRequest, constants as constants2 } from "node:http2";
+import { Http2ServerRequest, constants as constants3 } from "node:http2";
 import { Readable } from "node:stream";
 
 // node_modules/.pnpm/hono@4.13.1/node_modules/hono/dist/helper/websocket/index.js
@@ -120526,7 +121002,7 @@ var drainIncoming = (incoming) => {
   incomingWithDrainState[incomingDraining] = true;
   if (incoming instanceof Http2ServerRequest) {
     try {
-      incoming.stream?.close?.(constants2.NGHTTP2_NO_ERROR);
+      incoming.stream?.close?.(constants3.NGHTTP2_NO_ERROR);
     } catch {
     }
     return;
@@ -121139,8 +121615,8 @@ var _baseMimes = {
 var baseMimes = _baseMimes;
 
 // node_modules/.pnpm/@hono+node-server@2.1.0_hono@4.13.1/node_modules/@hono/node-server/dist/serve-static.mjs
-import { createReadStream, existsSync as existsSync5, statSync as statSync3 } from "node:fs";
-import { join as join8 } from "node:path";
+import { createReadStream, existsSync as existsSync10, statSync as statSync4 } from "node:fs";
+import { join as join12 } from "node:path";
 var COMPRESSIBLE_CONTENT_TYPE_REGEX = /^\s*(?:text\/[^;\s]+|application\/(?:javascript|json|xml|xml-dtd|ecmascript|dart|postscript|rtf|tar|toml|vnd\.dart|vnd\.ms-fontobject|vnd\.ms-opentype|wasm|x-httpd-php|x-javascript|x-ns-proxy-autoconfig|x-sh|x-tar|x-virtualbox-hdd|x-virtualbox-ova|x-virtualbox-ovf|x-virtualbox-vbox|x-virtualbox-vdi|x-virtualbox-vhd|x-virtualbox-vmdk|x-www-form-urlencoded)|font\/(?:otf|ttf)|image\/(?:bmp|vnd\.adobe\.photoshop|vnd\.microsoft\.icon|vnd\.ms-dds|x-icon|x-ms-bmp)|message\/rfc822|model\/gltf-binary|x-shader\/x-fragment|x-shader\/x-vertex|[^;\s]+?\+(?:json|text|xml|yaml))(?:[;\s]|$)/i;
 var ENCODINGS = {
   br: ".br",
@@ -121151,7 +121627,7 @@ var ENCODINGS_ORDERED_KEYS = Object.keys(ENCODINGS);
 var getStats = (path) => {
   let stats;
   try {
-    stats = statSync3(path);
+    stats = statSync4(path);
   } catch {
   }
   return stats;
@@ -121208,7 +121684,7 @@ var tryDecodeURI = (str3) => tryDecode(str3, decodeURI);
 var serveStatic = (options = { root: "" }) => {
   const root = options.root || "";
   const optionPath = options.path;
-  if (root !== "" && !existsSync5(root)) console.error(`serveStatic: root path '${root}' is not found, are you sure it's correct?`);
+  if (root !== "" && !existsSync10(root)) console.error(`serveStatic: root path '${root}' is not found, are you sure it's correct?`);
   return async (c, next4) => {
     if (c.finalized) return next4();
     let filename;
@@ -121220,11 +121696,11 @@ var serveStatic = (options = { root: "" }) => {
       await options.onNotFound?.(c.req.path, c);
       return next4();
     }
-    let path = join8(root, !optionPath && options.rewriteRequestPath ? options.rewriteRequestPath(filename, c) : filename);
+    let path = join12(root, !optionPath && options.rewriteRequestPath ? options.rewriteRequestPath(filename, c) : filename);
     let stats = getStats(path);
     if (stats && stats.isDirectory()) {
       const indexFile = options.index ?? "index.html";
-      path = join8(path, indexFile);
+      path = join12(path, indexFile);
       stats = getStats(path);
     }
     if (!stats) {
@@ -123281,8 +123757,8 @@ function emoji() {
 }
 var ipv4 = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/;
 var ipv6 = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$/;
-var mac = (delimiter) => {
-  const escapedDelim = escapeRegex(delimiter ?? ":");
+var mac = (delimiter2) => {
+  const escapedDelim = escapeRegex(delimiter2 ?? ":");
   return new RegExp(`^(?:[0-9A-F]{2}${escapedDelim}){5}[0-9A-F]{2}$|^(?:[0-9a-f]{2}${escapedDelim}){5}[0-9a-f]{2}$`);
 };
 var cidrv4 = /^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\/([0-9]|[1-2][0-9]|3[0-2])$/;
@@ -141974,7 +142450,7 @@ function sql(strings, ...params) {
     return new SQL([new StringChunk(str3)]);
   }
   _sql.raw = raw2;
-  function join17(chunks3, separator) {
+  function join21(chunks3, separator) {
     const result = [];
     for (const [i, chunk3] of chunks3.entries()) {
       if (i > 0 && separator !== void 0) result.push(separator);
@@ -141982,7 +142458,7 @@ function sql(strings, ...params) {
     }
     return new SQL(result);
   }
-  _sql.join = join17;
+  _sql.join = join21;
   function identifier2(value) {
     return new Name(value);
   }
@@ -142987,8 +143463,8 @@ var ColumnBuilder = class {
 };
 
 // src/server/lib/db/DrizzleService.ts
-import { DatabaseSync as DatabaseSync3 } from "node:sqlite";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { DatabaseSync as DatabaseSync4 } from "node:sqlite";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/sqlite-core/foreign-keys.js
 var ForeignKeyBuilder = class {
@@ -146004,7 +146480,7 @@ var SQLiteSelectQueryBuilderBase = class extends TypedQueryBuilder {
       const baseTableName = this.tableName;
       const tableName = getTableLikeName(table3);
       for (const item of extractUsedTable(table3)) this.usedTables.add(item);
-      if (typeof tableName === "string" && this.config.joins?.some((join17) => join17.alias === tableName)) throw new Error(`Alias "${tableName}" is already used in this query`);
+      if (typeof tableName === "string" && this.config.joins?.some((join21) => join21.alias === tableName)) throw new Error(`Alias "${tableName}" is already used in this query`);
       if (!this.isPartialSelect) {
         if (Object.keys(this.joinsNotNullableMap).length === 1 && typeof baseTableName === "string") this.config.fields = { [baseTableName]: this.config.fields };
         if (typeof tableName === "string" && !is2(table3, SQL)) {
@@ -147244,7 +147720,7 @@ var SQLiteDialect = class {
       if (!joins2) return;
       const withEntries = Object.entries(joins2).filter(([_, v]) => v);
       if (!withEntries.length) return;
-      return sql.join(withEntries.map(([k, join17]) => {
+      return sql.join(withEntries.map(([k, join21]) => {
         const relation = tableConfig.relations[k];
         const isSingle3 = is2(relation, One);
         const targetTable = aliasedTable(relation.targetTable, `d${currentDepth + 1}`);
@@ -147255,7 +147731,7 @@ var SQLiteDialect = class {
           table: targetTable,
           mode: isSingle3 ? "first" : "many",
           schema,
-          queryConfig: join17,
+          queryConfig: join21,
           tableConfig: schema[relation.targetTableName],
           relationWhere: filter12,
           isNested: true,
@@ -147269,7 +147745,7 @@ var SQLiteDialect = class {
           key: k,
           selection: innerQuery.selection,
           isArray: !isSingle3,
-          isOptional: (relation.optional ?? false) || join17 !== true && !!join17.where
+          isOptional: (relation.optional ?? false) || join21 !== true && !!join21.where
         });
         const jsonColumns = sql.join(innerQuery.selection.map((s) => {
           return sql`${sql.raw(this.escapeString(s.key))}, ${s.selection ? sql`${jsonb2}(${sql.identifier(s.key)})` : sql.identifier(s.key)}`;
@@ -147738,7 +148214,7 @@ var SQLiteUpdateBase = class extends QueryPromise {
   createJoin(joinType) {
     return ((table3, on) => {
       const tableName = getTableLikeName(table3);
-      if (typeof tableName === "string" && this.config.joins.some((join17) => join17.alias === tableName)) throw new Error(`Alias "${tableName}" is already used in this query`);
+      if (typeof tableName === "string" && this.config.joins.some((join21) => join21.alias === tableName)) throw new Error(`Alias "${tableName}" is already used in this query`);
       if (typeof on === "function") {
         const from = this.config.from ? is2(table3, SQLiteTable) ? table3[Table.Symbol.Columns] : is2(table3, Subquery) ? table3._.selectedFields : is2(table3, SQLiteViewBase) ? table3[ViewBaseConfig].selectedFields : void 0 : void 0;
         on = on(new Proxy(this.config.table[Table.Symbol.Columns], new SelectionProxyHandler({
@@ -148435,7 +148911,7 @@ var NodeSQLitePreparedQuery = class extends SQLitePreparedQuery {
 };
 
 // node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/node-sqlite/driver.js
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
 var NodeSQLiteDatabase = class extends BaseSQLiteDatabase {
   static [entityKind] = "NodeSQLiteDatabase";
 };
@@ -148459,14 +148935,14 @@ function construct(client, config2 = {}) {
   return db;
 }
 function drizzle(...params) {
-  if (params[0] === void 0 || typeof params[0] === "string") return construct(params[0] === void 0 ? new DatabaseSync(":memory:") : new DatabaseSync(params[0]), params[1]);
+  if (params[0] === void 0 || typeof params[0] === "string") return construct(params[0] === void 0 ? new DatabaseSync2(":memory:") : new DatabaseSync2(params[0]), params[1]);
   const { connection, client, ...drizzleConfig } = params[0];
   if (client) return construct(client, drizzleConfig);
   if (typeof connection === "object") {
     const { path, ...options } = connection;
-    return construct(new DatabaseSync(path ?? ":memory:", options), drizzleConfig);
+    return construct(new DatabaseSync2(path ?? ":memory:", options), drizzleConfig);
   }
-  return construct(new DatabaseSync(connection ?? ":memory:"), drizzleConfig);
+  return construct(new DatabaseSync2(connection ?? ":memory:"), drizzleConfig);
 }
 (function(_drizzle) {
   function mock3(config2) {
@@ -148477,16 +148953,16 @@ function drizzle(...params) {
 
 // node_modules/.pnpm/drizzle-orm@1.0.0-beta.20_@effect+sql@0.51.1_@effect+experimental@0.60.0_@effect+platfo_faa3eb790e5c4c0d68c0fa7b2c25ef74/node_modules/drizzle-orm/migrator.js
 import crypto2 from "node:crypto";
-import fs, { existsSync as existsSync6, readdirSync } from "node:fs";
-import { join as join9 } from "node:path";
+import fs, { existsSync as existsSync11, readdirSync } from "node:fs";
+import { join as join13 } from "node:path";
 function readMigrationFiles(config2) {
   if (fs.existsSync(`${config2.migrationsFolder}/meta/_journal.json`)) throw Error('We detected that you have old drizzle-kit migration folders. You must upgrade drizzle-kit and run "drizzle-kit up"');
   const migrationFolderTo = config2.migrationsFolder;
   const migrationQueries = [];
   const migrations = readdirSync(migrationFolderTo).map((subdir) => ({
-    path: join9(migrationFolderTo, subdir, "migration.sql"),
+    path: join13(migrationFolderTo, subdir, "migration.sql"),
     name: subdir
-  })).filter((it) => existsSync6(it.path));
+  })).filter((it) => existsSync11(it.path));
   migrations.sort((a, b) => a.name.localeCompare(b.name));
   for (const migration of migrations) {
     const migrationPath = migration.path;
@@ -148671,9 +149147,9 @@ var ApplicationContext = class extends Context_exports.Tag("ApplicationContext")
 };
 
 // src/server/core/transcript-store/schema.ts
-import { existsSync as existsSync7, rmSync } from "node:fs";
-import { dirname as dirname3, join as join10 } from "node:path";
-import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
+import { existsSync as existsSync12, rmSync as rmSync5 } from "node:fs";
+import { dirname as dirname4, join as join14 } from "node:path";
+import { DatabaseSync as DatabaseSync3 } from "node:sqlite";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
 var TRANSCRIPTS_SCHEMA_VERSION = 1;
 var OLD_SEARCH_DB = "search.db";
@@ -148711,15 +149187,15 @@ var tune = (db) => {
   db.exec("PRAGMA synchronous = NORMAL");
 };
 var removeDb = (filePath) => {
-  for (const suffix of ["", "-wal", "-shm"]) rmSync(`${filePath}${suffix}`, { force: true });
+  for (const suffix of ["", "-wal", "-shm"]) rmSync5(`${filePath}${suffix}`, { force: true });
 };
 var createTranscriptsSchema = (db, schema = "main") => {
   db.exec(schemaSql(schema));
   db.exec(`PRAGMA ${schema}.user_version = ${TRANSCRIPTS_SCHEMA_VERSION}`);
 };
 var takeOldRecords = (db, filePath) => {
-  const old = join10(dirname3(filePath), OLD_SEARCH_DB);
-  if (old === filePath || !existsSync7(old)) return;
+  const old = join14(dirname4(filePath), OLD_SEARCH_DB);
+  if (old === filePath || !existsSync12(old)) return;
   try {
     db.prepare("ATTACH DATABASE ? AS old").run(`${pathToFileURL2(old).href}?mode=ro`);
     try {
@@ -148732,7 +149208,7 @@ var takeOldRecords = (db, filePath) => {
   removeDb(old);
 };
 var openTranscriptsDb = (filePath) => {
-  const existing = new DatabaseSync2(filePath);
+  const existing = new DatabaseSync3(filePath);
   const row = existing.prepare("PRAGMA user_version").get();
   const version2 = Number(row?.["user_version"] ?? 0);
   const tables = existing.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table'").get();
@@ -148745,7 +149221,7 @@ var openTranscriptsDb = (filePath) => {
   }
   existing.close();
   removeDb(filePath);
-  const rebuilt = new DatabaseSync2(filePath);
+  const rebuilt = new DatabaseSync3(filePath);
   tune(rebuilt);
   createTranscriptsSchema(rebuilt);
   return rebuilt;
@@ -148861,9 +149337,9 @@ var syncState = sqliteTable("sync_state", {
 });
 
 // src/server/lib/db/DrizzleService.ts
-var migrationsFolder = fileURLToPath2(new URL("./migrations", import.meta.url));
+var migrationsFolder = fileURLToPath3(new URL("./migrations", import.meta.url));
 var initDbAtPath = (cacheDbPath, transcriptsDbPath) => {
-  const sqlite = new DatabaseSync3(cacheDbPath);
+  const sqlite = new DatabaseSync4(cacheDbPath);
   sqlite.exec("PRAGMA journal_mode = WAL");
   sqlite.exec("PRAGMA synchronous = NORMAL");
   sqlite.exec("PRAGMA journal_size_limit = 67108864");
@@ -148900,7 +149376,7 @@ var DrizzleService = class extends Context_exports.Tag("DrizzleService")() {
         `[DrizzleService] Migration failed, recreating cache DB: ${error64 instanceof Error ? error64.message : String(error64)}`
       );
       try {
-        new DatabaseSync3(dbPath).close();
+        new DatabaseSync4(dbPath).close();
       } catch {
       }
       for (const suffix of ["", "-wal", "-shm"]) {
@@ -149151,8 +149627,8 @@ var encodeProjectId = (fullPath) => {
 };
 
 // src/server/core/project/functions/matchProject.ts
-import { createHash } from "node:crypto";
-var configuredProjectId = (dir3) => `p${createHash("sha256").update(dir3).digest("hex").slice(0, 16)}`;
+import { createHash as createHash2 } from "node:crypto";
+var configuredProjectId = (dir3) => `p${createHash2("sha256").update(dir3).digest("hex").slice(0, 16)}`;
 var resolveConfiguredProjects = (entries2, resolver) => Effect_exports.forEach(
   entries2,
   ({ dir: dir3, name: name2 }) => Effect_exports.map(resolver.resolve(dir3, []), (repo) => ({
@@ -150086,10 +150562,10 @@ var AgentSessionController = class extends Context_exports.Tag("AgentSessionCont
 var AgentSessionLayer = Layer_exports.mergeAll(AgentSessionRepository.Live);
 
 // src/server/core/chat/ChatBridge.ts
-import { execFile as execFile3 } from "node:child_process";
-import { mkdirSync as mkdirSync8, writeFileSync as writeFileSync4 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { join as join15 } from "node:path";
+import { execFile as execFile4 } from "node:child_process";
+import { mkdirSync as mkdirSync10, writeFileSync as writeFileSync8 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { join as join19 } from "node:path";
 
 // src/server/core/events/services/EventBus.ts
 var layerImpl = Effect_exports.sync(() => {
@@ -150504,9 +150980,9 @@ var spawnClaude = ({ command, args: args2, cwd, env: env3 }) => new ClaudeProces
 );
 
 // src/server/core/runner/RunRecord.ts
-import { existsSync as existsSync8, mkdirSync as mkdirSync2 } from "node:fs";
-import { dirname as dirname4 } from "node:path";
-import { DatabaseSync as DatabaseSync4 } from "node:sqlite";
+import { existsSync as existsSync13, mkdirSync as mkdirSync4 } from "node:fs";
+import { dirname as dirname5 } from "node:path";
+import { DatabaseSync as DatabaseSync5 } from "node:sqlite";
 var hasTable = (db, name2) => db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name2) !== void 0;
 var hasColumn = (db, table3, column) => db.prepare(`SELECT name FROM pragma_table_info('${table3}')`).all().some((row) => row["name"] === column);
 var RunRecord = class _RunRecord {
@@ -150519,16 +150995,16 @@ var RunRecord = class _RunRecord {
   }
   /** Opens the record, creating it and seeding it once from what the service already knows it ran. */
   static open(runnerDb, chatDb) {
-    mkdirSync2(dirname4(runnerDb), { recursive: true });
-    const db = new DatabaseSync4(runnerDb);
+    mkdirSync4(dirname5(runnerDb), { recursive: true });
+    const db = new DatabaseSync5(runnerDb);
     db.exec("PRAGMA journal_mode = WAL");
     if (!hasTable(db, "run_sessions")) {
       const seed = /* @__PURE__ */ new Set();
       if (hasTable(db, "session_settings"))
         for (const row of db.prepare("SELECT session_id FROM session_settings").all())
           seed.add(String(row["session_id"]));
-      if (chatDb !== null && existsSync8(chatDb)) {
-        const chat = new DatabaseSync4(chatDb, { readOnly: true });
+      if (chatDb !== null && existsSync13(chatDb)) {
+        const chat = new DatabaseSync5(chatDb, { readOnly: true });
         try {
           const queries = [];
           if (hasTable(chat, "chat_threads"))
@@ -150610,15 +151086,15 @@ var RunRecordService = class extends Context_exports.Tag("RunRecordService")() {
 import { randomBytes as randomBytes2, randomUUID as randomUUID2 } from "node:crypto";
 
 // src/server/core/runner/SettingsStore.ts
-import { mkdirSync as mkdirSync3 } from "node:fs";
-import { dirname as dirname5 } from "node:path";
-import { DatabaseSync as DatabaseSync5 } from "node:sqlite";
+import { mkdirSync as mkdirSync5 } from "node:fs";
+import { dirname as dirname6 } from "node:path";
+import { DatabaseSync as DatabaseSync6 } from "node:sqlite";
 var textOrNull = (v) => typeof v === "string" ? v : null;
 var SettingsStore = class {
   db;
   constructor(file2) {
-    mkdirSync3(dirname5(file2), { recursive: true });
-    this.db = new DatabaseSync5(file2);
+    mkdirSync5(dirname6(file2), { recursive: true });
+    this.db = new DatabaseSync6(file2);
     this.db.exec("PRAGMA journal_mode = WAL");
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS session_settings (session_id TEXT PRIMARY KEY, model TEXT, effort TEXT, permission_mode TEXT, updated_at INTEGER NOT NULL)"
@@ -151445,9 +151921,9 @@ var heldOf = (other) => ({
 });
 
 // src/server/core/runner/SessionRunnerService.ts
-import { closeSync, existsSync as existsSync9, fstatSync, openSync, readSync } from "node:fs";
-import { dirname as dirname6, join as join11 } from "node:path";
-import { fileURLToPath as fileURLToPath3 } from "node:url";
+import { closeSync, existsSync as existsSync14, fstatSync, openSync, readSync } from "node:fs";
+import { dirname as dirname7, join as join15 } from "node:path";
+import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // node_modules/.pnpm/es-toolkit@1.46.1/node_modules/es-toolkit/dist/array/uniq.mjs
 function uniq(arr) {
@@ -151579,7 +152055,7 @@ var getAvailableFeatures = (claudeCodeVersion) => ({
 });
 
 // src/server/core/runner/agents.ts
-import { execFile } from "node:child_process";
+import { execFile as execFile2 } from "node:child_process";
 var AGENTS_TIMEOUT_MS = 5e3;
 var parseAgents = (stdout3) => {
   const parsed2 = JSON.parse(stdout3);
@@ -151604,7 +152080,7 @@ var parseAgents = (stdout3) => {
   });
 };
 var listAgents = (claudeCommand) => () => new Promise((resolve5) => {
-  execFile(
+  execFile2(
     claudeCommand,
     ["agents", "--json"],
     { timeout: AGENTS_TIMEOUT_MS },
@@ -151619,7 +152095,7 @@ var listAgents = (claudeCommand) => () => new Promise((resolve5) => {
   );
 });
 var stopAgent = (claudeCommand) => (shortId) => new Promise((resolve5, reject) => {
-  execFile(
+  execFile2(
     claudeCommand,
     ["stop", shortId],
     { timeout: AGENTS_TIMEOUT_MS },
@@ -151696,12 +152172,12 @@ var fromTail = (filePath, read3) => {
 };
 var transcriptPermissionMode = (filePath) => fromTail(filePath, recordedPermissionMode);
 var transcriptModel = (filePath) => fromTail(filePath, recordedModel);
-var findPluginDir = (from = dirname6(fileURLToPath3(import.meta.url))) => {
+var findPluginDir = (from = dirname7(fileURLToPath4(import.meta.url))) => {
   let current2 = from;
   for (; ; ) {
-    const candidate = join11(current2, "plugin");
-    if (existsSync9(join11(candidate, ".claude-plugin", "plugin.json"))) return candidate;
-    const parent = dirname6(current2);
+    const candidate = join15(current2, "plugin");
+    if (existsSync14(join15(candidate, ".claude-plugin", "plugin.json"))) return candidate;
+    const parent = dirname7(current2);
     if (parent === current2) throw new Error("the command center plugin folder was not found");
     current2 = parent;
   }
@@ -151723,7 +152199,7 @@ var SessionRunnerService = class extends Context_exports.Tag("SessionRunnerServi
         Effect_exports.orElseSucceed(() => "claude")
       ));
       const stateDir = defaultStateDir();
-      const pidFile = existsSync9(stateDir) ? statePaths(stateDir).runnerPids : null;
+      const pidFile = existsSync14(stateDir) ? statePaths(stateDir).runnerPids : null;
       if (pidFile !== null) {
         const ended = yield* Effect_exports.promise(() => killRunnerPids(pidFile).catch(() => 0));
         if (ended > 0)
@@ -151755,10 +152231,10 @@ var SessionRunnerService = class extends Context_exports.Tag("SessionRunnerServi
         listAgents: listAgents(claudeCommand),
         stopAgent: stopAgent(claudeCommand),
         signal: signalPid,
-        folderExists: existsSync9,
+        folderExists: existsSync14,
         modeOf: (sessionId) => {
           const filePath = db.select({ filePath: sessions.filePath }).from(sessions).where(eq(sessions.id, sessionId)).get()?.filePath;
-          if (filePath === void 0 || !existsSync9(filePath)) return null;
+          if (filePath === void 0 || !existsSync14(filePath)) return null;
           return transcriptPermissionMode(filePath);
         },
         cwdOf: (sessionId) => db.select({ cwd: sessions.cwd }).from(sessions).where(eq(sessions.id, sessionId)).get()?.cwd ?? null
@@ -153919,7 +154395,7 @@ var localDate = (ms2) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 var localTime = (ms2) => `${localDate(ms2)} ${clockTime(ms2)}`;
-var errorText = (error64) => {
+var errorText2 = (error64) => {
   if (isRunnerError(error64)) return error64.detail;
   return error64 instanceof Error ? error64.message : String(error64);
 };
@@ -153927,7 +154403,7 @@ var isWorkKey = (k) => k.startsWith("work:") || k.startsWith("session:");
 var lastActive = (s) => s.lastEntryAt ?? s.firstRunAt;
 
 // src/server/core/supervisor/Snapshot.ts
-import { execFile as execFile2 } from "node:child_process";
+import { execFile as execFile3 } from "node:child_process";
 import { closeSync as closeSync3, fstatSync as fstatSync3, openSync as openSync3, readSync as readSync3 } from "node:fs";
 
 // src/server/core/chat/sessionStatus.ts
@@ -154284,7 +154760,7 @@ var furthest = (a, b) => b === "abandoned" ? a : STAGES.indexOf(b) > STAGES.inde
 var inProgress = (w) => w.stage !== "delivered" && w.stage !== "abandoned";
 var openBlockers = (w) => w?.stage !== void 0 && !inProgress({ stage: w.stage }) ? [] : (w?.blockers ?? []).filter((b) => b.cleared_at === null);
 var runOb = (ob, args2, cwd, env3) => new Promise((resolve5, reject) => {
-  execFile2(
+  execFile3(
     ob,
     args2,
     { cwd, env: env3, timeout: OB_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
@@ -154327,7 +154803,7 @@ var ms = (iso2) => {
   const t = Date.parse(iso2);
   return Number.isNaN(t) ? 0 : t;
 };
-var errorText2 = (error64) => error64 instanceof Error ? error64.message : String(error64);
+var errorText3 = (error64) => error64 instanceof Error ? error64.message : String(error64);
 var lastReplyIn = (filePath) => {
   const { entries: entries2 } = readTranscriptTail(filePath, null);
   const reply = entries2.findLast((e) => e.kind === "reply");
@@ -154461,7 +154937,7 @@ var SnapshotCollector = class {
       try {
         records = await this.deps.ob.workList(dir3);
       } catch (error64) {
-        obErrors[dir3] = errorText2(error64);
+        obErrors[dir3] = errorText3(error64);
         for (const w of Object.values(prev2.work)) if (w.projectDir === dir3) work[w.id] = w;
         continue;
       }
@@ -154590,13 +155066,13 @@ var SnapshotCollector = class {
       try {
         w.ticketView = w.ticket === null ? null : await this.deps.ob.trackerShow(w.projectDir, w.ticket);
       } catch (error64) {
-        errors.push(errorText2(error64));
+        errors.push(errorText3(error64));
       }
       try {
         w.pullRequests = w.prs.length === 0 ? [] : await this.deps.ob.pullRequests(w.projectDir, w.prs);
         w.prsRead = true;
       } catch (error64) {
-        errors.push(errorText2(error64));
+        errors.push(errorText3(error64));
       }
       w.blockerPrs = await this.blockerPrs(w);
       w.trackerError = errors.length === 0 ? null : errors.join("; ");
@@ -155123,7 +155599,7 @@ var deliver = async (deps, sessionId, text3, resume2) => {
       step4 = await deps.runner.takeOverIdle(sessionId);
     } catch (error64) {
       return {
-        held_elsewhere: `the command center couldn't take it over from the process that runs it: ${errorText(error64)}`
+        held_elsewhere: `the command center couldn't take it over from the process that runs it: ${errorText2(error64)}`
       };
     }
     if (typeof step4 === "object") {
@@ -155142,7 +155618,7 @@ var deliver = async (deps, sessionId, text3, resume2) => {
               deps.log(`[Supervisor] queued message for session ${sessionId} not sent: ${why2}`);
           },
           (error64) => deps.log(
-            `[Supervisor] queued message for session ${sessionId} not sent: ${errorText(error64)}`
+            `[Supervisor] queued message for session ${sessionId} not sent: ${errorText2(error64)}`
           )
         );
       };
@@ -155152,13 +155628,13 @@ var deliver = async (deps, sessionId, text3, resume2) => {
     const why = await send();
     return why === null ? "sent" : { failed: `the message between sessions failed: ${why}` };
   } catch (error64) {
-    return { failed: errorText(error64) };
+    return { failed: errorText2(error64) };
   }
 };
 
 // src/server/core/supervisor/ai.ts
 import { spawn as spawnChild } from "node:child_process";
-import { mkdirSync as mkdirSync4, readFileSync as readFileSync3 } from "node:fs";
+import { mkdirSync as mkdirSync6, readFileSync as readFileSync7 } from "node:fs";
 var WRITER_MODEL = "sonnet";
 var AI_TIMEOUT_MS = 12e4;
 var SUMMARY_TIMEOUT_MS = 3e5;
@@ -155363,7 +155839,7 @@ var parseOutput = (stdout3, schema) => {
   const checked = schema.safeParse(reply);
   return checked.success ? { ok: true, value: checked.data } : { ok: false, error: `the reply doesn't fit: ${checked.error.message}` };
 };
-var loadPrompt = () => readFileSync3(new URL("./prompts/writer.md", import.meta.url), "utf8");
+var loadPrompt = () => readFileSync7(new URL("./prompts/writer.md", import.meta.url), "utf8");
 var ROUTER_MODEL = "haiku";
 var ROUTE_TIMEOUT_MS = 2e4;
 var routeSchema = external_exports.object({
@@ -155381,7 +155857,7 @@ var ROUTE_SCHEMA = {
   required: ["to", "work", "blocker"],
   additionalProperties: false
 };
-var loadRouterPrompt = () => readFileSync3(new URL("./prompts/router.md", import.meta.url), "utf8");
+var loadRouterPrompt = () => readFileSync7(new URL("./prompts/router.md", import.meta.url), "utf8");
 var Ai = class {
   deps;
   queue = Promise.resolve();
@@ -155408,7 +155884,7 @@ var Ai = class {
     let prompt;
     try {
       prompt = (this.deps.routerPrompt ?? loadRouterPrompt)();
-      mkdirSync4(this.deps.cwd, { recursive: true });
+      mkdirSync6(this.deps.cwd, { recursive: true });
     } catch (error64) {
       log5(
         `[Supervisor] the router can't run: ${error64 instanceof Error ? error64.message : String(error64)}`
@@ -155437,7 +155913,7 @@ var Ai = class {
     let prompt;
     try {
       prompt = (this.deps.prompt ?? loadPrompt)();
-      mkdirSync4(this.deps.cwd, { recursive: true });
+      mkdirSync6(this.deps.cwd, { recursive: true });
     } catch (error64) {
       log5(
         `[Supervisor] the writer can't run: ${error64 instanceof Error ? error64.message : String(error64)}`
@@ -155463,16 +155939,16 @@ var Ai = class {
 };
 
 // src/server/core/supervisor/settings.ts
-import { existsSync as existsSync10, readFileSync as readFileSync4 } from "node:fs";
-import { dirname as dirname7, join as join12 } from "node:path";
-import { fileURLToPath as fileURLToPath4 } from "node:url";
+import { existsSync as existsSync15, readFileSync as readFileSync8 } from "node:fs";
+import { dirname as dirname8, join as join16 } from "node:path";
+import { fileURLToPath as fileURLToPath5 } from "node:url";
 var DEFAULT_SETTINGS = {
   enabled: true,
   morningSummary: "08:30",
   stallHours: 2,
   answerMinutes: 30
 };
-var supervisorSettingsPath = (stateDir) => join12(stateDir, "supervisor.yaml");
+var supervisorSettingsPath = (stateDir) => join16(stateDir, "supervisor.yaml");
 var scalar = (raw2) => {
   const trimmed = raw2.trim();
   const quoted2 = /^(["'])(.*)\1(\s+#.*)?$/.exec(trimmed);
@@ -155525,13 +156001,13 @@ var parseSupervisorSettings = (text3) => {
 };
 var loadSupervisorSettings = (stateDir) => {
   const file2 = supervisorSettingsPath(stateDir);
-  if (!existsSync10(file2)) return { settings: { ...DEFAULT_SETTINGS }, problems: [] };
-  return parseSupervisorSettings(readFileSync4(file2, "utf8"));
+  if (!existsSync15(file2)) return { settings: { ...DEFAULT_SETTINGS }, problems: [] };
+  return parseSupervisorSettings(readFileSync8(file2, "utf8"));
 };
 var profileUnits = (projectDir) => {
-  const file2 = join12(projectDir, ".ouroboros", "profile.yaml");
-  if (!existsSync10(file2)) return [];
-  const lines3 = readFileSync4(file2, "utf8").split("\n");
+  const file2 = join16(projectDir, ".ouroboros", "profile.yaml");
+  if (!existsSync15(file2)) return [];
+  const lines3 = readFileSync8(file2, "utf8").split("\n");
   const at = lines3.indexOf("units:");
   const names = [];
   for (const line2 of at < 0 ? [] : lines3.slice(at + 1)) {
@@ -155542,14 +156018,14 @@ var profileUnits = (projectDir) => {
   return names;
 };
 var PLUGIN_CACHE = /\/\.claude\/plugins\/cache\//;
-var obCommand = (settings, from = dirname7(fileURLToPath4(import.meta.url))) => {
+var obCommand = (settings, from = dirname8(fileURLToPath5(import.meta.url))) => {
   if (settings.ob !== void 0 && !PLUGIN_CACHE.test(settings.ob)) return settings.ob;
-  for (let dir3 = from; ; dir3 = dirname7(dir3)) {
-    const copy5 = join12(dir3, "bin", "ob");
-    if (existsSync10(copy5) && existsSync10(join12(dir3, "command-center"))) return copy5;
-    const checkout = join12(dir3, "plugins", "ouroboros", "bin", "ob");
-    if (existsSync10(checkout)) return checkout;
-    if (dirname7(dir3) === dir3) return "ob";
+  for (let dir3 = from; ; dir3 = dirname8(dir3)) {
+    const copy5 = join16(dir3, "bin", "ob");
+    if (existsSync15(copy5) && existsSync15(join16(dir3, "command-center"))) return copy5;
+    const checkout = join16(dir3, "plugins", "ouroboros", "bin", "ob");
+    if (existsSync15(checkout)) return checkout;
+    if (dirname8(dir3) === dir3) return "ob";
   }
 };
 
@@ -155839,7 +156315,7 @@ var Reports = class {
         await this.deps.messenger.update({ channel: row.channel, id: row.ts }, message);
         db.setSentText(row.id, json5);
       } catch (error64) {
-        this.deps.log(`[Supervisor] couldn't edit a blockers reply: ${errorText(error64)}`);
+        this.deps.log(`[Supervisor] couldn't edit a blockers reply: ${errorText2(error64)}`);
       }
     }
   }
@@ -156223,7 +156699,7 @@ var Reports = class {
         db.setSentText(row.id, json5);
       } catch (error64) {
         if (!(error64 instanceof MessengerError && error64.kind === "gone")) {
-          this.deps.log(`[Supervisor] couldn't edit a build's status message: ${errorText(error64)}`);
+          this.deps.log(`[Supervisor] couldn't edit a build's status message: ${errorText2(error64)}`);
           continue;
         }
         db.forgetRoot(row.ts);
@@ -156390,7 +156866,7 @@ var Reports = class {
         { ...message, closed: `Settled: ${message.name} no longer waits on you.` }
       );
     } catch (error64) {
-      this.deps.log(`[Supervisor] couldn't close a blockers reply: ${errorText(error64)}`);
+      this.deps.log(`[Supervisor] couldn't close a blockers reply: ${errorText2(error64)}`);
     }
   }
   async sendCheckFailures(all9, now) {
@@ -156510,7 +156986,7 @@ var Reports = class {
         );
         return null;
       }
-      this.deps.log(`[Supervisor] couldn't post to the direct messages: ${errorText(error64)}`);
+      this.deps.log(`[Supervisor] couldn't post to the direct messages: ${errorText2(error64)}`);
       return null;
     }
   }
@@ -156656,13 +157132,13 @@ var typeIn = async (runner, sessionId, text3) => {
         return { mid_turn: first2.held_elsewhere.where };
     } catch (error64) {
       return {
-        not: `the command center couldn't take it over from its ${runs}: ${errorText(error64)}`
+        not: `the command center couldn't take it over from its ${runs}: ${errorText2(error64)}`
       };
     }
     const again = await runner.send(sessionId, text3, "chat");
     return typeof again === "object" ? { not: `it runs in a ${runs}, outside the command center` } : again;
   } catch (error64) {
-    return { not: errorText(error64) };
+    return { not: errorText2(error64) };
   }
 };
 var FROM_BUILD = "I'm answering this myself, not the build's session, because it asks about more than that session knows.";
@@ -156760,7 +157236,7 @@ ${m.text}`, known2 === null);
     } catch (error64) {
       await this.status({ channel: m.thread.channel, root }, "");
       await this.post(
-        `I couldn't answer just now: ${errorText(error64)}. Please send it again.`,
+        `I couldn't answer just now: ${errorText2(error64)}. Please send it again.`,
         root
       );
     }
@@ -156982,7 +157458,7 @@ ${ASK_TAIL}`;
     try {
       await this.deps.abandon(w.projectDir, w.id);
     } catch (error64) {
-      await this.post(`I couldn't abandon it: ${errorText(error64)}.`, root);
+      await this.post(`I couldn't abandon it: ${errorText2(error64)}.`, root);
       return false;
     }
     return true;
@@ -157028,7 +157504,7 @@ ${ASK_TAIL}`;
     try {
       ({ sessionId } = await startSession({ dir: project3.dir, firstMessage: `/ob:build ${task}` }));
     } catch (error64) {
-      await this.post(`I couldn't start the build: ${errorText(error64)}.`, root);
+      await this.post(`I couldn't start the build: ${errorText2(error64)}.`, root);
       return null;
     }
     const quoted2 = escapeMrkdwn(task).split("\n").map((l) => `> ${l}`).join("\n");
@@ -157046,7 +157522,7 @@ ${quoted2}`, root, [
   }
   /** Shows the owner their reply reached the session (SV-R39); a failed mark loses only the mark. */
   async received(m) {
-    await this.deps.messenger.markReceived(m.at).catch((e) => this.deps.log(`marking a reply received: ${errorText(e)}`));
+    await this.deps.messenger.markReceived(m.at).catch((e) => this.deps.log(`marking a reply received: ${errorText2(e)}`));
   }
   /**
    * A reply in a build's thread while its session waits on a request (GH-1017): it goes to the
@@ -157205,7 +157681,7 @@ ${quoted2}`, root, [
         await runner.takeOver(session.id);
       } catch (error64) {
         await this.post(
-          `I couldn't take the session working on ${name2} over from where it runs: ${errorText(error64)}.`,
+          `I couldn't take the session working on ${name2} over from where it runs: ${errorText2(error64)}.`,
           root
         );
         return false;
@@ -157356,7 +157832,7 @@ ${quoted2}`,
           db.removeWatch(w.id, w.root);
         } catch (error64) {
           this.deps.log(
-            `[Supervisor] couldn't tell a thread's agent that ${name2} reached ${WATCH_POINTS[at.point]}: ${errorText(error64)}`
+            `[Supervisor] couldn't tell a thread's agent that ${name2} reached ${WATCH_POINTS[at.point]}: ${errorText2(error64)}`
           );
         }
       }
@@ -157386,7 +157862,7 @@ ${quoted2}`,
       this.postedIn.add(root);
       return at;
     } catch (error64) {
-      this.deps.log(`[Supervisor] couldn't answer in the direct messages: ${errorText(error64)}`);
+      this.deps.log(`[Supervisor] couldn't answer in the direct messages: ${errorText2(error64)}`);
       return null;
     }
   }
@@ -157398,7 +157874,7 @@ ${quoted2}`,
       if (this.statusFailed) return;
       this.statusFailed = true;
       this.deps.log(
-        `[Supervisor] the thread status line failed, carrying on without it: ${errorText(error64)}`
+        `[Supervisor] the thread status line failed, carrying on without it: ${errorText2(error64)}`
       );
     }
   }
@@ -157414,14 +157890,14 @@ ${quoted2}`,
       missed = await this.deps.messenger.dmHistory(since, this.deps.db.recentRoots(now - ROOTS_MS));
     } catch (error64) {
       this.deps.log(
-        `[Supervisor] couldn't read the direct messages sent while disconnected: ${errorText(error64)}`
+        `[Supervisor] couldn't read the direct messages sent while disconnected: ${errorText2(error64)}`
       );
       return;
     }
     for (const m of missed)
       await this.message(m).catch(
         (error64) => this.deps.log(
-          `[Supervisor] couldn't answer a direct message sent while disconnected: ${errorText(error64)}`
+          `[Supervisor] couldn't answer a direct message sent while disconnected: ${errorText2(error64)}`
         )
       );
   }
@@ -157829,8 +158305,8 @@ var Checks = class {
 };
 
 // src/server/core/supervisor/peers.ts
-import { readdirSync as readdirSync2, readFileSync as readFileSync5 } from "node:fs";
-import { join as join13 } from "node:path";
+import { readdirSync as readdirSync2, readFileSync as readFileSync9 } from "node:fs";
+import { join as join17 } from "node:path";
 var PEER_TIMEOUT_MS = 12e4;
 var NAME_WAIT_MS = 3e4;
 var NAME_POLL_MS = 500;
@@ -157857,7 +158333,7 @@ var peerName = (sessionsDir, sessionId) => {
   for (const f of files) {
     let parsed2;
     try {
-      parsed2 = liveSessionSchema.safeParse(JSON.parse(readFileSync5(join13(sessionsDir, f), "utf8")));
+      parsed2 = liveSessionSchema.safeParse(JSON.parse(readFileSync9(join17(sessionsDir, f), "utf8")));
     } catch {
       continue;
     }
@@ -157963,7 +158439,7 @@ var ProjectManager = class {
       try {
         await this.sync(w);
       } catch (error64) {
-        this.deps.log(`[ProjectManager] syncing ${w.ticket ?? w.id} failed: ${errorText(error64)}`);
+        this.deps.log(`[ProjectManager] syncing ${w.ticket ?? w.id} failed: ${errorText2(error64)}`);
       }
     }
   }
@@ -158088,9 +158564,9 @@ var pieceOf = (snapshot, key) => {
 };
 
 // src/server/core/supervisor/SupervisorDb.ts
-import { mkdirSync as mkdirSync5 } from "node:fs";
-import { dirname as dirname8 } from "node:path";
-import { DatabaseSync as DatabaseSync6 } from "node:sqlite";
+import { mkdirSync as mkdirSync7 } from "node:fs";
+import { dirname as dirname9 } from "node:path";
+import { DatabaseSync as DatabaseSync7 } from "node:sqlite";
 var toSent = (row) => ({
   id: Number(row["id"]),
   work_key: String(row["work_key"]),
@@ -158158,8 +158634,8 @@ var SupervisorDb = class _SupervisorDb {
     this.db = db;
   }
   static open(file2) {
-    mkdirSync5(dirname8(file2), { recursive: true });
-    const db = new DatabaseSync6(file2);
+    mkdirSync7(dirname9(file2), { recursive: true });
+    const db = new DatabaseSync7(file2);
     db.exec("PRAGMA journal_mode = WAL");
     db.exec(SCHEMA);
     const columns = db.prepare("PRAGMA table_info(sent)").all();
@@ -158506,12 +158982,12 @@ var retireEarlierRows = (db) => {
 };
 
 // src/server/core/supervisor/Updates.ts
-import { readFileSync as readFileSync6, realpathSync as realpathSync3 } from "node:fs";
-import { basename as basename3, join as join14 } from "node:path";
+import { readFileSync as readFileSync10, realpathSync as realpathSync3 } from "node:fs";
+import { basename as basename3, join as join18 } from "node:path";
 var pluginFolder = (stateDir) => {
-  const install = join14(stateDir, "install");
-  const current2 = basename3(realpathSync3(join14(install, "current")));
-  const offers = external_exports.array(external_exports.object({ version: external_exports.string(), plugin_folder: external_exports.string() })).parse(JSON.parse(readFileSync6(join14(install, "offers.json"), "utf8")));
+  const install = join18(stateDir, "install");
+  const current2 = basename3(realpathSync3(join18(install, "current")));
+  const offers = external_exports.array(external_exports.object({ version: external_exports.string(), plugin_folder: external_exports.string() })).parse(JSON.parse(readFileSync10(join18(install, "offers.json"), "utf8")));
   const folder = offers.find((o) => o.version === current2)?.plugin_folder;
   if (folder === void 0)
     throw new Error(`the command center's install ${current2} came from no plugin it recorded`);
@@ -158539,22 +159015,22 @@ var obUpdates = (o) => ({
 
 // src/server/core/chat/adminToken.ts
 import { randomBytes as randomBytes3 } from "node:crypto";
-import { chmodSync, mkdirSync as mkdirSync6, writeFileSync as writeFileSync3 } from "node:fs";
+import { chmodSync as chmodSync2, mkdirSync as mkdirSync8, writeFileSync as writeFileSync7 } from "node:fs";
 var writeAdminToken = (stateDir) => {
   const token = randomBytes3(32).toString("hex");
-  mkdirSync6(stateDir, { recursive: true, mode: 448 });
+  mkdirSync8(stateDir, { recursive: true, mode: 448 });
   const file2 = statePaths(stateDir).adminToken;
-  writeFileSync3(file2, `${token}
+  writeFileSync7(file2, `${token}
 `, { mode: 384 });
-  chmodSync(file2, 384);
+  chmodSync2(file2, 384);
   return token;
 };
 
 // src/server/core/chat/ChatDb.ts
-import { createHash as createHash2 } from "node:crypto";
-import { existsSync as existsSync11, mkdirSync as mkdirSync7, renameSync as renameSync2 } from "node:fs";
-import { dirname as dirname9 } from "node:path";
-import { DatabaseSync as DatabaseSync7 } from "node:sqlite";
+import { createHash as createHash3 } from "node:crypto";
+import { existsSync as existsSync16, mkdirSync as mkdirSync9, renameSync as renameSync3 } from "node:fs";
+import { dirname as dirname10 } from "node:path";
+import { DatabaseSync as DatabaseSync8 } from "node:sqlite";
 var CHAT_DB_VERSION = 1;
 var SCHEMA2 = `
   CREATE TABLE IF NOT EXISTS chat_threads (
@@ -158630,18 +159106,18 @@ var relaySessionIds = (db) => {
   );
 };
 var openChatDb = (file2) => {
-  mkdirSync7(dirname9(file2), { recursive: true });
-  if (existsSync11(file2)) {
-    const probe = new DatabaseSync7(file2);
+  mkdirSync9(dirname10(file2), { recursive: true });
+  if (existsSync16(file2)) {
+    const probe = new DatabaseSync8(file2);
     const row = probe.prepare("PRAGMA user_version").get();
     const version2 = Number(row?.["user_version"] ?? 0);
     const tables = Number(
       probe.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table'").get()?.["n"] ?? 0
     );
     probe.close();
-    if (version2 !== CHAT_DB_VERSION && tables > 0) renameSync2(file2, `${file2}.${version2}.bak`);
+    if (version2 !== CHAT_DB_VERSION && tables > 0) renameSync3(file2, `${file2}.${version2}.bak`);
   }
-  const db = new DatabaseSync7(file2);
+  const db = new DatabaseSync8(file2);
   db.exec("PRAGMA journal_mode = WAL");
   db.exec(SCHEMA2);
   addThreadColumns(db);
@@ -158801,7 +159277,7 @@ var Threads = class {
     return origin === "supervisor" || origin === "owner" ? origin : "chat";
   }
 };
-var hashText = (text3) => createHash2("sha256").update(text3.trim()).digest("hex");
+var hashText = (text3) => createHash3("sha256").update(text3.trim()).digest("hex");
 var toQueued = (r) => ({
   message_id: String(r["message_id"]),
   session_id: String(r["session_id"]),
@@ -159942,7 +160418,7 @@ var StatusLine = class {
 var AGENTS_POLL_MS = 5e3;
 var PROJECT_MANAGER_TIMEOUT_MS = 30 * 6e4;
 var listAgents2 = (claudeCommand) => new Promise((resolve5) => {
-  execFile3(
+  execFile4(
     claudeCommand,
     ["agents", "--json"],
     { timeout: AGENTS_POLL_MS },
@@ -160025,6 +160501,15 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
       }
     );
     writeAdminToken(launch3.stateDir);
+    const dm = messenger;
+    const appSettings = new AppSettingsLogin({
+      ctx: setupContext({ stateDir: launch3.stateDir }),
+      teamId: launch3.slack.teamId,
+      appName: launch3.slack.appName,
+      machine,
+      post: async (text3, thread) => (await dm.postDm(text3, thread)).id,
+      log: (msg) => Runtime_exports.runFork(runtime5)(Effect_exports.logInfo(msg))
+    });
     const chatDb = openChatDb(statePaths(launch3.stateDir).chatDb);
     const threads = new Threads(chatDb);
     const conversations = threads;
@@ -160206,6 +160691,11 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
       takeOver: (e) => void router.takeOverAnswered(e).catch(report2("answering a take-over question")),
       // The owner's message in a dive goes to its session; every other direct message to the supervisor.
       directMessage: (m) => {
+        if (appSettings.takes(m.thread.root)) {
+          supervisorDb.markHandled(m.at.id, m.thread.root ?? null, Date.now());
+          void appSettings.reply(m.text).catch(report2("finishing the Slack CLI's login"));
+          return;
+        }
         const dive = dives.of(m.thread);
         if (dive === null)
           void ownerThreads?.message(m).catch(report2("answering a direct message"));
@@ -160239,7 +160729,7 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
       settingsProblems = problems;
       return loaded.settings;
     };
-    const supervisorDb = SupervisorDb.open(join15(launch3.stateDir, "supervisor.db"));
+    const supervisorDb = SupervisorDb.open(join19(launch3.stateDir, "supervisor.db"));
     let stopSupervisor = () => {
     };
     cleanups.push(() => {
@@ -160257,7 +160747,7 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
     };
     const ai = new Ai({
       claudeCommand: () => runner.claudeCommand(),
-      cwd: join15(launch3.stateDir, "supervisor"),
+      cwd: join19(launch3.stateDir, "supervisor"),
       env: sessionEnv(obEnv, desktopEnv()),
       log: supervisorLog.warn
     });
@@ -160275,9 +160765,9 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
     const peers = (sessionId, text3) => sendToPeer(
       {
         // Claude Code keeps a file for each live session in its folder's sessions/.
-        sessionsDir: join15(homedir2(), ".claude", "sessions"),
+        sessionsDir: join19(homedir3(), ".claude", "sessions"),
         claudeCommand: () => runner.claudeCommand(),
-        cwd: join15(launch3.stateDir, "supervisor"),
+        cwd: join19(launch3.stateDir, "supervisor"),
         env: sessionEnv(obEnv, desktopEnv())
       },
       sessionId,
@@ -160300,8 +160790,8 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
         newSessionId: () => crypto.randomUUID(),
         stop: (sessionId) => runner.stop(sessionId),
         send: async (sessionId, text3, first2) => {
-          const dir3 = join15(launch3.stateDir, "supervisor", "agent");
-          mkdirSync8(dir3, { recursive: true });
+          const dir3 = join19(launch3.stateDir, "supervisor", "agent");
+          mkdirSync10(dir3, { recursive: true });
           if (first2)
             await runner.start({
               dir: dir3,
@@ -160405,10 +160895,10 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
           return file2 === void 0 ? [] : readTranscriptTail(file2, after3 ?? "").entries;
         },
         run: async (projectDir, conversation) => {
-          const dir3 = join15(launch3.stateDir, "supervisor", "project-manager");
-          mkdirSync8(dir3, { recursive: true });
-          const file2 = join15(dir3, `${conversation.work}-${Date.now()}.json`);
-          writeFileSync4(file2, JSON.stringify(conversation, null, 2));
+          const dir3 = join19(launch3.stateDir, "supervisor", "project-manager");
+          mkdirSync10(dir3, { recursive: true });
+          const file2 = join19(dir3, `${conversation.work}-${Date.now()}.json`);
+          writeFileSync8(file2, JSON.stringify(conversation, null, 2));
           const done12 = await spawnClaude2(
             runner.claudeCommand(),
             [
@@ -160564,6 +161054,7 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
           });
           drainOnce();
           void ownerThreads?.reconnected().catch(report2("catching up direct messages"));
+          void appSettings.check().catch(report2("pushing the app settings"));
           void cleanUpLegacySlack({
             db: chatDb,
             messenger: connecting,
@@ -164988,7 +165479,7 @@ var NotificationController = class extends Context_exports.Tag("NotificationCont
 var isDevelopmentEnv = (ccvEnv) => ccvEnv === "development";
 
 // src/server/core/project-pages/ProjectReader.ts
-import { existsSync as existsSync12 } from "node:fs";
+import { existsSync as existsSync17 } from "node:fs";
 import { resolve as resolve4 } from "node:path";
 var graphSchema = external_exports.object({ url: external_exports.string() });
 var ObReadError = class extends Error {
@@ -165032,7 +165523,7 @@ var projectReader = (deps = defaults()) => {
     const records = await obCommands(deps.ob, deps.env).workList(dir3).catch(failed("the project's work records"));
     const dbFile = resolve4(deps.stateDir, "supervisor.db");
     let snapshot = null;
-    if (existsSync12(dbFile)) {
+    if (existsSync17(dbFile)) {
       try {
         const db = SupervisorDb.open(dbFile);
         try {
@@ -166095,19 +166586,19 @@ var concat4 = (a, b) => {
 };
 var completeEnd = (reader) => Effect_exports.gen(function* () {
   let end6 = reader.size;
-  let tail = new Uint8Array(0);
+  let tail2 = new Uint8Array(0);
   while (end6 > 0) {
     const start5 = Math.max(0, end6 - CHUNK_BYTES2);
-    tail = concat4(yield* reader.read(start5, end6), tail);
+    tail2 = concat4(yield* reader.read(start5, end6), tail2);
     end6 = start5;
-    const at = tail.lastIndexOf(NEWLINE2);
-    if (at === tail.length - 1) return reader.size;
+    const at = tail2.lastIndexOf(NEWLINE2);
+    if (at === tail2.length - 1) return reader.size;
     if (at >= 0) {
-      const last5 = decoder.decode(tail.subarray(at + 1));
+      const last5 = decoder.decode(tail2.subarray(at + 1));
       return isCompleteJson(last5) ? reader.size : start5 + at + 1;
     }
   }
-  return isCompleteJson(decoder.decode(tail)) ? reader.size : 0;
+  return isCompleteJson(decoder.decode(tail2)) ? reader.size : 0;
 });
 var readWindowBefore = (reader, end6) => Effect_exports.gen(function* () {
   const endOffset = end6 === null ? yield* completeEnd(reader) : Math.min(end6, reader.size);
@@ -169311,13 +169802,13 @@ var authRoutes = Effect_exports.gen(function* () {
 
 // src/server/hono/routes/chatRoutes.ts
 import { timingSafeEqual as timingSafeEqual3 } from "node:crypto";
-import { readFileSync as readFileSync8 } from "node:fs";
-import { dirname as dirname10 } from "node:path";
-import { fileURLToPath as fileURLToPath5 } from "node:url";
+import { readFileSync as readFileSync12 } from "node:fs";
+import { dirname as dirname11 } from "node:path";
+import { fileURLToPath as fileURLToPath6 } from "node:url";
 
 // src/server/core/chat/buildInfo.ts
-import { readFileSync as readFileSync7 } from "node:fs";
-import { join as join16 } from "node:path";
+import { readFileSync as readFileSync11 } from "node:fs";
+import { join as join20 } from "node:path";
 var checkoutStamp = external_exports.object({
   version: external_exports.string().optional(),
   commit: external_exports.string().nullable(),
@@ -169327,7 +169818,7 @@ var bundleStamp = external_exports.object({ version: external_exports.string() }
 var readBuildInfo = (dir3) => {
   let raw2;
   try {
-    raw2 = JSON.parse(readFileSync7(join16(dir3, "build-info.json"), "utf8"));
+    raw2 = JSON.parse(readFileSync11(join20(dir3, "build-info.json"), "utf8"));
   } catch {
     return null;
   }
@@ -169351,7 +169842,7 @@ var chatRoutes = (deps = {}) => Effect_exports.gen(function* () {
   const runner = yield* SessionRunnerService;
   const initialize = yield* InitializeService;
   const runtime5 = yield* Effect_exports.runtime();
-  const build3 = readBuildInfo(deps.buildDir ?? dirname10(fileURLToPath5(import.meta.url)));
+  const build3 = readBuildInfo(deps.buildDir ?? dirname11(fileURLToPath6(import.meta.url)));
   return new Hono2().get("/status", (c) => {
     const s = chatBridge.status();
     return c.json(
@@ -169376,7 +169867,7 @@ var chatRoutes = (deps = {}) => Effect_exports.gen(function* () {
       );
     let expected = "";
     try {
-      expected = readFileSync8(statePaths(stateDir).adminToken, "utf8").trim();
+      expected = readFileSync12(statePaths(stateDir).adminToken, "utf8").trim();
     } catch {
     }
     const given = c.req.header("authorization")?.replace(/^Bearer /, "") ?? "";
