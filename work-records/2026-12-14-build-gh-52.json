@@ -22,7 +22,7 @@
     {
       "id": "C2",
       "text": "C2: A graded eval run saves its report to GitHub. Verify: run `tests/ouroboros/evals.sh <one engine target> --no-teeth --samples 1`; yiouli/ob-eval-results then has evals/<target>/<time>/ with the report's files, and tests/ouroboros/.reports/<target>/<time>/ is still there.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -63,5 +63,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T04:14:38.335Z"
+  "updated_at": "2026-12-14T04:28:29.760Z"
 }
