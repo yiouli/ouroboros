@@ -240,11 +240,11 @@ export interface OverviewRow {
   thread: MessageRef | null;
 }
 
-/** The overview of all work: counts, then rows grouped by project; `more` rows were left out. */
+/** The overview of all work: counts, then builds grouped by project, each with its status message's card when it has one; `more` builds were left out. */
 export interface Overview {
   at: number;
   counts: { needsYou: number; inProgress: number; delivered: number };
-  groups: { project: string; rows: OverviewRow[] }[];
+  groups: { project: string; builds: { row: OverviewRow; card: WorkCard | null }[] }[];
   more: number;
 }
 
