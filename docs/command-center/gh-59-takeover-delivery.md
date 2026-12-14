@@ -1,7 +1,8 @@
 # GH-59: take over an idle session another process runs, and say why a message waits
 
-Requirements: CC-30, CC-39, CC-40, CC-41, SV-R66. Decisions: GH-59-D4, GH-59-D5 (the owner's), GH-59-D6
-(an assumption the owner hasn't reviewed).
+Requirements: CC-30, CC-39, CC-40, CC-41, SV-R66. Decisions: GH-59-D5 (the owner's), GH-59-D6
+(an assumption the owner hasn't reviewed), GH-59-D7 (SV-R66 covers only the supervisor's own messages; it
+replaces GH-59-D4).
 
 ## The shared take-over step (GH-59-D5)
 
@@ -15,8 +16,8 @@ Requirements: CC-30, CC-39, CC-40, CC-41, SV-R66. Decisions: GH-59-D4, GH-59-D5 
 - One that is mid-turn: it stops nothing and answers `{ mid_turn: HeldElsewhere }`. The caller decides: the owner's
   channel message asks the take-over question, a supervisor message goes between sessions.
 
-`HeldElsewhere` gains `busy`, from the listing, so the router can tell the owner the right thing without listing
-again. The step lists again before it stops anything, so a terminal that started a turn meanwhile is never cut off.
+`HeldElsewhere` is unchanged: the step lists again itself, right before it stops anything, so a terminal that
+started a turn meanwhile is never cut off.
 
 ## The owner's channel messages (DeliveryRouter)
 
@@ -37,9 +38,10 @@ Pull request #45 made these the owner's own words, typed into the session with t
 through the supervisor's `deliver()`. That path fell back to a message between sessions for a session another
 process runs. The owner said a message the owner writes never goes between sessions (GH-59-S3), so these move to
 their own code in `OwnerThreads`: `runner.send` typed, then `takeOverIdle` on `held_elsewhere` and `send` again.
-Mid-turn elsewhere, the thread says it couldn't pass the words on because the session is mid-turn in a terminal or
-background session, and to dive in or reply again once its turn ends. This is my call, not a recorded requirement:
-SV-R66 still lists "the owner's replies" from before #45.
+Mid-turn elsewhere, the thread says the session is mid-turn there and the router posts the same Stop it and send /
+Cancel question in the thread (`DeliveryRouter.askTakeOver`). Its answer comes back to `OwnerThreads.takeOverAnswered`:
+after Stop it and send the words go as typed input; after Cancel, or a failed stop, the thread says they didn't go.
+SV-R66 covers only the supervisor's own messages (GH-59-D7), so these follow CC-41 and CC-30 like a dive's message.
 
 ## Supervisor messages (deliver.ts)
 
