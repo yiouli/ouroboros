@@ -5,7 +5,7 @@
     "5e504cc1-eec5-4423-8b68-d1d4a051fe6f"
   ],
   "stage": "understanding",
-  "requirements": "",
+  "requirements": "Problem: the skills /ob:hello writes (run-, check-, deploy-, observe-<unit>, tickets, docs, source-control in .claude/skills/) mention profile values in their prose, such as the trunk branch name. `ob skills sync` only rewrites a generated facts table at the top of most of them; the procedure below it and the whole check-<unit> skill are written once and never re-rendered. So when a profile value changes (PR #49 switched source_control.trunk to dev), someone has to hand-edit check-ob, deploy-ob and source-control.\n\nUsers: the project owner and the agents that run /ob:hello, /ob:build and `ob profile set`.\n\nGoal: /ob:hello writes a template for each skill it generates, at .ouroboros/skills/<name>/SKILL.md, which names profile values with a placeholder instead of copying them. ob renders each template into .claude/skills/<name>/SKILL.md, keeping the generated facts table for the skills that have one. ob re-renders without anyone asking when (a) `ob profile set` changes any value, (b) an agent edits a template or the profile file with Claude Code's edit tools. A placeholder naming a value the profile lacks stops that skill's render and says why, leaving the old file. Skills already set up without templates get a template made from their current text on the next sync, so existing projects move over with no hand work. An agent that tries to edit a rendered skill directly is refused and pointed to its template, so a re-render never silently drops its edit.\n\nRendered skills stay committed next to their templates, so a checkout without ob, and Claude Code's skill loading, still see them; `ob skills sync --check` reports a rendered file that disagrees with its template.\n\nOut of scope: the other files in a skill's folder (drive.sh and its helpers) stay as they are, not templated; hand-written skills that ob didn't generate (customization-audit, slack-relay-e2e); re-rendering after a git pull or a shell edit (the committed rendered files and --check cover those); personal profile values (profile.local.yaml), which a committed skill must not carry.",
   "designs": [],
   "criteria": [],
   "tasks": [],
@@ -15,5 +15,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T00:48:30.278Z"
+  "updated_at": "2026-12-14T00:56:03.711Z"
 }
