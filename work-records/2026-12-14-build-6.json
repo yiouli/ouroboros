@@ -59,10 +59,25 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/72"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "1. Open https://github.com/yiouli/ouroboros/pull/72 and merge it into main (only you merge into main).\n2. Say whether to attach the Slack screenshots to the pull request. The repository is public, and the screenshots show the test Slack workspace, including your name on the test user.",
+      "why": "The last step of the build checks every criterion again on main after the merge, and only the owner may merge into main. The repository's guard refused my merge. Everything else passed: the full Slack test script against the branch, and CI's command-center, ob, unit and docker-e2e jobs.",
+      "question": {
+        "text": "Should the Slack screenshots of each dashboard step go on the public pull request?",
+        "options": [
+          "No, keep them on the build machine",
+          "Yes, attach them to pull request 72"
+        ]
+      },
+      "opened_at": "2026-12-14T08:31:56.569Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T08:31:56.542Z"
+  "updated_at": "2026-12-14T08:31:56.569Z"
 }
