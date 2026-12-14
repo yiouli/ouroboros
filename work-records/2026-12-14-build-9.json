@@ -6,7 +6,12 @@
   ],
   "stage": "designing",
   "requirements": "Problem: the owner can't make good technical calls (approving a PR, settling a requirement, picking between options) without asking the build why, what the alternative was and what it costs. The old design skills (removed from pixie-swe on 2 Dec) wrote design pages, but spent most of the build's time on bookkeeping (requirement rows, decision records, design.yaml, render/check scripts, three review gates) and still explained in too many words.\n\nUser: the project owner, reading a design or a decision once, with nothing else open.\n\nGoals:\n1. Bring back design explanation as a skill (ob:z-communication-design, the method) and a background agent (ob:design-explainer, the writer). The build only hands the agent a short brief and never waits on it; a failed explanation can't block the build.\n2. Each build with a design gets two documents on the project's records (the ob-records branch, docs/<area>/): a lasting design doc of the part as it is (updated in place, no change wording), and a change doc for this build in docs/<area>/changes/ (before and after, why, each real decision as recommended option, alternative and whether it is costly to undo, effects outside the request).\n3. Explanations are written at two points of a build: when it designs (before it commits to a design with real alternatives) and when its PR is ready (brought up to what was built). And on demand, when the owner asks why or asks for an explanation in any session.\n4. Fewer words: every structure, flow, data shape, screen and choice is shown as a picture, table or real example, with short prose only for what a picture can't show.\n5. The design doc reaches the owner the way designs already do: work_design links it in status reports and on the dashboard, and the PR description links it.\n\nOut of scope: requirement rows, decision records, design.yaml and its render/check scripts, review gates (agreement reader, cold reader, repo check, outside reader), rewriting from the rows down, moving existing docs on ob-records into the new layout.\n\nChecked against the code: status reporting already links designs (work_design → the supervisor's \"Design ready: <title>\" message with its link, and the dashboard's Designs section). PR descriptions link the design only by habit (5 of the last 8 merged PRs have a \"Design:\" line); /ob:build's instructions never ask for it, so the build gets one line asking for it.",
-  "designs": [],
+  "designs": [
+    {
+      "title": "Design explanations come back, outside the build (change doc; links the lasting design doc)",
+      "url": "https://github.com/yiouli/ouroboros/blob/ob-records/docs/ob/changes/2026-12-14-design-explainer.md"
+    }
+  ],
   "criteria": [
     {
       "id": "C6",
@@ -41,5 +46,5 @@
     "criteria": 10,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T08:36:41.495Z"
+  "updated_at": "2026-12-14T08:37:09.707Z"
 }
