@@ -4,7 +4,7 @@
   "sessions": [
     "c3a0a6c4-d33f-4c5b-ab83-ff7f3d20dde8"
   ],
-  "stage": "designing",
+  "stage": "planning_tasks",
   "requirements": "Problem: a build's status message in Slack (its root, the work card) names the build by its ticket, with a link and the ticket's title. A build that gets its ticket after it started (the owner names one later, or the build files one) never shows it: the card keeps the session's first prompt as its name, with no link. Cause: ob's work_start returns the session's build in flight unchanged and drops the ticket it was given, so the work record's ticket stays empty. The command center already re-reads the ticket and edits the card when the record's ticket changes (Snapshot.readTicket re-reads on a ticket change; Reports.refreshCards edits any card whose content changed). Users: the owner reading Slack. Goal: calling work_start with a ticket on a build in flight sets or replaces its ticket, and the card then shows the ticket's link and title. Out of scope: renaming the record id; dive live views' names; titles of sessions without tickets (Claude Code's own titles already reach the card through the session index).",
   "designs": [
     {
@@ -36,5 +36,5 @@
     "criteria": 3,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T09:25:35.394Z"
+  "updated_at": "2026-12-14T09:25:42.437Z"
 }
