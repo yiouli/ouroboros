@@ -22,7 +22,7 @@
     {
       "id": "C10",
       "text": "One message per lapse: while the sign-in is still refused, a second chat message, a question to the supervisor in Slack and a scheduled morning summary all fail. Twelve minutes after the second message, the direct messages still hold exactly one signed-out message. Verified by counting with the bot's token.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C11",
@@ -98,5 +98,5 @@
     "criteria": 16,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:51:28.085Z"
+  "updated_at": "2026-12-14T02:51:28.130Z"
 }
