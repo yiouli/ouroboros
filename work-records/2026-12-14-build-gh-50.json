@@ -32,7 +32,7 @@
     {
       "id": "C12",
       "text": "Same words in a supervisor thread: the supervisor's reply to the test user's question while signed out uses the same headline and action. Verified by a screenshot of the thread.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C13",
@@ -98,5 +98,5 @@
     "criteria": 16,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:51:28.172Z"
+  "updated_at": "2026-12-14T02:51:28.210Z"
 }
