@@ -1,6 +1,6 @@
 ---
 name: z-project-manager
-description: Run by the command center's project manager, never by the owner or a build. Records a build's decisions, and the owner's answers and corrections, since its last sync in the context graph.
+description: Run by the command center's project manager in the background, never by the owner or a build. Records a build's decisions and the owner's answers and corrections since its last sync.
 user-invocable: false
 ---
 

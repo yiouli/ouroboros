@@ -50,12 +50,7 @@ process.stdout.write(JSON.stringify({ result: JSON.stringify({ merged }) }));
 
 let saved: NodeJS.ProcessEnv;
 let cwd: string;
-// The fixtures and the backup commit, so they need an identity on a machine with none set, such as a CI runner.
-beforeEach(() => {
-  saved = { ...process.env };
-  cwd = process.cwd();
-  Object.assign(process.env, { GIT_AUTHOR_NAME: "ob test", GIT_AUTHOR_EMAIL: "ob@test", GIT_COMMITTER_NAME: "ob test", GIT_COMMITTER_EMAIL: "ob@test" });
-});
+beforeEach(() => { saved = { ...process.env }; cwd = process.cwd(); });
 afterEach(() => { process.env = saved; process.chdir(cwd); });
 
 function setup() {

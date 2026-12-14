@@ -27,7 +27,7 @@ describe("mcp-config", () => {
 
   it("finds the plugin from the bin's location", () => expect(pluginRoot({}, "/x/plugins/ouroboros/bin/ob")).toBe("/x/plugins/ouroboros"));
 
-  it("starts only the vendor and test browsers, the work tools and the context lookup, through ob", () => {
+  it("starts only the two browsers, the work tools and the context lookup, through ob", () => {
     const real = JSON.parse(readFileSync(join(__dirname, "../../../plugins/ouroboros/.mcp.json"), "utf8")).mcpServers;
     expect(real).toEqual({
       "vendor-browser": { command: "${CLAUDE_PLUGIN_ROOT}/bin/ob", args: ["browser-mcp", "--profile", "vendor"] },

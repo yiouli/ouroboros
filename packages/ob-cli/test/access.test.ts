@@ -105,7 +105,7 @@ describe("ob access list", () => {
     const err: string[] = [];
     const io = { out: () => {}, err: (s: string) => err.push(s) };
     expect(main(["access", "prove", "checks"], io)).toBe(64);
-    expect(err.join("\n")).toContain(`checks is not one of ${[...UNIT_NAMES, ...PROJECT_NAMES].join(", ")}`);
+    expect(err.join("\n")).toContain("checks is not one of build, environment, test_browser, deploy");
     expect(main(["access", "check", "checks"], io)).toBe(64);
     expect(main(["access", "wait", "checks"], io)).toBe(64);
     const out: string[] = [];

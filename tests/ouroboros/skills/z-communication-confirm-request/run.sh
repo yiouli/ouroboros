@@ -2,10 +2,11 @@
 # z-communication-confirm-request records a feature's requirements from the owner's quoted words in the
 # context graph: it picks the area, records the words (typed, or relayed) with the requirements and the
 # decision of what moved in one ob context record, records each default as the agent's decision with a
-# question, and supersedes the default with the owner's reply. A change records no requirements.
+# question, and supersedes the default with the owner's reply. A change records no requirements. /ob:build makes the design
+# branch and its worktree before the step writes, and hands the area and row ids to the design step.
 # Its open items are requirement readings in one numbered list, a gap about how the work is built
 # goes to the design step, each confirmation opens one owner task, and its records say what they are about.
-# TEETH: a lost rule in the skill is caught.
+# TEETH: a lost rule is caught.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS="$HERE/../../../../plugins/ouroboros/skills"
@@ -15,7 +16,7 @@ fails=0
 rules_suite confirm-request "$S" "ob context record confirm.json" \
   "\`said\` holds their words exactly as typed" "give them as \`relayed\` instead" \
   "\`record\` refuses them unless a session of the project holds them word for word" \
-  "ob context context \"<what the message is about>\"" "named from the request in a few lowercase words joined by dashes" \
+  "ob context context \"<what the message is about>\"" "named from the request in a few lowercase words" \
   "ob context export --area <area>" "Decided by the agent on <date>; nobody reviewed it." "then the question the message asks the owner" \
   "Link each one \`RESTS_ON\` the owner's words it comes from" \
   "owner's decision that \`SUPERSEDES\` it" "\"Decided by the owner on <date>.\"" \

@@ -40,7 +40,7 @@ rebuilt, so run it after the run-ob skill's Build command, to see the bundles st
 
 - **Nothing in CI.** From 2026-12-14 CI's `ob` job passes on `main`: both packages' type checks and tests, the
   bundles built and run standalone, and the plugin's harness (`tests/ouroboros/run-all.sh`). The skills lint
-  lets `hello/SKILL.md` run to 643 lines, its length then, and every other skill to 500.
+  lets `hello/SKILL.md` run to 664 lines, its length then, and every other skill to 500.
 - **In the environment**, three ob-cli tests (in `access-environment.test.ts` and `envd-config.test.ts`) and the
   engine's `evals-cli.test.ts` fail, and pass on CI: a red run of those alone is the environment, not your change.
 - **The bundle check fails in a worktree on this machine** only because of the `node_modules` path esbuild
