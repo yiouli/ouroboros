@@ -1,13 +1,17 @@
-// The test Slack user's side of the app settings step (drive.sh --app-settings): in the thread of the copy's message
-// asking for the Slack CLI's login, replies a wrong code and waits for a fresh ticket, then sends that ticket's
-// /slackauthticket command, confirms it, reads the code Slack shows, replies it in the thread and waits for the copy's
-// answer on the push. Prints `pushed <the copy's answer>` and exits 0 only when the copy said it pushed the settings.
-// Usage: node .claude/skills/run-command-center/app-settings.mjs <team id> <direct-message channel id> <saved sign-in file> <chrome|chromium> <out dir> <message ts>
+// The test Slack user's side of the app settings step (drive.sh --app-settings), in headless Chrome from the test
+// browser's saved sign-in. Two modes:
+//   say <text>: sends <text> as a new top-level message in the bot's direct messages.
+//   login <message ts> [wrong-first]: in the thread of <message ts>, optionally replies a wrong code and waits for a
+//     fresh ticket, then sends the thread's latest /slackauthticket command, confirms it, reads the code Slack shows,
+//     replies it in the thread and waits for the copy's answer. Prints `signed in <the answer>` and exits 0 only when
+//     the copy said it signed in.
+// Usage: node .claude/skills/run-command-center/app-settings.mjs <team id> <direct-message channel id> <saved sign-in file> <chrome|chromium> <out dir> <shot name> say <text>
+//        node .claude/skills/run-command-center/app-settings.mjs <team id> <direct-message channel id> <saved sign-in file> <chrome|chromium> <out dir> <shot name> login <message ts> [wrong-first]
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 // ob's own Playwright (`ob browser-state --profile test --module`), never the project's dependencies.
 const { chromium } = createRequire(import.meta.url)(process.env.OB_PLAYWRIGHT);
-const [team, dm, stateFile, browserKind, out, root] = process.argv.slice(2);
+const [team, dm, stateFile, browserKind, out, shot, mode, arg, extra] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({
   ...(browserKind === "chrome" ? { channel: "chrome" } : {}),
@@ -17,52 +21,67 @@ let failed = false;
 try {
   const context = await browser.newContext({ storageState: stateFile, viewport: { width: 1400, height: 900 } });
   const page = await context.newPage();
-  await page.goto(`https://app.slack.com/client/${team}/${dm}/thread/${dm}-${root}`);
+  await page.goto(mode === "login" ? `https://app.slack.com/client/${team}/${dm}/thread/${dm}-${arg}` : `https://app.slack.com/client/${team}/${dm}`);
   if (/signin|sign_in|workspace-signin/.test(page.url())) throw new Error(`slack: the test user is signed out (${page.url()}); sign them in again with \`ob browser-login --profile test https://app.slack.com\``);
   const gotIt = page.getByRole("button", { name: "Got It" });
   if (await gotIt.waitFor({ timeout: 5_000 }).then(() => true, () => false)) await gotIt.click();
-  const thread = page.locator('[data-qa="threads_flexpane"]');
-  const threadBox = thread.getByRole("textbox").last();
   const mainBox = page.getByRole("textbox", { name: /message/i }).first();
-  await threadBox.waitFor({ timeout: 90_000 });
-  await page.screenshot({ path: `${out}/slack-app-settings-ask.png` });
   const say = async (box, text) => {
     await box.click();
     await box.pressSequentially(text);
     await page.keyboard.press("Enter");
   };
-  // The thread's text once it holds `pattern`, within `ms`.
-  const waitThread = async (pattern, ms, what) => {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      const text = await thread.innerText().catch(() => "");
-      const m = pattern.exec(text);
-      if (m) return m;
-      await page.waitForTimeout(2_000);
+  if (mode === "say") {
+    await mainBox.waitFor({ timeout: 90_000 });
+    await say(mainBox, arg);
+    await page.waitForTimeout(2_000);
+    await page.screenshot({ path: `${out}/${shot}.png` });
+    console.log(`said: ${arg}`);
+  } else {
+    const thread = page.locator('[data-qa="threads_flexpane"]');
+    const threadBox = thread.getByRole("textbox").last();
+    await threadBox.waitFor({ timeout: 90_000 });
+    const TICKET = /\/slackauthticket (\S+?)`?\s/g;
+    const matches = async (pattern) => [...(await thread.innerText().catch(() => "")).matchAll(pattern)];
+    // The last match of `pattern` once the thread holds more than `seen` of them, within `ms`.
+    const waitThread = async (pattern, seen, ms, what) => {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        const all = await matches(pattern);
+        if (all.length > seen) return all.at(-1);
+        await page.waitForTimeout(2_000);
+      }
+      await page.screenshot({ path: `${out}/${shot}.png` });
+      throw new Error(`app settings: ${what} within ${ms / 1000} s; see ${out}/${shot}.png`);
+    };
+    let ticket = (await waitThread(TICKET, 0, 240_000, "no /slackauthticket command in the thread"))[1];
+    await page.screenshot({ path: `${out}/${shot}-ticket.png` });
+    if (extra === "wrong-first") {
+      const before = (await matches(TICKET)).length;
+      await say(threadBox, "000000");
+      await waitThread(/wasn.t accepted/g, 0, 120_000, "no \"wasn't accepted\" answer");
+      ticket = (await waitThread(TICKET, before, 30_000, "no fresh ticket after the wrong code"))[1];
+      console.log(`wrong code: the copy answered with a fresh ticket ${ticket.slice(0, 8)}…`);
+      await page.screenshot({ path: `${out}/${shot}-wrong-code.png` });
     }
-    await page.screenshot({ path: `${out}/slack-app-settings-thread.png` });
-    throw new Error(`app settings: ${what} within ${ms / 1000} s; see ${out}/slack-app-settings-thread.png`);
-  };
-  await say(threadBox, "000000");
-  const fresh = await waitThread(/wasn.t accepted[\s\S]*?\/slackauthticket (\S+?)`?\s/, 120_000, "no \"wasn't accepted\" answer with a fresh ticket");
-  const ticket = fresh[1].replace(/`/g, "");
-  console.log(`wrong code: the copy answered with a fresh ticket ${ticket.slice(0, 8)}…`);
-  await page.screenshot({ path: `${out}/slack-app-settings-wrong-code.png` });
-  await say(mainBox, `/slackauthticket ${ticket}`);
-  const confirm = page.getByRole("dialog", { name: "Slack CLI Authentication" }).getByRole("button", { name: "Confirm" });
-  await confirm.waitFor({ timeout: 30_000 });
-  await confirm.click();
-  const codeDialog = page.getByRole("dialog", { name: "Submit Challenge Code" });
-  await codeDialog.waitFor({ timeout: 30_000 });
-  const code = /authorization\.[\s\S]*?\n\s*(\S+)\s*$/m.exec(await codeDialog.innerText())?.[1];
-  if (!code) throw new Error(`app settings: no code in Slack's dialog: ${await codeDialog.innerText()}`);
-  await codeDialog.getByLabel("Close").click();
-  await say(threadBox, code);
-  const done = await waitThread(/(Signed in\. Pushed the app settings[^\n]*|Signed in, but the app settings push failed[^\n]*)/, 180_000, "no answer on the push");
-  await page.waitForTimeout(1_000);
-  await page.screenshot({ path: `${out}/slack-app-settings-thread.png` });
-  if (!done[1].startsWith("Signed in. Pushed")) throw new Error(`app settings: ${done[1]}`);
-  console.log(`pushed ${done[1]}`);
+    ticket = ticket.replace(/`/g, "");
+    console.log(`ticket in the thread: ${ticket.slice(0, 8)}…`);
+    await say(mainBox, `/slackauthticket ${ticket}`);
+    const confirm = page.getByRole("dialog", { name: "Slack CLI Authentication" }).getByRole("button", { name: "Confirm" });
+    await confirm.waitFor({ timeout: 30_000 });
+    await confirm.click();
+    const codeDialog = page.getByRole("dialog", { name: "Submit Challenge Code" });
+    await codeDialog.waitFor({ timeout: 30_000 });
+    const code = /authorization\.[\s\S]*?\n\s*(\S+)\s*$/m.exec(await codeDialog.innerText())?.[1];
+    if (!code) throw new Error(`app settings: no code in Slack's dialog: ${await codeDialog.innerText()}`);
+    await codeDialog.getByLabel("Close").click();
+    await say(threadBox, code);
+    const done = await waitThread(/(Signed in[.,][^\n]*)/g, 0, 240_000, "no answer on the login");
+    await page.waitForTimeout(1_000);
+    await page.screenshot({ path: `${out}/${shot}.png` });
+    if (!/^Signed in\. /.test(done[1])) throw new Error(`app settings: ${done[1]}`);
+    console.log(`signed in ${done[1]}`);
+  }
 } catch (e) {
   console.log(`FAIL: ${e.message}`);
   failed = true;

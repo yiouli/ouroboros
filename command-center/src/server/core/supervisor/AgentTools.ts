@@ -35,6 +35,8 @@ export type AgentToolsDeps = {
   /** A build's status card, as its status message shows it. */
   card: (key: WorkKey) => Promise<WorkCard | null>;
   updates: Updates;
+  /** The Slack CLI's login, which the command center needs to update the Slack app's settings (GH-88). */
+  slackLogin: { ticket(): Promise<string>; code(text: string): Promise<string> };
 };
 
 /** The command center plugin's agent definition every supervisor agent session runs as. */
@@ -302,6 +304,27 @@ const TOOLS: Tool[] = [
       } catch (err) {
         return refused(`Not started: ${err instanceof Error ? err.message : String(err)}`);
       }
+    },
+  },
+  {
+    name: "slack_login",
+    description:
+      "Renew the Slack CLI's login on this machine, which the command center needs to update the Slack app's settings, such as its status command. Without code it starts a new login and posts its /slackauthticket ticket in this thread: use it when the owner asks for a ticket, a Slack login or a new link, or says one expired. With code, the code Slack showed the owner for that ticket, it signs in, pushes the app's settings when they wait, and posts the outcome in this thread.",
+    args: z.object({ code: z.string().optional() }),
+    run: async (deps, root, a) => {
+      const code = a["code"];
+      let text: string;
+      try {
+        text =
+          typeof code === "string"
+            ? await deps.slackLogin.code(code)
+            : await deps.slackLogin.ticket();
+      } catch (err) {
+        return refused(`The Slack CLI failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      return (await deps.owner.reply(text, root))
+        ? ok(`Posted in the thread, so the owner has it. Post nothing more about it: ${text}`)
+        : refused("Slack refused the post");
     },
   },
   {

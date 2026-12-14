@@ -728,6 +728,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
                 env: obEnv,
                 busy: () => runner.turnsOpen(),
               }),
+              slackLogin: appSettings,
             },
           };
           // The project manager records the builds' decisions with a headless Claude Code call in

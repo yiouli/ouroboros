@@ -117942,6 +117942,7 @@ function tail(text3) {
 }
 
 // relay/src/launch/appSettingsLogin.ts
+var send = (ticket) => `Send \`/slackauthticket ${ticket}\` in any Slack message box within about 10 minutes and confirm it`;
 var AppSettingsLogin = class {
   constructor(deps) {
     this.deps = deps;
@@ -117956,7 +117957,7 @@ var AppSettingsLogin = class {
     return this.serial(async () => {
       const appId = this.waitingApp();
       if (appId === void 0) {
-        rmSync4(this.file, { force: true });
+        if (this.state().thread !== void 0) this.save({ ticket: this.state().ticket });
         return;
       }
       const asked = this.asked();
@@ -117968,12 +117969,12 @@ var AppSettingsLogin = class {
       if (asked) return;
       if (!push.lapsed) {
         const thread2 = await this.deps.post(`This machine's Slack app settings couldn't be pushed, so \`${this.command}\` may be missing or out of date in Slack. The Slack CLI said: ${quote(push.error)}`);
-        this.save({ manifest_sha256: this.hash, thread: thread2, ticket: null });
+        this.save({ ...this.state(), manifest_sha256: this.hash, thread: thread2 });
         return;
       }
-      const ticket = await this.ticket();
+      const ticket = await this.issue();
       const thread = await this.deps.post(
-        `This machine's Slack app settings couldn't be updated: the Slack CLI's login on ${this.deps.machine} has lapsed, so \`${this.command}\` isn't in Slack yet. Send \`/slackauthticket ${ticket}\` in any Slack message box and confirm it, then reply in this thread with the code Slack shows you.`
+        `This machine's Slack app settings couldn't be updated: the Slack CLI's login on ${this.deps.machine} has lapsed, so \`${this.command}\` isn't in Slack yet. ${send(ticket)}, then reply in this thread with the code Slack shows you. Any other reply here gets you a new ticket.`
       );
       this.save({ manifest_sha256: this.hash, thread, ticket });
     });
@@ -117981,32 +117982,43 @@ var AppSettingsLogin = class {
   /** Whether a direct message in `thread` answers the login this command center asked for. */
   takes(thread) {
     const asked = this.asked();
-    return thread !== void 0 && asked?.thread === thread && asked.ticket !== null;
+    return asked !== null && asked.thread === thread && asked.ticket !== null;
   }
-  /** The owner's reply in the login thread: the code Slack gave for the ticket. */
+  /** The owner's reply in the login thread: the code Slack gave for the ticket, or anything else, which gets a new ticket. */
   reply(text3) {
     return this.serial(async () => {
       const asked = this.asked();
       if (!asked?.ticket) return;
-      const code = text3.replace(/[`*_~]/g, "").trim();
-      try {
-        await login(this.deps.ctx, { ticket: asked.ticket, challenge: code });
-      } catch (err) {
-        const ticket = await this.ticket();
-        this.save({ ...asked, ticket });
-        const why = err instanceof SetupFailure && err.code === "ticket_invalid" ? "That code wasn't accepted, or its ticket expired." : `The login failed: ${quote(errorText(err))}`;
-        await this.deps.post(`${why} Send \`/slackauthticket ${ticket}\` in any Slack message box and confirm it, then reply here with the new code.`, asked.thread);
-        return;
-      }
-      const appId = this.waitingApp();
-      const push = appId === void 0 ? { ok: true } : await this.push(appId);
-      if (push.ok) {
-        await this.deps.post(this.pushed("Signed in. "), asked.thread);
-        return;
-      }
-      this.save({ ...asked, ticket: null });
-      await this.deps.post(`Signed in, but the app settings push failed, so \`${this.command}\` isn't in Slack yet. The Slack CLI said: ${quote(push.error)}`, asked.thread);
+      await this.deps.post(await this.finish(asked.ticket, text3, "here"), asked.thread);
     });
+  }
+  /** A new ticket, as the owner reads it: how to send it, and to reply with the code. For the supervisor's tool. */
+  ticket() {
+    return this.serial(async () => `${send(await this.issue())}, then reply with the code Slack shows you.`);
+  }
+  /** The owner's code for the latest ticket: the login's outcome and the push's, as the owner reads them. For the supervisor's tool. */
+  code(text3) {
+    return this.serial(async () => {
+      const ticket = this.state().ticket;
+      return ticket === null ? "No Slack CLI login waits for a code: ask for a new ticket first." : await this.finish(ticket, text3, "");
+    });
+  }
+  /** Completes the login with the latest ticket, then pushes waiting settings. A code Slack refuses gets a fresh ticket. */
+  async finish(ticket, text3, where) {
+    const code = text3.replace(/[`*_~]/g, "").trim();
+    try {
+      await login(this.deps.ctx, { ticket, challenge: code });
+    } catch (err) {
+      const fresh3 = await this.issue();
+      const why = err instanceof SetupFailure && err.code === "ticket_invalid" ? "That code wasn't accepted, or its ticket expired." : `The login failed: ${quote(errorText(err))}`;
+      return `${why} ${send(fresh3)}, then reply${where === "" ? "" : ` ${where}`} with the new code.`;
+    }
+    this.save({ ...this.state(), ticket: null });
+    const appId = this.waitingApp();
+    if (appId === void 0) return `Signed in. The Slack app's settings are up to date: \`${this.command}\` works in Slack.`;
+    const push = await this.push(appId);
+    if (push.ok) return this.pushed("Signed in. ");
+    return `Signed in, but the app settings push failed, so \`${this.command}\` isn't in Slack yet. The Slack CLI said: ${quote(push.error)}`;
   }
   get manifest() {
     return manifestText(this.deps.appName);
@@ -118043,18 +118055,24 @@ ${r.stderr}`;
     this.deps.log(`[AppSettings] the app settings push failed: ${error64}`);
     return { ok: false, lapsed: LOGIN_LAPSED.test(text3), error: error64 };
   }
-  async ticket() {
+  /** Starts a ticket login and keeps its ticket, which replaces any earlier one. */
+  async issue() {
     const r = await login(this.deps.ctx, { fresh: true });
     if (!("ticket" in r) || !r.ticket) throw new SetupFailure("command_failed", "slack login --no-prompt gave no ticket");
+    this.save({ ...this.state(), ticket: r.ticket });
     return r.ticket;
   }
+  /** The ask for this build's manifest, with the thread it was posted in. */
   asked() {
-    if (!existsSync8(this.file)) return null;
+    const s = this.state();
+    return s.manifest_sha256 === this.hash && s.thread !== void 0 ? { ...s, thread: s.thread } : null;
+  }
+  state() {
+    if (!existsSync8(this.file)) return { ticket: null };
     try {
-      const a = JSON.parse(readFileSync6(this.file, "utf8"));
-      return a.manifest_sha256 === this.hash ? a : null;
+      return JSON.parse(readFileSync6(this.file, "utf8"));
     } catch {
-      return null;
+      return { ticket: null };
     }
   }
   save(a) {
@@ -119487,7 +119505,7 @@ var makePlatform = () => (options) => PlatformWorker.of({
         }
         return yield* restore(join4(fiberSet));
       }).pipe(scoped3));
-      const send = (message, transfers) => try_3({
+      const send2 = (message, transfers) => try_3({
         try: () => {
           if (currentPort === void 0) {
             buffer4.push([message, transfers]);
@@ -119502,7 +119520,7 @@ var makePlatform = () => (options) => PlatformWorker.of({
       });
       return {
         run: run7,
-        send
+        send: send2
       };
     });
   }
@@ -149866,7 +149884,7 @@ var LayerImpl4 = Effect_exports.gen(function* () {
     worker = started;
     return started;
   };
-  const send = (request2) => Effect_exports.async((resume2) => {
+  const send2 = (request2) => Effect_exports.async((resume2) => {
     const id3 = nextId++;
     pending3.set(
       id3,
@@ -149884,13 +149902,13 @@ var LayerImpl4 = Effect_exports.gen(function* () {
   );
   return {
     /** Reads a file from where the last read stopped, indexes it, and returns what it folded. */
-    ingest: (request2) => send({ op: "ingest", ...request2 }).pipe(
+    ingest: (request2) => send2({ op: "ingest", ...request2 }).pipe(
       Effect_exports.flatMap(
         (result) => result === null ? Effect_exports.fail(new Error(`index worker sent no result for ${request2.filePath}`)) : Effect_exports.succeed(result)
       )
     ),
     /** Removes the sessions' read records. */
-    deleteSessions: (sessionIds) => sessionIds.length === 0 ? Effect_exports.void : Effect_exports.asVoid(send({ op: "deleteSessions", sessionIds }))
+    deleteSessions: (sessionIds) => sessionIds.length === 0 ? Effect_exports.void : Effect_exports.asVoid(send2({ op: "deleteSessions", sessionIds }))
   };
 });
 var TranscriptStore = class extends Context_exports.Tag("TranscriptStore")() {
@@ -155658,7 +155676,7 @@ var describeEvent = (e) => {
 
 // src/server/core/supervisor/deliver.ts
 var deliver = async (deps, sessionId, text3, resume2) => {
-  const send = async () => {
+  const send2 = async () => {
     const why = await deps.peers(sessionId, text3);
     if (why === null) deps.delivered(sessionId, text3);
     return why;
@@ -155674,7 +155692,7 @@ var deliver = async (deps, sessionId, text3, resume2) => {
     }
     if (typeof step4 === "object") {
       const runs = step4.mid_turn.where === "terminal" ? "terminal" : "background session";
-      const why2 = await send();
+      const why2 = await send2();
       return why2 === null ? "sent" : { held_elsewhere: `it is mid-turn in a ${runs}, and the message to it failed: ${why2}` };
     }
     if (deps.runner.state(sessionId) === null) {
@@ -155682,7 +155700,7 @@ var deliver = async (deps, sessionId, text3, resume2) => {
       let waited = false;
       const sendWhenOpen = () => {
         if (!waited) return;
-        void send().then(
+        void send2().then(
           (why2) => {
             if (why2 !== null)
               deps.log(`[Supervisor] queued message for session ${sessionId} not sent: ${why2}`);
@@ -155695,7 +155713,7 @@ var deliver = async (deps, sessionId, text3, resume2) => {
       waited = deps.runner.resumeIdle(sessionId, sendWhenOpen) === "queued";
       if (waited) return "queued";
     }
-    const why = await send();
+    const why = await send2();
     return why === null ? "sent" : { failed: `the message between sessions failed: ${why}` };
   } catch (error64) {
     return { failed: errorText2(error64) };
@@ -158230,6 +158248,21 @@ var TOOLS = [
       } catch (err) {
         return refused(`Not started: ${err instanceof Error ? err.message : String(err)}`);
       }
+    }
+  },
+  {
+    name: "slack_login",
+    description: "Renew the Slack CLI's login on this machine, which the command center needs to update the Slack app's settings, such as its status command. Without code it starts a new login and posts its /slackauthticket ticket in this thread: use it when the owner asks for a ticket, a Slack login or a new link, or says one expired. With code, the code Slack showed the owner for that ticket, it signs in, pushes the app's settings when they wait, and posts the outcome in this thread.",
+    args: external_exports.object({ code: external_exports.string().optional() }),
+    run: async (deps, root, a) => {
+      const code = a["code"];
+      let text3;
+      try {
+        text3 = typeof code === "string" ? await deps.slackLogin.code(code) : await deps.slackLogin.ticket();
+      } catch (err) {
+        return refused(`The Slack CLI failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      return await deps.owner.reply(text3, root) ? ok(`Posted in the thread, so the owner has it. Post nothing more about it: ${text3}`) : refused("Slack refused the post");
     }
   },
   {
@@ -161199,7 +161232,8 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
             stateDir: launch3.stateDir,
             env: obEnv,
             busy: () => runner.turnsOpen()
-          })
+          }),
+          slackLogin: appSettings
         }
       };
       const projectManager = new ProjectManager({

@@ -158,6 +158,16 @@ const setup = (
       },
       busy: () => busy,
     },
+    slackLogin: {
+      ticket: () =>
+        Promise.resolve(
+          "Send `/slackauthticket T2` in any Slack message box within about 10 minutes and confirm it, then reply with the code Slack shows you.",
+        ),
+      code: (text) =>
+        Promise.resolve(
+          text === "GOOD" ? "Signed in. Pushed the app settings." : "That code wasn't accepted.",
+        ),
+    },
   };
   const app = agentRoutes({
     sessionOfToken: (token) => (token === TOKEN ? AGENT : token === "build-token" ? "s1" : null),
@@ -207,6 +217,7 @@ describe("the supervisor agent's tools (GH-1099)", () => {
         "ask_choice",
         "check_updates",
         "update",
+        "slack_login",
         "dive",
         "cancel_watch",
         "list_projects",
@@ -442,6 +453,16 @@ describe("the supervisor agent's tools (GH-1099)", () => {
 });
 
 describe("the supervisor agent's update tools", () => {
+  it("slack_login posts a new ticket, then the outcome of the code, in the agent's thread (GH-88)", async () => {
+    const { call, dms } = setup();
+    expect((await call("slack_login")).isError).toBe(false);
+    expect(dms().at(-1)?.text).toContain("`/slackauthticket T2`");
+    expect((await call("slack_login", { code: "GOOD" })).text).toContain(
+      "Signed in. Pushed the app settings.",
+    );
+    expect(dms().at(-1)?.text).toBe("Signed in. Pushed the app settings.");
+  });
+
   it("check_updates gives ob's own status", async () => {
     const { call } = setup();
     expect((await call("check_updates")).text).toContain('"latest":"bbb"');
