@@ -5,7 +5,7 @@
     "99f9feaf-43db-4694-afc4-adb224a891f9"
   ],
   "ticket": "GH-59",
-  "stage": "understanding",
+  "stage": "designing",
   "requirements": "Problem: on 2026-12-13 the owner's Slack message in a session's channel, for a session an idle terminal held, waited on the \"Stop it and send / Cancel\" take-over question under a status line saying \"Queued: every session slot is busy\" while only 2 of 16 slots were in use. Separately, the supervisor's deliver() writes into the runner's process first and uses a message between Claude Code sessions only when another program holds the session.\n\nUsers: the owner (Slack session channels, build threads) and the supervisor (nudges, checks, its own questions to sessions).\n\nGoals:\n1. Owner channel messages (CC-39, CC-30, CC-41): for a session another process runs, take it over without asking when that process is idle and deliver as typed input; ask the existing take-over question only when it is mid-turn. Never use a message between sessions.\n2. Supervisor messages (SV-R66, GH-59-D6): always a message between Claude Code sessions. When another process runs the session idle, take it over and resume it in the command center first; when nothing runs it, resume it (only when the caller asks for a resume, as today); when another process runs it mid-turn, send the message between sessions without asking or stopping it.\n3. One shared take-over step (GH-59-D5): is the other process mid-turn; stop it when idle; the callers decide what to do when it is mid-turn. The two deliveries otherwise keep separate code.\n4. CC-40: Slack's status line names the true reason a message waits: every slot busy (only when the max_running cap is really full), waiting on the take-over question, the take-over in progress, a restart for a new setting, or a running rename.\n\nDecision of mine (flagged to the owner): the owner's replies in a build's thread (PR #45, delivered as typed input with the \"chat\" origin through deliver()) are owner messages, so they keep going as typed input and never as a message between sessions (the owner's words in GH-59-S3). They use the shared take-over step; when the other process is mid-turn the thread says so instead of asking the take-over question. SV-R66's phrase \"the owner's replies\" dates from when the supervisor relayed them.\n\nOut of scope: the web app's busy_elsewhere refusal, Resume/Abandon's explicit take-over, the take-over question's wording.",
   "designs": [],
   "criteria": [
@@ -57,5 +57,5 @@
     "criteria": 8,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T02:09:56.562Z"
+  "updated_at": "2026-12-14T02:09:56.638Z"
 }
