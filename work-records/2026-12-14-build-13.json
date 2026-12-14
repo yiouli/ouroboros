@@ -21,7 +21,7 @@
     {
       "id": "C2",
       "text": "The owner's Slack card for a build follows a ticket given mid-build. Verified on the owner's live command center: this build starts with no ticket and its status message reads \"/ob:build It seems that a session's status root…\" with no link; after this build records the GitHub issue filed for this bug through the merged ob, the same status message (same Slack ts in supervisor.db's root row) shows the issue number linked to its GitHub page and the issue's title.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -49,6 +49,6 @@
     "criteria": 3,
     "tasks": 2
   },
-  "updated_at": "2026-12-14T09:59:46.321Z",
+  "updated_at": "2026-12-14T10:04:06.427Z",
   "ticket": "GH-75"
 }
