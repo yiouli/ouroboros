@@ -16,7 +16,7 @@
     {
       "id": "C1",
       "text": "The dashboard shows each build's status message. Verified in Slack as the test user, on the test copy with two blocked builds: clicking \"Open status dashboard\" opens \"Work overview\", which shows the counts and, for each of the two builds, its state, name, the blocker's title with an Open button, its progress bar and stage, and Dive in, Details and Open thread buttons, matching what its status message in the thread shows (screenshot of each).",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -62,5 +62,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T07:37:20.768Z"
+  "updated_at": "2026-12-14T08:19:55.780Z"
 }
