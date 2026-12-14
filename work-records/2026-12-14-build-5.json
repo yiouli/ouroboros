@@ -41,28 +41,23 @@
   ],
   "tasks": [
     {
-      "id": "T1",
-      "title": "T1 Hook and profile setting: add `hosted.commands` to the schema, reword `queue.commands`, and make the queue hook refuse a hosted command on this machine (outside a container) naming the skill. Done when queue-hook unit tests for refusal, the container skip and the queue path pass in the ob service, having failed first.",
-      "state": "building"
+      "id": "T6",
+      "title": "T1 Profile setting and hook wording: `queue.commands` describes commands that interfere with another run, and the hook's refusal says so instead of citing the machine's memory; this repo's `queue.commands` becomes empty. Done when queue-hook unit tests pass in the ob service and C1's hook payloads exit 0 on this machine.",
+      "state": "pending"
     },
     {
-      "id": "T2",
+      "id": "T7",
       "title": "T2 ob access: drop the heavy wait for build and environment proofs, keep the session lock. Done when the access unit tests pass in the ob service, having failed first.",
       "state": "pending"
     },
     {
-      "id": "T3",
-      "title": "T3 /ob:hello: lanes report `heavy` and `shared`; hello writes heavy to `hosted.commands` only with Pixie picked, shared to `queue.commands`, and rewrites both on a review; the hello-lanes queue scenario is rewritten. Done when that scenario passes in the ob service and fails with the trunk's skill text.",
+      "id": "T8",
+      "title": "T3 /ob:hello: lanes report only interfering commands as `shared`, stop queueing whole checks, and a review rewrites the list; the hello-lanes queue scenario is rewritten for it. Done when that scenario passes in the ob service and fails with the trunk's skill text.",
       "state": "pending"
     },
     {
-      "id": "T4",
-      "title": "T4 This repo's profile: move the heavy patterns from `queue.commands` to `hosted.commands`. Done when the hook refuses `pnpm install` and `evals.sh` here and allows them in the ob service.",
-      "state": "pending"
-    },
-    {
-      "id": "T5",
-      "title": "T5 Verify end to end (C1 to C6), open the PR with its Proof section, merge, re-run check-ob on main.",
+      "id": "T9",
+      "title": "T4 Verify end to end (C7 to C11), open the PR with its Proof section, merge, re-run check-ob on main.",
       "state": "pending"
     }
   ],
@@ -86,7 +81,7 @@
   ],
   "issued": {
     "criteria": 11,
-    "tasks": 5
+    "tasks": 9
   },
-  "updated_at": "2026-12-14T05:03:46.707Z"
+  "updated_at": "2026-12-14T05:03:46.775Z"
 }
