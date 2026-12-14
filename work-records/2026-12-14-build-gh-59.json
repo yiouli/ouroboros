@@ -55,12 +55,33 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 Runner: takeOverIdle (shared step), HeldElsewhere.busy, resumeIdle, waitsFor; unit tests in SessionRunnerService.test.ts",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 Owner channel delivery (DeliveryRouter): take over idle without asking, ask only mid-turn, true status reasons; relay status texts; unit tests",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 Supervisor deliver(): always between sessions after takeOverIdle / resumeIdle; sendToPeer waits for the live name; owner build-thread replies move to typed delivery in OwnerThreads; unit tests",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "T4 Real run in the environment with the Slack test app (C1 to C5), checks, one PR with proof",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 8,
-    "tasks": 0
+    "tasks": 4
   },
-  "updated_at": "2026-12-14T02:10:35.884Z"
+  "updated_at": "2026-12-14T02:10:35.913Z"
 }
