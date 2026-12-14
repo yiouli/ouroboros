@@ -44,7 +44,33 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 Hook and profile setting: add `hosted.commands` to the schema, reword `queue.commands`, and make the queue hook refuse a hosted command on this machine (outside a container) naming the skill. Done when queue-hook unit tests for refusal, the container skip and the queue path pass in the ob service, having failed first.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 ob access: drop the heavy wait for build and environment proofs, keep the session lock. Done when the access unit tests pass in the ob service, having failed first.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 /ob:hello: lanes report `heavy` and `shared`; hello writes heavy to `hosted.commands` only with Pixie picked, shared to `queue.commands`, and rewrites both on a review; the hello-lanes queue scenario is rewritten. Done when that scenario passes in the ob service and fails with the trunk's skill text.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "T4 This repo's profile: move the heavy patterns from `queue.commands` to `hosted.commands`. Done when the hook refuses `pnpm install` and `evals.sh` here and allows them in the ob service.",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "T5 Verify end to end (C1 to C6), open the PR with its Proof section, merge, re-run check-ob on main.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [
     {
@@ -65,7 +91,7 @@
   ],
   "issued": {
     "criteria": 6,
-    "tasks": 0
+    "tasks": 5
   },
-  "updated_at": "2026-12-14T04:59:08.212Z"
+  "updated_at": "2026-12-14T04:59:08.268Z"
 }
