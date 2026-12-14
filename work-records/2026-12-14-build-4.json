@@ -46,7 +46,7 @@
     {
       "id": "C21",
       "text": "ob's own checks stay green: the check-ob typecheck, the ob-cli tests (with new tests for rendering, the edit hook and the guard) and the bundle check pass in the ob service, apart from failures that also fail without this change. Verified by their output.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -84,5 +84,5 @@
     "criteria": 21,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:32:53.802Z"
+  "updated_at": "2026-12-14T01:32:53.981Z"
 }
