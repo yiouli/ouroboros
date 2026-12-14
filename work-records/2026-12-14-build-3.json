@@ -21,7 +21,7 @@
     {
       "id": "C2",
       "text": "CI runs every unit's checks on every PR, any base, drafts too: on this build's PR and on a draft PR stacked on another branch, `gh run view` lists the jobs unit, docker-e2e, ob and command-center, and none is skipped.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -89,5 +89,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T01:38:08.170Z"
+  "updated_at": "2026-12-14T01:39:17.898Z"
 }
