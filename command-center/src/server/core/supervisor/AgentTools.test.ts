@@ -213,6 +213,7 @@ describe("the supervisor agent's tools (GH-1099)", () => {
         "list_watches",
         "list_work",
         "reply",
+        "read_thread",
         "ask_session",
         "show_overview",
         "show_status",
@@ -283,6 +284,29 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     expect(dm?.buttons?.map((b) => [b.action, b.label])).toEqual([
       ["agent_choice", "pixie-swe"],
       ["agent_choice", "ouroboros"],
+    ]);
+  });
+
+  it("reads its whole thread as Slack holds it, posts the agent was never handed included", async () => {
+    const { call, messenger } = setup();
+    const channel = (await messenger.ownerDm()).id;
+    const asked = "Uploads give up too early (GH-812). Option 1: more retries. Option 2: backoff.";
+    const answer = "The session working on GH-717 answered:\n> Cap the backoff at 5 minutes.";
+    messenger.incoming.push({
+      thread: { channel },
+      at: { channel, id: ROOT },
+      person: { id: "U0OWNER" },
+      text: asked,
+      sentAt: T0,
+    });
+    await messenger.postDm(answer, ROOT);
+    messenger.say({ channel, root: ROOT }, { id: "U0OWNER" }, "go with option 2");
+    const { text, isError } = await call("read_thread");
+    expect(isError).toBe(false);
+    expect(JSON.parse(text)).toEqual([
+      { from: "owner", text: asked },
+      { from: "supervisor", text: answer },
+      { from: "owner", text: "go with option 2" },
     ]);
   });
 

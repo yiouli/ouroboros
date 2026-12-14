@@ -512,6 +512,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           update: dmMessenger.update.bind(dmMessenger),
           markReceived: dmMessenger.markReceived.bind(dmMessenger),
           dmHistory: dmMessenger.dmHistory.bind(dmMessenger),
+          replies: dmMessenger.replies.bind(dmMessenger),
         };
         // Every supervisor message reaches its session as a message between sessions (SV-R66).
         const peers = (sessionId: string, text: string) =>

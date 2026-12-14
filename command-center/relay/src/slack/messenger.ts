@@ -828,7 +828,7 @@ export class SlackMessenger implements Messenger {
     }
   }
 
-  async replies(thread: ThreadRef): Promise<{ at: MessageRef; byBot: boolean }[]> {
+  async replies(thread: ThreadRef): Promise<{ at: MessageRef; byBot: boolean; text: string }[]> {
     let messages: SlackMessage[];
     try {
       messages = await this.api.replies(thread.channel, thread.root, 0);
@@ -837,7 +837,7 @@ export class SlackMessenger implements Messenger {
       if (GONE.has(slackCode(error)) || slackCode(error) === "thread_not_found") return [];
       throw error;
     }
-    return messages.map((m) => ({ at: { channel: thread.channel, id: m.ts }, byBot: m.botId !== undefined || m.user === this.botUserId }));
+    return messages.map((m) => ({ at: { channel: thread.channel, id: m.ts }, byBot: m.botId !== undefined || m.user === this.botUserId, text: slackToPlain(m.text, this.botUserId) }));
   }
 
   async markUndelivered(at: MessageRef, thread: ConversationRef, reason: string): Promise<void> {

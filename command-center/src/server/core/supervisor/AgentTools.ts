@@ -25,6 +25,7 @@ export type AgentToolsDeps = {
     | "postDashboard"
     | "postCard"
     | "offerDive"
+    | "thread"
     | "watch"
     | "watchesOf"
     | "cancelWatch"
@@ -169,12 +170,23 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "read_thread",
+    description:
+      "Read this whole thread as Slack holds it, the root first: every post by the owner and by the supervisor, including what the command center posted here without telling you, such as a build's answer. Read it before writing a build's brief.",
+    args: z.object({}),
+    run: async (deps, root) => ok(await deps.owner.thread(root)),
+  },
+  {
     name: "start_session",
     description:
-      "Start a build in a project: a new Claude Code session that runs /ob:build with the owner's task, and post that it started with Dive in. Only for building or changing something in a project's files, such as a feature, a fix or a design. Ask which project with ask_choice when the owner named none.",
+      "Start a build in a project: a new Claude Code session that runs /ob:build with a brief written from this thread, and post that it started with Dive in. Only for building or changing something in a project's files, such as a feature, a fix or a design. Ask which project with ask_choice when the owner named none.",
     args: z.object({
       project: z.string().describe("The project's name from list_projects"),
-      task: z.string().describe("What to build: the owner's task, in their words"),
+      task: z
+        .string()
+        .describe(
+          "The build's brief, standing alone, written from the whole thread: the goal; the owner's request quoted in their words; what was found or proposed; each question the owner answered with the answer beside it; what was decided and what is open; every ticket, name, file and link mentioned. Never the owner's last message alone.",
+        ),
     }),
     run: async (deps, root, a) => {
       const project = String(a["project"]);

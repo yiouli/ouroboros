@@ -126,7 +126,14 @@ const dmNameOf = (piece: Piece): string => escapeMrkdwn(nameOf(piece));
 export type OwnerThreadsDeps = {
   messenger: Pick<
     Messenger,
-    "postDm" | "post" | "delete" | "ownerDm" | "setThreadStatus" | "dmHistory" | "markReceived"
+    | "postDm"
+    | "post"
+    | "delete"
+    | "ownerDm"
+    | "setThreadStatus"
+    | "dmHistory"
+    | "markReceived"
+    | "replies"
   >;
   db: SupervisorDb;
   machine: string;
@@ -615,6 +622,16 @@ export class OwnerThreads {
       { action: "dive", label: "Dive in", value: sessionId, dive: true },
     ]);
     return sessionId;
+  }
+
+  /**
+   * Every post in the thread `root` as Slack holds it, the root first: the owner's and the
+   * supervisor's, including what the command center posted there without telling the agent.
+   */
+  async thread(root: string): Promise<{ from: "owner" | "supervisor"; text: string }[]> {
+    const channel = (await this.deps.messenger.ownerDm()).id;
+    const messages = await this.deps.messenger.replies({ channel, root });
+    return messages.map((m) => ({ from: m.byBot ? "supervisor" : "owner", text: m.text }));
   }
 
   /** Posts under `root` a Dive in button that opens the live conversation of the session working on `piece`. */

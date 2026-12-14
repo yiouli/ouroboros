@@ -1045,7 +1045,7 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
     expect((only?.blocks as any[])[1].elements[0]).toMatchObject({ action_id: "cc_dive", value: "s1" });
   });
 
-  it("deletes a message, taking one already gone as deleted, and lists a thread's messages with who posted them", async () => {
+  it("deletes a message, taking one already gone as deleted, and lists a thread's messages with who posted them and their text, Slack's markup made plain", async () => {
     const { api, messenger } = await setup();
     await messenger.delete({ channel: DM, id: "1.1" });
     expect(api.calls).toContain(`delete ${DM} 1.1`);
@@ -1053,13 +1053,13 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
     await messenger.delete({ channel: DM, id: "1.2" });
     api.repliesByRoot["1.1"] = [
       { ts: "1.1", botId: "B1", text: "Live" },
-      { ts: "1.2", user: ALICE, text: "hi" },
+      { ts: "1.2", user: ALICE, text: "see <https://x.test/runbook|the runbook> &amp; GH-812" },
       { ts: "1.3", user: BOT, text: "reply" },
     ];
     expect(await messenger.replies({ channel: DM, root: "1.1" })).toEqual([
-      { at: { channel: DM, id: "1.1" }, byBot: true },
-      { at: { channel: DM, id: "1.2" }, byBot: false },
-      { at: { channel: DM, id: "1.3" }, byBot: true },
+      { at: { channel: DM, id: "1.1" }, byBot: true, text: "Live" },
+      { at: { channel: DM, id: "1.2" }, byBot: false, text: "see the runbook (https://x.test/runbook) & GH-812" },
+      { at: { channel: DM, id: "1.3" }, byBot: true, text: "reply" },
     ]);
     // A thread whose root is gone has no messages left.
     api.repliesError = "thread_not_found";

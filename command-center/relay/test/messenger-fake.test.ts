@@ -61,3 +61,17 @@ describe("FakeMessenger direct messages (GH-717)", () => {
     expect((await messenger.dmHistory(old.at.id, [])).map((m) => m.text)).toEqual([top.text]);
   });
 });
+
+describe("FakeMessenger thread replies", () => {
+  it("lists a thread's messages, the root first, each with who posted it and its text", async () => {
+    const fake = new FakeMessenger();
+    const top = fake.directMessage("Should uploads retry with backoff?", undefined, { play: false });
+    await fake.postDm("Option 1 or option 2?", top.at.id);
+    fake.directMessage("go with option 2", top.at.id, { play: false });
+    expect(await fake.replies({ channel: top.thread.channel, root: top.at.id })).toEqual([
+      { at: top.at, byBot: false, text: "Should uploads retry with backoff?" },
+      { at: expect.anything(), byBot: true, text: "Option 1 or option 2?" },
+      { at: expect.anything(), byBot: false, text: "go with option 2" },
+    ]);
+  });
+});
