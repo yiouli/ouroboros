@@ -156062,17 +156062,13 @@ var prState = (p) => {
   return p.checks === "none" ? "open" : `open, checks ${p.checks}`;
 };
 var movedAt = (piece) => Math.max(workMovedAt(piece), ...piece.sessions.map((s) => s.lastEntryAt ?? 0));
-var workStateOf = (key, all9, db) => {
+var workStateOf = (key, all9) => {
   const piece = all9.get(key);
   const stage = piece?.work?.stage;
   if (stage === "delivered") return "delivered";
   if (stage === "abandoned") return "abandoned";
   if (piece === void 0 || !isHalted(key, all9)) return "in_progress";
-  const waiting = stopsOf(piece).filter(
-    (s) => s.kind !== "need" || db.answerOf(key, s.blocker.opened_at) === null
-  );
-  if (waiting.length === 0) return "in_progress";
-  return waiting.every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
+  return stopsOf(piece).every((s) => s.kind === "cannot_resume") ? "error" : "waiting_on_you";
 };
 var namesOf = (piece) => {
   const title = workOf(piece).title;
@@ -156441,7 +156437,7 @@ var Reports = class {
     const root = this.deps.db.roots().find((r) => r.work_key === key);
     return {
       ...namesOf(piece),
-      state: workStateOf(key, all9, this.deps.db),
+      state: workStateOf(key, all9),
       progress: `${STAGE_WORDS[w.stage]}${w.tasks.length === 0 ? "" : ` ${done12}/${w.tasks.length} tasks`}`,
       movedAt: movedAt(piece),
       thread: root === void 0 ? null : { channel: root.channel, id: root.ts }
@@ -156660,7 +156656,7 @@ var Reports = class {
     const n = milestone === null ? null : Number(/^m(\d)/.exec(milestone.cause)?.[1]);
     return {
       workKey: key,
-      state: workStateOf(key, all9, db),
+      state: workStateOf(key, all9),
       ...namesOf(piece),
       stage: w.kind === "setup" && w.stage === "building" ? "Setting up" : STAGE_WORDS[w.stage],
       progress: progressOf(w),
