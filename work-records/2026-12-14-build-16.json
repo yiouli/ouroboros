@@ -38,7 +38,7 @@
     {
       "id": "T1",
       "title": "T1 Drop the answered-blocker filter from workStateOf, with a Reports.test.ts case that fails first (answered open blocker, no session working, expects waiting_on_you); the unit's tests, lint, format and typecheck pass.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -52,5 +52,5 @@
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-14T16:21:50.868Z"
+  "updated_at": "2026-12-14T16:21:50.900Z"
 }
