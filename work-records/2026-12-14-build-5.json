@@ -92,7 +92,7 @@
     {
       "id": "T14",
       "title": "T-e Verify end to end in the ob environment with run-ob, open the PR with proof, merge, recheck on main. (C12-C21)",
-      "state": "pending"
+      "state": "building"
     }
   ],
   "prs": [],
@@ -124,5 +124,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T08:07:03.102Z"
+  "updated_at": "2026-12-14T08:07:03.160Z"
 }
