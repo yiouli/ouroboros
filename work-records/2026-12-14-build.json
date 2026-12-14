@@ -33,7 +33,7 @@
     {
       "id": "T1",
       "title": "T1 Replace the inline overview with a button message: the relay's dashboard message kind and its Slack rendering; the morning summary and show_overview post it; refreshOverview, shownOverview and the overview sent kind removed. Done when the relay and command-center unit tests for these paths fail before and pass after, and typecheck passes on the relay and the changed files.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -52,5 +52,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T00:38:21.188Z"
+  "updated_at": "2026-12-14T00:38:21.293Z"
 }
