@@ -69,8 +69,11 @@ const setup = () => {
     folderExists: () => true,
     cwdOf: () => "/repo",
     modeOf: () => null,
+    abandonAfterMs: 20,
   });
   const decide = vi.fn(() => Effect.succeed({ allow: true }));
+  // Nobody answers a question in the web app; a closed request takes the web app's copy away.
+  const respondToQuestion = vi.fn(() => Effect.void);
   const layer = ClaudeCodeLifeCycleService.Live.pipe(
     Layer.provideMerge(ClaudeCodeSessionProcessService.Live),
     Layer.provide(
@@ -83,14 +86,18 @@ const setup = () => {
       Layer.mock(ClaudeCodeService, { resolvePermissionMode: () => Effect.succeed("default") }),
     ),
     Layer.provide(
-      Layer.mock(CCVAskUserQuestionService, { cancelPendingRequests: () => Effect.void }),
+      Layer.mock(CCVAskUserQuestionService, {
+        ask: () => Effect.never,
+        respondToQuestion,
+        cancelPendingRequests: () => Effect.void,
+      }),
     ),
     Layer.provide(SessionRunnerService.layerOf(runner)),
     Layer.provide(Layer.mock(SessionMetaService, {})),
     Layer.provide(testPlatformLayer()),
     Layer.provide(NodeContext.layer),
   );
-  return { runner, spawned, decide, layer };
+  return { runner, spawned, decide, respondToQuestion, layer };
 };
 
 const settle = Effect.promise(() => new Promise((r) => setTimeout(r, 5)));
@@ -183,6 +190,29 @@ describe("ClaudeCodeLifeCycleService on the session runner", () => {
       expect((yield* processes.getSessionProcess(sessionProcess.def.sessionProcessId)).type).toBe(
         "completed",
       );
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.live("closes the web app's copy of a question its hook stopped polling (GH-1149)", () => {
+    const { runner, spawned, respondToQuestion, layer } = setup();
+    return Effect.gen(function* () {
+      const lifeCycle = yield* ClaudeCodeLifeCycleService;
+      yield* lifeCycle.startSessionProcess({
+        projectId: "p1",
+        cwd: "/repo",
+        sessionId: SESSION,
+        resume: false,
+        input: { text: "which browser?" },
+      });
+      yield* settle;
+      const token = String(spawned[0]?.env["CC_SESSION_TOKEN"]);
+      const requestId = runner.openRequest(token, { kind: "question", questions: [] });
+      yield* Effect.promise(() => new Promise((r) => setTimeout(r, 40)));
+      expect(respondToQuestion).toHaveBeenCalledWith({
+        questionRequestId: requestId,
+        answers: {},
+        annotations: {},
+      });
     }).pipe(Effect.provide(layer));
   });
 });

@@ -146,6 +146,8 @@ export type RunnerConfig = {
   signal?: ((pid: number, signal: "SIGTERM" | "SIGKILL") => void) | undefined;
   /** How often a take-over asks `claude agents` again, when it sends SIGKILL, and when it gives up. */
   takeOverTimings?: { pollMs: number; killAfterMs: number; giveUpAfterMs: number } | undefined;
+  /** How long an open request may go unpolled before it counts as given up on. */
+  abandonAfterMs?: number | undefined;
   folderExists: (dir: string) => boolean;
   /** The working folder a session's transcript last recorded, for a resume. */
   cwdOf: (sessionId: string) => string | null;
@@ -180,6 +182,11 @@ const RECHECK_IDLE_MS = 10_000;
 const TAKE_OVER_TIMINGS = { pollMs: 500, killAfterMs: 10_000, giveUpAfterMs: 15_000 };
 /** How long a `/rename` may take; Claude Code answers one in well under a second (design A.14). */
 const COMMAND_TIMEOUT_MS = 60_000;
+/**
+ * The plugin's hook polls its request again the moment each poll answers, so a request nobody has
+ * polled for this long was given up on, as when Claude Code ends the hook at its time limit (GH-1149).
+ */
+const ABANDON_AFTER_MS = 10_000;
 
 type Entry = {
   sessionId: string;
@@ -221,6 +228,8 @@ type Pending = {
   answer: RunnerAnswer | null;
   gone: boolean;
   waiters: (() => void)[];
+  /** Closes the request when nobody polls it, cleared while a poll waits on it. */
+  unpolled?: NodeJS.Timeout;
 };
 
 /** A call waiting for a free process because every process is mid-turn. */
@@ -778,6 +787,7 @@ export class SessionRunner {
       waiters: [],
     });
     this.emit({ type: "request", sessionId, requestId, request });
+    this.awaitPoll(requestId);
     return requestId;
   }
 
@@ -792,6 +802,7 @@ export class SessionRunner {
   ): Promise<RunnerAnswer | "pending" | "gone" | "unknown"> {
     const pending = this.pending.get(requestId);
     if (pending === undefined || pending.token !== token) return "unknown";
+    clearTimeout(pending.unpolled);
     if (pending.answer === null && !pending.gone) {
       await new Promise<void>((resolve) => {
         const done = () => {
@@ -806,9 +817,23 @@ export class SessionRunner {
       this.pending.delete(requestId);
       return "gone";
     }
-    if (pending.answer === null) return "pending";
+    if (pending.answer === null) {
+      this.awaitPoll(requestId);
+      return "pending";
+    }
     this.pending.delete(requestId);
     return pending.answer;
+  }
+
+  /** Closes the request, with no answer, unless its hook polls it again in time. */
+  private awaitPoll(requestId: string): void {
+    const pending = this.pending.get(requestId);
+    if (pending === undefined) return;
+    pending.unpolled = setTimeout(() => {
+      this.pending.delete(requestId);
+      this.closeRequest(requestId, pending, null);
+    }, this.config.abandonAfterMs ?? ABANDON_AFTER_MS);
+    pending.unpolled.unref?.();
   }
 
   /** The session's requests still waiting for an answer, oldest first (design §13.2). */
@@ -823,8 +848,7 @@ export class SessionRunner {
     const pending = this.pending.get(requestId);
     if (pending === undefined || pending.answer !== null || pending.gone) return false;
     pending.answer = answer;
-    for (const wake of pending.waiters.splice(0)) wake();
-    this.emit({ type: "request_closed", sessionId: pending.sessionId, requestId, answer });
+    this.closeRequest(requestId, pending, answer);
     return true;
   }
 
@@ -833,9 +857,15 @@ export class SessionRunner {
       if (pending.sessionId !== sessionId || pending.answer !== null) continue;
       // Kept until the plugin's poll reads it as gone.
       pending.gone = true;
-      for (const wake of pending.waiters.splice(0)) wake();
-      this.emit({ type: "request_closed", sessionId, requestId, answer: null });
+      this.closeRequest(requestId, pending, null);
     }
+  }
+
+  /** Wakes the request's polls and tells the request closed. */
+  private closeRequest(requestId: string, pending: Pending, answer: RunnerAnswer | null): void {
+    clearTimeout(pending.unpolled);
+    for (const wake of pending.waiters.splice(0)) wake();
+    this.emit({ type: "request_closed", sessionId: pending.sessionId, requestId, answer });
   }
 
   /** The processes `maxRunning` counts: every one but the supervisor agents'. */
