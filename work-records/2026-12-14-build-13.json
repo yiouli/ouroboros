@@ -1,0 +1,19 @@
+{
+  "id": "2026-12-14-build-13",
+  "machine": "magicbox",
+  "sessions": [
+    "c3a0a6c4-d33f-4c5b-ab83-ff7f3d20dde8"
+  ],
+  "stage": "understanding",
+  "requirements": "",
+  "designs": [],
+  "criteria": [],
+  "tasks": [],
+  "prs": [],
+  "blockers": [],
+  "issued": {
+    "criteria": 0,
+    "tasks": 0
+  },
+  "updated_at": "2026-12-14T08:49:03.790Z"
+}
