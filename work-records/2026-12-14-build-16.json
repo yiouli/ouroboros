@@ -16,7 +16,7 @@
     {
       "id": "C1",
       "text": "C1 A build whose blocker the owner answered, with no session working and the blocker still open in its work record, reads Waiting on You. Verified by a vitest case in Reports.test.ts, run with check-command-center's targeted test command, which fails on main with in_progress and passes after the change.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -52,5 +52,5 @@
     "criteria": 4,
     "tasks": 2
   },
-  "updated_at": "2026-12-14T16:31:22.395Z"
+  "updated_at": "2026-12-14T16:31:22.428Z"
 }
