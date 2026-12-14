@@ -44,7 +44,7 @@
     {
       "id": "T1",
       "title": "Session runner closes a session's open requests when its turn ends, with tests that fail first (C1, C2, C4), then end-to-end proof in the hosted environment (C3) and a PR",
-      "state": "building"
+      "state": "verifying"
     }
   ],
   "prs": [
@@ -55,5 +55,5 @@
     "criteria": 14,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T21:21:36.130Z"
+  "updated_at": "2026-12-14T21:21:36.325Z"
 }
