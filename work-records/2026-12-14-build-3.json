@@ -41,7 +41,7 @@
     {
       "id": "C6",
       "text": "main's ruleset requires unit, docker-e2e, ob and command-center: `gh api repos/yiouli/ouroboros/rulesets/29312140` lists those four contexts.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C7",
@@ -105,5 +105,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T04:26:59.806Z"
+  "updated_at": "2026-12-14T04:29:01.659Z"
 }
