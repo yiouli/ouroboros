@@ -58,7 +58,7 @@
     {
       "id": "T2",
       "title": "T-hooks: a PostToolUse hook re-renders after an Edit, Write or MultiEdit of a template or the profile file, and a PreToolUse hook refuses an edit of a rendered skill whose template exists, naming the template. Registered in hooks.json. Done when hook unit tests pass. Depends on T-render.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -82,5 +82,5 @@
     "criteria": 14,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T00:57:45.030Z"
+  "updated_at": "2026-12-14T01:12:18.328Z"
 }
