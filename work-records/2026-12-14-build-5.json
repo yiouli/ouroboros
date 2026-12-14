@@ -77,11 +77,18 @@
       },
       "opened_at": "2026-12-14T04:42:56.934Z",
       "cleared_at": "2026-12-14T04:57:26.691Z"
+    },
+    {
+      "id": "B2",
+      "needs": "Talk through the queue change with the agent until you agree on what it should do, then say to resume.",
+      "why": "The owner paused the build to get on the same page before any more is built. Nothing is committed or pushed yet.",
+      "opened_at": "2026-12-14T05:05:07.585Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 11,
     "tasks": 9
   },
-  "updated_at": "2026-12-14T05:03:51.266Z"
+  "updated_at": "2026-12-14T05:05:07.585Z"
 }
