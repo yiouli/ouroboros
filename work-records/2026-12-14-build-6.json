@@ -31,7 +31,7 @@
     {
       "id": "C4",
       "text": "Details and Dive in work from the dashboard. Verified in Slack: Details on a card opens the build's Details dialog on top of the dashboard, and Close returns to the dashboard; Dive in opens the session's live conversation on top, and Close returns to the dashboard (screenshots).",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -62,5 +62,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T08:19:55.858Z"
+  "updated_at": "2026-12-14T08:19:55.888Z"
 }
