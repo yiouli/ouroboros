@@ -58,7 +58,7 @@
     {
       "id": "T2",
       "title": "Verification setup: the Slack CLI in the test image and run-command-center's --app-settings driver step (gap PR)",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -72,5 +72,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T09:17:26.571Z"
+  "updated_at": "2026-12-14T09:33:46.729Z"
 }
