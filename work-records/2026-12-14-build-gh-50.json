@@ -47,7 +47,7 @@
     {
       "id": "C15",
       "text": "No false alarms: a session's usage-limit failure and other failures leave the signed-out state alone (unit tests in check-command-center), and the regular run-command-center driver run, signed in, adds no signed-out message to the direct messages.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C16",
@@ -98,5 +98,5 @@
     "criteria": 16,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:51:28.338Z"
+  "updated_at": "2026-12-14T02:51:28.379Z"
 }
