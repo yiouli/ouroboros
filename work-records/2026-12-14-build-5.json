@@ -25,7 +25,7 @@
     {
       "id": "C13",
       "text": "A command is measured from outside the session: in a run-ob headless Claude Code session, a Bash call running a script that holds about 1.5 GB of memory for 5 s leaves `ob usage` listing its pattern with a peak memory of at least 1.3 GB, its CPU and its disk, and one run.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C14",
@@ -124,5 +124,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-14T08:07:03.160Z"
+  "updated_at": "2026-12-14T08:11:50.382Z"
 }
