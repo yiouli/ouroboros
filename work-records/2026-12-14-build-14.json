@@ -48,7 +48,7 @@
     {
       "id": "T3",
       "title": "T3 One PR for T1 and T2, merged into main, then the step run on this build's own branch for real; proves C4. Depends on T1 and T2.",
-      "state": "building"
+      "state": "done"
     }
   ],
   "prs": [
@@ -67,5 +67,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T16:30:43.496Z"
+  "updated_at": "2026-12-14T16:30:43.724Z"
 }
