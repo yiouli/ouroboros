@@ -4,7 +4,7 @@
   "sessions": [
     "d29d73a5-aa16-4e2b-a3c9-62bbf431a5b6"
   ],
-  "stage": "planning_tasks",
+  "stage": "building",
   "requirements": "Problem: the status dashboard in Slack (the \"Work overview\" modal that /ob-status and the \"Open status dashboard\" button open) shows counts and one row per build with an \"Open thread\" link. To act on a build the owner leaves the dashboard, finds the build's status message in its thread, and clicks there; then they must reopen the dashboard for the next one.\n\nUser: the command center's owner, in Slack.\n\nGoal: the dashboard shows, for every build in progress, the same content as that build's status message (state, name, what waits on the owner with its Open buttons, progress, pull requests, latest milestone, Dive in and Details). Each button works from inside the dashboard: Open, Details and Dive in open their dialog on top of the dashboard, so the dialog's Close returns to it. A blocker answered there shows as answered on the dashboard when the owner returns, so they can go on to the next build.\n\nDecisions I took: \"active sessions\" means builds in progress, the things that have a status message; sessions without a work record have no status message and stay out, as today. Each card keeps an \"Open thread\" link beside its buttons, since the dashboard's rows have it today. The counts line stays at the top.\n\nOut of scope: the web app's project overview, the status message's own content, the morning summary's text overview, sessions that no build lists.",
   "designs": [
     {
@@ -62,5 +62,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T07:30:09.981Z"
+  "updated_at": "2026-12-14T07:30:12.673Z"
 }
