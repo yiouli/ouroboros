@@ -5,7 +5,7 @@
     "d6ea438f-2e8b-4d9c-8f50-d01350e0af58"
   ],
   "stage": "understanding",
-  "requirements": "",
+  "requirements": "Problem: two recent changes left the command center's supervisor agent able to start only /ob:build sessions and to reach a worker session only with its own question (ask_session). In the owner's Slack DM it refused to start a session to run `slack login`, and it could not send a running build the extra context the owner wanted it to have.\nUsers: the owner, talking to the supervisor in Slack.\nGoals: (1) the supervisor can start a plain Claude Code session for work that clearly changes no project's files (investigation, operations on the machine); (2) work that changes a project's files always starts as an /ob:build session; (3) when it can't tell whether work is a build, the supervisor asks the owner with ask_choice and starts nothing until the owner picks; (4) the supervisor can send a worker session a message on the owner's behalf (instruction, answer, more information), delivered as the supervisor's; (5) the supervisor agent eval covers all four.\nOut of scope: the reply router that sends the owner's build-thread replies to sessions, ask_session's behavior, and the supervisor doing operations itself (it stays read-only and delegates to a session).",
   "designs": [],
   "criteria": [],
   "tasks": [],
@@ -15,5 +15,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T09:28:33.909Z"
+  "updated_at": "2026-12-14T09:34:01.392Z"
 }
