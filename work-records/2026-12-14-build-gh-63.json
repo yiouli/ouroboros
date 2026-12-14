@@ -32,7 +32,7 @@
     {
       "id": "C9",
       "text": "The project manager quotes a passed-on Slack reply end to end. A new scenario of the z-project-manager sync eval, where the owner's correction reached the build as a Slack reply the command center delivered into the build's session, passes in the ob service: the project manager, in its own session, records an owner's-words node whose `said` holds the reply's words, and the owner's decision rests on it. The same scenario fails with the trunk's engine.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C10",
@@ -63,5 +63,5 @@
     "criteria": 10,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T04:36:31.699Z"
+  "updated_at": "2026-12-14T04:38:51.391Z"
 }
