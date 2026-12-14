@@ -4,7 +4,7 @@
   "sessions": [
     "ddd4856e-4c53-402e-a380-30f4f29bec7a"
   ],
-  "stage": "understanding",
+  "stage": "abandoned",
   "requirements": "",
   "designs": [],
   "criteria": [],
@@ -15,5 +15,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T08:38:24.275Z"
+  "updated_at": "2026-12-14T08:39:27.852Z"
 }
