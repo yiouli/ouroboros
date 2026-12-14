@@ -58,7 +58,7 @@
     {
       "id": "T4",
       "title": "T4 Eval scenario: an agent posts a screenshot to the Proof section with no gh image and no ffmpeg, with teeth; proven by C4",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T5",
@@ -74,5 +74,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T08:21:23.730Z"
+  "updated_at": "2026-12-14T08:21:23.802Z"
 }
