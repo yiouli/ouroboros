@@ -5,7 +5,7 @@
     "35f72c61-3510-48cf-b962-0c41846d60b5"
   ],
   "ticket": "GH-50",
-  "stage": "understanding",
+  "stage": "setting_criteria",
   "requirements": "",
   "designs": [],
   "criteria": [],
@@ -31,5 +31,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T01:18:03.386Z"
+  "updated_at": "2026-12-14T01:18:42.939Z"
 }
