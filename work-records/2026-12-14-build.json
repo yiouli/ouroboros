@@ -16,7 +16,7 @@
     {
       "id": "C1",
       "text": "Morning summary: in the test copy, with morning_summary set to the next minute in its supervisor.yaml, the test user's Slack direct messages show the summary followed by a message whose only content is an \"Open status dashboard\" button; no new message with the \"Work overview\" header and rows appears. Verified by screenshots of the DM in the test browser.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -57,5 +57,5 @@
     "criteria": 4,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T01:21:36.226Z"
+  "updated_at": "2026-12-14T01:21:42.820Z"
 }
