@@ -116540,10 +116540,16 @@ var STATUS_TEXT = {
   taking_over: ":clock3: Taking the session over from the other process that runs it",
   awaiting_takeover: ":clock3: Waiting for your answer: the session is mid-turn in another process"
 };
-var clickedMessage = (body) => (
-  // A click in an action's dialog acts on the build's status message the dialog came from.
-  body.view?.callback_id === ACTION_DIALOG ? dialogOf(body.view).at : { channel: String(body.channel?.id ?? body.container?.channel_id ?? ""), id: String(body.message?.ts ?? body.container?.message_ts ?? "") }
-);
+var clickedMessage = (body) => {
+  if (body.view?.callback_id === ACTION_DIALOG) return dialogOf(body.view).at;
+  if (body.view?.callback_id === OVERVIEW_VIEW) return cardMessageOf(String(body.actions?.[0]?.block_id ?? ""));
+  return { channel: String(body.channel?.id ?? body.container?.channel_id ?? ""), id: String(body.message?.ts ?? body.container?.message_ts ?? "") };
+};
+var OVERVIEW_VIEW = "cc_overview";
+var cardMessageOf = (blockId) => {
+  const [channel = "", id3 = ""] = (blockId.split("~")[0] ?? "").split("/");
+  return { channel, id: id3 };
+};
 var ACTION_DIALOG = "cc_action";
 var VIEW_FIELDS = ["type", "callback_id", "title", "submit", "close", "private_metadata", "clear_on_close", "notify_on_close"];
 var dialogOf = (view) => {
@@ -116876,34 +116882,43 @@ var threadButton = (at, workspace) => ({
   text: { type: "plain_text", text: "Open thread" },
   url: `${workspace}archives/${at.channel}/p${at.id.replace(".", "")}?thread_ts=${at.id}&cid=${at.channel}`
 });
-function overviewMessage(o, workspace) {
+function overviewBuild(b, workspace) {
+  const { row, card } = b;
+  if (card === null || row.thread === null) {
+    const line2 = { type: "section", text: { type: "mrkdwn", text: `${WORK_STATE[row.state].mark} ${workName(row)}
+${escapeMrkdwn(row.progress)} \xB7 moved ${ago(row.movedAt)}` } };
+    if (row.thread !== null) line2["accessory"] = threadButton(row.thread, workspace);
+    return [line2];
+  }
+  const at = row.thread;
+  const blocks = workCardMessage(card).blocks ?? [];
+  const last5 = blocks.length - 1;
+  return blocks.map((block, i) => ({
+    ...block,
+    block_id: `${at.channel}/${at.id}~${i}`,
+    ...i === last5 ? { elements: [...block.elements, threadButton(at, workspace)] } : {}
+  }));
+}
+function renderOverview(o, workspace) {
   const counts = `${WORK_STATE.waiting_on_you.mark} *${o.counts.needsYou}* need you     ${WORK_STATE.in_progress.mark} *${o.counts.inProgress}* in progress     ${WORK_STATE.delivered.mark} *${o.counts.delivered}* delivered in the last 24 hours`;
   const blocks = [
-    { type: "header", text: { type: "plain_text", text: "Work overview" } },
     { type: "context", elements: [{ type: "mrkdwn", text: when5(o.at) }] },
     { type: "section", text: { type: "mrkdwn", text: counts } }
   ];
-  let room = MAX_BLOCKS - 4;
   let shown = 0;
-  let rows = 0;
-  for (const g of o.groups) rows += g.rows.length;
-  for (const g of o.groups) {
-    if (room < 2) break;
-    blocks.push({ type: "section", text: { type: "mrkdwn", text: `*${escapeMrkdwn(g.project)}*` } });
-    room--;
-    for (const r of g.rows) {
-      if (room < 1) break;
-      const row = { type: "section", text: { type: "mrkdwn", text: `${WORK_STATE[r.state].mark} ${workName(r)}
-${escapeMrkdwn(r.progress)} \xB7 moved ${ago(r.movedAt)}` } };
-      if (r.thread !== null) row["accessory"] = threadButton(r.thread, workspace);
-      blocks.push(row);
-      room--;
+  let builds = 0;
+  for (const g of o.groups) builds += g.builds.length;
+  fill: for (const g of o.groups)
+    for (const [i, b] of g.builds.entries()) {
+      const head6 = i === 0 ? [{ type: "divider" }, { type: "section", text: { type: "mrkdwn", text: `*${escapeMrkdwn(g.project)}*` } }] : [{ type: "divider" }];
+      const drawn = [...head6, ...overviewBuild(b, workspace)];
+      if (blocks.length + drawn.length > MAX_MODAL_BLOCKS - 1) break fill;
+      blocks.push(...drawn);
       shown++;
     }
-  }
-  const more = o.more + rows - shown;
+  const more = o.more + builds - shown;
   if (more > 0) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `and ${more} more` }] });
-  return { text: `Work overview: ${o.counts.needsYou} need you, ${o.counts.inProgress} in progress, ${o.counts.delivered} delivered`, blocks };
+  return { type: "modal", callback_id: OVERVIEW_VIEW, notify_on_close: true, title: { type: "plain_text", text: "Work overview" }, close: { type: "plain_text", text: "Close" }, blocks };
 }
 var CATCH_UP_CHARS = 36e3;
 var CATCH_UP_BLOCKS = MAX_BLOCKS - 2;
@@ -116990,6 +117005,8 @@ var SlackMessenger = class {
   scopeLogged = false;
   /** The open live conversations, by view id. */
   lives = /* @__PURE__ */ new Map();
+  /** Each open dashboard's view id, and what it shows. */
+  overviews = /* @__PURE__ */ new Map();
   /** The messages and dialogs whose clicked buttons wait for the supervisor, so a second click is dropped. */
   pending = /* @__PURE__ */ new Set();
   constructor(api, transport, options = {}) {
@@ -117066,6 +117083,7 @@ var SlackMessenger = class {
     if (at.channel === LIVE) return this.liveEdit(at, (entry) => entry.blocks = liveBlocks(`e${entryOf(at)}`, renderMessage(message, this.workspaceUrl)));
     const [first2] = renderMessage(message, this.workspaceUrl);
     if (first2) await this.api.update({ channel: at.channel, ts: at.id, ...first2 });
+    if (message.kind === "workCard") await this.redrawOverviews(at, message.card);
   }
   async delete(at) {
     if (at.channel === LIVE) {
@@ -117194,10 +117212,25 @@ var SlackMessenger = class {
     if ("note" in reply) await this.tellOnly(person, channel, reply.note);
     else await this.openOverview(reply.overview, triggerId);
   }
-  /** The overview in a modal; its title names it, so the message's header is left out. */
+  /** The dashboard in a modal, kept to redraw while it is open. */
   async openOverview(overview, triggerId) {
-    const blocks = (overviewMessage(overview, this.workspaceUrl).blocks ?? []).slice(1);
-    await this.api.viewsOpen(triggerId, { type: "modal", title: { type: "plain_text", text: "Work overview" }, close: { type: "plain_text", text: "Close" }, blocks });
+    const { id: id3 } = await this.api.viewsOpen(triggerId, renderOverview(overview, this.workspaceUrl));
+    this.overviews.set(id3, overview);
+  }
+  /** Redraws each open dashboard that shows the status message `at`, with its new card; a dashboard Slack no longer shows is forgotten. */
+  async redrawOverviews(at, card) {
+    for (const [id3, overview] of this.overviews) {
+      const shows = (b) => b.card !== null && b.row.thread?.channel === at.channel && b.row.thread.id === at.id;
+      if (!overview.groups.some((g) => g.builds.some(shows))) continue;
+      const next4 = { ...overview, groups: overview.groups.map((g) => ({ ...g, builds: g.builds.map((b) => shows(b) ? { ...b, card } : b) })) };
+      this.overviews.set(id3, next4);
+      try {
+        await this.api.viewsUpdate(id3, renderOverview(next4, this.workspaceUrl));
+      } catch (error64) {
+        if (!VIEW_GONE.has(slackCode(error64))) throw error64;
+        this.overviews.delete(id3);
+      }
+    }
   }
   /** Send in a live conversation: the owner's message shows at once with a new, empty box, and goes on once Slack has the acknowledgement. */
   onLiveSent(handlers, body) {
@@ -117220,11 +117253,14 @@ var SlackMessenger = class {
     return { response_action: "update", view: renderLive(live) };
   }
   async openSettings(trigger, view) {
-    if (trigger.inDialog === true) await this.api.viewsPush(trigger.id, renderSettings(view));
-    else await this.api.viewsOpen(trigger.id, renderSettings(view));
+    await this.openOrPush(trigger, renderSettings(view));
   }
   async openActivity(trigger, view) {
-    await this.api.viewsOpen(trigger.id, renderActivity(view));
+    await this.openOrPush(trigger, renderActivity(view));
+  }
+  async openOrPush(trigger, view) {
+    if (trigger.inDialog === true) await this.api.viewsPush(trigger.id, view);
+    else await this.api.viewsOpen(trigger.id, view);
   }
   /**
    * Swaps the clicked button's row for a line that the answer is being passed on, before the supervisor
@@ -117250,7 +117286,7 @@ var SlackMessenger = class {
     };
   }
   async openAction(trigger, view) {
-    await this.api.viewsOpen(trigger.id, renderAction(view));
+    await this.openOrPush(trigger, renderAction(view));
   }
   ownerDm() {
     const owner = this.options.owner;
@@ -117347,6 +117383,10 @@ var SlackMessenger = class {
       this.closeLive(String(body.view.id ?? ""));
       return void 0;
     }
+    if (type === "interactive" && body?.view?.callback_id === OVERVIEW_VIEW && body?.type === "view_closed") {
+      this.overviews.delete(String(body.view.id ?? ""));
+      return void 0;
+    }
     if (type === "interactive" && body?.type === "view_submission" && body?.view?.callback_id === SETTINGS) {
       handlers.onSettingsSaved({ person: { id: String(body.user?.id ?? "") }, sessionId: String(body.view.private_metadata ?? ""), settings: savedSettings(body.view.state?.values ?? {}) });
       return void 0;
@@ -117372,6 +117412,7 @@ var SlackMessenger = class {
     if (type !== "interactive" || body?.type !== "block_actions") return;
     const person = { id: String(body.user?.id ?? "") };
     const channel = { id: String(body.channel?.id ?? body.container?.channel_id ?? "") };
+    const trigger = { id: String(body.trigger_id ?? ""), ...body.view === void 0 ? {} : { inDialog: true } };
     for (const action of body.actions ?? []) {
       const value = String(action.value ?? "");
       const id3 = String(action.action_id ?? "");
@@ -117385,13 +117426,13 @@ var SlackMessenger = class {
           handlers.onDiveClicked?.({ person, sessionId: value, at: clickedMessage(body), trigger: { id: String(body.trigger_id ?? "") }, push: body.view !== void 0 });
           break;
         case ACTION.activity:
-          handlers.onActivityClicked?.({ person, workKey: value, trigger: { id: String(body.trigger_id ?? "") } });
+          handlers.onActivityClicked?.({ person, workKey: value, trigger });
           break;
         case ACTION.action:
-          handlers.onActionClicked?.({ person, at: clickedMessage(body), index: Number(value), trigger: { id: String(body.trigger_id ?? "") } });
+          handlers.onActionClicked?.({ person, at: clickedMessage(body), index: Number(value), trigger });
           break;
         case ACTION.settings:
-          handlers.onSettingsClicked({ person, channel, sessionId: value, trigger: { id: String(body.trigger_id ?? ""), ...body.view === void 0 ? {} : { inDialog: true } } });
+          handlers.onSettingsClicked({ person, channel, sessionId: value, trigger });
           break;
         case ACTION.allow:
         case ACTION.deny:
@@ -156200,6 +156241,7 @@ var shownCardSchema = external_exports.object({
   actions: external_exports.array(external_exports.custom()),
   dive: external_exports.custom().nullable()
 });
+var storedCardSchema = external_exports.custom((v) => shownCardSchema.safeParse(v).success);
 var parseRow = (json5, schema) => {
   try {
     const parsed2 = schema.safeParse(JSON.parse(json5));
@@ -156440,10 +156482,13 @@ var Reports = class {
     rows.sort(byOverviewOrder);
     const shown = rows.slice(0, OVERVIEW_ROWS);
     const groups = [];
+    const roots4 = db.roots();
     for (const { project: project3, ...row } of shown) {
+      const root = row.thread === null ? void 0 : roots4.find((r) => r.ts === row.thread?.id);
+      const build3 = { row, card: parseRow(root?.text ?? "", storedCardSchema) };
       const group3 = groups.find((g) => g.project === project3);
-      if (group3 === void 0) groups.push({ project: project3, rows: [row] });
-      else group3.rows.push(row);
+      if (group3 === void 0) groups.push({ project: project3, builds: [build3] });
+      else group3.builds.push(build3);
     }
     const delivered = new Set(
       db.milestonesSince(now - DAY).filter((m) => m.cause === "m9").map((m) => m.work_key)
