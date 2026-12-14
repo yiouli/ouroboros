@@ -17,7 +17,7 @@
     {
       "id": "C11",
       "text": "ob context record accepts a quote of the owner's Slack reply in a build session the command center names in OB_OWNER_SESSIONS, from another session, and the words after a 'Re: your blocker' line: engine unit tests and the end-to-end record run in the Pixie environment",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C12",
@@ -95,5 +95,5 @@
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:29:09.413Z"
+  "updated_at": "2026-12-14T19:29:10.331Z"
 }
