@@ -17,7 +17,7 @@
     {
       "id": "C10",
       "text": "A session runner unit test passes: a session opens a question request, its hook polls once and then stops, and after the unpolled wait the runner emits request_closed with answer null and the session's status (wired as ChatBridge wires it) moves from needs_approval to waiting_for_input. The same test fails on trunk's code.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C11",
@@ -55,5 +55,5 @@
     "criteria": 14,
     "tasks": 1
   },
-  "updated_at": "2026-12-14T21:21:34.883Z"
+  "updated_at": "2026-12-14T21:21:35.603Z"
 }
