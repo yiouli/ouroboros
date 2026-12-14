@@ -12,6 +12,11 @@ RUN corepack enable && apt-get update \
 # signs in with the CLAUDE_CODE_OAUTH_TOKEN secret, never an API key. curl and jq let the fixture find its Slack test
 # channels, and gh lets a session open pull requests in the scratch repository.
 RUN npm install -g @anthropic-ai/claude-code@2.1.341 && claude --version
+# The Slack CLI on the PATH, the version the owner's machines run, so run-command-center's app settings step can drive
+# the command center's own Slack CLI steps: the app settings push and the login it asks the owner for. The copy's
+# HOME holds the CLI's login, which starts logged out.
+RUN curl -fsSL https://downloads.slack-edge.com/slack-cli/slack_cli_4.14.0_linux_amd64.tar.gz | tar -xz -C /usr/local bin/slack \
+ && slack version --skip-update
 WORKDIR /repo
 # Install from the manifests alone first, so a change to source only reuses the cached install layer.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
