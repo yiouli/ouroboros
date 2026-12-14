@@ -7,7 +7,12 @@
   "ticket": "GH-1149",
   "stage": "designing",
   "requirements": "Problem: the command center shows a session as \"needs approval\" after the session has moved on. Seen on the GH-1149 session (77aa7749) on 2026-12-14. At 20:05 it asked a question (AskUserQuestion). At 20:25, Claude Code cancelled the command center plugin's question handler at its 20-minute hook limit, and the session went on. The session runner's open request was never answered, cancelled or closed. ChatBridge's `waiting` set keeps the session id until a request_closed or exited event, so sessionStatus() keeps returning needs_approval for as long as the process lives. That can be up to idleEndHours after the turn ends. Users: the owner, who reads the status in Slack (status line, supervisor reports) and in the web app's session list. Goal: once the turn that asked has ended, no request from that turn stays open, so the status follows what the session really does. Out of scope: Claude Code's 20-minute hook limit, the supervisor's headline status (a separate build), and a `waiting` set that drops a session when only one of its two open requests closes.",
-  "designs": [],
+  "designs": [
+    {
+      "title": "A request outlives the turn that asked it: the runner closes it at turn end",
+      "url": "https://github.com/yiouli/ouroboros/blob/ob-records/docs/command-center/abandoned-requests.md"
+    }
+  ],
   "criteria": [
     {
       "id": "C1",
@@ -37,5 +42,5 @@
     "criteria": 4,
     "tasks": 0
   },
-  "updated_at": "2026-12-14T20:36:46.158Z"
+  "updated_at": "2026-12-14T20:38:16.384Z"
 }
