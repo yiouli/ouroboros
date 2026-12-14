@@ -64,7 +64,7 @@
     {
       "id": "T2",
       "title": "T2 SignIn in the supervisor: the signed-out and works-again direct messages, one per lapse and kept across a restart, the probe while signed out, and the supervisor message to each session that missed a message. Wired into ChatBridge and Ai, with the supervisor agent's thread reply using the shared words. Done when SignIn's unit tests pass and check-command-center passes.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -98,5 +98,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T01:49:07.458Z"
+  "updated_at": "2026-12-14T01:49:07.515Z"
 }
