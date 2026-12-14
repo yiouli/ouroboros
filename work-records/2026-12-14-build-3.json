@@ -16,7 +16,7 @@
     {
       "id": "C1",
       "text": "Trunk is main and dev is gone: `git merge-base --is-ancestor <dev's last sha> origin/main` succeeds, `gh api repos/yiouli/ouroboros/branches/dev` answers 404, and `.ouroboros/profile.yaml` on main says `trunk: main`.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -105,5 +105,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T04:49:49.482Z"
+  "updated_at": "2026-12-14T05:02:20.728Z"
 }
