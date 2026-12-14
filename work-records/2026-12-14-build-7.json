@@ -43,7 +43,7 @@
     {
       "id": "T1",
       "title": "T1 host-proof.sh pushes files to the ob-proof branch and prints commit-pinned Markdown lines; proven by C1 and C2",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -72,5 +72,5 @@
     "criteria": 5,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T07:58:44.629Z"
+  "updated_at": "2026-12-14T07:58:44.656Z"
 }
