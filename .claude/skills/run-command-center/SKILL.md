@@ -48,10 +48,10 @@ and lists `demo` and `plain` with the password as a bearer token. Then `shot.mjs
 sign-in page signed out, sign-in with the password, the projects page, the `demo` project, the fixture's `/init`
 session, and a new chat on the project page that asks Claude Code "What is 17 times 23?" and waits for `391`.
 Last, `slack.mjs` drives Slack as the test user, in Google Chrome from the test browser's saved sign-in
-(`ob browser-state --profile test`): in the bot's direct messages it asks "How is the work going?", waits for
-the "Open status dashboard" button the supervisor answers with, clicks it and waits for the "Work overview" modal.
-Each page is saved as a screenshot in `$TMPDIR/run-command-center-shots/` (`signed-out`, `projects`, `project`,
-`session`, `new-session`, then `slack-dm`, `slack-overview` and `slack-dashboard`). Read them.
+(`ob browser-state --profile test`): in the bot's direct messages it asks "How is the work going?" and waits for
+the work overview the supervisor answers with. Each page is saved as a screenshot in
+`$TMPDIR/run-command-center-shots/` (`signed-out`, `projects`, `project`, `session`, `new-session`, then
+`slack-dm` and `slack-overview`). Read them.
 
 Then the driver blocks two builds on a question: it writes two of ob's work records into the copy, each with an open
 blocker whose question has the options Staging and A copy of production. The first build works in the session the
@@ -80,6 +80,29 @@ Code session inside the container, signed in with the project's stored `CLAUDE_C
 
 To read the server's log: `pixie-env logs <env> --service command-center --tail 50`, which prints JSON with
 a `lines` array.
+
+### The app settings step
+
+`bash .claude/skills/run-command-center/drive.sh --app-settings` drives the command center's own Slack CLI steps
+in place of the web and blocker steps: pushing the Slack app's settings, and the login it asks the owner for when
+the Slack CLI's login lapsed. It takes about 6 minutes, and ends "run-command-center: app settings driven", exit 0.
+The image has the Slack CLI 4.14.0 on its PATH, and the copy's HOME (`/tmp/ccv/home`) holds the CLI's login.
+`app-settings.sh` puts the copy where a lapsed login leaves a machine and restarts it. That state is the test app's
+record in `<state dir>/slack-app/.slack/apps.dev.json`, a kept `manifest.sha256` that isn't the build's, and no
+CLI login. Then it checks, in order:
+
+1. One direct message asks for the login with a `/slackauthticket` ticket, and two restarts post no second one.
+2. `app-settings.mjs`, as the test user, replies a wrong code in its thread and gets a fresh ticket there. It sends
+   that ticket's command, confirms it, reads the code from Slack's dialog and replies it. The copy answers
+   "Signed in. Pushed the app settings: `/ob-status-e2e` works in Slack now."
+3. The copy kept the build's manifest hash and removed `settings-wait.json`, and `slack manifest info --source
+   remote` shows the test app with `/ob-status-e2e`.
+4. With an app id that doesn't exist, one message says the push failed, with the CLI's error, and a restart adds none.
+5. A later lapse gets a new message with a new ticket.
+
+Screenshots: `slack-app-settings-ask`, `slack-app-settings-wrong-code`, `slack-app-settings-thread`. When it
+ends it removes the app's record, so the copy asks nothing more. The step logs the CLI in to the test workspace
+as the test user, who is a collaborator on the test app; it pushes the copy's own manifest to that app.
 
 ## Gotchas
 
