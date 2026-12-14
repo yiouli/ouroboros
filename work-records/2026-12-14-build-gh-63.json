@@ -60,10 +60,25 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/68"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Read the Proof section of https://github.com/yiouli/ouroboros/pull/68, then approve and merge it, or reply \"merge\" and I'll merge it. Reply with what to change instead if the delivery-log approach is wrong.",
+      "why": "Merging to main ships the change to every ob install, and branch protection requires a review before it can merge. All its CI checks pass. Until it merges, the project manager still can't quote Slack replies, and the last step can't run: the checks and the end-to-end run again on main.",
+      "question": {
+        "text": "Merge pull request 68, which lets ob context record accept a prompt from another session as the owner's words when the command center's delivery log records it as theirs?",
+        "options": [
+          "Merge it as it is",
+          "Change the approach first (say how)"
+        ]
+      },
+      "opened_at": "2026-12-14T05:00:59.780Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 10,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T05:00:59.694Z"
+  "updated_at": "2026-12-14T05:00:59.780Z"
 }
