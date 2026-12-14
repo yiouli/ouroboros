@@ -68,7 +68,7 @@
     {
       "id": "T4",
       "title": "T-repo: this repo moves over: run the new sync, commit the templates, and turn the trunk mentions in check-ob, deploy-ob and source-control into {{profile:source_control.trunk}}. Done when sync --check passes and the rendered skills are unchanged. Depends on T-render.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T5",
@@ -82,5 +82,5 @@
     "criteria": 21,
     "tasks": 5
   },
-  "updated_at": "2026-12-14T01:29:53.251Z"
+  "updated_at": "2026-12-14T01:29:53.351Z"
 }
