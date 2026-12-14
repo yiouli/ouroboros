@@ -31,7 +31,7 @@
     {
       "id": "C4",
       "text": "CI catches breakage in the units it did not check before: a throwaway draft PR that adds a failing assertion to an ob-cli test and a lint error to a command-center file gets a red ob job and a red command-center job, naming that test and that file.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -89,5 +89,5 @@
     "criteria": 7,
     "tasks": 6
   },
-  "updated_at": "2026-12-14T01:39:17.898Z"
+  "updated_at": "2026-12-14T01:39:17.983Z"
 }
