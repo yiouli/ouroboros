@@ -47,7 +47,7 @@
     {
       "id": "C17",
       "text": "CI passes on the pull request: command-center, docker-e2e, ob and unit",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -95,5 +95,5 @@
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:08:23.799Z"
+  "updated_at": "2026-12-14T19:29:09.413Z"
 }
