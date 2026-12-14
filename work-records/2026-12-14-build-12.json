@@ -53,7 +53,7 @@
     {
       "id": "T3",
       "title": "Live check and PR: run the test copy in real Slack, have the test user discuss and reply \"go with option 2\", screenshot the started-build post; open the PR with the Proof section. Done when the screenshot shows the brief and the PR is ready.",
-      "state": "pending"
+      "state": "verifying"
     }
   ],
   "prs": [
@@ -79,5 +79,5 @@
     "criteria": 10,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T20:00:55.719Z"
+  "updated_at": "2026-12-14T20:01:59.897Z"
 }
