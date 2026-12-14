@@ -12,7 +12,8 @@ import { main } from "../src/index.js";
 import { pushRecords, recordsHome } from "../src/records.js";
 
 const tmp = (name: string) => mkdtempSync(join(tmpdir(), `ob-graph-storage-${name}-`));
-const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...IDENTITY } }).trim();
 
 const ENGINE = `#!/usr/bin/env node
 const fs = require("fs"), path = require("path");
@@ -88,8 +89,7 @@ type Machine = { dir: string; state: string; graph: string };
 function ob(m: Machine, bin: string, ...argv: string[]) {
   process.chdir(m.dir);
   Object.assign(process.env, {
-    OB_STATE_HOME: m.state, OB_FAKE_GRAPH: m.graph, OB_ENGINE_BIN: join(bin, "ob-engine"), OB_CLAUDE_BIN: join(bin, "claude"),
-    GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t",
+    OB_STATE_HOME: m.state, OB_FAKE_GRAPH: m.graph, OB_ENGINE_BIN: join(bin, "ob-engine"), OB_CLAUDE_BIN: join(bin, "claude"), ...IDENTITY,
   });
   const out: string[] = [];
   const err: string[] = [];
