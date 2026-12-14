@@ -36,7 +36,7 @@
     {
       "id": "C5",
       "text": "No regression in the rest of the eval: every other case passes in 3 of 3 samples, and the teeth run (--teeth) prints FAIL.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C6",
@@ -67,5 +67,5 @@
     "criteria": 6,
     "tasks": 3
   },
-  "updated_at": "2026-12-14T10:04:06.795Z"
+  "updated_at": "2026-12-14T10:05:08.566Z"
 }
