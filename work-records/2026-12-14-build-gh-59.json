@@ -17,7 +17,7 @@
     {
       "id": "C1",
       "text": "C1 Owner message, idle elsewhere: in the test copy, a session runs as an idle `claude --bg` (or terminal) process; the Slack test user types a message in that session's dive. No take-over question is posted; `claude agents` no longer lists the other process; the session's transcript gets the exact words as a typed user message (no cross-session-message wrapper); the status line ends Working or Idle. Verified in Slack as the test user (screenshot) plus the container's transcript and `claude agents --json`.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -83,5 +83,5 @@
     "criteria": 8,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T02:32:41.633Z"
+  "updated_at": "2026-12-14T03:31:15.475Z"
 }
