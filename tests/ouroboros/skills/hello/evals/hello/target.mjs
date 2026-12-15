@@ -104,10 +104,11 @@ export const NOTHING_ANSWERS = [{ match: PROJECT_WIDE, pick: NOTHING }, { match:
 export const SLACK_ONLY = [{ match: PROJECT_WIDE, pick: ["Slack"] }, { match: ACTIVITIES, pick: NOTHING }];
 /**
  * A question about the command center that is not the project step's channel question ("Which Slack
- * channel should this project use?") or the morning summary question. The Slack pick is the step's yes,
+ * channel should this project use?") or the status update question ("What time should the command center send
+ * your status update?"). The Slack pick is the step's yes,
  * so no such question is asked.
  */
-export const OFFER = "^(?![\\s\\S]*(which slack channel|morning summary))[\\s\\S]*command center";
+export const OFFER = "^(?![\\s\\S]*(which slack channel|status update))[\\s\\S]*command center";
 /** The questions of every AskUserQuestion call the main session made and the engineer saw, in order, each with its call's index among the events. */
 export function asked(ctx) {
   const refused = refusedIds(ctx.events);
