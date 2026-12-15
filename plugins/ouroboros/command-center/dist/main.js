@@ -6463,18 +6463,18 @@ var require_set = __commonJS({
       }
       static from(schema, iterable, ctx) {
         const { replacer } = ctx;
-        const set12 = new this(schema);
+        const set10 = new this(schema);
         if (iterable && Symbol.iterator in Object(iterable))
           for (let value of iterable) {
             if (typeof replacer === "function")
               value = replacer.call(iterable, value, value);
-            set12.items.push(Pair.createPair(value, null, ctx));
+            set10.items.push(Pair.createPair(value, null, ctx));
           }
-        return set12;
+        return set10;
       }
     };
     YAMLSet.tag = "tag:yaml.org,2002:set";
-    var set11 = {
+    var set9 = {
       collection: "map",
       identify: (value) => value instanceof Set,
       nodeClass: YAMLSet,
@@ -6493,7 +6493,7 @@ var require_set = __commonJS({
       }
     };
     exports.YAMLSet = YAMLSet;
-    exports.set = set11;
+    exports.set = set9;
   }
 });
 
@@ -6600,7 +6600,7 @@ var require_schema3 = __commonJS({
     var merge12 = require_merge();
     var omap = require_omap();
     var pairs = require_pairs();
-    var set11 = require_set();
+    var set9 = require_set();
     var timestamp2 = require_timestamp();
     var schema = [
       map30.map,
@@ -6620,7 +6620,7 @@ var require_schema3 = __commonJS({
       merge12.merge,
       omap.omap,
       pairs.pairs,
-      set11.set,
+      set9.set,
       timestamp2.intTime,
       timestamp2.floatTime,
       timestamp2.timestamp
@@ -6647,7 +6647,7 @@ var require_tags = __commonJS({
     var omap = require_omap();
     var pairs = require_pairs();
     var schema$2 = require_schema3();
-    var set11 = require_set();
+    var set9 = require_set();
     var timestamp2 = require_timestamp();
     var schemas = /* @__PURE__ */ new Map([
       ["core", schema.schema],
@@ -6673,7 +6673,7 @@ var require_tags = __commonJS({
       omap: omap.omap,
       pairs: pairs.pairs,
       seq: seq2.seq,
-      set: set11.set,
+      set: set9.set,
       timestamp: timestamp2.timestamp
     };
     var coreKnownTags = {
@@ -6681,7 +6681,7 @@ var require_tags = __commonJS({
       "tag:yaml.org,2002:merge": merge12.merge,
       "tag:yaml.org,2002:omap": omap.omap,
       "tag:yaml.org,2002:pairs": pairs.pairs,
-      "tag:yaml.org,2002:set": set11.set,
+      "tag:yaml.org,2002:set": set9.set,
       "tag:yaml.org,2002:timestamp": timestamp2.timestamp
     };
     function getTags(customTags, schemaName, addMergeTag) {
@@ -89064,26 +89064,26 @@ var HashSetProto = {
   }
 };
 var makeImpl2 = (keyMap) => {
-  const set11 = Object.create(HashSetProto);
-  set11._keyMap = keyMap;
-  return set11;
+  const set9 = Object.create(HashSetProto);
+  set9._keyMap = keyMap;
+  return set9;
 };
 var isHashSet = (u) => hasProperty(u, HashSetTypeId);
 var _empty4 = /* @__PURE__ */ makeImpl2(/* @__PURE__ */ empty6());
 var empty7 = () => _empty4;
 var fromIterable5 = (elements) => {
-  const set11 = beginMutation2(empty7());
+  const set9 = beginMutation2(empty7());
   for (const value of elements) {
-    add3(set11, value);
+    add3(set9, value);
   }
-  return endMutation2(set11);
+  return endMutation2(set9);
 };
 var make9 = (...elements) => {
-  const set11 = beginMutation2(empty7());
+  const set9 = beginMutation2(empty7());
   for (const value of elements) {
-    add3(set11, value);
+    add3(set9, value);
   }
-  return endMutation2(set11);
+  return endMutation2(set9);
 };
 var has2 = /* @__PURE__ */ dual(2, (self2, value) => has(self2._keyMap, value));
 var some3 = /* @__PURE__ */ dual(2, (self2, f) => {
@@ -89111,15 +89111,15 @@ var mutate2 = /* @__PURE__ */ dual(2, (self2, f) => {
 });
 var add3 = /* @__PURE__ */ dual(2, (self2, value) => self2._keyMap._editable ? (set(value, true)(self2._keyMap), self2) : makeImpl2(set(value, true)(self2._keyMap)));
 var remove3 = /* @__PURE__ */ dual(2, (self2, value) => self2._keyMap._editable ? (remove2(value)(self2._keyMap), self2) : makeImpl2(remove2(value)(self2._keyMap)));
-var difference2 = /* @__PURE__ */ dual(2, (self2, that) => mutate2(self2, (set11) => {
+var difference2 = /* @__PURE__ */ dual(2, (self2, that) => mutate2(self2, (set9) => {
   for (const value of that) {
-    remove3(set11, value);
+    remove3(set9, value);
   }
 }));
-var union3 = /* @__PURE__ */ dual(2, (self2, that) => mutate2(empty7(), (set11) => {
-  forEach2(self2, (value) => add3(set11, value));
+var union3 = /* @__PURE__ */ dual(2, (self2, that) => mutate2(empty7(), (set9) => {
+  forEach2(self2, (value) => add3(set9, value));
   for (const value of that) {
-    add3(set11, value);
+    add3(set9, value);
   }
 }));
 var forEach2 = /* @__PURE__ */ dual(2, (self2, f) => forEach(self2._keyMap, (_, k) => f(k)));
@@ -89580,10 +89580,10 @@ var makeRemoveService = (key) => {
 var UpdateServiceProto = /* @__PURE__ */ Object.assign(/* @__PURE__ */ Object.create(PatchProto), {
   _tag: "UpdateService"
 });
-var makeUpdateService = (key, update6) => {
+var makeUpdateService = (key, update5) => {
   const o = Object.create(UpdateServiceProto);
   o.key = key;
-  o.update = update6;
+  o.update = update5;
   return o;
 };
 var diff = (oldValue, newValue) => {
@@ -89704,11 +89704,11 @@ var makeRemove = (value) => {
   return o;
 };
 var diff2 = (oldValue, newValue) => {
-  const [removed, patch9] = reduce5([oldValue, empty12()], ([set11, patch10], value) => {
-    if (has3(value)(set11)) {
-      return [remove4(value)(set11), patch10];
+  const [removed, patch9] = reduce5([oldValue, empty12()], ([set9, patch10], value) => {
+    if (has3(value)(set9)) {
+      return [remove4(value)(set9), patch10];
     }
-    return [set11, combine5(makeAdd(value))(patch10)];
+    return [set9, combine5(makeAdd(value))(patch10)];
   })(newValue);
   return reduce5(patch9, (patch10, value) => combine5(makeRemove(value))(patch10))(removed);
 };
@@ -89717,7 +89717,7 @@ var patch2 = /* @__PURE__ */ dual(2, (self2, oldValue) => {
   if (self2._tag === "Empty") {
     return oldValue;
   }
-  let set11 = oldValue;
+  let set9 = oldValue;
   let patches = of2(self2);
   while (isNonEmpty2(patches)) {
     const head6 = headNonEmpty2(patches);
@@ -89732,17 +89732,17 @@ var patch2 = /* @__PURE__ */ dual(2, (self2, oldValue) => {
         break;
       }
       case "Add": {
-        set11 = add4(head6.value)(set11);
+        set9 = add4(head6.value)(set9);
         patches = tail2;
         break;
       }
       case "Remove": {
-        set11 = remove4(head6.value)(set11);
+        set9 = remove4(head6.value)(set9);
         patches = tail2;
       }
     }
   }
-  return set11;
+  return set9;
 });
 
 // node_modules/.pnpm/effect@3.21.2/node_modules/effect/dist/esm/internal/differ/readonlyArrayPatch.js
@@ -90271,7 +90271,7 @@ var isInterrupted = (self2) => isSome2(interruptOption(self2));
 var isInterruptedOnly = (self2) => reduceWithContext(void 0, IsInterruptedOnlyCauseReducer)(self2);
 var failures = (self2) => reverse2(reduce8(self2, empty5(), (list2, cause3) => cause3._tag === OP_FAIL ? some2(pipe(list2, prepend2(cause3.error))) : none2()));
 var defects = (self2) => reverse2(reduce8(self2, empty5(), (list2, cause3) => cause3._tag === OP_DIE ? some2(pipe(list2, prepend2(cause3.defect))) : none2()));
-var interruptors = (self2) => reduce8(self2, empty8(), (set11, cause3) => cause3._tag === OP_INTERRUPT ? some2(pipe(set11, add4(cause3.fiberId))) : none2());
+var interruptors = (self2) => reduce8(self2, empty8(), (set9, cause3) => cause3._tag === OP_INTERRUPT ? some2(pipe(set9, add4(cause3.fiberId))) : none2());
 var failureOption = (self2) => find(self2, (cause3) => cause3._tag === OP_FAIL ? some2(cause3.error) : none2());
 var failureOrCause = (self2) => {
   const option3 = failureOption(self2);
@@ -91330,9 +91330,9 @@ var fnUntraced = (body, ...pipeables) => Object.defineProperty(pipeables.length 
 });
 var withConcurrency = /* @__PURE__ */ dual(2, (self2, concurrency) => fiberRefLocally(self2, currentConcurrency, concurrency));
 var withRequestBatching = /* @__PURE__ */ dual(2, (self2, requestBatching) => fiberRefLocally(self2, currentRequestBatching, requestBatching));
-var withRuntimeFlags = /* @__PURE__ */ dual(2, (self2, update6) => {
+var withRuntimeFlags = /* @__PURE__ */ dual(2, (self2, update5) => {
   const effect4 = new EffectPrimitive(OP_UPDATE_RUNTIME_FLAGS);
-  effect4.effect_instruction_i0 = update6;
+  effect4.effect_instruction_i0 = update5;
   effect4.effect_instruction_i1 = () => self2;
   return effect4;
 });
@@ -94574,15 +94574,15 @@ var makePrimitiveProto = (options) => ({
   [ensureCont]: options.ensure
 });
 var makePrimitive = (options) => {
-  const Proto6 = makePrimitiveProto(options);
+  const Proto5 = makePrimitiveProto(options);
   return function() {
-    const self2 = Object.create(Proto6);
+    const self2 = Object.create(Proto5);
     self2[args] = options.single === false ? arguments : arguments[0];
     return self2;
   };
 };
 var makeExit = (options) => {
-  const Proto6 = {
+  const Proto5 = {
     ...makePrimitiveProto(options),
     [MicroExitTypeId]: MicroExitTypeId,
     _tag: options.op,
@@ -94604,7 +94604,7 @@ var makeExit = (options) => {
     }
   };
   return function(value) {
-    const self2 = Object.create(Proto6);
+    const self2 = Object.create(Proto5);
     self2[args] = value;
     self2[successCont] = void 0;
     self2[failureCont] = void 0;
@@ -96123,15 +96123,15 @@ var bigint03 = /* @__PURE__ */ BigInt(0);
 var counter4 = (key) => {
   let sum3 = key.keyType.bigint ? bigint03 : 0;
   const canUpdate = key.keyType.incremental ? key.keyType.bigint ? (value) => value >= bigint03 : (value) => value >= 0 : (_value) => true;
-  const update6 = (value) => {
+  const update5 = (value) => {
     if (canUpdate(value)) {
       sum3 = sum3 + value;
     }
   };
   return make31({
     get: () => counter3(sum3),
-    update: update6,
-    modify: update6
+    update: update5,
+    modify: update5
   });
 };
 var frequency3 = (key) => {
@@ -96139,14 +96139,14 @@ var frequency3 = (key) => {
   for (const word of key.keyType.preregisteredWords) {
     values3.set(word, 0);
   }
-  const update6 = (word) => {
+  const update5 = (word) => {
     const slotCount = values3.get(word) ?? 0;
     values3.set(word, slotCount + 1);
   };
   return make31({
     get: () => frequency2(values3),
-    update: update6,
-    modify: update6
+    update: update5,
+    modify: update5
   });
 };
 var gauge3 = (_key, startAt) => {
@@ -96173,7 +96173,7 @@ var histogram4 = (key) => {
   pipe(bounds, sort(Order), map3((n, i) => {
     boundaries[i] = n;
   }));
-  const update6 = (value) => {
+  const update5 = (value) => {
     let from = 0;
     let to = size16;
     while (from !== to) {
@@ -96221,8 +96221,8 @@ var histogram4 = (key) => {
       max: max6,
       sum: sum3
     }),
-    update: update6,
-    modify: update6
+    update: update5,
+    modify: update5
   });
 };
 var summary3 = (key) => {
@@ -99411,14 +99411,14 @@ var zipWithOptions = /* @__PURE__ */ dual((args2) => isEffect(args2[1]), (self2,
   batching: options?.batching,
   concurrentFinalizers: options?.concurrentFinalizers
 }), ([a, a2]) => f(a, a2)));
-var withRuntimeFlagsScoped = (update6) => {
-  if (update6 === empty15) {
+var withRuntimeFlagsScoped = (update5) => {
+  if (update5 === empty15) {
     return void_3;
   }
   return pipe(runtimeFlags, flatMap9((runtimeFlags2) => {
-    const updatedRuntimeFlags = patch4(runtimeFlags2, update6);
+    const updatedRuntimeFlags = patch4(runtimeFlags2, update5);
     const revertRuntimeFlags = diff4(updatedRuntimeFlags, runtimeFlags2);
-    return pipe(updateRuntimeFlags(update6), zipRight2(addFinalizer(() => updateRuntimeFlags(revertRuntimeFlags))), asVoid2);
+    return pipe(updateRuntimeFlags(update5), zipRight2(addFinalizer(() => updateRuntimeFlags(revertRuntimeFlags))), asVoid2);
   }), uninterruptible);
 };
 var scopeTag = /* @__PURE__ */ GenericTag("effect/Scope");
@@ -101344,33 +101344,7 @@ var asyncEffect = (register) => suspend(() => {
 });
 
 // node_modules/.pnpm/effect@3.21.2/node_modules/effect/dist/esm/internal/synchronizedRef.js
-var getAndUpdateEffect = /* @__PURE__ */ dual(2, (self2, f) => self2.modifyEffect((value) => map10(f(value), (result) => [value, result])));
-var getAndUpdateSomeEffect = /* @__PURE__ */ dual(2, (self2, pf) => self2.modifyEffect((value) => {
-  const result = pf(value);
-  switch (result._tag) {
-    case "None": {
-      return succeed([value, value]);
-    }
-    case "Some": {
-      return map10(result.value, (newValue) => [value, newValue]);
-    }
-  }
-}));
 var modifyEffect = /* @__PURE__ */ dual(2, (self2, f) => self2.modifyEffect(f));
-var modifySomeEffect = /* @__PURE__ */ dual(3, (self2, fallback, pf) => self2.modifyEffect((value) => pipe(pf(value), getOrElse2(() => succeed([fallback, value])))));
-var updateEffect = /* @__PURE__ */ dual(2, (self2, f) => self2.modifyEffect((value) => map10(f(value), (result) => [void 0, result])));
-var updateAndGetEffect = /* @__PURE__ */ dual(2, (self2, f) => self2.modifyEffect((value) => map10(f(value), (result) => [result, result])));
-var updateSomeEffect = /* @__PURE__ */ dual(2, (self2, pf) => self2.modifyEffect((value) => {
-  const result = pf(value);
-  switch (result._tag) {
-    case "None": {
-      return succeed([void 0, value]);
-    }
-    case "Some": {
-      return map10(result.value, (a) => [void 0, a]);
-    }
-  }
-}));
 
 // node_modules/.pnpm/effect@3.21.2/node_modules/effect/dist/esm/internal/layer.js
 var LayerSymbolKey = "effect/Layer";
@@ -104792,16 +104766,16 @@ var addSubscribers = (subscription, pollers) => (subscribers) => {
   if (!subscribers.has(subscription)) {
     subscribers.set(subscription, /* @__PURE__ */ new Set());
   }
-  const set11 = subscribers.get(subscription);
-  set11.add(pollers);
+  const set9 = subscribers.get(subscription);
+  set9.add(pollers);
 };
 var removeSubscribers = (subscription, pollers) => (subscribers) => {
   if (!subscribers.has(subscription)) {
     return;
   }
-  const set11 = subscribers.get(subscription);
-  set11.delete(pollers);
-  if (set11.size === 0) {
+  const set9 = subscribers.get(subscription);
+  set9.delete(pollers);
+  if (set9.size === 0) {
     subscribers.delete(subscription);
   }
 };
@@ -104822,7 +104796,6 @@ var unbounded3 = (options) => suspend(() => {
   return makePubSub(pubsub, new DroppingStrategy2());
 });
 var shutdown2 = (self2) => self2.shutdown;
-var publish = /* @__PURE__ */ dual(2, (self2, value) => self2.publish(value));
 var subscribe = (self2) => self2.subscribe;
 var makeBoundedPubSub = (capacity7) => {
   const options = typeof capacity7 === "number" ? {
@@ -105966,7 +105939,6 @@ var dropping3 = dropping2;
 var sliding3 = sliding2;
 var unbounded4 = unbounded3;
 var shutdown3 = shutdown2;
-var publish2 = publish;
 var subscribe2 = subscribe;
 
 // node_modules/.pnpm/effect@3.21.2/node_modules/effect/dist/esm/Queue.js
@@ -112504,14 +112476,14 @@ var unsafeMake12 = (backing, deferred) => {
   self2.deferred = deferred;
   return self2;
 };
-var make54 = () => acquireRelease2(map19(make19(), (deferred) => unsafeMake12(/* @__PURE__ */ new Set(), deferred)), (set11) => withFiberRuntime2((parent) => {
-  const state = set11.state;
+var make54 = () => acquireRelease2(map19(make19(), (deferred) => unsafeMake12(/* @__PURE__ */ new Set(), deferred)), (set9) => withFiberRuntime2((parent) => {
+  const state = set9.state;
   if (state._tag === "Closed") return _void;
-  set11.state = {
+  set9.state = {
     _tag: "Closed"
   };
   const fibers = state.backing;
-  return interruptAllAs2(fibers, combine3(parent.id(), internalFiberId)).pipe(intoDeferred2(set11.deferred));
+  return interruptAllAs2(fibers, combine3(parent.id(), internalFiberId)).pipe(intoDeferred2(set9.deferred));
 }));
 var internalFiberIdId = -1;
 var internalFiberId = /* @__PURE__ */ make13(internalFiberIdId, 0);
@@ -113516,8 +113488,8 @@ var go = (ast, isDecoding) => {
       };
     }
     case "Suspend": {
-      const get19 = memoizeThunk(() => goMemo(ast.f(), isDecoding));
-      return (a, options) => get19()(a, options);
+      const get17 = memoizeThunk(() => goMemo(ast.f(), isDecoding));
+      return (a, options) => get17()(a, options);
     }
   }
 };
@@ -116106,122 +116078,6 @@ var decodeText2 = decodeText;
 var encodeText2 = encodeText;
 var fromEventListener2 = fromEventListener;
 
-// node_modules/.pnpm/effect@3.21.2/node_modules/effect/dist/esm/Subscribable.js
-var TypeId26 = /* @__PURE__ */ Symbol.for("effect/Subscribable");
-var Proto4 = {
-  [TypeId14]: TypeId14,
-  [TypeId26]: TypeId26,
-  pipe() {
-    return pipeArguments(this, arguments);
-  }
-};
-
-// node_modules/.pnpm/effect@3.21.2/node_modules/effect/dist/esm/SubscriptionRef.js
-var SubscriptionRef_exports = {};
-__export(SubscriptionRef_exports, {
-  SubscriptionRefTypeId: () => SubscriptionRefTypeId2,
-  get: () => get18,
-  getAndSet: () => getAndSet3,
-  getAndUpdate: () => getAndUpdate3,
-  getAndUpdateEffect: () => getAndUpdateEffect3,
-  getAndUpdateSome: () => getAndUpdateSome3,
-  getAndUpdateSomeEffect: () => getAndUpdateSomeEffect3,
-  make: () => make62,
-  modify: () => modify7,
-  modifyEffect: () => modifyEffect3,
-  modifySome: () => modifySome3,
-  modifySomeEffect: () => modifySomeEffect3,
-  set: () => set9,
-  setAndGet: () => setAndGet3,
-  update: () => update5,
-  updateAndGet: () => updateAndGet3,
-  updateAndGetEffect: () => updateAndGetEffect3,
-  updateEffect: () => updateEffect3,
-  updateSome: () => updateSome3,
-  updateSomeAndGet: () => updateSomeAndGet3,
-  updateSomeAndGetEffect: () => updateSomeAndGetEffect2,
-  updateSomeEffect: () => updateSomeEffect3
-});
-
-// node_modules/.pnpm/effect@3.21.2/node_modules/effect/dist/esm/SynchronizedRef.js
-var SynchronizedRefTypeId = SynchronizedTypeId;
-var getAndUpdateEffect2 = getAndUpdateEffect;
-var getAndUpdateSomeEffect2 = getAndUpdateSomeEffect;
-var modifySomeEffect2 = modifySomeEffect;
-var updateEffect2 = updateEffect;
-var updateAndGetEffect2 = updateAndGetEffect;
-var updateSomeEffect2 = updateSomeEffect;
-var updateSomeAndGetEffect = updateSomeAndGetEffectSynchronized;
-
-// node_modules/.pnpm/effect@3.21.2/node_modules/effect/dist/esm/internal/subscriptionRef.js
-var SubscriptionRefSymbolKey = "effect/SubscriptionRef";
-var SubscriptionRefTypeId = /* @__PURE__ */ Symbol.for(SubscriptionRefSymbolKey);
-var subscriptionRefVariance = {
-  /* c8 ignore next */
-  _A: (_) => _
-};
-var SubscriptionRefImpl = class extends Class2 {
-  ref;
-  pubsub;
-  semaphore;
-  [TypeId14] = TypeId14;
-  [TypeId26] = TypeId26;
-  [RefTypeId2] = refVariance;
-  [SynchronizedRefTypeId] = synchronizedVariance;
-  [SubscriptionRefTypeId] = subscriptionRefVariance;
-  constructor(ref, pubsub, semaphore) {
-    super();
-    this.ref = ref;
-    this.pubsub = pubsub;
-    this.semaphore = semaphore;
-    this.get = get12(this.ref);
-  }
-  commit() {
-    return this.get;
-  }
-  get;
-  get changes() {
-    return pipe(get12(this.ref), flatMap12((a) => map19(fromPubSub(this.pubsub, {
-      scoped: true
-    }), (s) => concat2(make53(a), s))), this.semaphore.withPermits(1), unwrapScoped5);
-  }
-  modify(f) {
-    return this.modifyEffect((a) => succeed11(f(a)));
-  }
-  modifyEffect(f) {
-    return pipe(get12(this.ref), flatMap12(f), flatMap12(([b, a]) => pipe(set6(this.ref, a), as6(b), zipLeft6(publish2(this.pubsub, a)))), this.semaphore.withPermits(1));
-  }
-};
-var get17 = (self2) => get12(self2.ref);
-var make61 = (value) => pipe(all7([unbounded4(), make29(value), makeSemaphore2(1)]), map19(([pubsub, ref, semaphore]) => new SubscriptionRefImpl(ref, pubsub, semaphore)));
-var modify6 = /* @__PURE__ */ dual(2, (self2, f) => self2.modify(f));
-var modifyEffect2 = /* @__PURE__ */ dual(2, (self2, f) => self2.modifyEffect(f));
-var set8 = /* @__PURE__ */ dual(2, (self2, value) => pipe(set6(self2.ref, value), zipLeft6(publish2(self2.pubsub, value)), self2.semaphore.withPermits(1)));
-
-// node_modules/.pnpm/effect@3.21.2/node_modules/effect/dist/esm/SubscriptionRef.js
-var SubscriptionRefTypeId2 = SubscriptionRefTypeId;
-var get18 = get17;
-var getAndSet3 = getAndSet2;
-var getAndUpdate3 = getAndUpdate2;
-var getAndUpdateEffect3 = getAndUpdateEffect2;
-var getAndUpdateSome3 = getAndUpdateSome2;
-var getAndUpdateSomeEffect3 = getAndUpdateSomeEffect2;
-var make62 = make61;
-var modify7 = modify6;
-var modifyEffect3 = modifyEffect2;
-var modifySome3 = modifySome2;
-var modifySomeEffect3 = modifySomeEffect2;
-var set9 = set8;
-var setAndGet3 = setAndGet2;
-var update5 = update3;
-var updateEffect3 = updateEffect2;
-var updateAndGet3 = updateAndGet2;
-var updateAndGetEffect3 = updateAndGetEffect2;
-var updateSome3 = updateSome2;
-var updateSomeEffect3 = updateSomeEffect2;
-var updateSomeAndGet3 = updateSomeAndGet2;
-var updateSomeAndGetEffect2 = updateSomeAndGetEffect;
-
 // package.json
 var package_default = {
   name: "@pixie/command-center",
@@ -118290,7 +118146,7 @@ __export(Command_exports, {
   flatten: () => flatten17,
   isCommand: () => isCommand2,
   lines: () => lines2,
-  make: () => make64,
+  make: () => make62,
   pipeTo: () => pipeTo3,
   runInShell: () => runInShell2,
   start: () => start4,
@@ -118304,7 +118160,7 @@ __export(Command_exports, {
 });
 
 // node_modules/.pnpm/@effect+platform@0.96.1_effect@3.21.2/node_modules/@effect/platform/dist/esm/internal/commandExecutor.js
-var TypeId27 = /* @__PURE__ */ Symbol.for("@effect/platform/CommandExecutor");
+var TypeId26 = /* @__PURE__ */ Symbol.for("@effect/platform/CommandExecutor");
 var ProcessTypeId = /* @__PURE__ */ Symbol.for("@effect/platform/Process");
 var ExitCode = /* @__PURE__ */ nominal();
 var ProcessId = /* @__PURE__ */ nominal();
@@ -118316,7 +118172,7 @@ var makeExecutor = (start5) => {
     return splitLines3(mapChunks2(stream5(command), map4((bytes) => decoder2.decode(bytes))));
   };
   return {
-    [TypeId27]: TypeId27,
+    [TypeId26]: TypeId26,
     start: start5,
     exitCode: (command) => scoped3(flatMap12(start5(command), (process2) => process2.exitCode)),
     stream: stream5,
@@ -118380,7 +118236,7 @@ var runInShell = /* @__PURE__ */ dual(2, (self2, shell) => {
   }
 });
 var lines = (command, encoding = "utf-8") => flatMap12(CommandExecutor, (executor) => executor.lines(command, encoding));
-var Proto5 = {
+var Proto4 = {
   [CommandTypeId]: CommandTypeId,
   pipe() {
     return pipeArguments(this, arguments);
@@ -118388,7 +118244,7 @@ var Proto5 = {
   ...BaseProto
 };
 var StandardProto = {
-  ...Proto5,
+  ...Proto4,
   _tag: "StandardCommand",
   toJSON() {
     return {
@@ -118406,7 +118262,7 @@ var StandardProto = {
 };
 var makeStandard = (options) => Object.assign(Object.create(StandardProto), options);
 var PipedProto = {
-  ...Proto5,
+  ...Proto4,
   _tag: "PipedCommand",
   toJSON() {
     return {
@@ -118418,7 +118274,7 @@ var PipedProto = {
   }
 };
 var makePiped = (options) => Object.assign(Object.create(PipedProto), options);
-var make63 = (command, ...args2) => makeStandard({
+var make61 = (command, ...args2) => makeStandard({
   command,
   args: args2,
   env: empty9(),
@@ -118514,7 +118370,7 @@ var exitCode2 = exitCode;
 var feed2 = feed;
 var flatten17 = flatten16;
 var lines2 = lines;
-var make64 = make63;
+var make62 = make61;
 var pipeTo3 = pipeTo2;
 var runInShell2 = runInShell;
 var start4 = start3;
@@ -118533,10 +118389,10 @@ __export(CommandExecutor_exports, {
   ExitCode: () => ExitCode2,
   ProcessId: () => ProcessId2,
   ProcessTypeId: () => ProcessTypeId2,
-  TypeId: () => TypeId28,
+  TypeId: () => TypeId27,
   makeExecutor: () => makeExecutor2
 });
-var TypeId28 = TypeId27;
+var TypeId27 = TypeId26;
 var CommandExecutor2 = CommandExecutor;
 var ProcessTypeId2 = ProcessTypeId;
 var ExitCode2 = ExitCode;
@@ -118544,7 +118400,7 @@ var ProcessId2 = ProcessId;
 var makeExecutor2 = makeExecutor;
 
 // node_modules/.pnpm/@effect+platform@0.96.1_effect@3.21.2/node_modules/@effect/platform/dist/esm/Error.js
-var TypeId29 = /* @__PURE__ */ Symbol.for("@effect/platform/Error");
+var TypeId28 = /* @__PURE__ */ Symbol.for("@effect/platform/Error");
 var Module = /* @__PURE__ */ Literal2("Clipboard", "Command", "FileSystem", "KeyValueStore", "Path", "Stream", "Terminal");
 var BadArgument = class extends (/* @__PURE__ */ TaggedError2("@effect/platform/Error/BadArgument")("BadArgument", {
   module: Module,
@@ -118555,7 +118411,7 @@ var BadArgument = class extends (/* @__PURE__ */ TaggedError2("@effect/platform/
   /**
    * @since 1.0.0
    */
-  [TypeId29] = TypeId29;
+  [TypeId28] = TypeId28;
   /**
    * @since 1.0.0
    */
@@ -118576,7 +118432,7 @@ var SystemError = class extends (/* @__PURE__ */ TaggedError2("@effect/platform/
   /**
    * @since 1.0.0
    */
-  [TypeId29] = TypeId29;
+  [TypeId28] = TypeId28;
   /**
    * @since 1.0.0
    */
@@ -118621,7 +118477,7 @@ __export(FileSystem_exports, {
   WatchEventUpdate: () => WatchEventUpdate,
   isFile: () => isFile,
   layerNoop: () => layerNoop2,
-  make: () => make66,
+  make: () => make64,
   makeNoop: () => makeNoop2
 });
 
@@ -118635,7 +118491,7 @@ var TiB = (n) => Size(n * 1024 * 1024 * 1024 * 1024);
 var bigint1024 = /* @__PURE__ */ BigInt(1024);
 var bigintPiB = bigint1024 * bigint1024 * bigint1024 * bigint1024 * bigint1024;
 var PiB = (n) => Size(BigInt(n) * bigintPiB);
-var make65 = (impl) => {
+var make63 = (impl) => {
   return tag.of({
     ...impl,
     exists: (path) => pipe(impl.access(path), as6(true), catchTag2("SystemError", (e) => e.reason === "NotFound" ? succeed11(false) : fail10(e))),
@@ -118796,7 +118652,7 @@ var GiB2 = GiB;
 var TiB2 = TiB;
 var PiB2 = PiB;
 var FileSystem = tag;
-var make66 = make65;
+var make64 = make63;
 var makeNoop2 = makeNoop;
 var layerNoop2 = layerNoop;
 var FileTypeId = /* @__PURE__ */ Symbol.for("@effect/platform/FileSystem/File");
@@ -118812,12 +118668,12 @@ var WatchBackend = class extends (/* @__PURE__ */ Tag2("@effect/platform/FileSys
 var Path_exports = {};
 __export(Path_exports, {
   Path: () => Path2,
-  TypeId: () => TypeId31,
+  TypeId: () => TypeId30,
   layer: () => layer2
 });
 
 // node_modules/.pnpm/@effect+platform@0.96.1_effect@3.21.2/node_modules/@effect/platform/dist/esm/internal/path.js
-var TypeId30 = /* @__PURE__ */ Symbol.for("@effect/platform/Path");
+var TypeId29 = /* @__PURE__ */ Symbol.for("@effect/platform/Path");
 var Path = /* @__PURE__ */ GenericTag("@effect/platform/Path");
 function normalizeStringPosix(path, allowAboveRoot) {
   let res = "";
@@ -118994,7 +118850,7 @@ function encodePathChars(filepath) {
   return filepath;
 }
 var posixImpl = /* @__PURE__ */ Path.of({
-  [TypeId30]: TypeId30,
+  [TypeId29]: TypeId29,
   resolve: resolve2,
   normalize(path) {
     if (path.length === 0) return ".";
@@ -119286,7 +119142,7 @@ var posixImpl = /* @__PURE__ */ Path.of({
 var layer = /* @__PURE__ */ succeed12(Path, posixImpl);
 
 // node_modules/.pnpm/@effect+platform@0.96.1_effect@3.21.2/node_modules/@effect/platform/dist/esm/Path.js
-var TypeId31 = TypeId30;
+var TypeId30 = TypeId29;
 var Path2 = Path;
 var layer2 = layer;
 
@@ -119909,7 +119765,7 @@ var writeFile2 = (path, data, options) => async2((resume2, signal) => {
     resume2(fail10(handleBadArgument("writeFile")(err)));
   }
 });
-var makeFileSystem = /* @__PURE__ */ map19(/* @__PURE__ */ serviceOption2(WatchBackend), (backend) => make66({
+var makeFileSystem = /* @__PURE__ */ map19(/* @__PURE__ */ serviceOption2(WatchBackend), (backend) => make64({
   access: access2,
   chmod: chmod2,
   chown: chown2,
@@ -120209,19 +120065,19 @@ var toFileUrl2 = (path) => try_3({
   })
 });
 var layerPosix = /* @__PURE__ */ succeed12(Path2, /* @__PURE__ */ Path2.of({
-  [TypeId31]: TypeId31,
+  [TypeId30]: TypeId30,
   ...NodePath.posix,
   fromFileUrl: fromFileUrl2,
   toFileUrl: toFileUrl2
 }));
 var layerWin32 = /* @__PURE__ */ succeed12(Path2, /* @__PURE__ */ Path2.of({
-  [TypeId31]: TypeId31,
+  [TypeId30]: TypeId30,
   ...NodePath.win32,
   fromFileUrl: fromFileUrl2,
   toFileUrl: toFileUrl2
 }));
 var layer7 = /* @__PURE__ */ succeed12(Path2, /* @__PURE__ */ Path2.of({
-  [TypeId31]: TypeId31,
+  [TypeId30]: TypeId30,
   ...NodePath,
   fromFileUrl: fromFileUrl2,
   toFileUrl: toFileUrl2
@@ -120233,7 +120089,7 @@ var layer8 = layer7;
 // node_modules/.pnpm/@effect+platform-node-shared@0.59.0_@effect+cluster@0.58.2_@effect+platform@0.96.1_effe_dcc0331629d581d8fd7e4ff41b0fece4/node_modules/@effect/platform-node-shared/dist/esm/internal/terminal.js
 import * as readline from "node:readline";
 var defaultShouldQuit = (input2) => input2.key.ctrl && (input2.key.name === "c" || input2.key.name === "d");
-var make67 = /* @__PURE__ */ fnUntraced2(function* (shouldQuit = defaultShouldQuit) {
+var make65 = /* @__PURE__ */ fnUntraced2(function* (shouldQuit = defaultShouldQuit) {
   const stdin3 = process.stdin;
   const stdout3 = process.stdout;
   const rlRef = yield* make46({
@@ -120301,7 +120157,7 @@ var make67 = /* @__PURE__ */ fnUntraced2(function* (shouldQuit = defaultShouldQu
     display
   });
 });
-var layer9 = /* @__PURE__ */ scoped4(Terminal, /* @__PURE__ */ make67(defaultShouldQuit));
+var layer9 = /* @__PURE__ */ scoped4(Terminal, /* @__PURE__ */ make65(defaultShouldQuit));
 
 // node_modules/.pnpm/@effect+platform-node-shared@0.59.0_@effect+cluster@0.58.2_@effect+platform@0.96.1_effe_dcc0331629d581d8fd7e4ff41b0fece4/node_modules/@effect/platform-node-shared/dist/esm/NodeTerminal.js
 var layer10 = layer9;
@@ -122040,7 +121896,7 @@ __export(external_exports, {
   safeEncodeAsync: () => safeEncodeAsync2,
   safeParse: () => safeParse2,
   safeParseAsync: () => safeParseAsync2,
-  set: () => set10,
+  set: () => set8,
   setErrorMap: () => setErrorMap,
   size: () => _size,
   slugify: () => _slugify,
@@ -123217,7 +123073,7 @@ function defineLazyInternal(inst, key, compute) {
     }
   });
 }
-function installLazyProp(inst, key, make72, enumerable) {
+function installLazyProp(inst, key, make69, enumerable) {
   const proto12 = claim(inst, key);
   if (!proto12)
     return;
@@ -123226,7 +123082,7 @@ function installLazyProp(inst, key, make72, enumerable) {
     get() {
       const desc2 = { configurable: true, writable: true, enumerable, value: void 0 };
       Object.defineProperty(this, key, desc2);
-      desc2.value = make72(this);
+      desc2.value = make69(this);
       Object.defineProperty(this, key, desc2);
       return desc2.value;
     },
@@ -123408,12 +123264,12 @@ var $ZodError = $constructor("$ZodError", initializer);
 var $ZodRealError = $constructor("$ZodError", initializer, void 0, {
   Parent: Error
 });
-function node(obj2, key, make72) {
+function node(obj2, key, make69) {
   if (!Object.prototype.hasOwnProperty.call(obj2, key)) {
     if (key === "__proto__") {
-      Object.defineProperty(obj2, key, { value: make72(), writable: true, enumerable: true, configurable: true });
+      Object.defineProperty(obj2, key, { value: make69(), writable: true, enumerable: true, configurable: true });
     } else {
-      obj2[key] = make72();
+      obj2[key] = make69();
     }
   }
   return obj2[key];
@@ -125315,14 +125171,14 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   const desc2 = Object.getOwnPropertyDescriptor(def, "shape");
   const sh = desc2?.get ? desc2.get.raw : def.shape ?? {};
   if (sh) {
-    const get19 = () => {
+    const get17 = () => {
       const newSh = { ...sh };
       Object.defineProperty(def, "shape", { value: newSh });
-      get19.raw = newSh;
+      get17.raw = newSh;
       return newSh;
     };
-    get19.raw = sh;
-    Object.defineProperty(def, "shape", { get: get19 });
+    get17.raw = sh;
+    Object.defineProperty(def, "shape", { get: get17 });
   }
   const _normalized = cached4(() => normalizeDef(def));
   defineLazyInternal(inst, "propValues", (zod) => {
@@ -138894,7 +138750,7 @@ __export(schemas_exports2, {
   readonly: () => readonly,
   record: () => record2,
   refine: () => refine,
-  set: () => set10,
+  set: () => set8,
   strictObject: () => strictObject,
   string: () => string5,
   stringFormat: () => stringFormat,
@@ -138958,12 +138814,12 @@ __export(checks_exports2, {
 
 // node_modules/.pnpm/zod@4.6.5/node_modules/zod/v4/classic/errors.js
 var _installedErrorProtos = /* @__PURE__ */ new WeakSet([Object.prototype, Error.prototype]);
-function _lazyMethod(proto12, key, make72) {
+function _lazyMethod(proto12, key, make69) {
   Object.defineProperty(proto12, key, {
     configurable: true,
     enumerable: false,
     get() {
-      const value = make72(this);
+      const value = make69(this);
       Object.defineProperty(this, key, { value, configurable: true, writable: true });
       return value;
     },
@@ -140058,7 +139914,7 @@ var ZodSet = /* @__PURE__ */ $constructor("ZodSet", (inst, def) => {
   inst.max = (...args2) => inst.check(_maxSize(...args2));
   inst.size = (...args2) => inst.check(_size(...args2));
 });
-function set10(valueType, params) {
+function set8(valueType, params) {
   return new ZodSet({
     type: "set",
     valueType,
@@ -147317,22 +147173,22 @@ var SQLiteDialect = class {
     const returningSql = returning ? sql` returning ${this.buildSelection(returning, { isSingleTable: true })}` : void 0;
     return sql`${withSql}delete from ${table3}${where ? sql` where ${where}` : void 0}${returningSql}${this.buildOrderBy(orderBy)}${this.buildLimit(limit)}`;
   }
-  buildUpdateSet(table3, set11) {
+  buildUpdateSet(table3, set9) {
     const tableColumns = table3[Table.Symbol.Columns];
-    const columnNames = Object.keys(tableColumns).filter((colName) => set11[colName] !== void 0 || tableColumns[colName]?.onUpdateFn !== void 0);
+    const columnNames = Object.keys(tableColumns).filter((colName) => set9[colName] !== void 0 || tableColumns[colName]?.onUpdateFn !== void 0);
     const setLength = columnNames.length;
     return sql.join(columnNames.flatMap((colName, i) => {
       const col = tableColumns[colName];
       const onUpdateFnResult = col.onUpdateFn?.();
-      const value = set11[colName] ?? (is2(onUpdateFnResult, SQL) ? onUpdateFnResult : sql.param(onUpdateFnResult, col));
+      const value = set9[colName] ?? (is2(onUpdateFnResult, SQL) ? onUpdateFnResult : sql.param(onUpdateFnResult, col));
       const res = sql`${sql.identifier(this.casing.getColumnCasing(col))} = ${value}`;
       if (i < setLength - 1) return [res, sql.raw(", ")];
       return [res];
     }));
   }
-  buildUpdateQuery({ table: table3, set: set11, where, returning, withList, joins, from, limit, orderBy }) {
+  buildUpdateQuery({ table: table3, set: set9, where, returning, withList, joins, from, limit, orderBy }) {
     const withSql = this.buildWithCTE(withList);
-    const setSql = this.buildUpdateSet(table3, set11);
+    const setSql = this.buildUpdateSet(table3, set9);
     const fromSql = from && sql.join([sql.raw(" from "), this.buildFromTable(from)]);
     const joinsSql = this.buildJoins(joins);
     const returningSql = returning ? sql` returning ${this.buildSelection(returning, { isSingleTable: true })}` : void 0;
@@ -148255,12 +148111,12 @@ var SQLiteUpdateBase = class extends QueryPromise {
   static [entityKind] = "SQLiteUpdate";
   /** @internal */
   config;
-  constructor(table3, set11, session, dialect, withList) {
+  constructor(table3, set9, session, dialect, withList) {
     super();
     this.session = session;
     this.dialect = dialect;
     this.config = {
-      set: set11,
+      set: set9,
       table: table3,
       withList,
       joins: []
@@ -148514,7 +148370,7 @@ var BaseSQLiteDatabase = class {
         distinct: true
       });
     }
-    function update6(table3) {
+    function update5(table3) {
       return new SQLiteUpdateBuilder(table3, self2.session, self2.dialect, queries);
     }
     function insert3(into2) {
@@ -148526,7 +148382,7 @@ var BaseSQLiteDatabase = class {
     return {
       select,
       selectDistinct,
-      update: update6,
+      update: update5,
       insert: insert3,
       delete: delete_3
     };
@@ -150410,12 +150266,12 @@ var LayerImpl5 = Effect_exports.gen(function* () {
   const projectOfFolder = (folder) => Effect_exports.sync(
     () => db.select({ id: sessions.configuredProjectId }).from(sessions).where(eq(sessions.projectId, encodeProjectId(folder))).orderBy(desc(sessions.fileMtimeMs)).limit(1).get()?.id ?? null
   );
-  const matchingFolders = () => Effect_exports.map(Ref_exports.get(matching), (set11) => [...set11]);
+  const matchingFolders = () => Effect_exports.map(Ref_exports.get(matching), (set9) => [...set9]);
   const folderMatches = (folder) => Effect_exports.gen(function* () {
     if ((yield* Ref_exports.get(matching)).has(folder)) return true;
     if (fits(path.basename(folder), yield* Ref_exports.get(encodedRoots))) {
       keep([folder], "name");
-      yield* Ref_exports.update(matching, (set11) => /* @__PURE__ */ new Set([...set11, folder]));
+      yield* Ref_exports.update(matching, (set9) => /* @__PURE__ */ new Set([...set9, folder]));
       return true;
     }
     let cwd = launchFolderOf(folder);
@@ -150428,7 +150284,7 @@ var LayerImpl5 = Effect_exports.gen(function* () {
     if (cwd === null) return true;
     if (!(yield* folderCouldMatch(cwd))) return false;
     keep([folder], "resolver");
-    yield* Ref_exports.update(matching, (set11) => /* @__PURE__ */ new Set([...set11, folder]));
+    yield* Ref_exports.update(matching, (set9) => /* @__PURE__ */ new Set([...set9, folder]));
     return true;
   });
   return {
@@ -150798,7 +150654,7 @@ var DEFAULT_SESSIONS = {
   cross_session_messages: false
 };
 var toSettings = (projects2) => projects2.map(({ dir: dir3, name: name2 }) => ({ dir: dir3, name: name2 }));
-var make68 = (configPath) => Effect_exports.gen(function* () {
+var make66 = (configPath) => Effect_exports.gen(function* () {
   const fs2 = yield* FileSystem_exports.FileSystem;
   const path = yield* Path_exports.Path;
   const load = () => Effect_exports.gen(function* () {
@@ -150842,12 +150698,12 @@ var make68 = (configPath) => Effect_exports.gen(function* () {
 var SettingsFile = class extends Context_exports.Tag("SettingsFile")() {
   /** The settings file at an explicit path, for tests. */
   static layerAt(configPath) {
-    return Layer_exports.effect(this, make68(configPath));
+    return Layer_exports.effect(this, make66(configPath));
   }
   /** `PIXIE_RELAY_CONFIG`, else `config.yaml` in the relay's state folder. */
   static Live = Layer_exports.effect(
     this,
-    Effect_exports.suspend(() => make68(defaultConfigPath()))
+    Effect_exports.suspend(() => make66(defaultConfigPath()))
   );
 };
 
@@ -160810,7 +160666,7 @@ var effectLogger = (runtime5) => {
   };
   return logger;
 };
-var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
+var make67 = (launch3, deps = {}) => Effect_exports.gen(function* () {
   const runner = yield* SessionRunnerService;
   const runRecord = yield* RunRecordService;
   const projectRepository = yield* ProjectRepository;
@@ -161519,7 +161375,7 @@ var make69 = (launch3, deps = {}) => Effect_exports.gen(function* () {
   };
 });
 var ChatBridge = class extends Context_exports.Tag("ChatBridge")() {
-  static layer = (launch3, deps = {}) => Layer_exports.effect(this, make69(launch3, deps));
+  static layer = (launch3, deps = {}) => Layer_exports.effect(this, make67(launch3, deps));
 };
 
 // src/server/core/claude-code/infrastructure/SessionAllowlistRepository.ts
@@ -166040,80 +165896,6 @@ var ProjectController = class extends Context_exports.Tag("ProjectController")()
   static Live = Layer_exports.effect(this, LayerImpl28);
 };
 
-// src/server/core/queue/queueState.ts
-var holderOf = ({ id: _id, ...rest }) => rest;
-var answerFor = (queue, id3) => {
-  const at = queue.findIndex((r) => r.id === id3);
-  const first2 = queue[0];
-  if (at < 0 || first2 === void 0) return { id: id3, state: "gone" };
-  if (at === 0) return { id: id3, state: "granted" };
-  return { id: id3, state: "waiting", ahead: at, holder: holderOf(first2) };
-};
-var withoutDead = (queue, alive2) => queue.filter((r) => alive2(r.pid));
-var zombie = (stat3) => stat3.slice(stat3.lastIndexOf(")") + 2).startsWith("Z");
-var viewOf2 = (queue) => {
-  const [first2, ...rest] = queue;
-  return { holder: first2 === void 0 ? null : holderOf(first2), waiting: rest.map(holderOf) };
-};
-
-// src/server/core/queue/QueueService.ts
-var signalable = (pid) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return e instanceof Error && "code" in e && e.code === "EPERM";
-  }
-};
-var pidAlive = (fs2) => (pid) => fs2.readFileString(`/proc/${pid}/stat`).pipe(
-  Effect_exports.map((stat3) => !zombie(stat3)),
-  Effect_exports.orElse(() => Effect_exports.sync(() => signalable(pid)))
-);
-var make70 = (deps) => Effect_exports.gen(function* () {
-  const ref = yield* SubscriptionRef_exports.make([]);
-  const sweep = Effect_exports.gen(function* () {
-    const queue = yield* SubscriptionRef_exports.get(ref);
-    const live = yield* Effect_exports.filter(queue, (r) => deps.alive(r.pid));
-    const livePids = new Set(live.map((r) => r.pid));
-    yield* SubscriptionRef_exports.updateSome(ref, (now) => {
-      const left3 = withoutDead(
-        now,
-        (pid) => livePids.has(pid) || !queue.some((r) => r.pid === pid)
-      );
-      return left3.length === now.length ? Option_exports.none() : Option_exports.some(left3);
-    });
-  });
-  yield* Effect_exports.forkDaemon(sweep.pipe(Effect_exports.repeat(Schedule_exports.spaced(deps.sweepEvery))));
-  const current2 = (id3) => SubscriptionRef_exports.get(ref).pipe(Effect_exports.map((queue) => answerFor(queue, id3)));
-  const request2 = (ask) => {
-    const id3 = crypto.randomUUID();
-    return SubscriptionRef_exports.update(ref, (queue) => [
-      ...queue,
-      { ...ask, id: id3, at: (/* @__PURE__ */ new Date()).toISOString() }
-    ]).pipe(Effect_exports.zipRight(current2(id3)));
-  };
-  const wait = (id3, seconds2) => ref.changes.pipe(
-    Stream_exports.filter((queue) => answerFor(queue, id3).state !== "waiting"),
-    Stream_exports.runHead,
-    Effect_exports.timeout(Duration_exports.seconds(seconds2)),
-    Effect_exports.ignore,
-    Effect_exports.zipRight(current2(id3))
-  );
-  const release = (id3) => SubscriptionRef_exports.update(ref, (queue) => queue.filter((r) => r.id !== id3));
-  const view = () => SubscriptionRef_exports.get(ref).pipe(Effect_exports.map(viewOf2));
-  return { request: request2, wait, release, view };
-});
-var QueueService = class extends Context_exports.Tag("QueueService")() {
-  static make = make70;
-  static Live = Layer_exports.effect(
-    this,
-    Effect_exports.flatMap(
-      FileSystem_exports.FileSystem,
-      (fs2) => make70({ alive: pidAlive(fs2), sweepEvery: "2 seconds" })
-    )
-  );
-};
-
 // src/lib/i18n/localeDetection.ts
 var DEFAULT_LOCALE = "en";
 var normalizeTag = (tag3) => {
@@ -169119,12 +168901,12 @@ var TasksService = class extends Context_exports.Tag("TasksService")() {
         yield* fs2.writeFileString(filePath, JSON.stringify(newTask, null, 2));
         return newTask;
       });
-      const updateTask = (projectPath, update6, specificSessionId) => Effect_exports.gen(function* () {
+      const updateTask = (projectPath, update5, specificSessionId) => Effect_exports.gen(function* () {
         const tasksDir = yield* getTasksDirOrFail(projectPath, specificSessionId);
-        const filePath = path.join(tasksDir, `${update6.taskId}.json`);
+        const filePath = path.join(tasksDir, `${update5.taskId}.json`);
         const exists5 = yield* fs2.exists(filePath);
         if (!exists5) {
-          return yield* Effect_exports.fail(new Error(`Task ${update6.taskId} not found`));
+          return yield* Effect_exports.fail(new Error(`Task ${update5.taskId} not found`));
         }
         const content = yield* fs2.readFileString(filePath);
         const currentTask = TaskSchema.parse(JSON.parse(content));
@@ -169132,13 +168914,13 @@ var TasksService = class extends Context_exports.Tag("TasksService")() {
           ...currentTask,
           // User cannot update status via Viewer, it is managed by Claude Agent
           status: currentTask.status,
-          subject: update6.subject ?? currentTask.subject,
-          description: update6.description ?? currentTask.description,
-          activeForm: update6.activeForm ?? currentTask.activeForm,
-          owner: update6.owner ?? currentTask.owner,
-          blockedBy: update6.addBlockedBy ? [...currentTask.blockedBy ?? [], ...update6.addBlockedBy] : currentTask.blockedBy,
-          blocks: update6.addBlocks ? [...currentTask.blocks ?? [], ...update6.addBlocks] : currentTask.blocks,
-          metadata: update6.metadata ? { ...currentTask.metadata, ...update6.metadata } : currentTask.metadata
+          subject: update5.subject ?? currentTask.subject,
+          description: update5.description ?? currentTask.description,
+          activeForm: update5.activeForm ?? currentTask.activeForm,
+          owner: update5.owner ?? currentTask.owner,
+          blockedBy: update5.addBlockedBy ? [...currentTask.blockedBy ?? [], ...update5.addBlockedBy] : currentTask.blockedBy,
+          blocks: update5.addBlocks ? [...currentTask.blocks ?? [], ...update5.addBlocks] : currentTask.blocks,
+          metadata: update5.metadata ? { ...currentTask.metadata, ...update5.metadata } : currentTask.metadata
         };
         if (updatedTask.metadata) {
           for (const key in updatedTask.metadata) {
@@ -169161,7 +168943,7 @@ var TasksService = class extends Context_exports.Tag("TasksService")() {
 };
 
 // src/server/core/tasks/presentation/TasksController.ts
-var make71 = Effect_exports.gen(function* () {
+var make68 = Effect_exports.gen(function* () {
   const service3 = yield* TasksService;
   const listTasks = (projectPath, specificSessionId) => service3.listTasks(projectPath, specificSessionId);
   const createTask = (projectPath, task, specificSessionId) => service3.createTask(projectPath, task, specificSessionId);
@@ -169173,7 +168955,7 @@ var make71 = Effect_exports.gen(function* () {
   };
 });
 var TasksController = class extends Context_exports.Tag("TasksController")() {
-  static Live = Layer_exports.effect(this, make71);
+  static Live = Layer_exports.effect(this, make68);
 };
 
 // src/server/core/terminal/normalizePtyChunk.ts
@@ -170923,32 +170705,6 @@ var projectRoutes = Effect_exports.gen(function* () {
   );
 });
 
-// src/server/hono/routes/queueRoutes.ts
-var MAX_WAIT_S = 25;
-var askSchema = external_exports.object({
-  pid: external_exports.number().int().positive(),
-  label: external_exports.string().min(1),
-  repo: external_exports.string(),
-  session: external_exports.string().optional()
-});
-var waitSchema = external_exports.object({
-  wait: external_exports.coerce.number().min(0).max(MAX_WAIT_S).default(0)
-});
-var queueRoutes = Effect_exports.gen(function* () {
-  const queue = yield* QueueService;
-  const run7 = Runtime_exports.runPromise(yield* Effect_exports.runtime());
-  return new Hono2().get("/", async (c) => c.json(await run7(queue.view()))).post("/requests", zValidator("json", askSchema), async (c) => {
-    const { session, ...ask } = c.req.valid("json");
-    return c.json(await run7(queue.request({ ...ask, session: session ?? null })));
-  }).get("/requests/:id", zValidator("query", waitSchema), async (c) => {
-    const { wait } = c.req.valid("query");
-    return c.json(await run7(queue.wait(c.req.param("id"), wait)));
-  }).delete("/requests/:id", async (c) => {
-    await run7(queue.release(c.req.param("id")));
-    return c.json({ released: true });
-  });
-});
-
 // src/server/hono/routes/schedulerRoutes.ts
 var schedulerRoutes = Effect_exports.gen(function* () {
   const schedulerController = yield* SchedulerController;
@@ -171278,9 +171034,7 @@ var API_ONLY_ALLOWED_PREFIXES = [
   "/api/sse",
   // A session's approvals and questions, and setup's project endpoint, are API calls too.
   "/api/runner",
-  "/api/chat",
-  // Agents on this machine request the shared resource here.
-  "/api/queue"
+  "/api/chat"
 ];
 var apiOnlyAllows = (path) => API_ONLY_ALLOWED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 var createApiOnlyMiddleware = (apiOnly) => createMiddleware(async (c, next4) => {
@@ -171326,7 +171080,7 @@ var routes = (app, options) => Effect_exports.gen(function* () {
       sessionOfToken: (token) => runner.sessionOfToken(token),
       host: () => chatBridge.agentTools()
     })
-  ).route("/api/chat", yield* chatRoutes()).route("/api/queue", yield* queueRoutes).use(authRequiredMiddleware).get("/api/config", (c) => {
+  ).route("/api/chat", yield* chatRoutes()).use(authRequiredMiddleware).get("/api/config", (c) => {
     return c.json({
       config: c.get("userConfig")
     });
@@ -171563,7 +171317,6 @@ var DomainBase = Layer_exports.mergeAll(
   ClaudeCodeService.Live,
   GitService.Live,
   NotificationService.Live,
-  QueueService.Live,
   SchedulerService.Live,
   SchedulerConfigBaseDir.Live,
   TasksService.Live
