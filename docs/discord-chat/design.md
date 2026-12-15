@@ -49,8 +49,10 @@ carries Slack in five places, which move behind it:
    `tsOf` (milliseconds made into a Slack ts) goes.
 3. **The live view is the messenger's.** `LIVE` stays the marker the core uses for a live conversation, and
    each messenger decides what it is (Slack: a pop-up; Discord: a private thread).
-4. **Slack-only clean-up stays in Slack.** `LegacySlack`, which clears the session channels and pins of old
-   Slack releases, moves into the Slack messenger's start; `unpin` and `archiveChannel` leave the interface.
+4. **The clean-up of earlier releases stays in the core, renamed.** `LegacySlack` becomes `LegacyChat`: it clears
+   the session channels and pins that rows of the chat database name, through the interface's `unpin` and
+   `archiveChannel`. Moving it into the Slack messenger would have moved those rows' table with it, for a one-time
+   job. A Discord command center has no such rows, so the clean-up does nothing there.
 5. **Setup and launch are per tool.** The settings name one chat app: a `slack:` block or a `discord:` block.
    `chatLaunch` reads either, and one function, `startMessenger(settings)`, is the only place that picks the
    implementation. Slack's launch through the Slack CLI stays as it is; Discord's launcher starts the command
