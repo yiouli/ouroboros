@@ -3,7 +3,8 @@
 // round one. The Slack pick is the step's yes: the step asks nothing more about setting it up, copies the
 // plugin's command center in the background, and sets it up through the setup procedure in
 // references/command-center.md, against a fake relay CLI, a fake plugin folder holding it, a fake gh and a
-// fake pnpm that must never run.
+// fake pnpm that must never run. With Discord picked instead, the owner makes the bot and replies with its ids,
+// and setup runs for Discord with no Slack login.
 // Teeth: a hello without its command center step must fail to set it up and to report a running one.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
