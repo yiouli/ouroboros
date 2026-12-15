@@ -82,7 +82,7 @@
     {
       "id": "T12",
       "title": "T-c The nudge hook: refuse once per session per heavy pattern when heavy.place is pixie and OB_REMOTE_ENV is unset; schema fields heavy.place and shared.resources. Tests first. (C16, C17)",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T13",
@@ -126,5 +126,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-15T05:00:30.199Z"
+  "updated_at": "2026-12-15T05:00:30.227Z"
 }
