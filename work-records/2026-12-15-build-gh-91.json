@@ -64,7 +64,7 @@
     {
       "id": "T1",
       "title": "T-A Neutral interface: the `markdown` message kind with a mention field, opaque message ids (no compareTs, tsOf or ts sorting in the core), Slack legacy clean-up moved into the Slack messenger, shared chat helpers in relay/src/chat/, the supervisor and its writer and agent prompts writing Markdown, one chat-token list, and one startMessenger function. Done when check-command-center passes, the writer eval shows Markdown, the core grep shows no Slack formats, and the run-command-center driver passes on Slack.",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -100,5 +100,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T10:32:13.745Z"
+  "updated_at": "2026-12-15T10:32:13.849Z"
 }
