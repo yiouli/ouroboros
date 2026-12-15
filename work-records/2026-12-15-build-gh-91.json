@@ -42,7 +42,7 @@
     {
       "id": "C15",
       "text": "Discord requests: a session that asks permission for a tool shows Allow and Deny buttons in its dive thread; clicking Allow lets the tool run and the message then says who allowed it. A question with options shows them as buttons and a click answers it. Verified in the test browser.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C16",
@@ -101,5 +101,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T11:56:35.697Z"
+  "updated_at": "2026-12-15T11:56:35.819Z"
 }
