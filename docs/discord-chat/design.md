@@ -42,11 +42,11 @@ carries Slack in five places, which move behind it:
    leaves the core: names are escaped as Markdown by one shared helper. A mention of the owner is a field of
    the message (`mention: PersonRef`), not `<@U…>` text.
 2. **Message ids are opaque.** Core code never compares or parses ids. `compareTs` and the "since a Slack ts"
-   arguments go: `dmHistory(since)` takes the id of the last message the core handled, and the messenger
-   returns the messages after it in order. Times come from `IncomingMessage.sentAt`.
-   The supervisor's and chat side's stored `ts` and `thread_ts` columns keep their names, but hold an opaque id.
-   The one query that sorts by them (the supervisor's owner threads) sorts by the row's time instead, and
-   `tsOf` (milliseconds made into a Slack ts) goes.
+   arguments go: `dmHistory(since)` takes a time in milliseconds, the send time of the last message the core
+   handled, and the messenger returns the owner's messages after it in order. Times come from
+   `IncomingMessage.sentAt`, which the supervisor's `handled` table now keeps in a `sent_at` column; a database
+   from an earlier release fills it from its Slack ids, which are times. The stored `ts` and `thread_ts` columns
+   keep their names, but hold an opaque id. `compareTs` and `tsOf` move into the Slack messenger.
 3. **The live view is the messenger's.** `LIVE` stays the marker the core uses for a live conversation, and
    each messenger decides what it is (Slack: a pop-up; Discord: a private thread).
 4. **The clean-up of earlier releases stays in the core, renamed.** `LegacySlack` becomes `LegacyChat`: it clears
@@ -54,8 +54,8 @@ carries Slack in five places, which move behind it:
    `archiveChannel`. Moving it into the Slack messenger would have moved those rows' table with it, for a one-time
    job. A Discord command center has no such rows, so the clean-up does nothing there.
 5. **Setup and launch are per tool.** The settings name one chat app: a `slack:` block or a `discord:` block.
-   `chatLaunch` reads either, and one function, `startMessenger(settings)`, is the only place that picks the
-   implementation. Slack's launch through the Slack CLI stays as it is; Discord's launcher starts the command
+   `chatLaunch` reads either, and one function, `createMessenger` in `relay/src/chat/start.ts`, is the only
+   place that picks the implementation. Slack's launch through the Slack CLI stays as it is; Discord's launcher starts the command
    center directly with the bot token.
 
 Two smaller leaks go too. `setThreadStatus` stays in the interface as "show that the bot is working in this
