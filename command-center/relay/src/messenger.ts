@@ -271,7 +271,7 @@ export type ChatMessage =
   | { kind: "elsewhere"; text: string; from: ElsewhereFrom }
   /** The messages a conversation missed, in one post, after a count of the older ones left out (design §11.3). */
   | { kind: "catchUp"; omitted: number; messages: CatchUpMessage[] }
-  /** `closed`: nobody can answer it any more, and why. */
+  /** `detail` is Markdown, such as a command in a code block. `closed`: nobody can answer it any more, and why. */
   | { kind: "permission"; requestId: string; tool: string; detail: string; answered?: { allow: boolean; by: Answerer }; closed?: { reason: string } }
   /** `answered.clarify`: the owner picked Chat about this, which answers none of the questions. */
   | { kind: "question"; requestId: string; questions: Question[]; answered?: { answers: Record<string, string>; by: Answerer; clarify?: true }; closed?: { reason: string } }

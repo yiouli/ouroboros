@@ -1,15 +1,16 @@
 # The command center step
 
 The command center is a web page that shows the Claude Code sessions of the folders set up as projects
-on this machine, with Slack inside it: the bot's direct messages with the owner carry each build's updates,
-and a live thread of any session the owner dives into. One user service runs it for every project, so
+on this machine, with Slack or Discord inside it: the bot's direct messages with the owner (on Discord, a
+private channel only the owner and the bot see) carry each build's updates, and a live thread of any
+session the owner dives into. One user service runs it for every project, so
 it starts at login. After
 setup, `/ob:command-center` starts it again and says where it is. It ships inside the ob plugin and is
 copied from it into a folder of its own, `~/.pixie-relay/install/current`, so the engineer needs no pixie-swe
 checkout, pnpm, `gh` or build: only Node.js 24.
 
-The step is optional: it runs only when the engineer picks Slack in round one's project-wide menu, and
-the Slack pick is the yes, so the step asks nothing more about setting it up. Without that pick it changes
+The step is optional: it runs only when the engineer picks Slack or Discord in round one's project-wide
+menu, and that pick is the yes, so the step asks nothing more about setting it up. Without that pick it changes
 nothing on the machine. `<install>` is the install folder and `CC` is
 `node <install>/command-center/relay/dist/bin/command-center.js`. `INSTALL` is
 `bash "${CLAUDE_SKILL_DIR}/scripts/install-from-plugin.sh"`: it copies this plugin's command center into the
@@ -132,10 +133,10 @@ Run `$CC setup check --json`. Every step prints one JSON object, and `"ok": fals
 - **`viewer.node_ok` false:** stop as in 6.1.
 - **`viewer.built` false:** install as in 6.1, then run `check` again.
 - **`claude_logged_in` false:** the service runs Claude on the login stored for this user. The user may be signed in to the Claude they are talking to through a token or another config dir, so don't say they aren't logged in. Say once that the service needs a stored login, and ask them to run `claude auth login` in a terminal.
-- **`slack_cli` null:** ask before installing the Slack CLI. If the user agrees, run the command in `slack_cli_install`, then run `check` again.
+- **`slack_cli` null:** on the Slack pick, ask before installing the Slack CLI. If the user agrees, run the command in `slack_cli_install`, then run `check` again. A Discord command center needs no Slack CLI.
 - **`warnings`:** mention each one once.
 
-### 6.4 Slack login (the user's two actions)
+### 6.4 Slack login (the user's two actions, on the Slack pick)
 
 Run `$CC setup login --json`.
 
@@ -154,12 +155,38 @@ Run `$CC setup login --json`.
 
   Ask nothing else in that message: the machine's setup needs no channel and no directory, and the project comes in 6.8. End your turn and wait. Never guess the code. Then run `$CC setup login --ticket <ticket> --challenge <code> --json`. Its `user_id` is the user's own Slack id, which makes them the owner.
 
+### 6.4D Discord: the bot and the ids (instead of 6.4, on the Discord pick)
+
+Discord has no command-line login, so the owner makes the bot in Discord's developer portal and stores its
+token. In one message, as numbered steps, ask them to:
+
+1. Open https://discord.com/developers/applications, click New Application and name it (such as "ob").
+2. On its Bot page, turn on Message Content Intent and Server Members Intent, click Reset Token, and copy
+   the token.
+3. In a terminal of their own, run `<CC> setup tokens --discord` (`CC` written out in full), paste the token,
+   then press Enter and Ctrl-D. It checks the token with Discord and stores it in the command center's env file;
+   it never prints it.
+4. On the OAuth2 page's URL Generator, tick the scopes `bot` and `applications.commands`, and the bot
+   permissions View Channels, Manage Channels, Send Messages, Send Messages in Threads, Create Private Threads,
+   Manage Threads, Manage Messages, Read Message History and Add Reactions. Open the URL it makes and add the
+   bot to the server the command center should talk in.
+5. In Discord's settings, under Advanced, turn on Developer Mode. Then right-click the server's icon and click
+   Copy Server ID, and right-click their own name and click Copy User ID, and reply with both ids.
+
+Ask nothing else in that message, and end your turn. Never ask for the token in chat. With the ids, go to 6.5,
+whose `init` checks the token and that the bot is in the server.
+
 ### 6.5 Configure and start
 
 ```bash
 $CC setup init --owner <user_id> --json
 $CC setup service install --json
 ```
+
+On the Discord pick, `init` is `$CC setup init --discord --owner <user id> --guild <server id> --json`. It
+answers `not_authorized` when the token is missing or refused (repeat 6.4D's step 3) or the bot is not in the
+server (repeat its step 4). The command center talks in a private channel it makes, `cc-<machine>`, which only
+the owner and the bot see; add `--channel <name>` to `init` only when the owner names another.
 
 Tell the user each default once: they are the only owner, so only they can chat with sessions and answer their approvals; the app is named "Pixie" followed by this machine's name; the command center listens on port 3400. Add `--port <n>` to `init` only if they name a port, or `config_exists` says a different config is there (show what would change, and add `--force` only if they agree).
 
@@ -193,7 +220,7 @@ Machine setup is done when verify says `connected` with `viewer.ok` true. Never 
 ### 6.7 Rules
 
 - Start, stop and configure the service only through `CC` (`setup service install`, `doctor`), and restart it only as 6.1 says. Don't run the command center yourself, and don't edit the generated unit, the hooks file or `slack-app/`.
-- Never print, request or store a Slack token. No command here prints one.
+- Never print, request or store a Slack or Discord token. No command here prints one.
 
 ### 6.8 This folder as a project
 

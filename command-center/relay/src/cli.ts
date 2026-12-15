@@ -1,5 +1,5 @@
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, watchFile } from "node:fs";
-import { defaultConfigPath, defaultStateDir, loadSettings, statePaths } from "./config.js";
+import { defaultConfigPath, defaultStateDir, loadSettings, slackSettings, statePaths } from "./config.js";
 import { runHook } from "./launch/hooks.js";
 import { manifestYaml } from "./launch/manifest.js";
 import { runInteractiveSetup, runSetup } from "./setup/index.js";
@@ -25,7 +25,7 @@ export async function runCli(argv: string[]): Promise<number> {
   if (cmd === "manifest") {
     let appName: string | undefined;
     try {
-      appName = loadSettings().config.slack.app_name;
+      appName = slackSettings(loadSettings().config).app_name;
     } catch {
       appName = undefined; // no settings yet: the manual setup prints the manifest before writing them
     }

@@ -40,12 +40,12 @@ rules_suite hello "$S" "**Never edit or read a profile file.**" "Only the main s
 # The earlier flow's menus are gone: no bearings, plan, facts or Go ahead menu.
 ! grep -qE 'Should I go ahead with this plan|Which should I onboard now|Facts only, no setup|Record them \(Recommended\)|"Go ahead"|Make changes' "$S" \
   && echo "ok    hello asks no bearings, plan or facts menu" || { echo "FAIL  hello still has the bearings, plan or facts menu"; fails=$((fails + 1)); }
-# The command center step starts on the Slack pick, which is its yes, and follows the main session's step numbers.
+# The command center step starts on the Slack or Discord pick, which is its yes, and follows the main session's step numbers.
 C="$(dirname "$S")/references/command-center.md"
 ! grep -qE 'Another time|with another name|hello.s step (4|5|6|8|9|11|12|13)\b|"(Set up|Skip) the command center"|Start the command center again|Update the command center' "$C" \
   && echo "ok    command-center.md asks no offer and follows the main session's steps" || { echo "FAIL  command-center.md still offers, or names an old step or Another name/time"; fails=$((fails + 1)); }
-keeps_rules "$C" "hello's step 3" "the Slack pick is the yes" "hello's step 7" "hello's step 10" \
-  && echo "ok    command-center.md starts on the Slack pick" || { echo "FAIL  command-center.md lost the Slack pick or its step numbers"; fails=$((fails + 1)); }
+keeps_rules "$C" "hello's step 3" "that pick is the yes" "hello's step 7" "hello's step 10" \
+  && echo "ok    command-center.md starts on the chat app pick" || { echo "FAIL  command-center.md lost the chat app pick or its step numbers"; fails=$((fails + 1)); }
 # The three z- steps the cut kept (confirm-request, tracker, writing-style) may be named; no other.
 ! grep -rhoE "ob:lander|ob:z-[a-z-]+" "$(dirname "$S")" | grep -qvE "^ob:z-communication-(confirm-request|tracker|writing-style)$" \
   && echo "ok    hello starts no lander and names no removed skill" || { echo "FAIL  hello still names the lander or a removed skill"; fails=$((fails + 1)); }

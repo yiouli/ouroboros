@@ -1,5 +1,5 @@
 import { rmSync } from "node:fs";
-import { loadSettings, statePaths } from "../config.js";
+import { loadSettings, slackSettings, statePaths } from "../config.js";
 import { appSettingsApplied, readSettingsWait } from "../launch/launchMode.js";
 import { manifestText } from "../launch/manifest.js";
 import { clearLaunchFailure, readLaunchFailure } from "../launch/launchFailure.js";
@@ -45,7 +45,7 @@ export async function login(ctx: SetupContext, opts: { ticket?: string; challeng
 /** Whether the installed build's app settings differ from the ones the Slack CLI last applied. */
 function settingsWaiting(ctx: SetupContext): boolean {
   try {
-    return appSettingsApplied(ctx.stateDir, manifestText(loadSettings(ctx.configPath).config.slack.app_name)) === false;
+    return appSettingsApplied(ctx.stateDir, manifestText(slackSettings(loadSettings(ctx.configPath).config).app_name)) === false;
   } catch {
     return false;
   }

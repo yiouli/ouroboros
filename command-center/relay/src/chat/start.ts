@@ -1,24 +1,31 @@
 /* The one place that knows which chat tool a command center uses (docs/discord-chat/design.md): it reads that tool's
    settings and builds its messenger. Everything else works through the Messenger interface. */
-import { resolveSecret, type Settings } from "../config.js";
+import { resolveSecret, slackSettings, type Settings } from "../config.js";
 import { AppSettingsLogin } from "../launch/appSettingsLogin.js";
 import type { Logger } from "../log.js";
 import type { Messenger } from "../messenger.js";
 import { setupContext } from "../setup/context.js";
 import { SlackMessenger } from "../slack/messenger.js";
 import { SocketModeTransport, WebMessengerApi } from "../slack/messenger-web.js";
+import { DiscordJsApi } from "../discord/discordjs.js";
+import { DiscordMessenger } from "../discord/messenger.js";
 
 /** A chat tool's connection settings, with its secrets read. */
-export type ChatConnection = { kind: "slack"; appToken: string; botToken: string; teamId: string; appName: string };
+export type ChatConnection =
+  | { kind: "slack"; appToken: string; botToken: string; teamId: string; appName: string }
+  | { kind: "discord"; botToken: string; guildId: string; channelName: string };
 
 /** Reads the chat tool's settings and secrets; throws when a secret isn't set. */
 export function chatConnectionOf(config: Settings): ChatConnection {
+  if (config.discord !== undefined)
+    return { kind: "discord", botToken: resolveSecret(config.discord.bot_token), guildId: config.discord.guild_id, channelName: config.discord.channel_name };
+  const slack = slackSettings(config);
   return {
     kind: "slack",
-    appToken: resolveSecret(config.slack.app_token),
-    botToken: resolveSecret(config.slack.bot_token),
-    teamId: config.slack.team_id,
-    appName: config.slack.app_name,
+    appToken: resolveSecret(slack.app_token),
+    botToken: resolveSecret(slack.bot_token),
+    teamId: slack.team_id,
+    appName: slack.app_name,
   };
 }
 
@@ -32,6 +39,10 @@ export interface MessengerOptions {
 
 /** Builds the messenger of the tool `chat` names. */
 export function createMessenger(chat: ChatConnection, options: MessengerOptions): Messenger {
+  if (chat.kind === "discord") {
+    if (options.owner === undefined) throw new Error("a Discord command center needs its owner's user id");
+    return new DiscordMessenger(new DiscordJsApi(chat.botToken, chat.guildId), { owner: options.owner, channelName: chat.channelName, log: (msg) => options.logger.warn(msg) });
+  }
   const messenger = new SlackMessenger(new WebMessengerApi(chat.botToken), new SocketModeTransport(chat.appToken, options.logger), {
     ...(options.owner === undefined ? {} : { owner: options.owner }),
     log: (msg) => options.logger.warn(msg),

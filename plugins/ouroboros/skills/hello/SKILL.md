@@ -279,7 +279,7 @@ engineer wants and leaves the rest as it is:
    | Item | Working | Missing | Not tried here | Not set up |
    | --- | --- | --- | --- | --- |
    | Source control, work tracking, document sharing | Recorded and its check passes | Recorded and its check fails, or its plugin or program is not installed here | | Not recorded |
-   | Slack | The command center is `running` | `stopped`, `outdated`, `legacy` or `old-node` | | `absent` |
+   | Slack or Discord | The command center is `running` | `stopped`, `outdated`, `legacy` or `old-node` | | `absent` |
    | Each unit's activity | Its skill is in sync, and its proof passed: within a day for run. Checks has no proof: its `check-<unit>` skill is there | Its skill is missing or stale, or its recorded check fails | Run, recorded but not proven here within a day | Not recorded, or for Checks no `check-<unit>` skill |
    | Sign-ins | Each program the recorded tools and places need is signed in (`gh`, `pixie-env`, `aws`, a vendor's own), and each unit's recorded test browser check (`ob access check test_browser --part <unit>`) passes | One is signed out, or a test browser check fails | | |
    | Credentials | The store lists each one | The store lacks one, or can't be read until a sign-in | | |
@@ -359,7 +359,7 @@ Set up what the whole team shares.
      `OB_ACCESS_DETACH=1 ob access prove docs --try docs.check.call='<its call>' --try docs.check.expect='<pattern>'`
      and `ob access wait docs`. Claude artifact pages also publish a private test page with the Artifact
      tool and read it back.
-   - **Slack**: start `command-center.md` at its state check. The pick is its yes, so it offers nothing
+   - **Slack** or **Discord**: start `command-center.md` at its state check, with the chat app picked. The pick is its yes, so it offers nothing
      more, and its install runs in the background while the questions go on. With `node.version` below
      24, the engineer's step comes first: the `sign-in` template with `! nvm install 24`, Done and Skip.
 4. **Context graph, unasked.** Every project gets it: `/ob:build` looks context up in it, and the
