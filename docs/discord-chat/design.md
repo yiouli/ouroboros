@@ -1,0 +1,111 @@
+# Discord for the command center (GH-91)
+
+The command center talks to its owner through a chat app. Today that is Slack only. This design adds
+Discord with the same features (DC-R1), and makes the rest of the command center work through one
+shared messaging interface, with Slack and Discord as the only tool-specific code behind it (DC-R4).
+
+## What the owner gets in Discord
+
+Slack today has three places, and Discord gets each:
+
+| In Slack | In Discord |
+| --- | --- |
+| The bot's direct messages with the owner: the supervisor's messages, each build's status message, and replies in threads under them | A private text channel in the owner's server, named after the machine (such as `#cc-laptop`), that only the owner and the bot can see. Each Slack thread is a Discord thread on the message it hangs under |
+| A session's live conversation (Dive in), a pop-up the owner types into, which ends when closed or after 30 idle minutes | A private thread in that channel, holding the session's recent messages and its status line, that the owner types into. It is deleted when the dive ends, so it leaves nothing behind, as the pop-up does |
+| Pop-ups for `/ob-status`, a session's Settings, a build's Details and one action of a build | A reply only the clicking person sees (an ephemeral message), with the same content, menus and buttons |
+
+**Why a private channel and not Discord's direct messages.** Discord's direct messages have no threads,
+and the command center hangs every reply under the message it answers: a build's blockers under its status
+message, the supervisor's answer under the owner's question. A channel only the owner and the bot see keeps
+that, and reads the same as Slack's direct messages. A direct message the owner sends the bot gets one reply
+that points to the channel.
+
+**Why a private thread for Dive in, not a message only the owner sees.** The confirmation's default 2 put
+Settings, Details and the live conversation in messages only the owner sees. Discord lets a bot edit such a
+message for 15 minutes only, and the owner can't type into it, while a dive lasts up to 30 idle minutes and
+takes the owner's messages. A private thread does both and is still seen by the owner alone. Settings,
+Details, the action view and the overview stay messages only the owner sees.
+
+Everything else maps one to one: buttons are Discord buttons, Slack's checkboxes and menus are Discord
+select menus, reactions are reactions (✅ received, ❌ not delivered), and `/ob-status` is a slash command the
+bot registers in the server. A question's typed answer (an action's reply box) opens a Discord pop-up with
+one text field, which is the one pop-up Discord allows.
+
+## The shared interface
+
+`Messenger` in `command-center/relay/src/messenger.ts` is already the boundary the core calls. It still
+carries Slack in five places, which move behind it:
+
+1. **Message text is Markdown.** The `mrkdwn` message kind becomes `markdown`: the supervisor and its writer
+   prompt write ordinary Markdown (`**bold**`, `[text](url)`), and each messenger renders it (Slack converts
+   to mrkdwn with the existing `markdownToMrkdwn`; Discord posts Markdown as written). `escapeMrkdwn`
+   leaves the core: names are escaped as Markdown by one shared helper. A mention of the owner is a field of
+   the message (`mention: PersonRef`), not `<@U…>` text.
+2. **Message ids are opaque.** Core code never compares or parses ids. `compareTs` and the "since a Slack ts"
+   arguments go: `dmHistory(since)` takes the id of the last message the core handled, and the messenger
+   returns the messages after it in order. Times come from `IncomingMessage.sentAt`.
+   The supervisor's and chat side's stored `ts` and `thread_ts` columns keep their names, but hold an opaque id.
+   The one query that sorts by them (the supervisor's owner threads) sorts by the row's time instead, and
+   `tsOf` (milliseconds made into a Slack ts) goes.
+3. **The live view is the messenger's.** `LIVE` stays the marker the core uses for a live conversation, and
+   each messenger decides what it is (Slack: a pop-up; Discord: a private thread).
+4. **Slack-only clean-up stays in Slack.** `LegacySlack`, which clears the session channels and pins of old
+   Slack releases, moves into the Slack messenger's start; `unpin` and `archiveChannel` leave the interface.
+5. **Setup and launch are per tool.** The settings name one chat app: a `slack:` block or a `discord:` block.
+   `chatLaunch` reads either, and one function, `startMessenger(settings)`, is the only place that picks the
+   implementation. Slack's launch through the Slack CLI stays as it is; Discord's launcher starts the command
+   center directly with the bot token.
+
+Two smaller leaks go too. `setThreadStatus` stays in the interface as "show that the bot is working in this
+thread", which Slack shows as its thread status and Discord as typing. The chat tokens every session's
+environment loses (`SLACK_TOKEN_VARS`) become one list of all chat tokens, Discord's included.
+
+Code shared by both messengers (splitting long text, status-line words, the overview, Details and action
+contents as data) lives once in `command-center/relay/src/chat/`, and each messenger only turns that into its
+tool's layout. That keeps DC-R4's "no duplicated logic" true where the two would otherwise copy each other.
+
+## Discord's side
+
+- **Library.** `discord.js` handles the connection (Discord's gateway), reconnects and rate limits. It is a
+  dependency of the relay package only.
+- **Settings.** `discord: { bot_token, guild_id, channel_name? }` beside the existing `owners` (Discord user
+  ids) and `machine`. The token is kept as `env:DISCORD_BOT_TOKEN` in the state folder's env file, as Slack's
+  tokens are, and removed from the server's environment at start.
+- **Intents.** Guilds, guild messages, message content and direct messages. The bot needs the Message Content
+  and Server Members switches the owner turns on when making the bot.
+- **The owner's channel.** At start the messenger finds the channel by name in the server, or makes it, with
+  permissions so only the owner and the bot see it. Its id is what `ownerDm()` returns.
+- **Threads.** A Discord thread started from a message has that message's id, so a `ThreadRef` keeps Slack's
+  shape: `{ channel, root }`, where posting in it posts to the thread whose id is `root`.
+- **Limits.** 2000 characters a message (split as Slack's 3000 are), 5 rows of 5 buttons, 25 options a menu.
+  The status message's actions beyond what fits go into its Details.
+
+## Setup
+
+- `command-center setup init --chat discord --token-stdin --guild <id> --owner <user id>` writes the settings
+  and keeps the token. `setup verify` waits until the bot is connected and in the server, and prints its name.
+  `doctor` checks the token (Discord refuses it: "the bot token was refused"), that the bot is in the server,
+  and that the two switches are on.
+- `/ob:hello` asks, in its project-wide menu, Slack or Discord. With Discord it shows the owner how to make the
+  bot (the developer portal steps: create the application, turn on the two switches, reset and copy the token,
+  add it to the server with the link it prints), takes the token through a prompt the owner types into (never
+  in chat), and runs the Discord setup. The owner's user id comes from the server's owner, read with the token.
+
+## Testing
+
+- Unit tests per messenger against a fake of its tool's API, the same way `SlackMessenger` is tested; the
+  core's tests use `FakeMessenger` and need no change beyond the renamed message kind.
+- The writer prompt's eval checks it writes Markdown, not Slack markup.
+- The test copy in the repo's environment gets a Discord mode (`env/cc-discord on`) beside `env/cc-slack`, using
+  the project secrets `DISCORD_BOT_TOKEN`, `DISCORD_TEST_GUILD_ID` and `DISCORD_TEST_USER_ID`, and
+  `run-command-center`'s driver gets the Discord steps, driven in the test browser as the Discord test user.
+  The test bot is one standing bot, so runs take it in turns (`pixie-env lock discord-test-bot`).
+
+## Decisions
+
+- One chat app per command center, picked at setup (confirmation default 1).
+- The owner's conversation is a private channel in the server, not Discord's direct messages (threads).
+- Dive in is a private thread; Settings, Details, the action view and the overview are messages only the owner
+  sees (confirmation default 2, adapted for the live view).
+- The owner makes the bot in the developer portal and pastes its token (confirmation default 3).
+- A Slack command center's settings and behavior are unchanged (confirmation default 5).
