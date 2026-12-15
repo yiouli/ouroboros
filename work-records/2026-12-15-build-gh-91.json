@@ -27,7 +27,7 @@
     {
       "id": "C12",
       "text": "Discord owner channel: in a test copy connected to the test bot in the ob-test server, a private channel named after the machine exists that the test user and the bot can see; the test user writes \"How is the work going?\" there and the supervisor answers with the work overview. Verified in the test browser as the Discord test user, with a screenshot.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C13",
@@ -101,5 +101,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T11:56:32.194Z"
+  "updated_at": "2026-12-15T11:56:35.498Z"
 }
