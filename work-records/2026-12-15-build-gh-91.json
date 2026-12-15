@@ -15,48 +15,48 @@
   ],
   "criteria": [
     {
-      "id": "C1",
-      "text": "One shared interface: outside the Slack and Discord implementation folders (command-center/relay/src/slack/, command-center/relay/src/discord/) and the one place that picks which to start, no non-test source file under command-center/src/server/ or command-center/relay/src/ names Slack or Discord or uses their types (ts, mrkdwn, Block Kit, trigger ids). Verified with a grep over those folders whose only hits are that picking place, user-facing wording and the setup steps of each tool.",
+      "id": "C10",
+      "text": "One shared interface: outside the Slack and Discord implementation folders (command-center/relay/src/slack/, command-center/relay/src/discord/), each tool's setup and launch steps, and the one function that picks which messenger to start, no non-test source file under command-center/src/server/ or command-center/relay/src/ imports Slack or Discord code or uses their formats (Slack ts, mrkdwn, `<@id>` mentions, Block Kit, trigger ids). Verified with a grep over those folders whose only hits are those places and user-facing wording.",
       "status": "pending"
     },
     {
-      "id": "C2",
+      "id": "C11",
       "text": "Slack works as before: check-command-center passes, and the run-command-center driver passes on the branch against the test Slack app (the bot answers \"How is the work going?\" in the test user's direct messages with the work overview, and a blocker's Open then Staging says \"Delivered to the session\"), with its screenshots attached to the PR.",
       "status": "pending"
     },
     {
-      "id": "C3",
-      "text": "Discord direct messages: in a test copy connected to the test bot in the ob-test server, the Discord test user sends \"How is the work going?\" to the bot in direct messages and the supervisor answers with the work overview. Verified in the test browser as the Discord test user, with a screenshot.",
+      "id": "C12",
+      "text": "Discord owner channel: in a test copy connected to the test bot in the ob-test server, a private channel named after the machine exists that the test user and the bot can see; the test user writes \"How is the work going?\" there and the supervisor answers with the work overview. Verified in the test browser as the Discord test user, with a screenshot.",
       "status": "pending"
     },
     {
-      "id": "C4",
-      "text": "Discord build status messages and blockers: a build with an open blocker question (options Staging and A copy of production) gets its status message in the test user's direct messages; Open on its blocker shows the question to the test user only, and picking Staging leads to a reply that says \"Delivered to the session\". Verified in the test browser, screenshots before and after the click.",
+      "id": "C13",
+      "text": "Discord build status messages and blockers: a build with an open blocker question (options Staging and A copy of production) gets its status message in that channel; Open on its blocker shows the question in a message only the test user sees, and picking Staging leads to a reply in the status message's thread that says \"Delivered to the session\". Verified in the test browser, screenshots before and after the click.",
       "status": "pending"
     },
     {
-      "id": "C5",
-      "text": "Discord session channels: a session the copy runs gets its own channel in the ob-test server with a status line that changes as the session works; a message the test user types in that channel reaches the session, gets the received mark, and the session's answer appears in the channel. Verified in the test browser with a session asked \"What is 17 times 23?\" answering 391.",
+      "id": "C14",
+      "text": "Discord Dive in: Dive in on a build's status message opens a private thread with the session's recent messages and its status line; a message the test user types there reaches the session and gets the received mark, and the session's answer appears in the thread (a session asked \"What is 17 times 23?\" answers 391). The thread is gone after the dive ends. Verified in the test browser with screenshots.",
       "status": "pending"
     },
     {
-      "id": "C6",
-      "text": "Discord requests: a session that asks permission for a tool shows Allow and Deny buttons in its channel; clicking Allow lets the tool run and the message then says who allowed it. A question with options shows them as buttons and the click answers it. Verified in the test browser.",
+      "id": "C15",
+      "text": "Discord requests: a session that asks permission for a tool shows Allow and Deny buttons in its dive thread; clicking Allow lets the tool run and the message then says who allowed it. A question with options shows them as buttons and a click answers it. Verified in the test browser.",
       "status": "pending"
     },
     {
-      "id": "C7",
-      "text": "Discord views only the owner sees: /ob-status, and the Settings, Details, Open and Dive in buttons each open a message only the clicking test user sees, with the overview, the session's settings menus, the build's criteria and tasks, the action, or the live conversation; a change saved in Settings shows on the status line, and a message sent from the live conversation reaches the session. Verified in the test browser, with a screenshot of each.",
+      "id": "C16",
+      "text": "Discord views only the owner sees: /ob-status, and the Settings and Details buttons each open a message only the clicking test user sees, with the overview, the session's settings menus, or the build's criteria and tasks; a change saved in Settings shows on the status line. Verified in the test browser, with a screenshot of each.",
       "status": "pending"
     },
     {
-      "id": "C8",
-      "text": "Discord setup: `command-center setup init` with Discord chosen, the bot token, the server and the owner writes settings that start a command center connected to Discord; `command-center setup verify` prints the bot's name, and `command-center doctor` names a wrong token or a bot missing from the server. Verified by running them in the test copy's environment against the test bot.",
+      "id": "C17",
+      "text": "Discord setup: `command-center setup init` with Discord chosen, the bot token, the server and the owner writes settings that start a command center connected to Discord; `command-center setup verify` prints the bot's name, and `command-center doctor` names a refused token or a bot missing from the server. Verified by running them in the test copy's environment against the test bot.",
       "status": "pending"
     },
     {
-      "id": "C9",
-      "text": "/ob:hello offers Discord: when it sets up the command center it asks whether to use Slack or Discord, and with Discord it walks the owner through creating the bot and runs the Discord setup. Verified with a headless Claude Code session through run-ob that answers Discord and reaches the bot-token step with the right steps shown.",
+      "id": "C18",
+      "text": "/ob:hello offers Discord: when it sets up the command center it asks whether to use Slack or Discord, and with Discord it shows the bot-making steps and asks for the token through a prompt the owner types into. Verified with a headless Claude Code session through run-ob that picks Discord and reaches the token step with those steps shown.",
       "status": "pending"
     }
   ],
@@ -64,8 +64,8 @@
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 9,
+    "criteria": 18,
     "tasks": 0
   },
-  "updated_at": "2026-12-15T09:20:16.435Z"
+  "updated_at": "2026-12-15T09:20:26.023Z"
 }
