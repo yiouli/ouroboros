@@ -102,12 +102,12 @@
       "needs": "1. Review and merge https://github.com/yiouli/ouroboros/pull/92 (the shared chat interface).\n2. Then review and merge https://github.com/yiouli/ouroboros/pull/93 (Discord), which is stacked on #92; GitHub retargets it to main once #92 merges.",
       "why": "Delivery checks every criterion again on the merged main branch, and cleanup needs both merged. Agents never merge. Both PRs pass CI, and every Discord criterion passed on real Discord as the test user.",
       "opened_at": "2026-12-15T12:53:53.478Z",
-      "cleared_at": null
+      "cleared_at": "2026-12-15T16:03:38.036Z"
     }
   ],
   "issued": {
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T12:53:53.478Z"
+  "updated_at": "2026-12-15T16:03:38.036Z"
 }
