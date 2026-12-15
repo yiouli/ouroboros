@@ -5,7 +5,7 @@
     "4fa1c822-3d1f-40b6-8251-10f37e001337"
   ],
   "ticket": "GH-91",
-  "stage": "understanding",
+  "stage": "setting_criteria",
   "requirements": "Problem: the command center's chat side works only in Slack. The owner wants it to work in Discord with the same features (DC-R1), behind one shared messaging interface that the rest of the command center uses, with Slack and Discord as the only tool-specific implementations and no duplicated logic (DC-R4).\nUsers: the owner of a command center, who talks to sessions and the supervisor from a chat app.\nGoals: everything a person does in Slack today works in Discord: session channels and their status lines, threads, the owner's direct messages with the bot and the supervisor's replies, permission and question buttons, take-over questions, build status messages with Details, action and Dive in, the blockers reply, the /ob-status overview, delivery and received marks, catch-up, channel clean-up; plus setup, doctor and verify for a Discord command center, and /ob:hello offering Discord.\nDefaults confirmed with the owner (may be corrected): one chat app per command center, picked at setup; Settings, Details, action and live views show as messages only the owner sees; setup asks the owner to create the bot in the developer portal and paste its token; session channels live in one Discord server named at setup; Slack command centers keep working unchanged.\nOut of scope: running Slack and Discord at once from one command center; migrating a Slack command center to Discord; Discord voice or anything Slack doesn't do today.",
   "designs": [],
   "criteria": [],
@@ -16,5 +16,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-15T09:17:03.618Z"
+  "updated_at": "2026-12-15T09:17:06.150Z"
 }
