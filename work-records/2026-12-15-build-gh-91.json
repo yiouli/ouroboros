@@ -37,7 +37,7 @@
     {
       "id": "C14",
       "text": "Discord Dive in: Dive in on a build's status message opens a private thread with the session's recent messages and its status line; a message the test user types there reaches the session and gets the received mark, and the session's answer appears in the thread (a session asked \"What is 17 times 23?\" answers 391). The thread is gone after the dive ends. Verified in the test browser with screenshots.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C15",
@@ -101,5 +101,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T11:56:35.594Z"
+  "updated_at": "2026-12-15T11:56:35.697Z"
 }
