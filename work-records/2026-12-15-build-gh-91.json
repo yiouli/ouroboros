@@ -89,7 +89,7 @@
     {
       "id": "T6",
       "title": "T-F /ob:hello offers Discord: the project-wide menu offers Slack or Discord, and the command center step runs the Discord setup. Done when the run-ob check of the /ob:hello criterion passes.",
-      "state": "verifying"
+      "state": "done"
     }
   ],
   "prs": [
@@ -101,5 +101,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T12:27:08.677Z"
+  "updated_at": "2026-12-15T12:27:08.788Z"
 }
