@@ -74,7 +74,7 @@
     {
       "id": "T3",
       "title": "T-C Discord messenger core: connection, the owner's private channel, posting, editing, deleting, threads, replies, reactions, the status line, direct-message history, buttons for requests, questions, take-over and the supervisor's options, build status messages, the blockers reply and the overview. Done when its unit tests pass and the owner-channel, status message and blocker criteria pass in the test copy.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T4",
@@ -101,5 +101,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T11:56:36.399Z"
+  "updated_at": "2026-12-15T11:56:36.975Z"
 }
