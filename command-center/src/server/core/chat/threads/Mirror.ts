@@ -39,7 +39,7 @@ export const postableOf = (
     // The supervisor's delivery is shown as its message.
     if (by === "chat" && !fresh) return [];
     // A message written mid-turn, or sent by another session, is posted only when the supervisor or
-    // the owner in Slack sent it (GH-717, SV-R66).
+    // the owner in the chat sent it (GH-717, SV-R66).
     if (entry.kind !== "user" && by !== "supervisor" && by !== "owner") return [];
     const text =
       entry.text.length > ELSEWHERE_CHARS

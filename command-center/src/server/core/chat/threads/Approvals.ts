@@ -1,4 +1,5 @@
 import type {
+  Answerer,
   ChatMessage,
   ConversationRef,
   MessageRef,
@@ -221,7 +222,7 @@ export class Approvals {
         });
       return false;
     }
-    if (entry !== null) await this.show(entry, e.answer, `<@${e.person.id}>`);
+    if (entry !== null) await this.show(entry, e.answer, e.person);
     return true;
   }
 
@@ -230,10 +231,10 @@ export class Approvals {
     const entry = this.requests.take(e.requestId);
     if (entry === null) return;
     if (e.answer === null) await closeCopies(this.messenger, entry, TURN_ENDED);
-    else await this.show(entry, e.answer, "the web app");
+    else await this.show(entry, e.answer, "web");
   }
 
-  private async show(entry: OpenRequest, answer: RequestAnswer, by: string): Promise<void> {
+  private async show(entry: OpenRequest, answer: RequestAnswer, by: Answerer): Promise<void> {
     const message: ChatMessage =
       entry.message.kind === "permission"
         ? { ...entry.message, answered: { allow: "allow" in answer && answer.allow, by } }

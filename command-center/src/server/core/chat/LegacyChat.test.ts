@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeMessenger } from "@pixie/command-center-relay/testing";
 import { describe, expect, it } from "vitest";
-import { legacySlack, openChatDb } from "./ChatDb.ts";
-import { cleanUpLegacySlack } from "./LegacySlack.ts";
+import { legacyChat, openChatDb } from "./ChatDb.ts";
+import { cleanUpLegacyChat } from "./LegacyChat.ts";
 
 /** chat.db as an earlier build left it, with two dashboards and two session channels. */
 const earlierDb = () => {
@@ -29,7 +29,7 @@ describe("the one-time clean-up of dashboards and session channels", () => {
   it("unpins and deletes each dashboard, archives each session channel, then drops their tables", async () => {
     const db = earlierDb();
     const messenger = new FakeMessenger();
-    await cleanUpLegacySlack({ db, messenger });
+    await cleanUpLegacyChat({ db, messenger });
     expect(messenger.calls.filter((c) => c.method === "unpin").map((c) => c.args[0])).toEqual([
       { channel: "C1", id: "1.1" },
     ]);
@@ -39,7 +39,7 @@ describe("the one-time clean-up of dashboards and session channels", () => {
     expect(tables(db)).not.toContain("session_channels");
     expect(tables(db)).not.toContain("archived_channels");
     // The next connect finds nothing to clean.
-    await cleanUpLegacySlack({ db, messenger });
+    await cleanUpLegacyChat({ db, messenger });
     expect(messenger.archived).toHaveLength(2);
   });
 
@@ -48,8 +48,8 @@ describe("the one-time clean-up of dashboards and session channels", () => {
     const messenger = new FakeMessenger();
     messenger.archiveChannel = () => Promise.reject(new Error("ratelimited"));
     const logged: string[] = [];
-    await cleanUpLegacySlack({ db, messenger, log: (m) => logged.push(m) });
-    expect(legacySlack(db).channels).toEqual(["G1", "G2"]);
+    await cleanUpLegacyChat({ db, messenger, log: (m) => logged.push(m) });
+    expect(legacyChat(db).channels).toEqual(["G1", "G2"]);
     expect(logged.join("\n")).toContain("ratelimited");
   });
 });

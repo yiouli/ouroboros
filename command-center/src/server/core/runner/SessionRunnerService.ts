@@ -118,7 +118,7 @@ export const findPluginDir = (from = dirname(fileURLToPath(import.meta.url))): s
   }
 };
 
-/** Runs every session the command center runs, for the web app and for Slack (design §13). */
+/** Runs every session the command center runs, for the web app and for the chat (design §13). */
 export class SessionRunnerService extends Context.Tag("SessionRunnerService")<
   SessionRunnerService,
   SessionRunner

@@ -3,6 +3,7 @@
 import { type ChildProcess, spawn as nodeSpawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { CHAT_TOKEN_VARS, CHAT_VAR_PREFIXES } from "@pixie/command-center-relay";
 
 /**
  * Variables a running Claude Code session sets for its children. When the service itself runs
@@ -35,19 +36,11 @@ const PARENT_SESSION_VARS = [
   "CC_MODE_ANSWERS",
 ];
 
-/** Slack tokens, under every name the launcher sets them; no session may read one (design §14). */
-export const SLACK_TOKEN_VARS = [
-  "SLACK_APP_TOKEN",
-  "SLACK_BOT_TOKEN",
-  "SLACK_CLI_XAPP",
-  "SLACK_CLI_XOXB",
-];
-
 const STDERR_TAIL_BYTES = 4096;
 const KILL_GRACE_MS = 5000;
 
 /**
- * The service's environment minus a parent Claude Code session's variables and the Slack tokens,
+ * The service's environment minus a parent Claude Code session's variables and the chat tokens,
  * with the claude.ai Artifact tools on. Under it lies the desktop session's environment, which a
  * session started in a terminal has and a service started at boot lacks (GH-1047): its display,
  * locale and the PATH folders the service's own PATH leaves out.
@@ -61,9 +54,10 @@ export const sessionEnv = (
   const out: NodeJS.ProcessEnv = { CLAUDE_CODE_ARTIFACT: "1", ...desktop, ...env };
   const path = [env["PATH"], desktop["PATH"]].flatMap((p) => p?.split(":") ?? []);
   if (path.length > 0) out["PATH"] = [...new Set(path)].join(":");
-  for (const key of [...PARENT_SESSION_VARS, ...SLACK_TOKEN_VARS]) delete out[key];
-  // Nothing of the service's Slack side reaches a session, token or not (design §14).
-  for (const key of Object.keys(out)) if (key.startsWith("SLACK_")) delete out[key];
+  for (const key of [...PARENT_SESSION_VARS, ...CHAT_TOKEN_VARS]) delete out[key];
+  // Nothing of the service's chat side reaches a session, token or not (design §14).
+  for (const key of Object.keys(out))
+    if (CHAT_VAR_PREFIXES.some((prefix) => key.startsWith(prefix))) delete out[key];
   return out;
 };
 

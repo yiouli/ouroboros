@@ -36,13 +36,28 @@ export function markdownToMrkdwn(md: string): string {
   return parts
     .map((part, i) => {
       if (i % 2 === 1) return part; // code
-      return escapeMrkdwn(part)
+      // A backslash-escaped character (escapeMarkdown) is kept out of the conversions, then shown as itself.
+      const escaped: string[] = [];
+      const held = part.replace(/\\([\\`*_~[\]<>|#])/g, (_m, c: string) => `\u0000${escaped.push(c) - 1}\u0000`);
+      return escapeMrkdwn(held)
         .replace(/^#{1,6}\s+(.+)$/gm, "*$1*")
         .replace(/\*\*(.+?)\*\*/g, "*$1*")
         .replace(/__(.+?)__/g, "*$1*")
         .replace(/~~(.+?)~~/g, "~$1~")
         .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, "<$2|$1>")
-        .replace(/^(\s*)[-*]\s+/gm, "$1• ");
+        .replace(/^(\s*)[-*]\s+/gm, "$1• ")
+        .replace(/^&gt;( |$)/gm, ">$1")
+        .replace(/\u0000(\d+)\u0000/g, (_m, n: string) => escapeMrkdwn(escaped[Number(n)] ?? ""));
     })
     .join("");
 }
+
+/** Whether message id (a Slack ts) `a` is later than `b`, compared as seconds and then the digits after the point. */
+export const compareTs = (a: string, b: string): number => {
+  const [as = "0", af = ""] = a.split(".");
+  const [bs = "0", bf = ""] = b.split(".");
+  return Number(as) - Number(bs) || Number(af.padEnd(6, "0")) - Number(bf.padEnd(6, "0"));
+};
+
+/** A time in milliseconds as a Slack ts. */
+export const tsOf = (ms: number): string => `${Math.floor(ms / 1000)}.${String((ms % 1000) * 1000).padStart(6, "0")}`;

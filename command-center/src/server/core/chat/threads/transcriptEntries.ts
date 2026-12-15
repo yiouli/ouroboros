@@ -45,7 +45,7 @@ const errorReply = (error: string | undefined, text: string, machine: string): s
 
 /**
  * Each entry with a uuid, read for the mirror: an assistant entry's text blocks (tool calls and
- * thinking skipped), a person's typed text. `machine` is the machine's name in Slack, which a
+ * thinking skipped), a person's typed text. `machine` is the machine's name in the chat, which a
  * failed sign-in's reply names.
  */
 export const toMirrorEntries = (
@@ -99,8 +99,8 @@ export const entriesAfter = (
 
 /**
  * How much of a transcript a chat thread reads at a time (GH-291). Reading a whole transcript
- * runs on the thread that also holds the Slack connection: an 85 MB one held it for seconds,
- * past Slack's 5-second ping, so Slack dropped and reconnected in a loop. A thread only ever
+ * runs on the thread that also holds the chat connection: an 85 MB one held it for seconds,
+ * past the chat's ping, so the chat dropped and reconnected in a loop. A thread only ever
  * needs the end of its session, so reads go backwards from the end and stop at the budget.
  */
 const CHUNK_BYTES = 256 * 1024;

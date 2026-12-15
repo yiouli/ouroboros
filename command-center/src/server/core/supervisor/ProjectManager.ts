@@ -13,7 +13,7 @@ export type ConversationMessage = {
   from: "owner" | "build";
   session: string;
   at: string | null;
-  /** The owner's words the supervisor passed on from Slack, not typed in the session. */
+  /** The owner's words the supervisor passed on from the chat, not typed in the session. */
   relayed: boolean;
   text: string;
 };

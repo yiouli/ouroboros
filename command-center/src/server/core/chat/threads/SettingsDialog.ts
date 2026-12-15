@@ -9,12 +9,12 @@ import type {
 
 /** The model aliases the dialog's menu offers (design §11.8). */
 const MODELS = ["opus", "sonnet", "haiku"];
-/** Runs every tool call with no check; Slack never sets it (design B.17). */
+/** Runs every tool call with no check; the chat never sets it (design B.17). */
 const BYPASS = "bypassPermissions";
 
 /**
  * The settings a status line shows (design §11.6): the runner's for a session no terminal holds,
- * which Slack may change; for one a terminal holds, the model and mode its transcript last
+ * which the chat may change; for one a terminal holds, the model and mode its transcript last
  * recorded, with no effort level, since nothing outside the terminal can read or change those.
  */
 export const statusSettings = (

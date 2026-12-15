@@ -1,6 +1,6 @@
 /**
  * @pixie/command-center-relay: the command center's settings, its setup commands and launcher, and
- * its chat side behind the Messenger interface, with Slack as the messenger (docs/command-center/design.yaml).
+ * its chat side behind the Messenger interface, with Slack and Discord as its messengers (docs/discord-chat/design.md).
  */
 export {
   resolveSecret,
@@ -20,10 +20,12 @@ export {
   type ProjectEntry,
   type ParsedSettings,
 } from "./config.js";
-export { resolveClaude, SLACK_TOKEN_VARS, type ClaudeCommand } from "./claude.js";
+export { resolveClaude, CHAT_TOKEN_VARS, CHAT_VAR_PREFIXES, type ClaudeCommand } from "./claude.js";
 export type { Logger } from "./log.js";
 export { LIVE, MessengerError } from "./messenger.js";
 export type {
+  Answerer,
+  ChatLogin,
   Messenger,
   MessengerHandlers,
   ChannelRef,
@@ -56,10 +58,7 @@ export type {
   Overview,
   OverviewRow,
 } from "./messenger.js";
-export { escapeMrkdwn, markdownToMrkdwn } from "./slack/format.js";
-export { SlackMessenger, renderMessage, type MessengerApi, type MessengerTransport } from "./slack/messenger.js";
-export { WebMessengerApi, SocketModeTransport } from "./slack/messenger-web.js";
+export { escapeMarkdown } from "./chat/markdown.js";
+export { chatConnectionOf, createMessenger, type ChatConnection, type MessengerOptions } from "./chat/start.js";
 export { setupProject, slug, type ProjectRequest, type ProjectAnswer } from "./setup/project.js";
 export { addRunnerPid, removeRunnerPid, killRunnerPids } from "./launch/runnerPids.js";
-export { AppSettingsLogin } from "./launch/appSettingsLogin.js";
-export { setupContext } from "./setup/context.js";

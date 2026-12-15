@@ -1,9 +1,10 @@
 /**
- * How the command center talks to a chat tool (docs/command-center/design.yaml §8). Slack is the one
- * implementation; another tool is added by implementing this interface, with nothing above it changing.
+ * How the command center talks to a chat tool (docs/discord-chat/design.md). Slack and Discord implement
+ * it; everything else in the command center works through it alone. Text is Markdown, and every id it
+ * hands out (messages, channels, people, clicks) is opaque: only the messenger that made one reads it.
  */
 export interface Messenger {
-  /** Connects, and says who the bot is: its user id and, when Slack gives one, its handle. */
+  /** Connects, and says who the bot is: its user id and, when the tool gives one, its handle. */
   start(handlers: MessengerHandlers): Promise<{ botUserId: string; botHandle?: string }>;
   stop(): Promise<void>;
   /** Archives a channel; one already archived, gone or left counts as archived. Only the clean-up of session channels uses it. */
@@ -15,7 +16,7 @@ export interface Messenger {
   update(at: MessageRef, message: ChatMessage): Promise<void>;
   /** Deletes a message the bot posted; one already gone, or in a channel the bot left, counts as deleted. */
   delete(at: MessageRef): Promise<void>;
-  /** A thread's messages, the root first, each with whether the bot posted it and its text, Slack's markup made plain. */
+  /** A thread's messages, the root first, each with whether the bot posted it and its text, the tool's markup made plain. */
   replies(thread: ThreadRef): Promise<{ at: MessageRef; byBot: boolean; text: string }[]>;
   /** Unpins a message; one no longer pinned, or in a channel the bot left, counts as unpinned. Only the clean-up of the dashboards the command center pinned uses it. */
   unpin(at: MessageRef): Promise<void>;
@@ -44,20 +45,32 @@ export interface Messenger {
   endLive(thread: ThreadRef): Promise<void>;
   /** The owner's direct-message channel with the bot, opened once and cached (supervisor design, "Messenger"). */
   ownerDm(): Promise<ChannelRef>;
-  /** Posts Slack mrkdwn, as written, in the owner's direct messages: at the top level, or in the thread whose root is `thread`. */
-  postDm(text: string, thread?: string, buttons?: DmButton[]): Promise<MessageRef>;
-  /** The status line under an assistant thread, such as "is checking GH-717…"; "" clears it. Without the scope it does nothing. */
+  /** Posts Markdown in the owner's direct messages: at the top level, or in the thread whose root is `thread`; `mention` is notified. */
+  postDm(text: string, thread?: string, buttons?: DmButton[], mention?: PersonRef): Promise<MessageRef>;
+  /** Shows that the bot is working in a thread, such as "is checking GH-717…"; "" clears it. A tool without such a line does what it can or nothing. */
   setThreadStatus(thread: ThreadRef, status: string): Promise<void>;
-  /** The owner's direct messages after `since` (a Slack ts), top level and replies under each of `roots`, oldest first. */
-  dmHistory(since: string, roots: string[]): Promise<IncomingMessage[]>;
+  /** The owner's direct messages sent after `since` (milliseconds since the epoch), top level and replies under each of `roots`, oldest first. A message sent at `since` may come again. */
+  dmHistory(since: number, roots: string[]): Promise<IncomingMessage[]>;
+  /** The chat tool's own sign-in on this machine, when the owner renews it from the chat; absent for a tool without one. */
+  login?: ChatLogin;
 }
 
-/** Whether message id (Slack ts) `a` is later than `b`, compared as seconds and then the digits after the point. */
-export const compareTs = (a: string, b: string): number => {
-  const [as = "0", af = ""] = a.split(".");
-  const [bs = "0", bf = ""] = b.split(".");
-  return Number(as) - Number(bs) || Number(af.padEnd(6, "0")) - Number(bf.padEnd(6, "0"));
-};
+/**
+ * A sign-in the chat tool needs on this machine beyond the bot's token (Slack: the Slack CLI's, which pushes the app's
+ * settings). The command center checks it at each connection, and the owner renews it through the supervisor.
+ */
+export interface ChatLogin {
+  /** Does what waits on the sign-in, and tells the owner once when the sign-in lapsed. */
+  check(): Promise<void>;
+  /** Whether a direct message in `thread` answers the sign-in's own question. */
+  takes(thread: string | undefined): boolean;
+  /** Takes the owner's answer to the sign-in's question. */
+  reply(text: string): Promise<void>;
+  /** Starts a new sign-in and returns what to tell the owner. */
+  ticket(): Promise<string>;
+  /** Finishes a sign-in with the code the owner was shown, and returns what to tell the owner. */
+  code(text: string): Promise<string>;
+}
 
 /**
  * A messenger's errors the command center acts on, whatever the chat tool: a message that is gone
@@ -96,7 +109,7 @@ export interface MessengerHandlers {
   onStatusAsked(e: { person: PersonRef }): StatusReply;
   /** Dive in on a build's status message, an overview row, a reply or a dialog: the owner wants the session's live conversation; `push` when the click came from a dialog. */
   onDiveClicked?(e: { person: PersonRef; sessionId: string; at: MessageRef; trigger: Trigger; push: boolean }): void;
-  /** The owner closed a live conversation's modal, or Slack no longer shows it. */
+  /** The owner closed a live conversation, or the chat no longer shows it. */
   onLiveClosed?(e: { sessionId: string; thread: ThreadRef }): void;
   /** Details on a build's status message: the owner wants the build's criteria, tasks and timeline. */
   onActivityClicked?(e: { person: PersonRef; workKey: string; trigger: Trigger }): void;
@@ -108,7 +121,6 @@ export interface MessengerHandlers {
 
 export type ChannelRef = { id: string };
 export type PersonRef = { id: string };
-/** In Slack, `id` is the message's ts. */
 export type MessageRef = { channel: string; id: string };
 /** A button under a direct message; a click reaches `onDmButtonClicked` with its `action` and `value` (GH-1017). With `dive`, it is Dive in: a click reaches `onDiveClicked` with `value` as the session. */
 export type DmButton = { action: string; label: string; value: string; style?: "primary" | "danger"; dive?: true };
@@ -130,7 +142,7 @@ export interface IncomingMessage {
 
 export type SessionStatus = "working" | "needs_approval" | "waiting_for_input" | "usage_limit" | "interrupted" | "idle";
 
-/** In Slack, the click's trigger_id; `inDialog` when the click came from a dialog, so a dialog it opens goes on top. */
+/** The click a dialog answers; `inDialog` when the click came from a dialog, so a dialog it opens goes on top. */
 export type Trigger = { id: string; inDialog?: true };
 /** What a typed `/ob-status` gets back: the overview, shown in a modal, or a note only the caller sees. */
 export type StatusReply = { overview: Overview } | { note: string };
@@ -138,7 +150,7 @@ export type StatusReply = { overview: Overview } | { note: string };
 /** A session's model, effort level and permission mode; null is the operator's default. */
 export type SessionSettings = { model: string | null; effort: string | null; permissionMode: string | null };
 
-/** `settings.editable`: false for a session a terminal holds, which Slack can't change. */
+/** `settings.editable`: false for a session a terminal holds, which the chat can't change. */
 export type StatusLine = {
   /** The last five say why a message for the session waits (CC-40). */
   status: SessionStatus | "disconnected" | "queued" | "restarting" | "renaming" | "taking_over" | "awaiting_takeover";
@@ -248,18 +260,21 @@ export interface Overview {
   more: number;
 }
 
+/** Who answered a request: a person in the chat, or someone in the web app. */
+export type Answerer = PersonRef | "web";
+
 export type ChatMessage =
   /** Markdown. */
   | { kind: "reply"; text: string }
-  /** Slack mrkdwn, posted as written: text already in Slack's markup, such as the supervisor's direct messages; `buttons` below it. */
-  | { kind: "mrkdwn"; text: string; buttons?: DmButton[] }
+  /** The supervisor's Markdown, with `buttons` below it and `mention` notified. */
+  | { kind: "markdown"; text: string; buttons?: DmButton[]; mention?: PersonRef }
   | { kind: "elsewhere"; text: string; from: ElsewhereFrom }
   /** The messages a conversation missed, in one post, after a count of the older ones left out (design §11.3). */
   | { kind: "catchUp"; omitted: number; messages: CatchUpMessage[] }
   /** `closed`: nobody can answer it any more, and why. */
-  | { kind: "permission"; requestId: string; tool: string; detail: string; answered?: { allow: boolean; by: string }; closed?: { reason: string } }
+  | { kind: "permission"; requestId: string; tool: string; detail: string; answered?: { allow: boolean; by: Answerer }; closed?: { reason: string } }
   /** `answered.clarify`: the owner picked Chat about this, which answers none of the questions. */
-  | { kind: "question"; requestId: string; questions: Question[]; answered?: { answers: Record<string, string>; by: string; clarify?: true }; closed?: { reason: string } }
+  | { kind: "question"; requestId: string; questions: Question[]; answered?: { answers: Record<string, string>; by: Answerer; clarify?: true }; closed?: { reason: string } }
   | { kind: "notice"; text: string }
   | { kind: "workCard"; card: WorkCard }
   /** The reply under a build's status message when its session stopped on blockers; `mention` is the person notified. `closed` replaces the buttons once the session works again. */

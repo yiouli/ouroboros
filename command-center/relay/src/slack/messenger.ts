@@ -1,5 +1,7 @@
 import type {
   ActionView,
+  Answerer,
+  ChatLogin,
   ActivityView,
   BlockerItem,
   DiveTarget,
@@ -27,8 +29,8 @@ import type {
   Trigger,
 } from "../messenger.js";
 import { STATUS_COMMAND } from "../launch/manifest.js";
-import { compareTs, LIVE, MessengerError } from "../messenger.js";
-import { escapeMrkdwn, markdownToMrkdwn, slackToPlain } from "./format.js";
+import { LIVE, MessengerError } from "../messenger.js";
+import { compareTs, escapeMrkdwn, markdownToMrkdwn, slackToPlain, tsOf } from "./format.js";
 
 /** Slack's errors for a message that is gone, and a channel the bot can't post in. */
 const GONE = new Set(["message_not_found", "cant_update_message", "not_found"]);
@@ -313,6 +315,9 @@ const ELSEWHERE_LABEL = { terminal: "Typed in the terminal", web: "Sent from the
 /** The same, inside a catch-up. */
 const CATCH_UP_FROM = { terminal: "From the terminal", web: "From the web app", supervisor: "Supervisor", you: "You" } as const;
 
+/** Who answered a request, as a mention or the web app. */
+const answerer = (by: Answerer): string => (by === "web" ? "the web app" : `<@${by.id}>`);
+
 /** The workspace address links use until Slack names the workspace at connect. */
 const SLACK_HOME = "https://slack.com/";
 
@@ -321,8 +326,9 @@ export function renderMessage(message: ChatMessage, workspace = SLACK_HOME): Ren
   switch (message.kind) {
     case "reply":
       return splitText(markdownToMrkdwn(message.text)).map((text) => ({ text }));
-    case "mrkdwn": {
-      const parts = splitText(message.text).map((text): Rendered => ({ text }));
+    case "markdown": {
+      const mention = message.mention === undefined ? "" : `<@${message.mention.id}> `;
+      const parts = splitText(`${mention}${markdownToMrkdwn(message.text)}`).map((text): Rendered => ({ text }));
       const buttons = message.buttons ?? [];
       if (buttons.length === 0) return parts;
       // The buttons go under the last part, which then needs its text as a block too.
@@ -473,7 +479,7 @@ function workCardMessage(card: WorkCard): Rendered {
   const blocks: unknown[] = [{ type: "section", text: { type: "mrkdwn", text: `${mark} *${word}*   ${workName(card)}` } }];
   if (card.actions.some((a) => a.item.answered === undefined)) blocks.push({ type: "section", text: { type: "mrkdwn", text: "*Waiting on you*" } });
   card.actions.slice(0, MAX_CARD_ACTIONS).forEach((a, i) => {
-    blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(`• ${a.title}`, MAX_TEXT) }, accessory: { type: "button", action_id: ACTION.action, text: { type: "plain_text", text: "Open" }, value: String(i) } });
+    blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(`• ${markdownToMrkdwn(a.title)}`, MAX_TEXT) }, accessory: { type: "button", action_id: ACTION.action, text: { type: "plain_text", text: "Open" }, value: String(i) } });
     if (a.item.answered !== undefined) blocks.push(answeredLine(a.item.answered));
   });
   const more = card.actions.length - MAX_CARD_ACTIONS;
@@ -507,11 +513,11 @@ export function renderAction(view: ActionView): unknown {
   const { kind, item } = view.action;
   const blocks: unknown[] = [
     { type: "context", elements: [{ type: "mrkdwn", text: escapeMrkdwn(truncate(view.name, 2000)) }] },
-    { type: "section", text: { type: "mrkdwn", text: truncate(item.actions, MAX_TEXT) } },
+    { type: "section", text: { type: "mrkdwn", text: truncate(markdownToMrkdwn(item.actions), MAX_TEXT) } },
   ];
-  if (item.why !== null) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: truncate(item.why, MAX_TEXT) }] });
+  if (item.why !== null) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: truncate(markdownToMrkdwn(item.why), MAX_TEXT) }] });
   if (item.question !== null) {
-    blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(item.question.text, MAX_TEXT) } });
+    blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(markdownToMrkdwn(item.question.text), MAX_TEXT) } });
     if (item.answered === undefined && item.question.options.length > 0) blocks.push(optionButtons(item.question.options));
   }
   if (item.answered !== undefined) blocks.push(answeredLine(item.answered));
@@ -579,9 +585,9 @@ function blockersMessage(message: Extract<ChatMessage, { kind: "blockers" }>): R
   // A blocker's actions are often a numbered list, so a lone blocker gets no number of its own.
   const several = message.blockers.length > 1;
   message.blockers.slice(0, MAX_BLOCKERS).forEach((b, i) => {
-    blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(several ? `*Blocker ${i + 1}*\n${b.actions}` : b.actions, MAX_TEXT) } });
-    if (b.why !== null) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: truncate(b.why, MAX_TEXT) }] });
-    if (b.question !== null) blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(b.question.text, MAX_TEXT) } });
+    blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(several ? `*Blocker ${i + 1}*\n${markdownToMrkdwn(b.actions)}` : markdownToMrkdwn(b.actions), MAX_TEXT) } });
+    if (b.why !== null) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: truncate(markdownToMrkdwn(b.why), MAX_TEXT) }] });
+    if (b.question !== null) blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(markdownToMrkdwn(b.question.text), MAX_TEXT) } });
     if (message.closed === undefined && b.answered !== undefined) blocks.push(answeredLine(b.answered));
     else if (message.closed === undefined && b.question !== null && b.question.options.length > 0)
       blocks.push(optionButtons(b.question.options));
@@ -677,7 +683,7 @@ function closedRequest(reason: string): Rendered {
 function permissionMessage(message: Extract<ChatMessage, { kind: "permission" }>): Rendered[] {
   const ask = `:raised_hand: *${escapeMrkdwn(message.tool)}* needs approval\n${truncate(escapeMrkdwn(message.detail), MAX_TEXT - 200)}`;
   const tail = message.answered
-    ? { type: "context", elements: [{ type: "mrkdwn", text: `${message.answered.allow ? ":white_check_mark: Allowed" : ":no_entry: Denied"} by ${message.answered.by}` }] }
+    ? { type: "context", elements: [{ type: "mrkdwn", text: `${message.answered.allow ? ":white_check_mark: Allowed" : ":no_entry: Denied"} by ${answerer(message.answered.by)}` }] }
     : {
         type: "actions",
         elements: [
@@ -695,7 +701,7 @@ function questionBlocks(message: Extract<ChatMessage, { kind: "question" }>): un
     const answered = message.answered?.answers[q.question];
     if (message.answered?.clarify === true) return;
     if (message.answered) {
-      blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `:white_check_mark: ${escapeMrkdwn(answered ?? "no answer")} (${message.answered.by})` }] });
+      blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `:white_check_mark: ${escapeMrkdwn(answered ?? "no answer")} (${answerer(message.answered.by)})` }] });
       return;
     }
     // The question's own text rides in each value, since the rendered text comes back escaped.
@@ -722,7 +728,7 @@ function questionBlocks(message: Extract<ChatMessage, { kind: "question" }>): un
     }
   });
   if (message.answered?.clarify === true) {
-    blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `:speech_balloon: Chat about this (${message.answered.by})` }] });
+    blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `:speech_balloon: Chat about this (${answerer(message.answered.by)})` }] });
   } else if (!message.answered) {
     // Claude Code's terminal offers Chat about this under every question too (GH-415).
     const chat = { type: "button", action_id: ACTION.clarify, text: { type: "plain_text", text: "Chat about this" }, value: message.requestId };
@@ -752,6 +758,7 @@ export class SlackMessenger implements Messenger {
   private readonly overviews = new Map<string, Overview>();
   /** The messages and dialogs whose clicked buttons wait for the supervisor, so a second click is dropped. */
   private readonly pending = new Set<string>();
+  login?: ChatLogin;
 
   constructor(api: MessengerApi, transport: MessengerTransport, options: SlackMessengerOptions = {}) {
     this.api = api;
@@ -1083,9 +1090,9 @@ export class SlackMessenger implements Messenger {
     return this.dm;
   }
 
-  async postDm(text: string, thread?: string, buttons?: DmButton[]): Promise<MessageRef> {
+  async postDm(text: string, thread?: string, buttons?: DmButton[], mention?: PersonRef): Promise<MessageRef> {
     const channel = (await this.ownerDm()).id;
-    const message: ChatMessage = { kind: "mrkdwn", text, ...(buttons === undefined ? {} : { buttons }) };
+    const message: ChatMessage = { kind: "markdown", text, ...(buttons === undefined ? {} : { buttons }), ...(mention === undefined ? {} : { mention }) };
     if (thread === undefined) return this.post({ channel }, message);
     try {
       return await this.post({ channel, root: thread }, message);
@@ -1116,8 +1123,9 @@ export class SlackMessenger implements Messenger {
     }
   }
 
-  async dmHistory(since: string, roots: string[]): Promise<IncomingMessage[]> {
+  async dmHistory(sinceMs: number, roots: string[]): Promise<IncomingMessage[]> {
     const channel = (await this.ownerDm()).id;
+    const since = tsOf(sinceMs);
     const oldest = Number(since);
     const found = new Map<string, IncomingMessage>();
     const take = (m: SlackMessage, thread: ConversationRef) => {

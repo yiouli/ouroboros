@@ -1,7 +1,10 @@
-import { compareTs, LIVE } from "./messenger.js";
+import { LIVE } from "./messenger.js";
 import type { ActionView, ActivityView, ChannelRef, ChatMessage, ConversationRef, DmButton, IncomingMessage, Messenger, MessengerHandlers, MessageRef, PersonRef, SettingsView, StatusLine, TakeOverOutcome, TakeOverWhere, ThreadRef, Trigger } from "./messenger.js";
 
 /** Fakes for the command center's tests (`@pixie/command-center-relay/testing`). */
+
+/** The order of the fake's message ids, which count up. */
+const byId = (a: { at: MessageRef }, b: { at: MessageRef }): number => Number(a.at.id) - Number(b.at.id);
 
 export const TEAM = "T1";
 export const BOT = "UBOT";
@@ -46,7 +49,7 @@ export class FakeMessenger implements Messenger {
     const inThread = (at: MessageRef, root: string | undefined) => at.channel === thread.channel && (at.id === thread.root || root === thread.root);
     const bot = this.posts.filter((p) => inThread(p.at, p.thread.root)).map((p) => ({ at: p.at, byBot: true, text: "text" in p.message ? p.message.text : `[${p.message.kind}]` }));
     const people = this.incoming.filter((m) => inThread(m.at, m.thread.root)).map((m) => ({ at: m.at, byBot: false, text: m.text }));
-    return [...bot, ...people].sort((a, b) => compareTs(a.at.id, b.at.id));
+    return [...bot, ...people].sort(byId);
   }
   /** Each live conversation opened, by its thread; a post to one lands in `posts` like any other. */
   lives: { thread: ThreadRef; live: { sessionId: string; name: string }; push: boolean }[] = [];
@@ -85,7 +88,7 @@ export class FakeMessenger implements Messenger {
   }
   async linkTo(at: ThreadRef | MessageRef) {
     this.record("linkTo", at);
-    return `https://slack.test/${at.channel}/${"root" in at ? at.root : at.id}`;
+    return `https://chat.test/${at.channel}/${"root" in at ? at.root : at.id}`;
   }
   async post(thread: ConversationRef, message: ChatMessage) {
     this.record("post", thread, message);
@@ -146,23 +149,23 @@ export class FakeMessenger implements Messenger {
     this.record("ownerDm");
     return { id: `D${this.dmOwner}` };
   }
-  async postDm(text: string, thread?: string, buttons?: DmButton[]) {
-    this.record("postDm", text, thread, ...(buttons === undefined ? [] : [buttons]));
+  async postDm(text: string, thread?: string, buttons?: DmButton[], mention?: PersonRef) {
+    this.record("postDm", text, thread, ...(buttons === undefined && mention === undefined ? [] : [buttons]), ...(mention === undefined ? [] : [mention]));
     const channel = `D${this.dmOwner}`;
-    return this.post(thread === undefined ? { channel } : { channel, root: thread }, { kind: "mrkdwn", text, ...(buttons === undefined ? {} : { buttons }) });
+    return this.post(thread === undefined ? { channel } : { channel, root: thread }, { kind: "markdown", text, ...(buttons === undefined ? {} : { buttons }), ...(mention === undefined ? {} : { mention }) });
   }
   async setThreadStatus(thread: ThreadRef, status: string) {
     this.record("setThreadStatus", thread, status);
     this.threadStatuses.push({ thread, status });
   }
-  async dmHistory(since: string, roots: string[]) {
+  async dmHistory(since: number, roots: string[]) {
     this.record("dmHistory", since, roots);
     if (this.dmHistoryError) throw this.dmHistoryError;
     const channel = `D${this.dmOwner}`;
-    const mine = this.incoming.filter((m) => m.thread.channel === channel && m.person.id === this.dmOwner && compareTs(m.at.id, since) > 0);
+    const mine = this.incoming.filter((m) => m.thread.channel === channel && m.person.id === this.dmOwner && m.sentAt >= since);
     // A thread's replies are read when its root is asked for, or is a top-level message read here.
     const threads = new Set([...roots, ...mine.filter((m) => m.thread.root === undefined).map((m) => m.at.id)]);
-    return mine.filter((m) => m.thread.root === undefined || threads.has(m.thread.root)).sort((a, b) => compareTs(a.at.id, b.at.id));
+    return mine.filter((m) => m.thread.root === undefined || threads.has(m.thread.root)).sort(byId);
   }
   /**
    * The owner's direct message, at the top level or under `root`, played to `onDirectMessage` unless `play` is false (as
