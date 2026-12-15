@@ -47,7 +47,7 @@
     {
       "id": "C16",
       "text": "Discord views only the owner sees: /ob-status, and the Settings and Details buttons each open a message only the clicking test user sees, with the overview, the session's settings menus, or the build's criteria and tasks; a change saved in Settings shows on the status line. Verified in the test browser, with a screenshot of each.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C17",
@@ -101,5 +101,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T11:56:35.819Z"
+  "updated_at": "2026-12-15T11:56:35.977Z"
 }
