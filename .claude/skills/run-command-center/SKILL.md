@@ -108,7 +108,7 @@ CLI login. Then it checks, in order:
 5. A later lapse gets a new message with a new ticket.
 6. None of the replies in the login's thread reached the supervisor.
 7. The test user asks for a new ticket in a new direct message. The supervisor posts one in that message's
-   thread with its `slack_login` tool, and the code from it signs in and pushes.
+   thread with its `chat_login` tool, and the code from it signs in and pushes.
 
 Screenshots: `slack-app-settings-thread-wrong-code`, `slack-app-settings-thread-ticket`,
 `slack-app-settings-thread`, `slack-app-settings-ask-supervisor`, `slack-app-settings-supervisor-ticket`,

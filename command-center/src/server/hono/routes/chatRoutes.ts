@@ -30,7 +30,7 @@ const sameToken = (a: string, b: string) =>
 /**
  * The chat side's local endpoints: `GET /status`, which `command-center setup verify` and `command-center doctor`
  * read, and `POST /projects`, which `setup project` calls (design §7.1). It sits outside the web app's password
- * check and takes the admin token the Slack side writes to the state folder at each start.
+ * check and takes the admin token the chat side writes to the state folder at each start.
  */
 export const chatRoutes = (
   deps: {
@@ -70,7 +70,7 @@ export const chatRoutes = (
               ok: false,
               error: "starting",
               detail:
-                "the service is running but its Slack side isn't connected yet: wait with `setup verify --wait 120`, then try again",
+                "the service is running but its chat side isn't connected yet: wait with `setup verify --wait 120`, then try again",
             },
             503,
           );

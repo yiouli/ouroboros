@@ -438,7 +438,7 @@ const reportsWorld = (
     now: () => clock.t,
   });
   const texts = () =>
-    messenger.posts.map((p) => (p.message.kind === "mrkdwn" ? p.message.text : p.message.kind));
+    messenger.posts.map((p) => (p.message.kind === "markdown" ? p.message.text : p.message.kind));
   return { messenger, inputs, clock, reports, texts };
 };
 

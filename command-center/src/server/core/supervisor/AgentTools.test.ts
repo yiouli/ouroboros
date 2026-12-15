@@ -158,7 +158,7 @@ const setup = (
       },
       busy: () => busy,
     },
-    slackLogin: {
+    chatLogin: {
       ticket: () =>
         Promise.resolve(
           "Send `/slackauthticket T2` in any Slack message box within about 10 minutes and confirm it, then reply with the code Slack shows you.",
@@ -198,7 +198,7 @@ const setup = (
   /** The direct messages posted, as text, thread root and buttons. */
   const dms = () =>
     messenger.posts.flatMap((p) =>
-      p.message.kind === "mrkdwn"
+      p.message.kind === "markdown"
         ? [{ text: p.message.text, thread: p.thread.root, buttons: p.message.buttons }]
         : [],
     );
@@ -217,7 +217,7 @@ describe("the supervisor agent's tools (GH-1099)", () => {
         "ask_choice",
         "check_updates",
         "update",
-        "slack_login",
+        "chat_login",
         "dive",
         "cancel_watch",
         "list_projects",
@@ -334,7 +334,9 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     ]);
     expect(text).toContain("new-session");
     expect(
-      dms().some((d) => d.thread === ROOT && d.text.startsWith("I started a build in *ouroboros*")),
+      dms().some(
+        (d) => d.thread === ROOT && d.text.startsWith("I started a build in **ouroboros**"),
+      ),
     ).toBe(true);
   });
 
@@ -351,7 +353,7 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     ]);
     expect(
       dms().some(
-        (d) => d.thread === ROOT && d.text.startsWith("I started a session in *ouroboros*"),
+        (d) => d.thread === ROOT && d.text.startsWith("I started a session in **ouroboros**"),
       ),
     ).toBe(true);
   });
@@ -453,11 +455,11 @@ describe("the supervisor agent's tools (GH-1099)", () => {
 });
 
 describe("the supervisor agent's update tools", () => {
-  it("slack_login posts a new ticket, then the outcome of the code, in the agent's thread (GH-88)", async () => {
+  it("chat_login posts a new ticket, then the outcome of the code, in the agent's thread (GH-88)", async () => {
     const { call, dms } = setup();
-    expect((await call("slack_login")).isError).toBe(false);
+    expect((await call("chat_login")).isError).toBe(false);
     expect(dms().at(-1)?.text).toContain("`/slackauthticket T2`");
-    expect((await call("slack_login", { code: "GOOD" })).text).toContain(
+    expect((await call("chat_login", { code: "GOOD" })).text).toContain(
       "Signed in. Pushed the app settings.",
     );
     expect(dms().at(-1)?.text).toBe("Signed in. Pushed the app settings.");

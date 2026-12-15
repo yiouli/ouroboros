@@ -40,7 +40,7 @@ export type SendOutcome = "sent" | "queued" | { held_elsewhere: HeldElsewhere };
 export type RunnerRequest =
   | { kind: "permission"; tool: string; input: unknown }
   | { kind: "question"; questions: Question[] };
-/** `clarify`: the owner picked Chat about this in Slack, which answers none of the questions. */
+/** `clarify`: the owner picked Chat about this in the chat, which answers none of the questions. */
 export type RunnerAnswer =
   | { allow: boolean }
   | { answers: Record<string, string> }
@@ -73,7 +73,7 @@ export type RunnerEvent =
   | { type: "message_taken"; sessionId: string; queued: boolean }
   /** A `rename` command's result: the process is idle again, and no turn ran (design §13.2). */
   | { type: "command_ended"; sessionId: string }
-  /** The session's settings changed: from the web app or Slack, or a mode the process reported. */
+  /** The session's settings changed: from the web app or the chat, or a mode the process reported. */
   | { type: "settings_changed"; sessionId: string; settings: SessionSettings }
   | {
       type: "exited";
@@ -121,7 +121,7 @@ export type RunningAgent = {
 
 /**
  * A session's mode and effort level when nothing names its own (GH-449): nobody watches each tool
- * call of a session started from Slack or the web app, so auto mode's classifier settles routine
+ * call of a session started from the chat or the web app, so auto mode's classifier settles routine
  * calls instead of an owner, and no machine has to be set up for it.
  */
 const NEW_SESSION_MODE = "auto";
@@ -172,7 +172,7 @@ export type SessionOptions = {
   converse?: ConverseOptions | undefined;
   permissionMode?: string | undefined;
   flags?: SessionFlags | undefined;
-  /** Added to the session's environment, after the Slack tokens are removed. */
+  /** Added to the session's environment, after the chat tokens are removed. */
   env?: Record<string, string> | undefined;
 };
 

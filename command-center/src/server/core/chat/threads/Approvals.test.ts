@@ -60,7 +60,7 @@ describe("Approvals", () => {
     ).toBe(true);
     expect(answer).toHaveBeenCalledWith("R1", { allow: true });
     for (const copy of messenger.posts.filter((p) => p.message.kind === "permission")) {
-      expect(copy.message).toMatchObject({ answered: { allow: true, by: `<@${OWNER.id}>` } });
+      expect(copy.message).toMatchObject({ answered: { allow: true, by: OWNER } });
     }
     // The second owner's click comes too late: nothing more is answered.
     expect(
@@ -87,7 +87,7 @@ describe("Approvals", () => {
     expect(
       messenger.posts
         .filter((p) => p.message.kind === "question")
-        .every((p) => p.message.kind === "question" && p.message.answered?.by === "the web app"),
+        .every((p) => p.message.kind === "question" && p.message.answered?.by === "web"),
     ).toBe(true);
 
     await approvals.requested({
@@ -130,7 +130,7 @@ describe("Approvals", () => {
     expect(copies).toHaveLength(2);
     for (const copy of copies)
       expect(copy.message).toMatchObject({
-        answered: { answers: {}, by: `<@${OWNER.id}>`, clarify: true },
+        answered: { answers: {}, by: OWNER, clarify: true },
       });
   });
 

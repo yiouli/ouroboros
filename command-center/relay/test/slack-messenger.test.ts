@@ -378,7 +378,7 @@ describe("what people do in Slack", () => {
       kind: "question",
       requestId: "Q4",
       questions: [{ question: "Which database?", header: "Database", options: [{ label: "Postgres", description: "" }], multiSelect: false }],
-      answered: { answers: {}, by: `<@${ALICE}>`, clarify: true },
+      answered: { answers: {}, by: { id: ALICE }, clarify: true },
     });
     const text = JSON.stringify(answered?.blocks);
     expect(text).toContain("Chat about this");
@@ -687,17 +687,17 @@ describe("the owner's direct messages with the assistant experience (GH-717)", (
     await expect(messenger.postDm("top level")).rejects.not.toBeInstanceOf(MessengerError);
   });
 
-  it("posts the supervisor's Slack mrkdwn as is, so its links stay links, and splits long text under Slack's limit", async () => {
+  it("posts the supervisor's Markdown as Slack mrkdwn, a mention first, and splits long text under Slack's limit", async () => {
     const { api, messenger } = await setup();
-    await messenger.postDm("<https://x|y> Access to grant: *read* & write");
-    expect(api.posted[0]?.text).toBe("<https://x|y> Access to grant: *read* & write");
-    const line = "• <https://example.slack.com/archives/C1|GH-717 · Supervisor>: building increment 5";
+    await messenger.postDm("[y](https://x) Access to grant: **read** & write, for \\*not\\_bold\\*\n> quoted", undefined, undefined, { id: ALICE });
+    expect(api.posted[0]?.text).toBe(`<@${ALICE}> <https://x|y> Access to grant: *read* &amp; write, for *not_bold*\n> quoted`);
+    const line = "• [GH-717 · Supervisor](https://example.slack.com/archives/C1): building increment 5";
     const long = Array.from({ length: 200 }, () => line).join("\n");
     await messenger.postDm(long, "5.0");
     const parts = api.posted.slice(1).map((p) => p.text);
     expect(parts.length).toBeGreaterThan(1);
     for (const part of parts) expect(part.length).toBeLessThanOrEqual(MAX_TEXT);
-    expect(parts.join("\n")).toBe(long);
+    expect(parts.join("\n")).toBe(long.replaceAll("[GH-717 · Supervisor](https://example.slack.com/archives/C1)", "<https://example.slack.com/archives/C1|GH-717 · Supervisor>"));
   });
 
   it("sets a thread's status, and clears it", async () => {
@@ -743,7 +743,7 @@ describe("the owner's direct messages with the assistant experience (GH-717)", (
       // A report sent days ago: the root is older than `since`, the reply is new.
       "100.000000": [{ ts: "100.000000", user: BOT, botId: "B1", text: "old report" }, { ts: "150.000000", user: ALICE, text: "too old" }, { ts: "260.000000", user: ALICE, text: "reply to an old report", threadTs: "100.000000" }, { ts: "270.000000", user: BOT, botId: "B1", text: "bot reply" }],
     };
-    const got = await messenger.dmHistory("200.000000", ["100.000000", "300.000002"]);
+    const got = await messenger.dmHistory(200_000, ["100.000000", "300.000002"]);
     expect(got.map((m) => [m.text, m.thread, m.at])).toEqual([
       ["older top", { channel: `D${ALICE}` }, { channel: `D${ALICE}`, id: "200.000001" }],
       ["reply to an old report", { channel: `D${ALICE}`, root: "100.000000" }, { channel: `D${ALICE}`, id: "260.000000" }],
@@ -767,7 +767,7 @@ describe("the owner's direct messages with the assistant experience (GH-717)", (
       "110.000000": [{ ts: "250.000000", user: ALICE, text: "late reply", threadTs: "110.000000" }],
       "90.000000": [{ ts: "260.000000", user: ALICE, text: "under a root history missed", threadTs: "90.000000" }],
     };
-    const got = await messenger.dmHistory("200.000000", ["120.000000", "110.000000", "105.000000", "90.000000"]);
+    const got = await messenger.dmHistory(200_000, ["120.000000", "110.000000", "105.000000", "90.000000"]);
     expect(api.calls.filter((c) => c.startsWith("replies")).sort()).toEqual(["replies 110.000000", "replies 300.000000", "replies 90.000000"]);
     expect(got.map((m) => m.text)).toEqual(["late reply", "under a root history missed", "new top", "in the new thread"]);
   });
@@ -1079,7 +1079,7 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
   });
 
   it("renders a direct message's Dive in button as the dive action, with the session as its value", () => {
-    const [only] = renderMessage({ kind: "mrkdwn", text: "Started", buttons: [{ action: "dive", label: "Dive in", value: "s1", dive: true }] });
+    const [only] = renderMessage({ kind: "markdown", text: "Started", buttons: [{ action: "dive", label: "Dive in", value: "s1", dive: true }] });
     expect((only?.blocks as any[])[1].elements[0]).toMatchObject({ action_id: "cc_dive", value: "s1" });
   });
 
@@ -1219,8 +1219,8 @@ describe("a live conversation in a modal (GH-1111)", () => {
     const actions = api.viewUpdates.at(-1)!.view.blocks.find((b: any) => b.type === "actions");
     await transport.send("interactive", { type: "block_actions", user: { id: ALICE }, view: { id: "V1", callback_id: "cc_live", private_metadata: "s1" }, actions: [{ action_id: ACTION.allow, value: "R1", block_id: actions.block_id }] });
     expect(seen.answers).toEqual([{ requestId: "R1", answer: { allow: true }, at: `${LIVE} ${at.id}` }]);
-    await messenger.update(at, { kind: "permission", requestId: "R1", tool: "Bash", detail: "ls", answered: { allow: true, by: "Alice" } });
-    expect(shown(api)).toContain("Allowed by Alice");
+    await messenger.update(at, { kind: "permission", requestId: "R1", tool: "Bash", detail: "ls", answered: { allow: true, by: "web" } });
+    expect(shown(api)).toContain("Allowed by the web app");
   });
 
   it("answers a question picked in the modal", async () => {

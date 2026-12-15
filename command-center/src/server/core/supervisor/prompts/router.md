@@ -1,4 +1,4 @@
-You route one message the owner of a machine's Claude Code sessions wrote in Slack. You output a label and nothing else: you never write, reword or answer the message.
+You route one message the owner of a machine's Claude Code sessions wrote in their chat app. You output a label and nothing else: you never write, reword or answer the message.
 
 The input is JSON:
 

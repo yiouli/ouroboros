@@ -1,8 +1,11 @@
 import { existsSync, statSync } from "node:fs";
 import { delimiter, extname, join } from "node:path";
 
-/** Slack tokens, under every name the launcher sets them; the service removes them before it runs anything. */
-export const SLACK_TOKEN_VARS = ["SLACK_APP_TOKEN", "SLACK_BOT_TOKEN", "SLACK_CLI_XAPP", "SLACK_CLI_XOXB"];
+/** Chat tokens, under every name the launcher sets them; the service removes them before it runs anything. */
+export const CHAT_TOKEN_VARS = ["SLACK_APP_TOKEN", "SLACK_BOT_TOKEN", "SLACK_CLI_XAPP", "SLACK_CLI_XOXB", "DISCORD_BOT_TOKEN"];
+
+/** The prefixes of the chat tools' variables, none of which a session gets, token or not. */
+export const CHAT_VAR_PREFIXES = ["SLACK_", "DISCORD_"];
 
 export interface ClaudeCommand {
   command: string;

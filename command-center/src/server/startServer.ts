@@ -58,7 +58,7 @@ import { platformLayer } from "./lib/effect/layers.ts";
 import { serverLoggerLayer, withServerLogLevel } from "./logging.ts";
 import { setupTerminalWebSocket } from "./terminal/terminalWebSocket.ts";
 
-/** `chat` is what the chat side starts from; without it the web app serves without Slack. */
+/** `chat` is what the chat side starts from; without it the web app serves without the chat. */
 export const startServer = async (options: CliOptions, chat?: ChatLaunch) => {
   const runWithLogger = <A, E>(effect: Effect.Effect<A, E, never>) =>
     Effect.runPromise(

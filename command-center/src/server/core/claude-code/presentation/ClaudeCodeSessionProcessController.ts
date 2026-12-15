@@ -27,7 +27,7 @@ const LayerImpl = Effect.gen(function* () {
         sessionId: p.sessionId,
         status: p.type === "paused" ? "paused" : "running",
       }));
-      // Every session the runner runs shows, also one started from Slack (design §13.2).
+      // Every session the runner runs shows, also one started from the chat (design §13.2).
       const listed = new Set(own.map((p) => p.sessionId));
       const others: PublicSessionProcess[] = [];
       for (const p of runner.list()) {
@@ -109,8 +109,8 @@ const LayerImpl = Effect.gen(function* () {
       const { projectId, input, baseSessionId, sessionProcessId, ccOptions } = options;
 
       if (sessionProcessId.startsWith(RUNNER_PREFIX)) {
-        // A session the runner runs for Slack: the message is its next turn, and the settings it
-        // names change the running process as Slack's do (design §13.4).
+        // A session the runner runs for the chat: the message is its next turn, and the settings it
+        // names change the running process as the chat's do (design §13.4).
         const sessionId = sessionProcessId.slice(RUNNER_PREFIX.length);
         yield* Effect.tryPromise(() =>
           runner.send(sessionId, toUserContent(input), "web", {

@@ -7,18 +7,13 @@ import { join } from "node:path";
 import {
   type ActionView,
   type ActivityView,
-  AppSettingsLogin,
+  createMessenger,
   type Logger,
-  markdownToMrkdwn,
   type MessageRef,
   type Messenger,
   type MessengerHandlers,
   type Overview,
-  SlackMessenger,
-  SocketModeTransport,
-  setupContext,
   statePaths,
-  WebMessengerApi,
 } from "@pixie/command-center-relay";
 import { Context, Effect, Layer, Runtime } from "effect";
 import { isSignedOutMessage, signedOutReply } from "../../../lib/signed-out/signedOut.ts";
@@ -63,7 +58,7 @@ import {
   Turns,
 } from "./ChatDb.ts";
 import type { ChatLaunch } from "./chatLaunch.ts";
-import { cleanUpLegacySlack } from "./LegacySlack.ts";
+import { cleanUpLegacyChat } from "./LegacyChat.ts";
 import {
   backgroundChanged,
   usageLimitChanged,
@@ -134,7 +129,7 @@ const assistantText = (m: Record<string, unknown>): string => {
     .join("");
 };
 
-/** A project set up for Slack on this machine. */
+/** A project set up for the chat on this machine. */
 type PublishedProject = { id: string; dir: string; name: string };
 
 const toPublished = (projects: readonly ProjectSetting[]): PublishedProject[] =>
@@ -166,14 +161,14 @@ const effectLogger = (runtime: Runtime.Runtime<never>): Logger => {
   return logger;
 };
 
-/** Whether the chat side is connected to Slack, and as which bot: `GET /api/chat/status`. */
+/** Whether the chat side is connected, and as which bot: `GET /api/chat/status`. */
 export type ChatStatus =
   | { connected: false }
   | { connected: true; botUserId: string; botHandle?: string };
 
 /**
  * The service's chat side (design §12): the messenger, the dives and the owner's direct messages. It
- * holds the Slack tokens and starts whenever the settings and tokens load.
+ * holds the chat tokens and starts whenever the settings and tokens load.
  */
 const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = {}) =>
   Effect.gen(function* () {
@@ -221,36 +216,25 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
         if (launch === undefined || messenger !== undefined) {
           if (launch === undefined)
             yield* Effect.logInfo(
-              "[ChatBridge] no Slack settings or tokens: serving the web app without Slack",
+              "[ChatBridge] no chat settings or tokens: serving the web app without the chat",
             );
           return;
         }
-        const { app, bot } = launch.tokens;
         latestSettings = yield* settingsFile.load();
         const machine = launch.machine;
         messenger =
           deps.messenger ??
-          new SlackMessenger(
-            new WebMessengerApi(bot),
-            new SocketModeTransport(app, effectLogger(runtime)),
-            {
-              // The command center has one owner; their direct messages go to the supervisor.
-              ...(launch.owners[0] === undefined ? {} : { owner: launch.owners[0] }),
-              log: (msg) => Runtime.runFork(runtime)(Effect.logWarning(`[ChatBridge] ${msg}`)),
-            },
-          );
+          createMessenger(launch.chat, {
+            stateDir: launch.stateDir,
+            machine,
+            // The command center has one owner; their direct messages go to the supervisor.
+            ...(launch.owners[0] === undefined ? {} : { owner: launch.owners[0] }),
+            logger: effectLogger(runtime),
+          });
         // `setup project` authenticates to this service with it (design §7.1).
         writeAdminToken(launch.stateDir);
-        // App settings the launcher couldn't push wait on the Slack CLI's login, which the owner renews from the DMs.
-        const dm = messenger;
-        const appSettings = new AppSettingsLogin({
-          ctx: setupContext({ stateDir: launch.stateDir }),
-          teamId: launch.slack.teamId,
-          appName: launch.slack.appName,
-          machine,
-          post: async (text, thread) => (await dm.postDm(text, thread)).id,
-          log: (msg) => Runtime.runFork(runtime)(Effect.logInfo(msg)),
-        });
+        // The chat tool's own sign-in on this machine, when it has one, which the owner renews from the direct messages.
+        const chatLogin = messenger.login;
         const chatDb = openChatDb(statePaths(launch.stateDir).chatDb);
         const threads = new Threads(chatDb);
         // A session's conversation is its dive, a thread in the owner's direct messages, which the
@@ -421,7 +405,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           answerChanged: async (_key: WorkKey): Promise<void> => {},
         };
         handlers = {
-          // Read at once from the supervisor's database: Slack opens a modal only within 3 seconds.
+          // Read at once from the supervisor's database: a chat tool takes the answer to a click only within seconds.
           statusAsked: (e) => {
             if (!launch.owners.includes(e.person.id))
               return { note: "Only the owner of this command center can use `/ob-status`." };
@@ -430,7 +414,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
               ? { note: "The overview isn't ready yet. Try again in a minute." }
               : { overview };
           },
-          // Read at once from the supervisor's database: Slack opens a dialog only within 3 seconds of the click.
+          // Read at once from the supervisor's database: a chat tool takes the answer to a click only within seconds.
           activityClicked: (e) => {
             const view = launch.owners.includes(e.person.id) ? summaries.activity(e.workKey) : null;
             if (view !== null)
@@ -461,11 +445,11 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             void router.takeOverAnswered(e).catch(report("answering a take-over question")),
           // The owner's message in a dive goes to its session; every other direct message to the supervisor.
           directMessage: (m) => {
-            // The code Slack gave for the Slack CLI's login, replied in the thread that asked for it.
-            if (appSettings.takes(m.thread.root)) {
+            // The owner's answer to the chat tool's sign-in, replied in the thread that asked for it.
+            if (chatLogin?.takes(m.thread.root) === true) {
               // Handled here, so the supervisor's catch-up after a reconnect doesn't answer it too.
-              supervisorDb.markHandled(m.at.id, m.thread.root ?? null, Date.now());
-              void appSettings.reply(m.text).catch(report("finishing the Slack CLI's login"));
+              supervisorDb.markHandled(m.at.id, m.thread.root ?? null, Date.now(), m.sentAt);
+              void chatLogin.reply(m.text).catch(report("finishing the chat tool's sign-in"));
               return;
             }
             const dive = dives.of(m.thread);
@@ -522,7 +506,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             lastEntry.get(sessionId)?.filePath ?? (await chatSession(sessionId))?.filePath;
           return file === undefined ? [] : readTranscriptTail(file, "").entries;
         };
-        // main.ts has already removed the Slack tokens from the environment.
+        // main.ts has already removed the chat tokens from the environment.
         // oxlint-disable-next-line node/no-process-env -- the ob child process's environment
         const obEnv = process.env;
         const supervisorLog = {
@@ -548,7 +532,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
         const signIn = new SignIn({
           db: supervisorDb,
           machine,
-          postDm: (text) => dmMessenger.postDm(markdownToMrkdwn(text)),
+          postDm: (text) => dmMessenger.postDm(text),
           // A process started while signed out may keep failing, so the session starts afresh.
           resend: async (sessionId, text, stopTurn) => {
             if (!stopTurn && runner.state(sessionId)?.phase === "turn") return;
@@ -655,7 +639,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           },
           // Where an owner's message goes: a build's session or the supervisor agent (owner-replies design).
           route: (input) => ai.route(input),
-          // The owner's words from Slack outside a dive: its dive shows them as the owner's.
+          // The owner's words from the chat outside a dive: its dive shows them as the owner's.
           recordDelivery: (sessionId, text) =>
             conversations.recordDelivery(sessionId, text, Date.now(), "owner"),
           // Abandon under Session can't be got going: the ob the supervisor runs drops the build.
@@ -690,7 +674,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           const supervisorOb = () => obCommand(loadSupervisorSettings(launch.stateDir).settings);
           const reports = new Reports({
             messenger,
-            // Each reply under a build's root mentions the owner, so Slack notifies them (GH-961).
+            // Each reply under a build's root mentions the owner, so the chat notifies them (GH-961).
             owner: () => launch.owners[0] ?? null,
             db: supervisorDb,
             writer: ai,
@@ -728,7 +712,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
                 env: obEnv,
                 busy: () => runner.turnsOpen(),
               }),
-              slackLogin: appSettings,
+              ...(chatLogin === undefined ? {} : { chatLogin }),
             },
           };
           // The project manager records the builds' decisions with a headless Claude Code call in
@@ -797,7 +781,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             reports: {
               // A build that stopped on a request gets its card right under its blockers reply.
               handle: (events, snapshot, notices) => {
-                // Each project's work list in the web app reads the new snapshot, without waiting for Slack.
+                // Each project's work list in the web app reads the new snapshot, without waiting for the chat.
                 void run(
                   Effect.forEach(latestSettings, (p) =>
                     eventBus.emit("sessionListChanged", { projectId: configuredProjectId(p.dir) }),
@@ -857,10 +841,7 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
                 // A turn that failed on the sign-in says what the owner's direct message says (SV-R80).
                 const signedOut = isSignedOutMessage(m);
                 const text = assistantText(m);
-                lastText.set(
-                  event.sessionId,
-                  signedOut ? markdownToMrkdwn(signedOutReply(machine, text)) : text,
-                );
+                lastText.set(event.sessionId, signedOut ? signedOutReply(machine, text) : text);
                 if (signedOut)
                   void signIn
                     .failed(event.sessionId, runner.state(event.sessionId)?.startedAt)
@@ -950,9 +931,9 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
               drainOnce();
               // The owner's direct messages sent while the service was away get their answer.
               void ownerThreads?.reconnected().catch(report("catching up direct messages"));
-              void appSettings.check().catch(report("pushing the app settings"));
+              void chatLogin?.check().catch(report("checking the chat tool's sign-in"));
               // The dashboards and session channels an earlier build left go, once (quiet-slack design).
-              void cleanUpLegacySlack({
+              void cleanUpLegacyChat({
                 db: chatDb,
                 messenger: connecting,
                 log: (message) => report("cleaning up")(message),
@@ -988,13 +969,13 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           }),
         ).pipe(
           Effect.tap((who) => {
-            // Slack reports the connection before `start` resolves with the bot's id.
+            // The chat reports the connection before `start` resolves with the bot's id.
             me = who;
             chatStatus = { connected: true, ...who };
-            return Effect.logInfo("[ChatBridge] connected to Slack");
+            return Effect.logInfo("[ChatBridge] connected to the chat");
           }),
           Effect.catchAll((error) =>
-            Effect.logError(`[ChatBridge] Slack did not start: ${String(error.error)}`),
+            Effect.logError(`[ChatBridge] the chat did not start: ${String(error.error)}`),
           ),
         );
         // A messenger that reports no connection event (the fake) has started once start resolves.

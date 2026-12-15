@@ -317,7 +317,7 @@ const LayerImpl = Effect.gen(function* () {
 
   const abortTask = (sessionProcessId: string): Effect.Effect<void, Error> =>
     Effect.gen(function* () {
-      // A session the runner runs for Slack, as the web app's list shows it (design §13.2).
+      // A session the runner runs for the chat, as the web app's list shows it (design §13.2).
       if (sessionProcessId.startsWith("runner:")) {
         runner.stop(sessionProcessId.slice("runner:".length));
         return;

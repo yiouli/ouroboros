@@ -5,8 +5,7 @@ import {
   type CardAction,
   type ChatMessage,
   type DiveTarget,
-  escapeMrkdwn,
-  markdownToMrkdwn,
+  escapeMarkdown,
   type Messenger,
   MessengerError,
   type Overview,
@@ -77,7 +76,7 @@ export type ReportsDeps = {
   now?: () => number;
   /** The `ob` the supervisor runs, named in the notice that work records can't be read. */
   obCommand?: () => string;
-  /** The owner's Slack id, mentioned in each reply under a root so Slack notifies them; null for none. */
+  /** The owner's id in the chat, mentioned in each reply under a root so the chat notifies them; null for none. */
   owner?: () => string | null;
   /** This machine's name, where the owner resumes a session the supervisor couldn't get going. */
   machine?: string;
@@ -90,7 +89,7 @@ export type ReportsDeps = {
 
 /** The most of a blocker's first line an action's title on the status message takes. */
 const ACTION_TITLE_CHARS = 150;
-/** The most rows the overview shows; Slack caps a message's blocks. */
+/** The most rows the overview shows; a chat tool caps a message's size. */
 const OVERVIEW_ROWS = 20;
 
 /** The stages a build's progress counts; its tasks stand for building once it has them (status-card design). */
@@ -239,7 +238,7 @@ const sentSpecSchema = z.object({
   cause: z.string().optional(),
 });
 type SentSpec = z.infer<typeof sentSpecSchema>;
-/** A message the writer already wrote that Slack refused, kept so a retry only posts it again. */
+/** A message the writer already wrote that the chat refused, kept so a retry only posts it again. */
 /** `thread`: the build's root it replies under, absent at the top level. */
 const writtenRowSchema = z.object({
   text: z.string(),
@@ -309,10 +308,10 @@ export const workOf = (piece: Piece, session?: SessionFacts): WriterWork => {
 
 /** A nudge that reached no session, told to the owner as stuck work with what gets it going (SV-R54). */
 export const checkFailedText = (work: WriterWork): string => {
-  // Direct messages are posted as Slack mrkdwn, so the name is escaped. What it should do, never
+  // Direct messages are posted as Markdown, so the name is escaped. What it should do, never
   // why the nudge failed, which is the supervisor's own business (SV-R54).
-  const name = escapeMrkdwn(work.ticket === null ? work.title : `${work.ticket} · ${work.title}`);
-  return `*${name}* looks stuck, and the supervisor's nudge didn't reach it. Dive in from its status message and send "continue" to get it going.`;
+  const name = escapeMarkdown(work.ticket === null ? work.title : `${work.ticket} · ${work.title}`);
+  return `**${name}** looks stuck, and the supervisor's nudge didn't reach it. Dive in from its status message and send "continue" to get it going.`;
 };
 
 const textOf = (out: WriterOutput | null): string | null =>
@@ -428,7 +427,7 @@ const activityOf = (
  * What the supervisor tells the owner (quiet-slack design): each build's status message at the top
  * level, edited in place as the build moves, and one reply under it each time the build stops on
  * blockers; what else the build does is kept for its Activity dialog, and milestones for the
- * morning summary. A blocker is kept in `sent` with no Slack message, for the summary and the rules.
+ * morning summary. A blocker is kept in `sent` with no chat message, for the summary and the rules.
  */
 export class Reports {
   private readonly deps: ReportsDeps;
@@ -920,7 +919,7 @@ export class Reports {
 
   /**
    * After each snapshot, edits every build's status message whose card changed. A root of a build
-   * that ended before status messages came is left as it was; a root Slack says is gone is
+   * that ended before status messages came is left as it was; a root the chat says is gone is
    * forgotten, and a build in progress gets a new one.
    */
   private async refreshCards(all: Map<WorkKey, Piece>, now: number): Promise<void> {
@@ -947,7 +946,7 @@ export class Reports {
           continue;
         }
         db.forgetRoot(row.ts);
-        this.deps.log(`[Supervisor] a build's root is gone in Slack; posting a new one`);
+        this.deps.log(`[Supervisor] a build's root is gone in the chat; posting a new one`);
         if (inProgress(w)) await this.threadOf(row.work_key, all, now);
       }
     }
@@ -955,7 +954,7 @@ export class Reports {
 
   /**
    * The root a message about `key` replies under: undefined for a session no work record lists,
-   * whose messages go at the top level. A build without a root gets it posted first; null when Slack
+   * whose messages go at the top level. A build without a root gets it posted first; null when the chat
    * refuses it, so the message waits.
    */
   private async threadOf(
@@ -1030,15 +1029,15 @@ export class Reports {
         const first = (b.question?.text ?? b.needs).split("\n").find((l) => l.trim() !== "") ?? "";
         push(
           "need",
-          markdownToMrkdwn(first.trim().slice(0, ACTION_TITLE_CHARS)),
+          first.trim().slice(0, ACTION_TITLE_CHARS),
           {
-            actions: markdownToMrkdwn(b.needs),
-            why: b.why === undefined ? null : markdownToMrkdwn(b.why),
+            actions: b.needs,
+            why: b.why ?? null,
             question:
               b.question === undefined
                 ? null
                 : {
-                    text: markdownToMrkdwn(b.question.text),
+                    text: b.question.text,
                     // The value names the blocker, so a click finds it among the reply's others.
                     options: (answer === null ? b.question.options : []).map((label, i) => ({
                       action: `answer_${i}`,
@@ -1054,7 +1053,7 @@ export class Reports {
           b.opened_at,
         );
       } else if (stop.kind === "request") {
-        const name = escapeMrkdwn(stop.session.title);
+        const name = escapeMarkdown(stop.session.title);
         const limited = stop.session.status === "usage_limit";
         push(
           "request",
@@ -1083,10 +1082,7 @@ export class Reports {
               resume === null
                 ? `${BLOCKER_ASKS.cannot_resume}.`
                 : `${BLOCKER_ASKS.cannot_resume}. To resume it yourself, run \`${resume}\`${folder === null ? "" : ` in \`${folder}\``} on ${machine}.`,
-            why:
-              last === null
-                ? null
-                : `Its last message: ${markdownToMrkdwn(last.slice(0, LAST_MESSAGE_CHARS))}`,
+            why: last === null ? null : `Its last message: ${last.slice(0, LAST_MESSAGE_CHARS)}`,
             question: {
               text: "Resume it, or abandon the build?",
               options: [
@@ -1103,7 +1099,7 @@ export class Reports {
 
   /**
    * A build stopped on blockers: one reply under its status message mentions the owner and lists
-   * everything that stops it. When Slack refuses it, no stop is recorded, so the next snapshot
+   * everything that stops it. When the chat refuses it, no stop is recorded, so the next snapshot
    * raises it again.
    */
   private async halt(key: WorkKey, at: number, all: Map<WorkKey, Piece>, now: number) {
@@ -1170,7 +1166,7 @@ export class Reports {
   }
 
   /**
-   * Posts what was written and records it in `sent`, removing its outbox rows. When Slack refuses
+   * Posts what was written and records it in `sent`, removing its outbox rows. When the chat refuses
    * it, the rows become one written message, so the next try posts it without the writer.
    */
   private async deliver(
@@ -1214,7 +1210,7 @@ export class Reports {
     }
   }
 
-  /** Messages written earlier that Slack refused, posted as written; an earlier release's action is dropped. */
+  /** Messages written earlier that the chat refused, posted as written; an earlier release's action is dropped. */
   private async sendWritten(all: Map<WorkKey, Piece>, now: number): Promise<void> {
     const { db } = this.deps;
     for (const row of db.outbox("written_sdlc")) {
@@ -1265,7 +1261,13 @@ export class Reports {
   private post(text: string, thread?: string): Promise<{ channel: string; id: string } | null> {
     const owner = thread === undefined ? null : (this.deps.owner?.() ?? null);
     return this.posting(
-      () => this.deps.messenger.postDm(owner === null ? text : `<@${owner}> ${text}`, thread),
+      () =>
+        this.deps.messenger.postDm(
+          text,
+          thread,
+          undefined,
+          owner === null ? undefined : { id: owner },
+        ),
       thread,
     );
   }
@@ -1295,7 +1297,7 @@ export class Reports {
       if (thread !== undefined && error instanceof MessengerError && error.kind === "gone") {
         this.deps.db.forgetRoot(thread);
         this.deps.log(
-          `[Supervisor] a build's root is gone in Slack; the next message posts a new one`,
+          `[Supervisor] a build's root is gone in the chat; the next message posts a new one`,
         );
         return null;
       }

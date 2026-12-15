@@ -103,7 +103,7 @@ const setup = (
     ...(owner === undefined ? {} : { owner: () => owner }),
   });
   const texts = () =>
-    messenger.posts.map((p) => (p.message.kind === "mrkdwn" ? p.message.text : p.message.kind));
+    messenger.posts.map((p) => (p.message.kind === "markdown" ? p.message.text : p.message.kind));
   return { messenger, db, clock, inputs, reports, texts };
 };
 
@@ -653,7 +653,7 @@ describe("a reply only when the build stops on blockers (quiet-slack design)", (
         },
         {
           actions: `${BLOCKER_ASKS.cannot_resume}. To resume it yourself, run \`claude --resume s1\` in \`/work/app\` on this machine.`,
-          why: "Its last message: I *stopped* at the deploy.",
+          why: "Its last message: I **stopped** at the deploy.",
           question: {
             text: "Resume it, or abandon the build?",
             options: [
@@ -777,7 +777,7 @@ describe("a reply only when the build stops on blockers (quiet-slack design)", (
 });
 
 describe("a check the runner couldn't deliver", () => {
-  it("says in Slack mrkdwn that the work looks stuck and to send continue from a dive, never why the nudge failed (SV-R54)", () => {
+  it("says in Markdown that the work looks stuck and to send continue from a dive, never why the nudge failed (SV-R54)", () => {
     const text = checkFailedText({
       ticket: "GH-717",
       title: "Carts & totals",
@@ -789,7 +789,7 @@ describe("a check the runner couldn't deliver", () => {
       pullRequests: [],
     });
     expect(text).toBe(
-      `*GH-717 · Carts &amp; totals* looks stuck, and the supervisor's nudge didn't reach it. Dive in from its status message and send "continue" to get it going.`,
+      `**GH-717 · Carts & totals** looks stuck, and the supervisor's nudge didn't reach it. Dive in from its status message and send "continue" to get it going.`,
     );
   });
 });
