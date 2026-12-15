@@ -32,7 +32,7 @@
     {
       "id": "C13",
       "text": "Discord build status messages and blockers: a build with an open blocker question (options Staging and A copy of production) gets its status message in that channel; Open on its blocker shows the question in a message only the test user sees, and picking Staging leads to a reply in the status message's thread that says \"Delivered to the session\". Verified in the test browser, screenshots before and after the click.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C14",
@@ -101,5 +101,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T11:56:35.498Z"
+  "updated_at": "2026-12-15T11:56:35.594Z"
 }
