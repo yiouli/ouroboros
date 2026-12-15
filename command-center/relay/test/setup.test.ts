@@ -572,6 +572,23 @@ describe("a Discord command center's setup", () => {
     expect(existsSync(join(w.stateDir, "slack-app"))).toBe(false);
   });
 
+  it("has doctor name a refused bot token, and a bot missing from the server", async () => {
+    const w = world();
+    w.setStdin(`${DISCORD_TOKEN}\n`);
+    await w.run("tokens", "--discord");
+    await w.run("init", "--discord", "--owner", owner, "--guild", DISCORD_GUILD, "--port", "1");
+    const bot = async () => ((await w.run("doctor")).checks as { name: string; ok: boolean; detail: string }[]).find((c) => c.name === "discord_bot");
+    expect(await bot()).toMatchObject({ ok: true, detail: "@ob-test-bot is in ob-test" });
+    const settings = readFileSync(w.ctx.configPath, "utf8");
+    writeFileSync(w.ctx.configPath, settings.replace(DISCORD_GUILD, "999999999999999999"));
+    expect((await bot())?.detail).toContain("is not in server 999999999999999999");
+    writeFileSync(w.ctx.configPath, settings);
+    // setup init loaded the good token into this process, as the service would; the env file's is the one under test.
+    delete process.env.DISCORD_BOT_TOKEN;
+    writeFileSync(join(w.stateDir, "env"), `DISCORD_BOT_TOKEN=${DISCORD_TOKEN.replace("a", "b")}\n`, { mode: 0o600 });
+    expect(await bot()).toMatchObject({ ok: false, detail: expect.stringContaining("Discord rejected the bot token") });
+  });
+
   it("refuses a Slack id as a Discord owner, and Discord without a server", async () => {
     const w = world();
     expect(await w.run("init", "--discord", "--owner", "U123", "--guild", DISCORD_GUILD)).toMatchObject({ ok: false, error: "invalid_input" });

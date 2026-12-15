@@ -2,7 +2,7 @@ import { appSettingsApplied, readSettingsWait } from "../launch/launchMode.js";
 import { manifestText } from "../launch/manifest.js";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { loadSettings, type Settings } from "../config.js";
+import { loadSettings, readEnvFile, statePaths, type DiscordSettings, type Settings } from "../config.js";
 import { autoUpdateCheck } from "./autoUpdate.js";
 import { readAppId } from "../launch/app-project.js";
 import { readLaunchFailure } from "../launch/launchFailure.js";
@@ -28,6 +28,30 @@ const ERROR_LINE = /\b(error|failed|invalid|denied|not_authed|revoked|expired|re
  * the cause on the machine: the settings, the service, the Slack CLI's login, failed launches, the Slack side,
  * the web app, the app record and the launcher's log.
  */
+/** Whether Discord takes the bot's token, and the bot is in the command center's server. */
+async function discordBotCheck(ctx: SetupContext, discord: DiscordSettings): Promise<DoctorCheck> {
+  const name = "discord_bot";
+  const key = discord.bot_token.startsWith("env:") ? discord.bot_token.slice(4) : undefined;
+  let token: string | undefined;
+  try {
+    // The service reads the env file the same way: a variable already set wins.
+    token = key === undefined ? discord.bot_token : (process.env[key] ?? readEnvFile(statePaths(ctx.stateDir).envFile)[key]);
+  } catch (err) {
+    return { name, ok: false, detail: err instanceof Error ? err.message : String(err) };
+  }
+  if (!token) return { name, ok: false, detail: "no bot token: run `command-center setup tokens --discord`" };
+  let who: Awaited<ReturnType<SetupContext["discordBotTest"]>>;
+  try {
+    who = await ctx.discordBotTest(token, discord.guild_id);
+  } catch {
+    return { name, ok: false, detail: "Discord rejected the bot token: reset it on the Bot page and run `command-center setup tokens --discord`" };
+  }
+  if (who.guild_name === null) {
+    return { name, ok: false, detail: `@${who.user} is not in server ${discord.guild_id}: add it with the OAuth2 URL Generator (scopes bot and applications.commands)` };
+  }
+  return { name, ok: true, detail: `@${who.user} is in ${who.guild_name}` };
+}
+
 export async function doctor(ctx: SetupContext) {
   const checks: DoctorCheck[] = [];
   let cfg: Settings | undefined;
@@ -94,6 +118,7 @@ export async function doctor(ctx: SetupContext) {
       detail: `${failure.attempts} launches failed since ${new Date(failure.since).toISOString()}, the last at ${new Date(failure.last_at).toISOString()}: ${failure.detail}`,
     });
   }
+  if (cfg?.discord) checks.push(await discordBotCheck(ctx, cfg.discord));
   const chat = cfg?.discord ? "Discord" : "Slack";
   checks.push({
     name: chat.toLowerCase(),
