@@ -1,8 +1,9 @@
 // Drives the test copy's Discord side as the test Discord user, from the test browser's saved sign-in: in the copy's
 // private channel it types /ob-status and opens the blocked build's status from its menu; on the build's status
-// message it clicks Open 1 and Staging, waits for the message to say "Answered: “Staging”", opens Details, then Dive
-// in, writes to the session in the private thread and waits for its reply, and saves an effort of high in Settings.
-// Saves a screenshot of each step and exits 0 only when every step passed. drive-discord.sh wrote the blocked build.
+// message it clicks Open 1 and Staging, and waits for the action view to say the pick went to the session. From the
+// status message's copy it opens Details, then Dive in, writes to the session in the private thread and waits for
+// its reply, and saves an effort of high in Settings. Saves a screenshot of each step and exits 0 only when every
+// step passed. drive-discord.sh wrote the blocked build, and checks the status message and the session afterwards.
 // Usage: node .claude/skills/run-command-center/discord.mjs <server id> <channel id> <saved sign-in file> <chrome|chromium> <out dir> <question>
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
@@ -64,25 +65,35 @@ try {
   await expectShown(staging, "action", "discord Open 1: no action view with Staging within 30 s");
   await shot("action");
   await staging.click();
-  await expectShown(card.getByText("Answered: “Staging”"), "answered", "discord: the status message doesn't say \"Answered: “Staging”\" within 90 s", 90_000);
+  // Passing the pick on resumes the session, which can take a few minutes; drive-discord.sh then reads the status message.
+  const picked = page.locator("li", { hasText: "Only you can see this" }).getByText("You picked Staging.").last();
+  await expectShown(picked, "answered", "discord: the action view doesn't say \"You picked Staging.\" within 180 s", 180_000);
   await shot("answered");
-  console.log("discord blocker: Open 1 and Staging answered the blocker, and the status message says so");
+  console.log("discord blocker: Open 1 and Staging passed the pick on to the session");
+  // The channel's status message may have scrolled out of the page's list, so its copy from /ob-status, whose
+  // buttons act on it, opens Details and Dive in.
+  const status = page.locator("li", { hasText: "Only you can see this" }).filter({ has: page.getByRole("button", { name: "Details" }) }).last();
 
   // The answer redraws the status message, so a click right after it may land on the message being replaced: one more
   // click follows when the first opens nothing.
   const details = page.getByText("Completion criteria").last();
-  await card.getByRole("button", { name: "Details" }).click();
-  if (!(await details.waitFor({ timeout: 15_000 }).then(() => true, () => false))) await card.getByRole("button", { name: "Details" }).click();
+  await status.getByRole("button", { name: "Details" }).click();
+  if (!(await details.waitFor({ timeout: 15_000 }).then(() => true, () => false))) await status.getByRole("button", { name: "Details" }).click();
   await expectShown(details, "details", "discord Details: no criteria and activity within 30 s");
   await shot("details");
   console.log("discord Details: shows the build's criteria, tasks and activity");
 
   // Dive in: a private thread with the session.
-  await card.getByRole("button", { name: "Dive in" }).click();
-  const link = page.locator("li", { hasText: "Live conversation" }).last().getByRole("link").first();
+  await status.getByRole("button", { name: "Dive in" }).click();
+  const link = page.locator("li", { hasText: "Live conversation" }).last().locator(".channelMention");
   await expectShown(link, "dive", "discord Dive in: no link to a live conversation within 60 s", 60_000);
-  await link.click();
-  await expectShown(page.getByText("Recap of the session so far").first(), "dive-thread", "discord Dive in: the thread shows no recap within 30 s");
+  // The client opens a new private thread's link only once Discord told it the thread is there, so clicks repeat.
+  const recap = page.getByText("Recap of the session so far").first();
+  for (let n = 0; n < 6 && !(await recap.isVisible()); n++) {
+    await link.click();
+    await recap.waitFor({ timeout: 5_000 }).catch(() => {});
+  }
+  await expectShown(recap, "dive-thread", "discord Dive in: the thread shows no recap within 30 s");
   await shot("dive-thread");
   const said = "Reply with the single word PONG and nothing else.";
   const threadBox = page.getByRole("textbox", { name: /^Message/ }).last();

@@ -90,6 +90,9 @@ for _ in $(seq 1 90); do [ "$(posted)" = 1 ] && break; sleep 2; done
 echo "the build's status message is in cc-e2e"
 
 node .claude/skills/run-command-center/discord.mjs "$GUILD" "$CHANNEL" "$STATE" "$CHANNEL_KIND" "$SHOTS" "$Q" || fail "the Discord step failed (above)"
+answered() { cc sh -c 'curl -s -H "Authorization: Bot $DISCORD_BOT_TOKEN" "https://discord.com/api/v10/channels/$1/messages?limit=50" | jq -r --arg q "$2" "[.[] | select(.content | contains(\$q)) | select(.content | contains(\"Answered: “Staging”\"))] | length"' _ "$CHANNEL" "$Q" 2>/dev/null | tail -1; }
+[ "$(answered)" = 1 ] || fail "the build's status message in cc-e2e doesn't say \"Answered: “Staging”\""
+echo "the build's status message in cc-e2e says: Answered: “Staging”"
 # The pick reached the build's session as the owner's own words.
 said=$(cc sh -c 'cat /tmp/ccv/home/.claude/projects/*/"$1".jsonl | jq -r "select(.type==\"user\" and .isMeta != true) | .message.content | if type==\"string\" then . else ([.[] | select(.type==\"text\") | .text] | join(\" \")) end | select(. != \"\")"' _ "$SESSION" 2>/dev/null | grep -x -m1 "Staging" || true)
 [ "$said" = Staging ] || fail "the build's session never got exactly \"Staging\""
