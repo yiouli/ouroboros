@@ -84,7 +84,7 @@
     {
       "id": "T5",
       "title": "T-E Discord setup and test copy: `setup init`, `verify` and `doctor` for Discord, env/cc-discord and the Discord steps of the run-command-center driver. Done when the setup criterion passes and the driver's Discord steps pass.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T6",
@@ -101,5 +101,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T11:56:37.194Z"
+  "updated_at": "2026-12-15T11:56:37.608Z"
 }
