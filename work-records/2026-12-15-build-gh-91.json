@@ -1,0 +1,20 @@
+{
+  "id": "2026-12-15-build-gh-91",
+  "machine": "magicbox",
+  "sessions": [
+    "4fa1c822-3d1f-40b6-8251-10f37e001337"
+  ],
+  "ticket": "GH-91",
+  "stage": "understanding",
+  "requirements": "",
+  "designs": [],
+  "criteria": [],
+  "tasks": [],
+  "prs": [],
+  "blockers": [],
+  "issued": {
+    "criteria": 0,
+    "tasks": 0
+  },
+  "updated_at": "2026-12-15T09:15:58.157Z"
+}
