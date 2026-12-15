@@ -22,7 +22,7 @@
     {
       "id": "C11",
       "text": "Slack works as before: check-command-center passes, and the run-command-center driver passes on the branch against the test Slack app (the bot answers \"How is the work going?\" in the test user's direct messages with the work overview, and a blocker's Open then Staging says \"Delivered to the session\"), with its screenshots attached to the PR.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C12",
@@ -100,5 +100,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T10:32:13.643Z"
+  "updated_at": "2026-12-15T10:32:13.745Z"
 }
