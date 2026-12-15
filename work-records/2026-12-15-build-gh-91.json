@@ -60,12 +60,43 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T-A Neutral interface: the `markdown` message kind with a mention field, opaque message ids (no compareTs, tsOf or ts sorting in the core), Slack legacy clean-up moved into the Slack messenger, shared chat helpers in relay/src/chat/, the supervisor and its writer and agent prompts writing Markdown, one chat-token list, and one startMessenger function. Done when check-command-center passes, the writer eval shows Markdown, the core grep shows no Slack formats, and the run-command-center driver passes on Slack.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T-B Discord settings and launch: the `discord:` settings block, the kept bot token, chatLaunch and startMessenger picking Discord, the launcher starting the command center directly for Discord. Done when unit tests for the settings and launch pass and a copy started with Discord settings logs a connected Discord bot.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T-C Discord messenger core: connection, the owner's private channel, posting, editing, deleting, threads, replies, reactions, the status line, direct-message history, buttons for requests, questions, take-over and the supervisor's options, build status messages, the blockers reply and the overview. Done when its unit tests pass and the owner-channel, status message and blocker criteria pass in the test copy.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "T-D Discord views: /ob-status, Settings, Details and the action view as messages only the owner sees, the action reply pop-up, and Dive in as a private thread. Done when the Dive in, requests and owner-only views criteria pass in the test copy.",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "T-E Discord setup and test copy: `setup init`, `verify` and `doctor` for Discord, env/cc-discord and the Discord steps of the run-command-center driver. Done when the setup criterion passes and the driver's Discord steps pass.",
+      "state": "pending"
+    },
+    {
+      "id": "T6",
+      "title": "T-F /ob:hello offers Discord: the project-wide menu offers Slack or Discord, and the command center step runs the Discord setup. Done when the run-ob check of the /ob:hello criterion passes.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 18,
-    "tasks": 0
+    "tasks": 6
   },
-  "updated_at": "2026-12-15T09:20:33.952Z"
+  "updated_at": "2026-12-15T09:20:38.152Z"
 }
