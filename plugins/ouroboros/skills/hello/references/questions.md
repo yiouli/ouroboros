@@ -100,15 +100,27 @@ question: So I can run <unit> with its real <what it reaches>, I need <NAME> sto
 ```template project-wide
 header: Project-wide
 multiSelect: true
-question: To work alongside you, I need the tools your team shares: your GitHub issues, where you share documents, and Slack. Which should I set up?
+question: To work alongside you, I need the tools your team shares: your GitHub issues, where you share documents, and your chat app. Which should I set up?
 - Work tracking: Read, create and update this repo's GitHub issues with your GitHub sign-in.
 - Document sharing: Read your docs, and share my designs and reports for your review.
 - Slack: Talk to ob through Slack direct messages with its bot.
+- Discord: Talk to ob in a private channel of your Discord server, with its bot.
+```
+
+A machine's command center uses one chat app. When the engineer picks both Slack and Discord, ask the
+`chat app` question next, in the same prompt:
+
+```template chat-app
+header: Chat app
+question: The command center on this machine talks in one chat app. Which one?
+- Slack: Direct messages with its bot in your Slack workspace.
+- Discord: A private channel in your Discord server.
 ```
 
 Work tracking is left out when the repo's remote is not on GitHub. With Node.js below 24 on this machine,
 Slack's description is "Talk to ob through Slack messages. Needs Node.js 24, which you install with one
-step." After the pick, that step is `! nvm install 24`, as the sign-in step below.
+step.", and Discord's says the same with Discord. After the pick, that step is `! nvm install 24`, as the
+sign-in step below.
 
 The documents question follows its pick in the same prompt.
 

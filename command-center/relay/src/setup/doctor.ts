@@ -54,7 +54,7 @@ export async function doctor(ctx: SetupContext) {
     if (!cli) checks.push({ name: "slack_cli_login", ok: false, detail: "the Slack CLI is not installed" });
     else {
       const teams = await authorizedTeams(ctx, cli);
-      const listed = cfg ? teams.some((t) => t.team_id === cfg!.slack.team_id) : teams.length > 0;
+      const listed = cfg?.slack ? teams.some((t) => t.team_id === cfg!.slack!.team_id) : teams.length > 0;
       const expired = failure?.cause === "slack_login";
       // Nothing renews the login between launches, so a lapsed one counts only while something waits for it (GH-481).
       const waiting = readSettingsWait(stateDir) !== null;
@@ -72,7 +72,7 @@ export async function doctor(ctx: SetupContext) {
     }
   }
 
-  if (!manual && cfg) {
+  if (!manual && cfg?.slack) {
     const applied = appSettingsApplied(stateDir, manifestText(cfg.slack.app_name));
     checks.push({
       name: "app_settings",
@@ -94,10 +94,11 @@ export async function doctor(ctx: SetupContext) {
       detail: `${failure.attempts} launches failed since ${new Date(failure.since).toISOString()}, the last at ${new Date(failure.last_at).toISOString()}: ${failure.detail}`,
     });
   }
+  const chat = cfg?.discord ? "Discord" : "Slack";
   checks.push({
-    name: "slack",
+    name: chat.toLowerCase(),
     ok: !!status?.connected,
-    detail: status ? (status.connected ? `connected as @${status.bot_handle ?? "the bot"} (${status.bot_user_id ?? "?"})` : "running, not connected to Slack yet") : "not answering",
+    detail: status ? (status.connected ? `connected as @${status.bot_handle ?? "the bot"} (${status.bot_user_id ?? "?"})` : `running, not connected to ${chat} yet`) : "not answering",
   });
 
   const viewerUrl = cfg ? viewerUrlOf(ctx.configPath) : undefined;
@@ -107,7 +108,7 @@ export async function doctor(ctx: SetupContext) {
   }
 
   const log = join(stateDir, "launcher.log");
-  if (!manual && cfg) {
+  if (!manual && cfg?.slack) {
     const launched = existsSync(log) && statSync(log).size > 0;
     const app = readAppId(stateDir, cfg.slack.team_id);
     checks.push({

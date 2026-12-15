@@ -9,7 +9,7 @@ import { parse, stringify } from "yaml";
 import { appsFile } from "../src/launch/app-project.js";
 import { manifestHash } from "../src/launch/keptTokens.js";
 import { manifestText } from "../src/launch/manifest.js";
-import { loadSettings } from "../src/config.js";
+import { loadSettings, slackSettings } from "../src/config.js";
 import type { Exec, SetupContext } from "../src/setup/context.js";
 import { setupContext } from "../src/setup/context.js";
 import { check } from "../src/setup/check.js";
@@ -18,6 +18,9 @@ import { interactiveSetup } from "../src/setup/interactive.js";
 import { parseAuthList, parseTicket, SLACK_FINGERPRINT } from "../src/setup/slack-cli.js";
 
 const TEAM = "T0BD52C90DA";
+/** A made-up Discord bot token, in Discord's form, and the test server the fake bot is in. */
+const DISCORD_TOKEN = `${"a".repeat(24)}.Gx1abc.${"c".repeat(27)}`;
+const DISCORD_GUILD = "158231233618051903";
 const ME = "U0BCY14LLS1";
 const AUTH_LIST = `\ngopixieaiworkspace (Team ID: ${TEAM})\nUser ID: ${ME}\nLast Updated: 2026-10-14 20:49:31 -07:00\nAuthorization Level: Workspace\n`;
 
@@ -102,6 +105,10 @@ function world(o: { slackCli?: boolean; loggedIn?: boolean; claudeLoggedIn?: boo
     },
     appTokenTest: async (app) => {
       if (app !== "xapp-good") throw Object.assign(new Error("invalid_auth"), { data: { error: "invalid_auth" } });
+    },
+    discordBotTest: async (bot, guild) => {
+      if (bot !== DISCORD_TOKEN) throw new Error("401: Unauthorized");
+      return { user_id: "900", user: "ob-test-bot", guild_name: guild === DISCORD_GUILD ? "ob-test" : null };
     },
     viewerMain,
     sleep: async () => {},
@@ -535,6 +542,43 @@ describe("command-center setup tokens (manual setup)", () => {
   });
 });
 
+describe("a Discord command center's setup", () => {
+  const owner = "158231012607604327";
+  afterEach(() => {
+    delete process.env.DISCORD_BOT_TOKEN;
+  });
+
+  it("checks the bot's token with Discord and writes it to the env file, printing it nowhere", async () => {
+    const w = world();
+    w.setStdin(`${DISCORD_TOKEN}\n`);
+    const r = await w.run("tokens", "--discord");
+    expect(r).toMatchObject({ ok: true, bot_user_id: "900", bot_handle: "ob-test-bot" });
+    expect(JSON.stringify(r)).not.toContain(DISCORD_TOKEN);
+    expect(readFileSync(join(w.stateDir, "env"), "utf8")).toBe(`DISCORD_BOT_TOKEN=${DISCORD_TOKEN}\n`);
+    w.setStdin(`${DISCORD_TOKEN.replace("a", "b")}\n`);
+    expect(await w.run("tokens", "--discord")).toMatchObject({ ok: false, error: "not_authorized" });
+  });
+
+  it("writes Discord settings with no Slack app, once the bot is in the server", async () => {
+    const w = world();
+    w.setStdin(`${DISCORD_TOKEN}\n`);
+    await w.run("tokens", "--discord");
+    expect(await w.run("init", "--discord", "--owner", owner, "--guild", "999999999999999999", "--port", "1")).toMatchObject({ ok: false, error: "not_authorized" });
+    const r = await w.run("init", "--discord", "--owner", owner, "--guild", DISCORD_GUILD, "--machine", "Desk", "--port", "1");
+    expect(r).toMatchObject({ ok: true, guild_id: DISCORD_GUILD, app_project: null });
+    const { config } = loadSettings(w.ctx.configPath);
+    expect(config.discord).toEqual({ bot_token: "env:DISCORD_BOT_TOKEN", guild_id: DISCORD_GUILD, channel_name: "cc-desk" });
+    expect(config.owners).toEqual([owner]);
+    expect(existsSync(join(w.stateDir, "slack-app"))).toBe(false);
+  });
+
+  it("refuses a Slack id as a Discord owner, and Discord without a server", async () => {
+    const w = world();
+    expect(await w.run("init", "--discord", "--owner", "U123", "--guild", DISCORD_GUILD)).toMatchObject({ ok: false, error: "invalid_input" });
+    expect(await w.run("init", "--discord", "--owner", owner)).toMatchObject({ ok: false, error: "invalid_input" });
+  });
+});
+
 describe("command-center doctor", () => {
   it("warns, without failing the config, until a project is set up", async () => {
     const w = world({ loggedIn: true });
@@ -627,7 +671,7 @@ describe("command-center doctor", () => {
     const first = Object.fromEntries(((await w.run("doctor")).checks as { name: string; ok: boolean }[]).map((c) => [c.name, c]));
     expect(first.app_settings).toMatchObject({ ok: true });
     // The name the get-manifest hook renders, defaults included.
-    const appName = loadSettings(w.ctx.configPath).config.slack.app_name;
+    const appName = slackSettings(loadSettings(w.ctx.configPath).config).app_name;
     writeFileSync(join(w.stateDir, "manifest.sha256"), `${manifestHash(manifestText(appName))}\n`);
     const second = Object.fromEntries(((await w.run("doctor")).checks as { name: string; ok: boolean }[]).map((c) => [c.name, c]));
     expect(second.app_settings).toMatchObject({ ok: true });

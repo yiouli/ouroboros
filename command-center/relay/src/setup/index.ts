@@ -23,10 +23,12 @@ export const SETUP_USAGE = `usage: command-center setup [<step>] [--json] [--sta
   login --ticket <t> --challenge <code>
                             finish the login with the code Slack showed
   init --owner <U…> [--machine <name>] [--port <n>] [--name <app name>] [--team <T…>] [--manual] [--force]
+  init --discord --owner <user id> --guild <server id> [--channel <name>] [--machine <name>] [--port <n>] [--force]
                             write the machine's settings (no projects) and the Slack app project
   service install|remove    run the command center as a user service (systemd or launchd)
   verify [--wait <seconds>] wait until the command center is connected to Slack
   tokens                    manual setup only: read both tokens from standard input into the env file
+  tokens --discord          read the Discord bot's token from standard input into the env file
   slug [--dir <path>]       the folder's slug, and its project when it is one already
   project --dir <path> [--remove]
                             make the folder a project, or remove it, through the running service
@@ -97,7 +99,8 @@ export async function runSetup(argv: string[], deps: { ctx?: (stateDir?: string)
         }
         case "init": {
           // --viewer and --viewer-port are the earlier flags: the command center always runs, on --port.
-          const f = parseFlags(args, { values: [...COMMON, "name", "team", "machine", "port", "viewer-port"], multi: ["owner"], bools: ["manual", "force", "viewer"] });
+          const f = parseFlags(args, { values: [...COMMON, "name", "team", "machine", "port", "viewer-port", "guild", "channel"], multi: ["owner"], bools: ["manual", "force", "viewer", "discord"] });
+          if (f.bools.has("discord") && f.values.guild === undefined) throw new SetupFailure("invalid_input", "--discord needs --guild <server id>");
           const port = f.values.port ?? f.values["viewer-port"];
           return init(makeCtx(f.values["state-dir"]), {
             owners: f.multi.owner ?? [],
@@ -107,6 +110,7 @@ export async function runSetup(argv: string[], deps: { ctx?: (stateDir?: string)
             team: f.values.team,
             manual: f.bools.has("manual"),
             force: f.bools.has("force"),
+            ...(f.bools.has("discord") && f.values.guild !== undefined ? { discord: { guild: f.values.guild, ...(f.values.channel === undefined ? {} : { channel: f.values.channel }) } } : {}),
           });
         }
         case "service": {
@@ -123,8 +127,8 @@ export async function runSetup(argv: string[], deps: { ctx?: (stateDir?: string)
           return verify(makeCtx(f.values["state-dir"]), { wait });
         }
         case "tokens": {
-          const f = parseFlags(args, { values: COMMON });
-          return tokens(makeCtx(f.values["state-dir"]), (deps.stdin ?? (() => readFileSync(0, "utf8")))());
+          const f = parseFlags(args, { values: COMMON, bools: ["discord"] });
+          return tokens(makeCtx(f.values["state-dir"]), (deps.stdin ?? (() => readFileSync(0, "utf8")))(), f.bools.has("discord") ? "discord" : "slack");
         }
         case "slug": {
           const f = parseFlags(args, { values: [...COMMON, "dir"] });

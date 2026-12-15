@@ -31,6 +31,33 @@ import type {
 import { STATUS_COMMAND } from "../launch/manifest.js";
 import { LIVE, MessengerError } from "../messenger.js";
 import { compareTs, escapeMrkdwn, markdownToMrkdwn, slackToPlain, tsOf } from "./format.js";
+import {
+  answeredWords,
+  CATCH_UP_FROM,
+  catchUpHead,
+  DEFAULT,
+  ELSEWHERE_LABEL,
+  elsewhereEmoji,
+  type Emoji,
+  LIVE_ENDED,
+  LIVE_MESSAGES,
+  MODE_LABELS,
+  PASSING_ON,
+  progressOf,
+  settingsLine,
+  settingsMenus,
+  splitText as split,
+  STATUS_MARK,
+  STATUS_WORDS,
+  statusWords,
+  TAKE_OVER_OUTCOME,
+  takeOverText,
+  truncate,
+  WORK_STATE,
+} from "../chat/words.js";
+
+/** An emoji as Slack writes it. */
+const emoji = (name: Emoji) => `:${name}:`;
 
 /** Slack's errors for a message that is gone, and a channel the bot can't post in. */
 const GONE = new Set(["message_not_found", "cant_update_message", "not_found"]);
@@ -72,17 +99,6 @@ export const ACTION = {
   actionReply: "cc_action_reply",
   dashboard: "cc_dashboard",
 } as const;
-
-/** The take-over question's warning (design "Session channels", Another process runs it). */
-export const takeOverText = (where: TakeOverWhere): string =>
-  `This session is running ${where === "terminal" ? "in a terminal" : "in the background"}. Sending your message here stops the work in progress there and resumes the session in the command center. Some work might be lost.`;
-
-const TAKE_OVER_OUTCOME: Record<TakeOverOutcome, string> = {
-  taken_over: "Stopped the session where it was running; it continues here.",
-  cancelled: "Not sent: the session keeps running where it is.",
-  failed: "The session couldn't be taken over.",
-  expired: "This question has expired.",
-};
 
 /** A message as the Slack messenger reads it from history or pins. */
 export interface SlackMessage {
@@ -138,24 +154,6 @@ export interface MessengerTransport {
   stop(): Promise<void>;
 }
 
-/** The emoji of the states a dashboard row also marks, shared so rows and status lines match. */
-const STATUS_EMOJI = { working: ":hourglass_flowing_sand:", waiting_for_input: ":speech_balloon:", usage_limit: ":no_entry_sign:" } as const;
-
-const STATUS_TEXT: Record<StatusLine["status"], string> = {
-  working: `${STATUS_EMOJI.working} Working`,
-  needs_approval: ":raised_hand: Needs approval",
-  waiting_for_input: `${STATUS_EMOJI.waiting_for_input} Waiting for input`,
-  usage_limit: `${STATUS_EMOJI.usage_limit} Usage limit: the Claude Code account on this machine hit its limit`,
-  interrupted: ":warning: Interrupted: the last turn was cut off",
-  idle: ":white_circle: Idle",
-  disconnected: ":red_circle: Disconnected: the command center is not running",
-  queued: ":clock3: Queued: every session slot is busy",
-  restarting: ":clock3: Waiting: the session restarts with its new settings when this turn ends",
-  renaming: ":clock3: Waiting: the session is being renamed",
-  taking_over: ":clock3: Taking the session over from the other process that runs it",
-  awaiting_takeover: ":clock3: Waiting for your answer: the session is mid-turn in another process",
-};
-
 /** The message a click came from; its id is empty when Slack doesn't say. */
 const clickedMessage = (body: any): MessageRef => {
   // A click in an action's dialog acts on the build's status message the dialog came from.
@@ -199,47 +197,19 @@ const sentAt = (slackTs: string) => Math.round(Number(slackTs) * 1000);
 /** `thread_ts` for a thread, nothing for a channel's top level. */
 const inThread = (to: ConversationRef) => (to.root === undefined ? {} : { thread_ts: to.root });
 
-const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-
-/** Splits mrkdwn into chunks Slack takes, at a line break when one is near. */
-export function splitText(text: string, max = MAX_TEXT): string[] {
-  const chunks: string[] = [];
-  let rest = text;
-  while (rest.length > max) {
-    let cut = rest.lastIndexOf("\n", max);
-    if (cut < max / 2) cut = max;
-    chunks.push(rest.slice(0, cut));
-    rest = rest.slice(cut).replace(/^\n/, "");
-  }
-  chunks.push(rest);
-  return chunks;
-}
+/** Splits mrkdwn into chunks Slack takes. */
+export const splitText = (text: string, max = MAX_TEXT): string[] => split(text, max);
 
 /** Dive in: a button that opens the session's live conversation. */
 const diveButton = (dive: DiveTarget): Record<string, unknown> => ({ type: "button", action_id: ACTION.dive, text: { type: "plain_text", text: "Dive in" }, value: dive.sessionId });
 
 /** The Settings dialog's callback id; its private metadata is the session id. */
 const SETTINGS = "cc_session_settings";
-/** The menu value for the operator's own default. */
-const DEFAULT = "default";
-const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
-/** Every permission mode Slack offers; bypassing permissions is never one (design B.17). */
-const SLACK_MODES = ["default", "acceptEdits", "plan", "auto", "dontAsk"];
-const MODE_LABELS: Record<string, string> = {
-  default: "Default",
-  acceptEdits: "Accept edits",
-  plan: "Plan",
-  auto: "Auto",
-  dontAsk: "Don't ask",
-  bypassPermissions: "Bypass permissions",
-};
-
 function statusBlocks(status: StatusLine): unknown[] {
   const blocks: unknown[] = [{ type: "context", elements: [{ type: "mrkdwn", text: statusText(status) }] }];
   const s = status.settings;
   if (s === undefined || s === null) return blocks;
-  const effort = s.editable ? (s.effort ?? DEFAULT) : "the terminal's own";
-  const line = `Model ${escapeMrkdwn(s.model ?? DEFAULT)} · Effort ${escapeMrkdwn(effort)} · Mode ${escapeMrkdwn(s.permissionMode ?? DEFAULT)}`;
+  const line = escapeMrkdwn(settingsLine(s));
   if (!s.editable) {
     blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: line }] });
     return blocks;
@@ -257,11 +227,7 @@ function settingsMenu(label: string, actionId: string, values: string[], current
 
 /** The Settings dialog (design §8): model, effort and mode menus, never offering bypass unless it is current. */
 export function renderSettings(view: SettingsView): unknown {
-  const { current } = view;
-  const mode = current.permissionMode ?? DEFAULT;
-  const modes = mode === "bypassPermissions" ? [...SLACK_MODES, mode] : SLACK_MODES;
-  const model = current.model ?? DEFAULT;
-  const models = [DEFAULT, ...view.models, ...(view.models.includes(model) || model === DEFAULT ? [] : [model])];
+  const menus = settingsMenus(view);
   return {
     type: "modal",
     callback_id: SETTINGS,
@@ -270,9 +236,9 @@ export function renderSettings(view: SettingsView): unknown {
     submit: { type: "plain_text", text: "Save" },
     close: { type: "plain_text", text: "Cancel" },
     blocks: [
-      settingsMenu("Model", ACTION.settingsModel, models, model),
-      settingsMenu("Effort", ACTION.settingsEffort, [DEFAULT, ...EFFORTS], current.effort ?? DEFAULT),
-      settingsMenu("Permission mode", ACTION.settingsMode, modes, mode, (v) => MODE_LABELS[v] ?? v),
+      settingsMenu("Model", ACTION.settingsModel, menus.model.values, menus.model.current),
+      settingsMenu("Effort", ACTION.settingsEffort, menus.effort.values, menus.effort.current),
+      settingsMenu("Permission mode", ACTION.settingsMode, menus.mode.values, menus.mode.current, (v) => MODE_LABELS[v] ?? v),
     ],
   };
 }
@@ -301,19 +267,11 @@ function savedSettings(values: Record<string, any>): SessionSettings {
 const threadTitle = (title: string) => [{ type: "header", text: { type: "plain_text", text: truncate(title, 150) } }];
 
 /** A status line's text; the launcher renders the disconnected one after the service exits. */
-export const statusText = (s: StatusLine) =>
-  s.status === "usage_limit" && s.resetsAt != null
-    ? `${STATUS_TEXT[s.status]} · resets ${when(s.resetsAt)}`
-    : `${STATUS_TEXT[s.status]} · since ${when(s.since)}`;
+export const statusText = (s: StatusLine) => `${emoji(STATUS_WORDS[s.status].emoji)} ${statusWords(s, when)}`;
 
 /** A chat message as text and blocks; a long reply is several posts, so this returns each. */
 /** One Slack message as `renderMessage` gives it. */
 type Rendered = { text: string; blocks?: unknown[] };
-
-/** The label over text the session got from outside its channel. */
-const ELSEWHERE_LABEL = { terminal: "Typed in the terminal", web: "Sent from the web app", supervisor: "Supervisor", you: "You" } as const;
-/** The same, inside a catch-up. */
-const CATCH_UP_FROM = { terminal: "From the terminal", web: "From the web app", supervisor: "Supervisor", you: "You" } as const;
 
 /** Who answered a request, as a mention or the web app. */
 const answerer = (by: Answerer): string => (by === "web" ? "the web app" : `<@${by.id}>`);
@@ -350,7 +308,7 @@ export function renderMessage(message: ChatMessage, workspace = SLACK_HOME): Ren
     case "elsewhere": {
       // A quote under a bold label, so typed text never reads as one of the agent's replies.
       const from = ELSEWHERE_LABEL[message.from];
-      const icon = message.from === "supervisor" ? ":robot_face:" : ":bust_in_silhouette:";
+      const icon = emoji(elsewhereEmoji(message.from));
       const quoted = markdownToMrkdwn(message.text).split("\n").map((line) => `> ${line}`).join("\n");
       return splitText(quoted, MAX_TEXT - 80).map((chunk) => {
         const text = chunk.startsWith("> ") ? chunk : `> ${chunk}`;
@@ -377,9 +335,6 @@ export function renderMessage(message: ChatMessage, workspace = SLACK_HOME): Ren
 }
 
 const LIVE_VIEW = "cc_live";
-/** A live conversation shows this many of its newest messages (GH-1111). */
-const LIVE_MESSAGES = 20;
-const LIVE_ENDED = "This live conversation ended. Click Dive in to open it again.";
 /** Slack's errors for a view it no longer shows. */
 const VIEW_GONE = new Set(["not_found", "view_not_found"]);
 
@@ -450,14 +405,8 @@ function clickedBlocks(body: any): { blocks: any[]; values: Record<string, any> 
   };
 }
 
-/** Each work state's mark and word, read at a glance (quiet-slack design). */
-const WORK_STATE: Record<WorkState, { mark: string; word: string }> = {
-  in_progress: { mark: ":large_green_circle:", word: "In Progress" },
-  waiting_on_you: { mark: ":red_circle:", word: "Blocked" },
-  error: { mark: ":warning:", word: "Error" },
-  delivered: { mark: ":white_check_mark:", word: "Delivered" },
-  abandoned: { mark: ":white_circle:", word: "Abandoned" },
-};
+/** A work state's mark, as Slack writes it. */
+const stateMark = (state: WorkState) => emoji(WORK_STATE[state].emoji);
 
 /** A work's name as a link to its ticket when it has one, then its title. */
 const workName = (w: { name: string; title: string | null; link: string | null }): string => {
@@ -468,15 +417,11 @@ const workName = (w: { name: string; title: string | null; link: string | null }
 
 /** The most actions a status message lists; each takes one of Slack's 50 blocks. */
 const MAX_CARD_ACTIONS = 10;
-/** The progress bar's length. */
-const BAR = 10;
 
 function workCardMessage(card: WorkCard): Rendered {
-  const { mark, word } = WORK_STATE[card.state];
-  const { done, total } = card.progress;
-  const percent = total === 0 ? 0 : Math.round((done / total) * 100);
-  const filled = Math.round((percent / 100) * BAR);
-  const blocks: unknown[] = [{ type: "section", text: { type: "mrkdwn", text: `${mark} *${word}*   ${workName(card)}` } }];
+  const { word } = WORK_STATE[card.state];
+  const { percent, bar } = progressOf(card.progress);
+  const blocks: unknown[] = [{ type: "section", text: { type: "mrkdwn", text: `${stateMark(card.state)} *${word}*   ${workName(card)}` } }];
   if (card.actions.some((a) => a.item.answered === undefined)) blocks.push({ type: "section", text: { type: "mrkdwn", text: "*Waiting on you*" } });
   card.actions.slice(0, MAX_CARD_ACTIONS).forEach((a, i) => {
     blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(`• ${markdownToMrkdwn(a.title)}`, MAX_TEXT) }, accessory: { type: "button", action_id: ACTION.action, text: { type: "plain_text", text: "Open" }, value: String(i) } });
@@ -484,7 +429,7 @@ function workCardMessage(card: WorkCard): Rendered {
   });
   const more = card.actions.length - MAX_CARD_ACTIONS;
   if (more > 0) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `and ${more} more` }] });
-  blocks.push({ type: "section", text: { type: "mrkdwn", text: `${"▰".repeat(filled)}${"▱".repeat(BAR - filled)}  *${percent}%*  ${escapeMrkdwn(card.stage)}` } });
+  blocks.push({ type: "section", text: { type: "mrkdwn", text: `${bar}  *${percent}%*  ${escapeMrkdwn(card.stage)}` } });
   if (card.pullRequests.length > 0) {
     const prs = card.pullRequests.map((p) => `<${p.url}|${escapeMrkdwn(p.label)}> ${escapeMrkdwn(p.state)}`).join("\n");
     blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(`*Pull requests*\n${prs}`, MAX_TEXT) } });
@@ -503,10 +448,10 @@ const optionButtons = (options: DmButton[]): unknown => ({
 });
 
 /** The line an answered blocker shows in place of its buttons. */
-const answeredLine = (a: NonNullable<BlockerItem["answered"]>): unknown => ({
-  type: "context",
-  elements: [{ type: "mrkdwn", text: truncate(`_Answered: “${escapeMrkdwn(a.words)}”. ${a.delivered ? "Waiting for the session." : "Passing it on…"}_`, MAX_TEXT) }],
-});
+const answeredLine = (a: NonNullable<BlockerItem["answered"]>): unknown => {
+  const { words, after } = answeredWords(a);
+  return { type: "context", elements: [{ type: "mrkdwn", text: truncate(`_Answered: “${escapeMrkdwn(words)}”. ${after}_`, MAX_TEXT) }] };
+};
 
 /** One action's dialog: what to do and why, then how to do it here: the question's options, Dive in for a session's prompt, or words to send the session. */
 export function renderAction(view: ActionView): unknown {
@@ -539,20 +484,10 @@ export function renderAction(view: ActionView): unknown {
 /** The most blockers one reply lists; Slack caps a message at 50 blocks and each takes up to four. */
 const MAX_BLOCKERS = 10;
 
-/** Each criterion's and task's status as a mark. */
-const STATUS_MARK: Record<string, string> = {
-  passed: ":white_check_mark:",
-  done: ":white_check_mark:",
-  failed: ":x:",
-  skipped_by_owner: ":fast_forward:",
-  building: ":hammer_and_wrench:",
-  verifying: ":mag:",
-  pending: ":white_circle:",
-};
 
 /** A titled list of things with their status, as sections within Slack's limit on a section's text. */
 const statusList = (title: string, rows: { text: string; status: string }[]): unknown[] => {
-  const lines = rows.map((r) => `${STATUS_MARK[r.status] ?? ""} ${escapeMrkdwn(r.text)} _${r.status.replaceAll("_", " ")}_`);
+  const lines = rows.map((r) => `${STATUS_MARK[r.status] === undefined ? "" : emoji(STATUS_MARK[r.status]!)} ${escapeMrkdwn(r.text)} _${r.status.replaceAll("_", " ")}_`);
   return splitText(`*${title}*\n${lines.length === 0 ? "None yet." : lines.join("\n")}`, MAX_TEXT).map((text) => ({ type: "section", text: { type: "mrkdwn", text } }));
 };
 
@@ -613,7 +548,7 @@ const threadButton = (at: MessageRef, workspace: string): Record<string, unknown
 function overviewBuild(b: Overview["groups"][number]["builds"][number], workspace: string): unknown[] {
   const { row, card } = b;
   if (card === null || row.thread === null) {
-    const line: Record<string, unknown> = { type: "section", text: { type: "mrkdwn", text: `${WORK_STATE[row.state].mark} ${workName(row)}\n${escapeMrkdwn(row.progress)} · moved ${ago(row.movedAt)}` } };
+    const line: Record<string, unknown> = { type: "section", text: { type: "mrkdwn", text: `${stateMark(row.state)} ${workName(row)}\n${escapeMrkdwn(row.progress)} · moved ${ago(row.movedAt)}` } };
     if (row.thread !== null) line["accessory"] = threadButton(row.thread, workspace);
     return [line];
   }
@@ -629,7 +564,7 @@ function overviewBuild(b: Overview["groups"][number]["builds"][number], workspac
 
 /** The dashboard: the time and counts, then each project's builds in progress as their status messages, within Slack's 100 blocks. */
 function renderOverview(o: Overview, workspace: string): unknown {
-  const counts = `${WORK_STATE.waiting_on_you.mark} *${o.counts.needsYou}* need you     ${WORK_STATE.in_progress.mark} *${o.counts.inProgress}* in progress     ${WORK_STATE.delivered.mark} *${o.counts.delivered}* delivered in the last 24 hours`;
+  const counts = `${stateMark("waiting_on_you")} *${o.counts.needsYou}* need you     ${stateMark("in_progress")} *${o.counts.inProgress}* in progress     ${stateMark("delivered")} *${o.counts.delivered}* delivered in the last 24 hours`;
   const blocks: unknown[] = [
     { type: "context", elements: [{ type: "mrkdwn", text: when(o.at) }] },
     { type: "section", text: { type: "mrkdwn", text: counts } },
@@ -671,7 +606,7 @@ function catchUpMessage(omitted: number, messages: readonly CatchUpMessage[]): R
   let kept = sections.slice(-CATCH_UP_BLOCKS);
   while (kept.length > 1 && JSON.stringify(kept).length > CATCH_UP_CHARS) kept = kept.slice(1);
   const left = omitted + sections.length - kept.length;
-  const head = left > 0 ? `Recap of the session so far, ${left} older ${left === 1 ? "message" : "messages"} omitted` : "Recap of the session so far";
+  const head = catchUpHead(left);
   return { text: head, blocks: [{ type: "context", elements: [{ type: "mrkdwn", text: head }] }, ...kept] };
 }
 
@@ -1064,7 +999,7 @@ export class SlackMessenger implements Messenger {
         ? this.api.viewsUpdate(String(body.view.id), { ...Object.fromEntries(VIEW_FIELDS.filter((k) => k in body.view).map((k) => [k, body.view[k]])), blocks: shown }, hash)
         : this.api.update({ channel: at.channel, ts: at.id, text: String(body.message?.text ?? ""), blocks: shown })
       ).catch((error) => this.options.log?.(`couldn't update a clicked answer: ${error instanceof Error ? error.message : String(error)}`));
-    const swapped = write(withLine("_Passing it on…_"), dialog ? String(body.view.hash) : undefined);
+    const swapped = write(withLine(`_${PASSING_ON}_`), dialog ? String(body.view.hash) : undefined);
     return async (done) => {
       await swapped;
       this.pending.delete(place);

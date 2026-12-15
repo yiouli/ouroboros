@@ -94,6 +94,24 @@ Screenshots: `slack-app-settings-thread-wrong-code`, `slack-app-settings-thread-
 ends it removes the app's record, so the copy asks nothing more. The step logs the CLI in to the test workspace
 as the test user, who is a collaborator on the test app; it pushes the copy's own manifest to that app.
 
+### The Discord walk
+
+`bash .claude/skills/run-command-center/drive-discord.sh` drives the same copy on Discord. It takes about 3 minutes
+and ends "run-command-center: driven on Discord; screenshots in ...", exit 0. It needs three of the project's
+pixie-env secrets: the test bot's token `DISCORD_BOT_TOKEN` (ob-test-bot), the test server's id
+`DISCORD_TEST_GUILD_ID` (ob-test) and the test Discord user's id `DISCORD_TEST_USER_ID`, a separate account that
+owns the copy, never the owner's own. The test browser holds that user's Discord sign-in
+(`ob browser-login --profile test https://discord.com/login`).
+
+The driver takes the test bot's turn for its whole run (`pixie-env lock discord-test-bot`), because Discord sends each
+event to every connection of the bot. It switches any other copy on the bot off, and switches this copy to Discord
+with `bash env/cc-discord on`, which serves the fixture's Discord settings (`config-discord.yaml`, channel `cc-e2e`).
+It starts a real session from the web app and writes a build blocked on a question in that session. Then
+`discord.mjs`, as the test user, runs `/ob-status` and opens the build from its menu, answers the blocker with Open 1
+and Staging, opens Details, dives in and gets the session's reply in the private thread, and saves an effort of high
+in Settings. Last, the driver checks the session got exactly "Staging". Discord shows a reply only the clicker sees
+until the page reloads, so the screenshots are the record of those views.
+
 ## The supervisor's evals
 
 The supervisor agent eval (`tests/command-center/supervisor-agent-eval/run.mjs`) runs the real supervisor agent
