@@ -65,7 +65,7 @@
     {
       "id": "C21",
       "text": "check-ob and check-command-center pass on the branch, in the environment, and again on main after the merge.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -126,5 +126,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-15T05:00:30.256Z"
+  "updated_at": "2026-12-15T05:07:01.374Z"
 }
