@@ -52,7 +52,7 @@
     {
       "id": "C17",
       "text": "Discord setup: `command-center setup init` with Discord chosen, the bot token, the server and the owner writes settings that start a command center connected to Discord; `command-center setup verify` prints the bot's name, and `command-center doctor` names a refused token or a bot missing from the server. Verified by running them in the test copy's environment against the test bot.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C18",
@@ -101,5 +101,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T11:56:35.977Z"
+  "updated_at": "2026-12-15T11:56:36.178Z"
 }
