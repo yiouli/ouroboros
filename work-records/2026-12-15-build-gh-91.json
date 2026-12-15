@@ -17,7 +17,7 @@
     {
       "id": "C10",
       "text": "One shared interface: outside the Slack and Discord implementation folders (command-center/relay/src/slack/, command-center/relay/src/discord/), each tool's setup and launch steps, and the one function that picks which messenger to start, no non-test source file under command-center/src/server/ or command-center/relay/src/ imports Slack or Discord code or uses their formats (Slack ts, mrkdwn, `<@id>` mentions, Block Kit, trigger ids). Verified with a grep over those folders whose only hits are those places and user-facing wording.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C11",
@@ -100,5 +100,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T10:32:10.904Z"
+  "updated_at": "2026-12-15T10:32:13.643Z"
 }
