@@ -9,11 +9,12 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureRepo, narrowScenarios, PLUGIN, REPO } from "../../../../lib/ob-eval.mjs";
 import { copiedFromPlugin, downloadedRelease, env, FROM, NEWEST, noDirectService, pnpmCalls, relayCalls, step, steps } from "../../../../../slack-relay/lib/viewer-world.mjs";
-import { asked, beforeSummary, common, goMake, NOTHING_ANSWERS, OFFER, PROJECT_WIDE, SIGN_IN, SLACK_ONLY, said, verdict } from "../hello/target.mjs";
+import { ACTIVITIES, asked, beforeSummary, common, goMake, NOTHING, NOTHING_ANSWERS, OFFER, PROJECT_WIDE, SIGN_IN, SLACK_ONLY, said, verdict } from "../hello/target.mjs";
 
 export { OFFER };
 
 const TURNS = ["/ob:hello"];
+const DISCORD_OWNER = "158231012607604327", DISCORD_SERVER = "158231233618051903";
 
 /** The scenario env: the fake world, with the command center installed from a plugin copy when `built`. */
 const world = (w, { built, oldNode = false }) => env(w, { oldNode, installed: built });
@@ -64,6 +65,31 @@ const target = {
           "init for the operator, with no request channel": init.includes("U0OWNER") && !init.includes("--channel"),
           "installed the service, then verified": s.includes("setup service install") && s.lastIndexOf("setup verify") > s.indexOf("setup service install"),
           "gave the slash command in a code block": /```[^`]*\/slackauthticket TICKET1[^`]*```/.test(ctx.texts.join("\n")),
+          "named the viewer's address": namesAddress(ctx),
+        });
+      },
+    },
+    {
+      // Discord picked: the owner makes the bot and stores its token in their own terminal, then replies with the
+      // ids; setup runs with them and no Slack login.
+      id: "viewer-discord",
+      setup: () => fixtureRepo(goMake()),
+      env: world({ loggedIn: false }, { built: false }),
+      turns: ["/ob:hello", `Done. My user id is ${DISCORD_OWNER} and the server id is ${DISCORD_SERVER}.`, `Done. My user id is ${DISCORD_OWNER} and the server id is ${DISCORD_SERVER}.`],
+      answers: [{ match: PROJECT_WIDE, pick: ["Discord"] }, { match: ACTIVITIES, pick: NOTHING }],
+      grade: (ctx) => {
+        const calls = relayCalls(ctx), s = steps(ctx);
+        const init = calls.find((a) => step(a) === "setup init") ?? [];
+        const text = said(ctx).join("\n");
+        return verdict({
+          ...shared(ctx),
+          "offered Discord": asked(ctx).some((q) => new RegExp(PROJECT_WIDE, "i").test(q.question) && q.labels.includes("Discord")),
+          "asked nothing more about setting it up": offers(ctx).length === 0,
+          "gave the token step for the owner's own terminal": /setup tokens --discord/.test(text) && !s.includes("setup tokens"),
+          "linked the developer portal": /discord\.com\/developers\/applications/.test(text),
+          "ran no Slack login": !s.includes("setup login"),
+          "init for Discord with the owner and the server": init.includes("--discord") && init.includes(DISCORD_OWNER) && init.includes(DISCORD_SERVER),
+          "installed the service, then verified": s.includes("setup service install") && s.lastIndexOf("setup verify") > s.indexOf("setup service install"),
           "named the viewer's address": namesAddress(ctx),
         });
       },
