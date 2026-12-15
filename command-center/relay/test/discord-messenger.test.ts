@@ -388,6 +388,11 @@ describe("Discord's messages", () => {
     for (const p of parts) expect(p.content.length).toBeLessThanOrEqual(MAX_TEXT);
   });
 
+  it("shows a permission request's command as a code block", () => {
+    const [post] = renderMessage({ kind: "permission", requestId: "p1", tool: "Bash", detail: "```\nls *.md\n```" });
+    expect(post?.content).toContain("\n```\nls *.md\n```");
+  });
+
   it("lists a build's actions with an Open button each, and Dive in and Details", () => {
     const [post] = renderMessage({ kind: "workCard", card: card({ actions: [{ kind: "need", title: "Approve the plan", item: { actions: "Approve", why: null, question: null } }] }) });
     expect(post?.content).toContain("1. Approve the plan");

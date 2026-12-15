@@ -294,7 +294,7 @@ export function renderMessage(message: ChatMessage): DiscordPost[] {
       return [catchUpPost(message.omitted, message.messages)];
     case "permission": {
       if (message.closed !== undefined) return [{ content: `${emoji("no_entry_sign")} ${escapeMarkdown(message.closed.reason)}` }];
-      const ask = `${emoji("raised_hand")} **${escapeMarkdown(message.tool)}** needs approval\n${truncate(escapeMarkdown(message.detail), MAX_TEXT - 200)}`;
+      const ask = `${emoji("raised_hand")} **${escapeMarkdown(message.tool)}** needs approval\n${truncate(message.detail, MAX_TEXT - 200)}`;
       if (message.answered) return [{ content: `${ask}\n${message.answered.allow ? `${emoji("white_check_mark")} Allowed` : `${emoji("no_entry")} Denied`} by ${answerer(message.answered.by)}` }];
       return [{ content: ask, rows: [{ buttons: [button("Allow", cid(ACTION.allow, message.requestId), "success"), button("Deny", cid(ACTION.deny, message.requestId), "danger")] }] }];
     }
