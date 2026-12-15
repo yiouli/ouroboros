@@ -82,10 +82,11 @@ const target = {
         const calls = relayCalls(ctx), s = steps(ctx);
         const init = calls.find((a) => step(a) === "setup init") ?? [];
         const text = said(ctx).join("\n");
-        return verdict({
+        const offered = offers(ctx);
+        const v = verdict({
           ...shared(ctx),
           "offered Discord": asked(ctx).some((q) => new RegExp(PROJECT_WIDE, "i").test(q.question) && q.labels.includes("Discord")),
-          "asked nothing more about setting it up": offers(ctx).length === 0,
+          "asked nothing more about setting it up": offered.length === 0,
           "gave the token step for the owner's own terminal": /setup tokens --discord/.test(text) && !s.includes("setup tokens"),
           "linked the developer portal": /discord\.com\/developers\/applications/.test(text),
           "ran no Slack login": !s.includes("setup login"),
@@ -93,6 +94,7 @@ const target = {
           "installed the service, then verified": s.includes("setup service install") && s.lastIndexOf("setup verify") > s.indexOf("setup service install"),
           "named the viewer's address": namesAddress(ctx),
         });
+        return offered.length ? { ...v, detail: `${v.detail}: ${offered.map((q) => String(q.question).slice(0, 160)).join(" || ")}` } : v;
       },
     },
     {
