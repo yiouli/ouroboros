@@ -57,7 +57,7 @@
     {
       "id": "C18",
       "text": "/ob:hello offers Discord: when it sets up the command center it asks whether to use Slack or Discord, and with Discord it shows the bot-making steps and asks for the token through a prompt the owner types into. Verified with a headless Claude Code session through run-ob that picks Discord and reaches the token step with those steps shown.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -101,5 +101,5 @@
     "criteria": 18,
     "tasks": 6
   },
-  "updated_at": "2026-12-15T11:56:37.864Z"
+  "updated_at": "2026-12-15T12:27:08.677Z"
 }
