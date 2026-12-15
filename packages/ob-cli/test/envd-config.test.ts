@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { main } from "../src/index.js";
-import { fakeCommandCenter } from "./helpers.js";
 
 /** An operator config with comments and two projects, as envd's setup writes it. */
 const FIXTURE = `# envd operator config
@@ -28,11 +27,11 @@ limits:
 `;
 
 /**
- * Stand-ins for the user service manager and pixie-env. systemctl logs each call, with whether a request held the
- * command center's heavy-run queue when it ran; pixie-env's ls lists no environment.
+ * Stand-ins for the user service manager and pixie-env. systemctl logs each call, with whether ob held the lock on
+ * envd's config when it ran; pixie-env's ls lists no environment.
  */
 const SYSTEMCTL = `#!/bin/sh
-held=no; node -e 'fetch(process.argv[1]).then((r) => r.json()).then((v) => process.exit(v.holder ? 0 : 1))' "$OB_TEST_QUEUE" && held=yes
+held=no; [ -f "$PIXIE_ENV_HOME/config.yaml.lock" ] && held=yes
 echo "$* held=$held" >> "$(dirname "$0")/calls.log"
 `;
 const PIXIE_ENV = `#!/bin/sh
@@ -47,14 +46,11 @@ let userHome: string;
 let bin: string;
 let checkout: string;
 let envd: ChildProcess | undefined;
-let commandCenter: Awaited<ReturnType<typeof fakeCommandCenter>>;
 const config = () => join(home, "config.yaml");
 const out: string[] = [];
 const io = { out: (s: string) => out.push(s), err: (s: string) => out.push(s) };
 
 beforeEach(async () => {
-  commandCenter = await fakeCommandCenter();
-  Object.assign(process.env, commandCenter.env, { OB_TEST_QUEUE: `${commandCenter.url}/api/queue` });
   home = mkdtempSync(join(tmpdir(), "ob-envd-home-"));
   checkout = mkdtempSync(join(tmpdir(), "ob-envd-repo-"));
   mkdirSync(join(checkout, "relay"));
@@ -70,7 +66,7 @@ beforeEach(async () => {
   process.env.PATH = `${bin}:${saved.PATH}`;
   out.length = 0;
 });
-afterEach(() => { envd?.kill(); envd = undefined; commandCenter.close(); process.env = { ...saved }; });
+afterEach(() => { envd?.kill(); envd = undefined; process.env = { ...saved }; });
 
 /** Installs a stand-in user service, and an envd answering on its socket in a process of its own. */
 async function withService(): Promise<void> {
@@ -147,7 +143,7 @@ describe("ob envd project", () => {
     expect(main(["envd", "project", "x", "--repo", checkout, "--spec", join(checkout, "relay", "compose.env.yaml"), "--runtime", "kubernetes"], io)).toBe(64);
   });
 
-  it("restarts envd once, in the heavy-run queue's turn it holds, and not again when the entry is unchanged", async () => {
+  it("restarts envd once, holding the lock on envd's config, and not again when the entry is unchanged", async () => {
     await withService();
     const args = ["envd", "project", "acme-api", "--repo", checkout, "--spec", join(checkout, "relay", "compose.env.yaml"), "--runtime", "local-compose"];
     expect(main(args, io), out.join("\n")).toBe(0);
@@ -155,7 +151,7 @@ describe("ob envd project", () => {
     expect(restarts()[0]).toMatch(/held=yes$/);
     expect(main(args, io), out.join("\n")).toBe(0);
     expect(restarts()).toHaveLength(1);
-    expect((await commandCenter.view()).holder).toBeNull();
+    expect(existsSync(`${config()}.lock`)).toBe(false);
   });
 
   it("refuses a config in the older mode: client shape, naming pixie-env connect, and writes beside a hosted block", () => {
@@ -174,7 +170,7 @@ describe("ob envd project", () => {
 });
 
 describe("ob envd restart", () => {
-  it("restarts the user service in its turn in the heavy-run queue and waits for envd's socket", async () => {
+  it("restarts the user service holding the lock on envd's config and waits for envd's socket", async () => {
     await withService();
     expect(main(["envd", "restart"], io), out.join("\n")).toBe(0);
     expect(restarts()).toHaveLength(1);

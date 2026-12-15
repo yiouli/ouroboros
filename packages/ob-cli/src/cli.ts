@@ -14,7 +14,8 @@ import { runHook } from "./hooks.js";
 import { mcpConfig, pluginRoot } from "./mcpconfig.js";
 import { unknownProsePaths } from "./discipline.js";
 import { ensureTools, withToolsPath } from "./tools.js";
-import { alive, queueRun, queueStatus } from "./queue.js";
+import { alive } from "./lock.js";
+import { forget, limitsOf, obHome, setMaxSessions, thisMachine, usageList, usageWatch } from "./usage.js";
 import { ACCESS_NAMES, accessList, checkAccess, PROJECT_NAMES, PROJECT_ONLY, UNIT_NAMES, withTries, proveAccess, proveHeadless, proveInner, renderAccessList, renderProve, runningPath, waitForProof, writeLast, writeRunning, type AccessName } from "./access.js";
 import { parseValue } from "./set.js";
 import { partSetting } from "./profile.js";
@@ -27,7 +28,7 @@ import { proseCommand, PROSE_USAGE } from "./prose.js";
 import { adapterFor, showPullRequests, showTicket } from "./tracker/index.js";
 import { renderSync, syncFails, syncSkills } from "./skills.js";
 
-const USAGE = `usage: ob <profile|skills|part|work|tracker|access|queue|envd|context|prose|tools|services|hook|mcp-config|work-mcp|context-mcp|browser-mcp|browser-login|browser-state|browser-check|root> ...
+const USAGE = `usage: ob <profile|skills|part|work|tracker|access|envd|usage|context|prose|tools|services|hook|mcp-config|work-mcp|context-mcp|browser-mcp|browser-login|browser-state|browser-check|root> ...
 
 ob profile <command>
   context <skill>             the project settings a skill uses, explained (missing ones detected, shown unconfirmed, not saved)
@@ -99,13 +100,12 @@ ob access <command>           a unit's record (build, environment, deploy, logs,
 
 ${ENVD_USAGE}
 
-ob queue <command>            the machine's heavy-run queue: builds, suites, environments and evals run one at a time
-  run [--label <text>] [--wait <s>] -- <command> [<args>...]   ask the command center for a turn, run the command
-                              when it comes, then end the turn; says "approved", or "waiting: <n> ahead, <holder> holds
-                              it" while it waits; exits with the command's exit code, 75 when --wait passes first, 69
-                              when the command center doesn't answer. Without a command center it runs the command at
-                              once. Never nest it, and never wrap ob access prove in it, which takes a turn itself
-  status [--json]             the holder and the waiters in order, or free
+ob usage [<command>]          what ob sessions ran in this project on this machine, measured: each command's pattern
+                              with its peak CPU, memory and disk, its runs, and whether it is heavy here (a peak above
+                              this machine's total over the most sessions allowed)
+  forget <pattern>            remove one pattern's measurements
+  set max-sessions <n>        the most sessions this machine runs at once, which sets what is heavy (16 by default);
+                              ob never stops a session from starting
 
 ob records path               the folder of the ob-records worktree, where ob keeps the project's records
 ob records save <path>...     commit and push files you wrote there; prints each one's GitHub URL
@@ -206,12 +206,24 @@ export function main(argv: string[], io: Io = { out: (s) => process.stdout.write
       for (const n of p.notices) io.err(`ob: ${n}`);
       return partCommand(cmd, rest, p.values, gitRoot(), io, p.unconfirmed);
     }
-    if (group === "queue") {
-      if (cmd !== "status" || rest.some((x) => x !== "--json")) { io.err(USAGE); return 64; }
-      io.out(queueStatus(rest.includes("--json")));
-      return 0;
+    if (group === "envd") return envdCommand(cmd, rest, io);
+    if (group === "usage") {
+      const home = obHome();
+      if (cmd === undefined) { io.out(usageList(repoStateDir(), limitsOf(thisMachine(home), home))); return 0; }
+      if (cmd === "forget" && rest.length) {
+        const pattern = rest.join(" ");
+        if (forget(repoStateDir(), pattern)) { io.out(`forgot ${pattern}`); return 0; }
+        io.err(`ob: no measurements for ${pattern}`);
+        return 1;
+      }
+      if (cmd === "set" && rest[0] === "max-sessions" && /^[1-9]\d*$/.test(rest[1] ?? "") && rest.length === 2) {
+        setMaxSessions(home, Number(rest[1]));
+        io.out(`max-sessions ${rest[1]}`);
+        return 0;
+      }
+      io.err(USAGE);
+      return 64;
     }
-    if (group === "envd") return envdCommand(cmd, rest, io, gitRoot());
     if (group === "access") {
       if (cmd === "prove") return accessProve(rest, io);
       if (cmd === "wait") return accessWait(rest, io);
@@ -225,7 +237,7 @@ export function main(argv: string[], io: Io = { out: (s) => process.stdout.write
         for (const n of p.notices) io.err(`ob: ${n}`);
         const part = resolveUnit(scope, p.values, io, [name as AccessName]);
         if (part === null) return 64;
-        io.out(checkAccess(name as AccessName, { root: gitRoot(), stateDir: repoStateDir(), values: p.values, unconfirmed: p.unconfirmed, queue: { say: io.err }, part }).text);
+        io.out(checkAccess(name as AccessName, { root: gitRoot(), stateDir: repoStateDir(), values: p.values, unconfirmed: p.unconfirmed, part }).text);
         return 0;
       }
       const scope = cmd === "list" ? partFlags(rest, io) : undefined;
@@ -448,7 +460,7 @@ function accessProve(args: string[], io: Io): number {
   const asked = all ? (scope.partFlag || scope.path ? UNIT_NAMES : units.length === 1 ? ACCESS_NAMES : PROJECT_NAMES) : names;
   const part = resolveUnit(scope, p.values, io, asked, tries);
   if (part === null) return 64;
-  const input = { root: gitRoot(), stateDir: repoStateDir(), values: p.values, unconfirmed: p.unconfirmed, tries, queue: { say: io.err }, part };
+  const input = { root: gitRoot(), stateDir: repoStateDir(), values: p.values, unconfirmed: p.unconfirmed, tries, part };
   const which = [...asked];
   const running = { names: which, part: part ?? null, headless, at: new Date().toISOString() };
   if (process.env.OB_ACCESS_DETACH === "1") {
@@ -553,7 +565,7 @@ function workCommand(cmd: string | undefined, rest: string[], io: Io): number {
 
 /** Runs one ob command, the asynchronous ones (`ob tracker`) included. */
 export async function run(argv: string[], io: Io = { out: (s) => process.stdout.write(s + "\n"), err: (s) => process.stderr.write(s + "\n") }): Promise<number> {
-  if (argv[0] === "queue" && argv[1] === "run") return queueRun(argv.slice(2), gitRoot(), io.err, () => io.err(USAGE));
+  if (argv[0] === "usage" && argv[1] === "watch") return usageWatch(repoStateDir());
   if (argv[0] !== "tracker") return main(argv, io);
   withToolsPath();
   const [, cmd, ticket, ...rest] = argv;

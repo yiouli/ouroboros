@@ -5,8 +5,8 @@
  * Every hook but services does nothing outside a project set up for ob, or in a nested session.
  */
 import { execFileSync, spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import { repoStateDir } from "./work.js";
@@ -14,53 +14,19 @@ import { recordsHome } from "./records.js";
 import { practicesHook } from "./practices.js";
 import { requirementsJudge } from "./session.js";
 import { servicesHook } from "./services.js";
-import { loadProfile } from "./profile.js";
 import { renderSync, syncSkills, templateFile } from "./skills.js";
-import { queueHere, queueView, type QueueView } from "./queue.js";
 import { checkProse } from "./prose-rules.js";
 import { readerWords } from "./prose.js";
 import { proseFingerprint } from "./prose-read.js";
+import { segments, tokenize } from "./shell.js";
+import { loadProfile } from "./profile.js";
+import { claudeAbove, describePeak, heavyIn, limitsOf, obHome, readUsage, thisMachine, type Machine } from "./usage.js";
 
 export interface HookResult { code: 0 | 2; stderr?: string; stdout?: string }
 const allow: HookResult = { code: 0 };
 
 type Payload = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-
-// ---- reading a command -----------------------------------------------------------------------
-
-const SEPARATORS = new Set(["&&", "||", "|", ";", "&", "\n"]);
-
-/** Shell-aware tokens with separators kept as their own tokens. Throws on an unclosed quote. */
-export function tokenize(cmd: string): string[] {
-  const out: string[] = [];
-  let cur = "";
-  let has = false;
-  const push = () => { if (has) out.push(cur); cur = ""; has = false; };
-  for (let i = 0; i < cmd.length; i++) {
-    const c = cmd[i]!;
-    if (c === "'" || c === '"') {
-      const end = cmd.indexOf(c, i + 1);
-      if (end < 0) throw new Error("unclosed quote");
-      cur += cmd.slice(i + 1, end);
-      has = true;
-      i = end;
-    } else if (c === "\\" && i + 1 < cmd.length) { cur += cmd[++i]; has = true; }
-    else if (c === "\n" || c === ";") { push(); out.push(c); }
-    else if (c === "&" || c === "|") { push(); const two = cmd[i + 1] === c; out.push(two ? c + c : c); if (two) i++; }
-    else if (/\s/.test(c)) push();
-    else { cur += c; has = true; }
-  }
-  push();
-  return out;
-}
-
-function* segments(tokens: string[]): Generator<string[]> {
-  let cur: string[] = [];
-  for (const t of tokens) { if (SEPARATORS.has(t)) { if (cur.length) yield cur; cur = []; } else cur.push(t); }
-  if (cur.length) yield cur;
-}
-
 
 /** gh's flags that take a value, so a value is never read as a positional argument. */
 const GH_VALUE_FLAGS = new Set([
@@ -392,44 +358,48 @@ export function ingestHook(p: Payload, d: { stateDir?: string; start?: (args: st
   return allow;
 }
 
-// ---- the queue ---------------------------------------------------------------------------------
+// ---- heavy work ------------------------------------------------------------------------------------
 
-const queued = (seg: string[]) => seg[0] !== undefined && basename(seg[0]) === "ob" && seg[1] === "queue" && seg[2] === "run";
+interface HeavyDeps { env?: NodeJS.ProcessEnv; machine?: Machine; start?: (command: string) => void }
+
+/** Starts `ob usage watch` outside the session, to measure the Bash call the hook saw. */
+function startWatch(command: string, cwd: string, env: NodeJS.ProcessEnv): void {
+  const claude = claudeAbove();
+  if (!claude) return;
+  spawn(process.execPath, [process.argv[1]!, "usage", "watch"], { cwd, detached: true, stdio: "ignore", env: { ...env, OB_USAGE_COMMAND: command, OB_USAGE_CLAUDE: String(claude) } }).unref();
+}
 
 /**
- * The queue hook, before each Bash call: on a machine whose command center holds the heavy-run queue, it refuses
- * a heavy command (one matching the profile's `queue.commands`) run without `ob queue run`, and a queued call in
- * the foreground while another request holds the queue, saying in each case what to run instead.
+ * The heavy hook, before each Bash call (docs/ob/gh-69-drop-queue-measure-usage.md on ob-records). When the engineer
+ * chose to run heavy work in the remote environment, it stops an agent's first try in a session at a command
+ * measured heavy on this machine, and recommends the environment; the same command again goes through. Every call
+ * it lets through is measured. Inside the remote environment (OB_REMOTE_ENV) it does nothing.
  */
-export function queueHook(p: Payload, d: { env?: NodeJS.ProcessEnv; view?: () => QueueView } = {}): HookResult {
+export function heavyHook(p: Payload, d: HeavyDeps = {}): HookResult {
   const env = d.env ?? process.env;
-  if (str(p.tool_name) !== "Bash" || !queueHere(env)) return allow;
-  const input = (p.tool_input ?? {}) as Payload;
-  const command = str(input.command);
+  const command = str(((p.tool_input ?? {}) as Payload).command);
+  if (str(p.tool_name) !== "Bash" || !command.trim() || env.OB_REMOTE_ENV) return allow;
   const cwd = str(p.cwd) && existsSync(str(p.cwd)) ? str(p.cwd) : process.cwd();
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
-  const patterns = ((loadProfile({ dir: join(root, ".ouroboros") }).values["queue.commands"] ?? []) as string[]).map((c) => new RegExp(c));
-  if (!patterns.length) return allow;
-
-  const segs = [...segments(tokenize(command))];
-  if (segs.some(queued)) {
-    if (input.run_in_background === true) return allow;
-    let view: QueueView;
-    try { view = (d.view ?? (() => queueView(env)))(); } catch { return allow; }
-    const h = view.holder;
-    if (!h) return allow;
-    const held = Math.max(0, Math.round((Date.now() - Date.parse(h.at)) / 1000));
-    const more = view.waiting.length ? `, with ${view.waiting.length} more waiting` : "";
-    return { code: 2, stderr: `The machine's queue of heavy runs is busy: ${h.label} holds it (pid ${h.pid}, ${held} s)${more}. In the foreground this call would sit idle until its turn. Make the same call with run_in_background: true. The command center starts the command when its turn comes, Claude Code tells you when it ends, with its output, and you can keep working meanwhile.` };
+  const stateDir = repoStateDir(cwd);
+  const start = () => { (d.start ?? ((c) => startWatch(c, cwd, env)))(command); return allow; };
+  if (loadProfile({ dir: join(root, ".ouroboros") }).values["heavy.place"] !== "pixie") return start();
+  const home = obHome(env);
+  const limits = limitsOf(d.machine ?? thisMachine(home), home);
+  const usage = readUsage(stateDir);
+  const hit = heavyIn(command, usage, limits);
+  if (!hit) return start();
+  let skills: string[] = [];
+  try { skills = readdirSync(join(root, ".claude", "skills")).filter((n) => /^(check|run)-/.test(n)).sort(); } catch { /* none written */ }
+  const said = `ob: \`${hit}\` peaked at ${describePeak(usage[hit]!)} on this machine, above one session's share of ${describePeak(limits)} (this machine's total over ${limits.maxSessions} sessions). The engineer chose to run heavy work in the remote environment: run it there, as the project's ${skills.length ? skills.join(", ") : "check- and run-"} skill${skills.length === 1 ? " says" : "s say"}. Running the same command again runs it here.`;
+  const mark = join(stateDir, "hooks", "heavy", `${str(p.session_id)}_${createHash("sha256").update(hit).digest("hex").slice(0, 16)}`.replace(/[^A-Za-z0-9_.-]/g, "_"));
+  if (!existsSync(mark)) {
+    mkdirSync(dirname(mark), { recursive: true });
+    writeFileSync(mark, "");
+    return { code: 2, stderr: said };
   }
-
-  for (const seg of segs) {
-    const hit = patterns.map((re) => seg.join(" ").match(re)).find((m) => m);
-    if (!hit) continue;
-    const wrapped = segs.length > 1 ? `bash -c '${command.replaceAll("'", `'\\''`)}'` : command;
-    return { code: 2, stderr: `This command runs ${hit[0]} outside the machine's queue of heavy runs. Builds, test suites, environments and evals from parallel sessions take turns through the command center, so they don't run the machine out of memory. Run it through the queue: ob queue run --label "${hit[0]}" -- ${wrapped}. The command center answers approved or waiting, and the call runs the command when its turn comes.` };
-  }
-  return allow;
+  start();
+  return { code: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: said } }) };
 }
 
 /**
@@ -487,8 +457,8 @@ function dispatch(name: string, p: Payload): HookResult {
     if (name === "practices") return practicesHook(p);
     if (name === "requirements") { logOwner(p); return requirementsJudge(p); }
     if (name === "ingest") return ingestHook(p);
-    if (name === "queue") return queueHook(p);
     if (name === "skills") return skillsHook(p);
+    if (name === "heavy") return heavyHook(p);
   } catch {
     return allow;
   }

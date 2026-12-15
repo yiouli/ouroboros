@@ -1,4 +1,4 @@
-schema_version: 8
+schema_version: 9
 project:
   name: ouroboros
   repo: yiouli/ouroboros
@@ -13,13 +13,11 @@ meta:
     - github-repo
 tickets:
   adapter: builtin:github
-queue:
-  commands:
-    - ^pnpm( -r| --recursive)? (install|i|build|test)\b
-    - ^(bash |sh )?tests/ouroboros/(run-all|evals)\.sh\b
-    - ^claude plugin eval\b
-    - ^docker (compose (up|build)|build)\b
-    - ^pixie-env up\b.*--runtime local-compose
+heavy:
+  place: pixie
+shared:
+  resources:
+    slack-test-app: The Slack test workspace's one app, which run-command-center's driver drives; its events go to whichever copy is connected.
 docs:
   check:
     call: mcp__claude-artifacts__list_artifacts {"limit":1}

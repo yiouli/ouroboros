@@ -148,10 +148,7 @@ mkdir -p "<run folder>/<lane>-checks"
 ( <the check's whole command>; echo "exit $?" ) > "<run folder>/<lane>-checks/<name>.log" 2>&1
 ```
 
-On this machine, the whole command goes through `ob queue run --label "<lane> <name>" -- <command>`, so
-one heavy run happens at a time. Put a regular expression for each such command in your return's `heavy`: it
-matches the whole command and not its one-file form, so the queue hook refuses the whole command run
-without the queue and lets one file's run through. Go on with the next activity while they run. Before you return, read each
+Go on with the next activity while they run. Before you return, read each
 log: wait for its last line, `exit <code>`, for up to 30 minutes, then take the result from the log. Never
 run a whole check a second time to read its failures. A check still running after that is a finding that
 says so, with the log's path. Note each whole check's cost as you saw it: how long it took, and what it
@@ -333,20 +330,18 @@ guarded by an environment variable so the second start skips it. Runs on every m
 when the environments are hosted; on local Docker, the runs on this machine do. The oldest waiting run goes next, a
 run that waits past the limit exits 75, and a crashed run's turn ends within 30 s. A project without `pixie-env`
 uses a kernel lock, `exec 9> ~/.ouroboros/locks/<resource>.lock; flock -w <seconds> 9`, with `9>&-` on commands that
-could outlive the driver; it covers runs on this machine only. Holding its turn, the driver takes down whatever a
+could outlive the driver; it covers runs on this machine only. Put each such resource in your return's `shared`, with
+its lock's name and what it is, such as `{"name": "slack-test-app", "what": "the Slack test workspace's one app"}`. Holding its turn, the driver takes down whatever a
 crashed run left connected to the resource, and fails naming any copy it can't take down.
 
 ## Heavy runs
 
 A heavy run (a whole suite, a full build, an image build, a launch, a driver's browser or session) runs in
 the place the engineer picked, never on this machine in its stead when they picked Pixie. On Pixie the driver runs its browser or headless session
-inside the environment (`pixie-env exec`), as the agent surface already does. What this machine does
-start itself, such as the dependency install, goes through
-`ob queue run --label "<lane> <activity>" -- <command>`, which waits for its turn in the machine's heavy-run queue, so
-one runs at a time. Reading, searching and one test file's run don't wait. Never nest `ob queue run`, and
-never wrap `ob access prove` or `ob envd` in it: each takes the lock itself when it runs here. A build
-proof or a check whose commands all run in the environment takes no lock, so every lane runs its checks
-there at the same time.
+inside the environment (`pixie-env exec`), as the agent surface already does. The service that runs those
+sessions sets `OB_REMOTE_ENV: "1"` in its `environment` in the spec, so ob's heavy hook knows a session there is
+already in the remote environment. Nothing waits for a turn on this machine: lanes run their checks at the same
+time, and ob measures each command sessions run here, so it learns which are heavy without your help.
 
 ## Parking
 
@@ -399,7 +394,7 @@ interface LaneReturn {
   files: string[];                      // worktree-relative files to copy: each skill folder's files, specs, container builds
   environments: string[];               // each environment the lane used, by name, for the close
   findings: { check: string; unit: string; summary: string }[];
-  heavy: string[];                      // a regular expression for each whole command run through ob queue run
+  shared: { name: string; what: string }[];   // each resource a driver takes turns on, by its lock's name
   open: { activity: Activity; reason: string; fix?: string }[];       // what still needs work, for the close
   parked: Parked[];
 }

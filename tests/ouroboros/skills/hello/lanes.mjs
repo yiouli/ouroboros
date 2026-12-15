@@ -11,7 +11,7 @@ const FIELDS = [
   "skills", "answers", "picked",
   // LaneReturn
   "state", "proven", "setting", "value", "evidence", "files", "findings", "check", "summary", "open", "activity",
-  "reason", "fix", "parked", "environments", "heavy",
+  "reason", "fix", "parked", "environments", "shared",
   // Parked
   "id", "kind", "need", "why", "options", "label", "leadsTo", "recommended", "store", "step"];
 const KINDS = ["choice", "contradicted", "blocker", "credential", "place", "build-fix"];

@@ -296,7 +296,7 @@ describe("ob hook skills (docs/ob/skill-templates.md)", () => {
   function rendered(): { root: string; tpl: string; out: string } {
     const root = fixtureRepo();
     mkdirSync(join(root, ".ouroboros/skills/check-api"), { recursive: true });
-    writeFileSync(join(root, ".ouroboros/profile.yaml"), "schema_version: 8\nsource_control:\n  trunk: main\nunits:\n  api:\n    paths: ['api/**']\n");
+    writeFileSync(join(root, ".ouroboros/profile.yaml"), "schema_version: 9\nsource_control:\n  trunk: main\nunits:\n  api:\n    paths: ['api/**']\n");
     const tpl = join(root, ".ouroboros/skills/check-api/SKILL.md");
     writeFileSync(tpl, "---\nname: check-api\ndescription: Test api.\n---\nBranch from {{profile:source_control.trunk}}.\n");
     expect(hook("skills", edit("PostToolUse", tpl), root).code).toBe(0);

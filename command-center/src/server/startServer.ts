@@ -32,7 +32,6 @@ import { type CliOptions, resolveCcvOptions } from "./core/platform/services/Ccv
 import { ProjectRepository } from "./core/project/infrastructure/ProjectRepository.ts";
 import { ProjectController } from "./core/project/presentation/ProjectController.ts";
 import { SettingsFile } from "./core/project/services/SettingsFile.ts";
-import { QueueService } from "./core/queue/QueueService.ts";
 import { RateLimitAutoScheduleService } from "./core/rate-limit/services/RateLimitAutoScheduleService.ts";
 import { RunRecordService } from "./core/runner/RunRecordService.ts";
 import { SessionRunnerService } from "./core/runner/SessionRunnerService.ts";
@@ -168,7 +167,6 @@ const DomainBase = Layer.mergeAll(
   ClaudeCodeService.Live,
   GitService.Live,
   NotificationService.Live,
-  QueueService.Live,
   SchedulerService.Live,
   SchedulerConfigBaseDir.Live,
   TasksService.Live,

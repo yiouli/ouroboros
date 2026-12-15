@@ -99,7 +99,7 @@ describe("ob access list", () => {
   });
 
   it("has no access named checks, since a unit's checks live in its check skill", () => {
-    process.env.OB_PROFILE_DIR = profileDirWith({ "profile.yaml": "schema_version: 8\nunits:\n  api:\n    paths: [api/**]\n" });
+    process.env.OB_PROFILE_DIR = profileDirWith({ "profile.yaml": "schema_version: 9\nunits:\n  api:\n    paths: [api/**]\n" });
     process.env.OB_STATE_HOME = mkdtempSync(join(tmpdir(), "ob-state-"));
     expect([...UNIT_NAMES, ...PROJECT_NAMES]).not.toContain("checks");
     const err: string[] = [];
