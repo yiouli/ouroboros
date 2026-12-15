@@ -4,7 +4,7 @@
   "sessions": [
     "b1f32e23-3959-4703-8076-f3efdfe71951"
   ],
-  "stage": "building",
+  "stage": "delivered",
   "requirements": "Problem: ob has two ways for runs to take turns. envd's lock (pixie-env lock) keeps runs that would interfere on a shared resource apart. ob's own queue (the command center's queue, ob queue run, the queue hook, the waits in ob access) makes heavy commands take turns on this machine, which caps its use; ob caps none (HELLO-R51). The engineer's pick of where heavy work runs isn't saved, the heavy list is regexes nobody prunes, and nothing nudges an agent that starts heavy work here when the engineer chose the remote environment.\nUsers: engineers using ob, and the agents in their sessions.\nGoals: remove ob's queue entirely (envd's lock stays the one mechanism for interference); /ob:hello records shared resources (HELLO-R53) and where heavy work runs (HELLO-R54); a tracker outside the session measures each command's peak CPU, memory and disk per project on this machine (HELLO-R55, R58), saved under patterns that group repeat runs, hold no sensitive values and keep unrelated commands apart (HELLO-R60 to R62); heavy = a peak above machine total / max sessions (default 16) (HELLO-R59); a hook refuses a heavy command once per session when the engineer chose the remote environment and lets the retry through (HELLO-R56), and does nothing when they chose this machine (HELLO-R57) or inside the remote environment.\nOut of scope: capping use or limiting sessions; moving existing measurements between machines.",
   "designs": [
     {
@@ -126,5 +126,5 @@
     "criteria": 21,
     "tasks": 14
   },
-  "updated_at": "2026-12-15T05:07:01.403Z"
+  "updated_at": "2026-12-15T05:07:01.431Z"
 }
