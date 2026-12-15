@@ -84,14 +84,17 @@ tool's layout. That keeps DC-R4's "no duplicated logic" true where the two would
 
 ## Setup
 
-- `command-center setup init --chat discord --token-stdin --guild <id> --owner <user id>` writes the settings
-  and keeps the token. `setup verify` waits until the bot is connected and in the server, and prints its name.
-  `doctor` checks the token (Discord refuses it: "the bot token was refused"), that the bot is in the server,
-  and that the two switches are on.
-- `/ob:hello` asks, in its project-wide menu, Slack or Discord. With Discord it shows the owner how to make the
-  bot (the developer portal steps: create the application, turn on the two switches, reset and copy the token,
-  add it to the server with the link it prints), takes the token through a prompt the owner types into (never
-  in chat), and runs the Discord setup. The owner's user id comes from the server's owner, read with the token.
+- `command-center setup tokens --discord` reads the bot's token from standard input, checks it with Discord and
+  keeps it in the 0600 env file, as `setup tokens` does Slack's. It never prints the token.
+- `command-center setup init --discord --owner <user id> --guild <server id> [--channel <name>]` writes the
+  settings once the bot is in the server; the channel is `cc-<machine>` by default. A Discord machine has no
+  Slack app, so the service runs `hook start` directly. `setup verify` waits until the bot is connected.
+- `doctor` names a token Discord refuses and a bot missing from the server. It does not read the two bot
+  switches: without them Discord refuses the connection, and `doctor` shows Discord as not answering.
+- `/ob:hello` offers Slack and Discord in its project-wide menu. With Discord it gives the owner the developer
+  portal steps, `setup tokens --discord` to run in their own terminal (the token never passes through chat),
+  and the link's scopes and permissions. The owner turns on Developer Mode and replies with their user id and
+  the server id, and `/ob:hello` runs `setup init --discord` with them.
 
 ## Testing
 
