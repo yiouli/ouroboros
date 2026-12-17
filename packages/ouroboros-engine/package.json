@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "The ouroboros engine: graded evals (and, as V2 grows, labels, review and coverage) behind one CLI and one MCP server, bundled into the ob plugin as bin/ob-engine.",
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

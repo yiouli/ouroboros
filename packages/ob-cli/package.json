@@ -2,7 +2,7 @@
   "name": "@pixie/ob-cli",
   "version": "0.1.0",
   "description": "The ob command for the ouroboros Claude Code plugin: the project profile, work records and hooks.",
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
