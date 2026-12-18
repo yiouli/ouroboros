@@ -129,7 +129,7 @@ async function prepare(n) {
 const names = opt.envs ? opt.envs.split(",").map((n) => n.trim()).filter(Boolean) : [null];
 if (opt["env-per-case"] && !names[0]) { console.error("--env-per-case names its environments after --envs: give one, such as --envs bbob"); process.exit(64); }
 const ENVS = opt["env-per-case"] ? [] : await Promise.all(names.map(prepare));
-const width = opt.parallel || picked.length;
+let width = opt.parallel || picked.length;
 say(`${bench} on ${opt["env-per-case"] ? `an environment per case (${names[0]}1, ${names[0]}2, ...)` : ENVS.join(", ")}; ${picked.length} case(s), ${width} at a time${pass.length ? `; drivers get ${pass.join(" ")}` : ""}`);
 
 const launch = (c) => {
@@ -172,7 +172,10 @@ const begin = (c) => {
   prepare(n)
     .then((id) => { c.env = id; launch(c); running.set(c.id, c); },
       async (e) => {
-        record({ id: c.id, status: "env-failed", error: String(e.message) }); say(`${c.id}: no environment: ${String(e.message).slice(0, 300)}`);
+        // The service may refuse more environments, such as at the account's vCPU limit: the case waits for one of
+        // those running to end, with one fewer at a time, up to three tries.
+        if ((c.tries = (c.tries ?? 0) + 1) < 3) { queue.push(c); width = Math.max(1, running.size + starting.size - 1); say(`${c.id}: no environment yet, tried again later with ${width} at a time: ${String(e.message).slice(0, 300)}`); }
+        else { record({ id: c.id, status: "env-failed", error: String(e.message) }); say(`${c.id}: no environment: ${String(e.message).slice(0, 300)}`); }
         // An environment that came up part way still costs: it goes down too.
         c.env = (await peAsync("ls").catch(() => "")).split("\n").map((l) => l.trim().split(/\s+/)[0]).find((x) => x?.startsWith(`${n}-`));
         takeDown(c);
