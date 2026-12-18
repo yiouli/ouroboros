@@ -1,35 +1,81 @@
 {
  "plain": {
   "about": "Plain Claude Code: the issue text and nothing else.",
-  "steps": ["{issue}"]
+  "steps": [
+   "{issue}"
+  ]
  },
  "ob": {
   "about": "/ob:build from this worktree's ob plugin, with the issue as its ticket.",
-  "plugin_dirs": ["{ob_plugin}"],
-  "steps": ["/ob:build {issue}"]
+  "plugin_dirs": [
+   "{ob_plugin}"
+  ],
+  "steps": [
+   "/ob:build {issue}"
+  ],
+  "own_files": [
+   ".ouroboros/"
+  ]
  },
  "gstack": {
   "about": "gstack's skills, installed by its setup without the browser, run in its README's order: /office-hours, /autoplan, build the plan, /review. /qa needs a browser and /gstack-ship a GitHub remote, so both are left out.",
-  "toolkit": { "repo": "garrytan/gstack", "commit": "b0e55c7e3807628c2a007f66fa934b8161e0a07b", "into": "{home}/.claude/skills/gstack" },
+  "toolkit": {
+   "repo": "garrytan/gstack",
+   "commit": "b0e55c7e3807628c2a007f66fa934b8161e0a07b",
+   "into": "{home}/.claude/skills/gstack"
+  },
   "install": [
    "npm install -g -s --prefix {work}/tools bun@1.4.5",
    "cd {toolkit} && ./setup --no-browser --no-prefix --no-plan-tune-hooks -q"
   ],
-  "path": ["{work}/tools/bin"],
-  "env": { "GSTACK_SESSION_KIND": "spawned" },
-  "steps": ["/office-hours {issue}", "/autoplan", "Approve the plan. Build it.", "/review"]
+  "path": [
+   "{work}/tools/bin"
+  ],
+  "env": {
+   "GSTACK_SESSION_KIND": "spawned"
+  },
+  "steps": [
+   "/office-hours {issue}",
+   "/autoplan",
+   "Approve the plan. Build it.",
+   "/review"
+  ]
  },
  "superpowers": {
   "about": "superpowers loaded as a plugin; its brainstorming skill starts the chain of design, plan, build and review skills.",
-  "toolkit": { "repo": "obra/superpowers", "commit": "522986dabe61efd8bee711a6ffe30df679cf6195" },
-  "plugin_dirs": ["{toolkit}"],
-  "env": { "SUPERPOWERS_DISABLE_TELEMETRY": "1" },
-  "steps": ["Use the superpowers:brainstorming skill to design and then build this issue:\n\n{issue}"]
+  "toolkit": {
+   "repo": "obra/superpowers",
+   "commit": "522986dabe61efd8bee711a6ffe30df679cf6195"
+  },
+  "plugin_dirs": [
+   "{toolkit}"
+  ],
+  "env": {
+   "SUPERPOWERS_DISABLE_TELEMETRY": "1"
+  },
+  "steps": [
+   "Use the superpowers:brainstorming skill to design and then build this issue:\n\n{issue}"
+  ],
+  "own_files": [
+   "docs/superpowers/"
+  ]
  },
  "gsd-core": {
   "about": "gsd-core installed by its npm installer for Claude Code; /gsd-new-project --auto reads the issue, then /gsd-autonomous runs discuss, plan and execute for each phase.",
-  "toolkit": { "npm": "@opengsd/gsd-core", "version": "1.25.0" },
-  "install": ["npx -y @opengsd/gsd-core@1.25.0 --claude --global"],
-  "steps": ["/gsd-new-project --auto @{issue_file}", "/gsd-autonomous"]
+  "toolkit": {
+   "npm": "@opengsd/gsd-core",
+   "version": "1.25.0"
+  },
+  "install": [
+   "npx -y @opengsd/gsd-core@1.25.0 --claude --global"
+  ],
+  "steps": [
+   "/gsd-new-project --auto @{issue_file}",
+   "/gsd-autonomous"
+  ],
+  "own_files": [
+   ".planning/",
+   ".claude/CLAUDE.md"
+  ]
  }
 }
