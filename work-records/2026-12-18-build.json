@@ -7,14 +7,50 @@
   "stage": "setting_criteria",
   "requirements": "Problem: build-bench (20 real GitHub issues, v2 set) has a complete, graded plain Claude Code baseline, but /ob:build has run on only one v2 case, and the owner wants three more toolkits compared: gstack, superpowers and gsd-core. No build-bench case has run through the shared hosted runner because the project's environments have 4 vCPUs and the bench needs 8+.\nUsers: the owner, who reads the comparison to judge /ob:build against plain Claude Code and other toolkits.\nGoals: (1) /ob:build graded on all 20 v2 cases (19 missing) and plain rerun on assistant-ui-9217; (2) three new modes (gstack, superpowers, gsd-core), each the same headless session with the toolkit installed and its own build workflow, on all 20 cases; (3) all runs concurrent, each case in a hosted environment of 8+ vCPUs sized on its own without raising every environment of the project; (4) every run graded like the baseline and saved to yiouli/ob-eval-results, plus one comparison table across plain, ob:build, gstack, superpowers, gsd-core (resolves issue, checklist coverage, minutes, change size, replies); (5) the compared modes live in one config file the owner can edit later without changing the runner.\nOut of scope: changing the case set, the task text, the judge or the grading; rerunning the 19 graded plain cases; changing environment size for the project's other environments.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "The compared modes live in tests/ouroboros/build-bench/modes.json (plain, ob, gstack, superpowers, gsd-core, each with its task wording and, for a toolkit, its repo, pinned commit and install steps); `node tests/ouroboros/hosted/run.mjs build-bench --mode <id>` runs any mode in it, and a mode added to the file with no code change runs too. Verified by a hosted run of one case per mode, with result.json naming the mode and the toolkit commit.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Each toolkit mode really uses its toolkit: in one case's transcript per toolkit, the session loads the toolkit's skill or command that starts its build workflow. Verified by grepping the transcripts in the results repo for that skill or command.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "The hosted runner sizes its own environments: `--cpus 8 --memory-gb 32 --disk-gb 100` brings environments up with those claims while compose.env.yaml on main still says 4 vCPUs. Verified by `nproc` printing 8 or more in each bench environment, build-bench's setup passing, and `git show origin/main:compose.env.yaml` unchanged.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "All four modes run at the same time: the runner logs show ob, gstack, superpowers and gsd-core cases in the session phase in the same poll, across per-case or per-pair environments of 8+ vCPUs, and no environment ran out of disk (df in each environment under 90% at the end).",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "Every run is saved and graded: yiouli/ob-eval-results build-bench/runs/ holds one run folder per mode with result.json, changes.patch and grade.json for each of its cases (19 ob cases, 20 per toolkit, assistant-ui-9217 plain), and a grades.md made by grade.mjs with the same grading model as the baseline (claude-opus-5-5).",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "One comparison table across plain, ob:build, gstack, superpowers and gsd-core gives, per mode, issues resolved (yes/partly/no), mean checklist coverage of asked items, median and total minutes, median lines changed, and total replies; it is saved in the results repo and quoted in the PR. Verified by opening the file and checking its numbers against two cases' grade.json and result.json by hand.",
+      "status": "pending"
+    },
+    {
+      "id": "C7",
+      "text": "No session reached the case's repository: each run's proxy logs show no allowed request naming the case's repo, and toolkit installs go only through allowed hosts. Verified by a script over every run's proxy/requests.jsonl.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 7,
     "tasks": 0
   },
-  "updated_at": "2026-12-18T17:41:41.201Z",
+  "updated_at": "2026-12-18T17:41:44.862Z",
   "ticket": "GH-95"
 }
