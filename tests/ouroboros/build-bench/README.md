@@ -88,16 +88,31 @@ Options: `--model`, `--effort`, `--judge-model`, `--max-replies` (20), `--timeou
 `--stray-grace-min` (10), `--quiet-sec` (20), `--memory` (12g), `--cpus` (6), `--depth` (history
 fetched, 200), `--out <dir>`, `--keep` (leave the box running), `--rebuild-image`.
 
-The same cases also run on Pixie's hosted envd service, in the `ob` service of an environment named `bb`, through
-the evals' shared remote runner. It needs an environment of at least 8 vCPUs, which `x-env.runtime.resources` in
-`compose.env.yaml` sets (4 today), and each case's limits come from its PR-count band (`lib/limits.mjs`):
+The same cases also run on Pixie's hosted envd service, in the `ob` service, through the evals' shared remote
+runner. A case needs at least 8 vCPUs, so the runner sizes the environments it brings up itself, and each case gets
+an environment of its own, taken down once its results are copied out. Each case's limits come from its PR-count
+band (`lib/limits.mjs`):
 
 ```sh
-node tests/ouroboros/hosted/run.mjs build-bench --envs bb --case fastmcp-4626  # one case
-node tests/ouroboros/hosted/run.mjs build-bench --envs bb --ob                 # all 20 under /ob:build
+SIZE="--env-per-case --services ob --cpus 8 --memory-gb 32 --disk-gb 100"
+node tests/ouroboros/hosted/run.mjs build-bench $SIZE --envs bbp --case fastmcp-4626   # one case, plain
+node tests/ouroboros/hosted/run.mjs build-bench $SIZE --envs bbob --mode ob            # all 20 under /ob:build
 ```
 
 Results land in `~/.cache/ob-build-bench/runs/<time>/<case id>/`, with the same files as below.
+
+### Modes
+
+`--mode` picks a way of building from `modes.json`: `plain` (the default), `ob`, `gstack`, `superpowers` or
+`gsd-core`. An entry gives the messages the session gets in order (`steps`; each next one goes once the judge calls the
+last one done), and for a toolkit its pinned repo commit or npm version, its install steps (run in the case's HOME
+through the case's proxy), its `--plugin-dir`s and its environment. Adding, changing or removing a mode is an edit to
+that file alone. To compare modes, grade each run folder, then:
+
+```sh
+node grade.mjs <run folder>
+node compare.mjs plain=<folder>[,<rerun folder>] ob=<folder> gstack=<folder> --out compare.md
+```
 
 Each run writes to `~/.cache/ob-build-bench/runs/<time>/<case id>/`:
 
