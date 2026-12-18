@@ -168,9 +168,15 @@ const record = (r) => { summary.push(r); writeFileSync(join(outRoot, "summary.js
 const begin = (c) => {
   if (!opt["env-per-case"]) { launch(c); running.set(c.id, c); return; }
   starting.add(c.id);
-  prepare(`${names[0]}${++made}`)
+  const n = `${names[0]}${++made}`;
+  prepare(n)
     .then((id) => { c.env = id; launch(c); running.set(c.id, c); },
-      (e) => { record({ id: c.id, status: "env-failed", error: String(e.message) }); say(`${c.id}: no environment: ${String(e.message).slice(0, 300)}`); })
+      async (e) => {
+        record({ id: c.id, status: "env-failed", error: String(e.message) }); say(`${c.id}: no environment: ${String(e.message).slice(0, 300)}`);
+        // An environment that came up part way still costs: it goes down too.
+        c.env = (await peAsync("ls").catch(() => "")).split("\n").map((l) => l.trim().split(/\s+/)[0]).find((x) => x?.startsWith(`${n}-`));
+        takeDown(c);
+      })
     .finally(() => starting.delete(c.id));
 };
 while (queue.length || running.size || starting.size) {
