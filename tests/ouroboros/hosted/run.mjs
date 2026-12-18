@@ -162,7 +162,11 @@ function fetchOut(c) {
 }
 
 const queue = [...picked], running = new Map(), starting = new Set(), summary = [];
-let made = 0, holdUntil = 0;
+let made = 0, holdUntil = 0, probing = false;
+// The service puts an environment to sleep after 15 idle minutes, and an exec stuck behind the service's rate limit
+// counts as none: each running case's environment is held for two hours ahead, renewed every 10 minutes.
+const extended = new Map();
+const keepUp = (env) => { if (Date.now() - (extended.get(env) ?? 0) < 10 * 60000) return; extended.set(env, Date.now()); try { pe("extend", env, "--hours", "2"); } catch (e) { say(`${env}: not extended: ${String(e.stderr || e.message).trim().slice(0, 200)}`); } };
 if (!opt["env-per-case"]) picked.forEach((c, i) => { c.env = ENVS[i % ENVS.length]; });
 const record = (r) => { summary.push(r); writeFileSync(join(outRoot, "summary.json"), JSON.stringify(summary, null, 1) + "\n"); };
 /** Starts a case: in its own new environment, readied in the background, or in the one it was dealt. */
@@ -171,11 +175,12 @@ const begin = (c) => {
   starting.add(c.id);
   const n = `${names[0]}${++made}`;
   prepare(n)
-    .then((id) => { c.env = id; launch(c); running.set(c.id, c); },
+    .then((id) => { probing = false; c.env = id; launch(c); running.set(c.id, c); },
       async (e) => {
-        // At the plan's limit of environments at once, the case waits, and this runner starts none for a few minutes:
-        // other runners' cases end and free theirs. Any other refusal gets three tries.
-        if (/environments at once/.test(e.message)) { queue.unshift(c); holdUntil = Date.now() + 3 * 60000; say(`${c.id}: waiting for an environment: ${String(e.message).slice(0, 200)}`); }
+        // At the plan's limit of environments at once, the case waits, and this runner starts none for a few minutes,
+        // then tries one at a time until one comes up: other runners' cases end and free theirs. Any other refusal
+        // gets three tries.
+        if (/environments at once/.test(e.message)) { queue.unshift(c); holdUntil = Date.now() + 3 * 60000; probing = true; say(`${c.id}: waiting for an environment: ${String(e.message).slice(0, 200)}`); }
         else if ((c.tries = (c.tries ?? 0) + 1) < 3) { queue.push(c); say(`${c.id}: no environment yet, tried again later: ${String(e.message).slice(0, 300)}`); }
         else { record({ id: c.id, status: "env-failed", error: String(e.message) }); say(`${c.id}: no environment: ${String(e.message).slice(0, 300)}`); }
         // An environment that came up part way still costs: it goes down too.
@@ -185,11 +190,12 @@ const begin = (c) => {
     .finally(() => starting.delete(c.id));
 };
 while (queue.length || running.size || starting.size) {
-  while (queue.length && running.size + starting.size < width && Date.now() >= holdUntil) begin(queue.shift());
+  while (queue.length && running.size + starting.size < width && Date.now() >= holdUntil && !(probing && starting.size)) begin(queue.shift());
   await new Promise((r) => setTimeout(r, opt["poll-sec"] * 1000));
   const statuses = [];
   for (const env of new Set([...running.values()].map((c) => c.env))) {
     const ids = [...running.values()].filter((c) => c.env === env).map((c) => c.id);
+    keepUp(env);
     // A driver that died (out of memory, the container replaced) never writes "finished": it shows as lost.
     try {
       statuses.push(...inOb(env, ids.map((id) => `if grep -q '"finished"' /work/${id}/status.json 2>/dev/null || pgrep -f 'hosted/drive[r].mjs --case ${id}( |$)' >/dev/null; then cat /work/${id}/status.json 2>/dev/null || echo '{"id":"${id}","phase":"starting","minutes":0}'; else echo '{"id":"${id}","phase":"lost","minutes":0}'; fi; echo`).join("; "))
