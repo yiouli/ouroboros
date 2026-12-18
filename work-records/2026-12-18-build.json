@@ -4,7 +4,7 @@
   "sessions": [
     "de9c51fa-cc7b-4f5a-bf52-ed540b689e6f"
   ],
-  "stage": "understanding",
+  "stage": "setting_criteria",
   "requirements": "Problem: build-bench (20 real GitHub issues, v2 set) has a complete, graded plain Claude Code baseline, but /ob:build has run on only one v2 case, and the owner wants three more toolkits compared: gstack, superpowers and gsd-core. No build-bench case has run through the shared hosted runner because the project's environments have 4 vCPUs and the bench needs 8+.\nUsers: the owner, who reads the comparison to judge /ob:build against plain Claude Code and other toolkits.\nGoals: (1) /ob:build graded on all 20 v2 cases (19 missing) and plain rerun on assistant-ui-9217; (2) three new modes (gstack, superpowers, gsd-core), each the same headless session with the toolkit installed and its own build workflow, on all 20 cases; (3) all runs concurrent, each case in a hosted environment of 8+ vCPUs sized on its own without raising every environment of the project; (4) every run graded like the baseline and saved to yiouli/ob-eval-results, plus one comparison table across plain, ob:build, gstack, superpowers, gsd-core (resolves issue, checklist coverage, minutes, change size, replies); (5) the compared modes live in one config file the owner can edit later without changing the runner.\nOut of scope: changing the case set, the task text, the judge or the grading; rerunning the 19 graded plain cases; changing environment size for the project's other environments.",
   "designs": [],
   "criteria": [],
@@ -15,6 +15,6 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-18T17:41:26.174Z",
+  "updated_at": "2026-12-18T17:41:41.201Z",
   "ticket": "GH-95"
 }
