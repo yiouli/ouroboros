@@ -14,7 +14,8 @@
 // --env-per-case gives each case an environment of its own, named <prefix><n> after --envs' first name, brought up
 // when the case starts and taken down once its results are copied out; --parallel caps how many are up at once.
 // --cpus, --memory-gb and --disk-gb size the environments this run brings up, and only those: the runner brings them
-// up from a copy of this worktree (~/.cache/ob-<eval>/sized/<time>) whose compose.env.yaml claims that size.
+// up from a copy of this worktree (~/.cache/ob-<eval>/sized/<time>-<pid>) whose compose.env.yaml claims that size,
+// removed at the end.
 // --services ob starts only the services the eval uses, such as ob, and what they depend on.
 //
 //   node run.mjs <eval> [--case <id>]... [--envs a,b] [--services ob] [--parallel N] [--env-per-case] [--cpus N] [--memory-gb N]
@@ -54,7 +55,7 @@ const say = (m) => { const line = `[${new Date().toISOString().slice(11, 19)}] $
 /** The worktree environments come up from: this one, or a sized copy of it, uncommitted edits included. */
 function sizedRoot() {
   if (!opt.cpus && !opt["memory-gb"] && !opt["disk-gb"]) return ROOT;
-  const dir = join(homedir(), `.cache/ob-${bench}/sized`, stamp);
+  const dir = join(homedir(), `.cache/ob-${bench}/sized`, `${stamp}-${process.pid}`);
   const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { encoding: "utf8", maxBuffer: 512 << 20 });
   git(ROOT, "worktree", "add", "-q", "--detach", dir, "HEAD");
   const diff = git(ROOT, "diff", "HEAD", "--binary");
@@ -136,8 +137,9 @@ const launch = (c) => {
   say(`${c.id}: started in ${c.env}`);
 };
 /** Takes down a case's own environment; one left up is named, never fatal. */
+const downs = [];
 const takeDown = (c) => {
-  if (opt["env-per-case"] && c?.env) peAsync("down", c.env).then(() => say(`${c.id}: ${c.env} taken down`), (e) => say(`${c.id}: ${c.env} not taken down: ${String(e.stderr || e.message).trim().slice(0, 200)}`));
+  if (opt["env-per-case"] && c?.env) downs.push(peAsync("down", c.env).then(() => say(`${c.id}: ${c.env} taken down`), (e) => say(`${c.id}: ${c.env} not taken down: ${String(e.stderr || e.message).trim().slice(0, 200)}`)));
 };
 
 /** Copies /work/<id>/out.tgz out of the service in hex chunks under the exec output cap, checked by its sha256. */
@@ -192,5 +194,7 @@ while (queue.length || running.size || starting.size) {
     takeDown(c);
   }
 }
+await Promise.all(downs);
+if (ENV_ROOT !== ROOT) execFileSync("git", ["-C", ROOT, "worktree", "remove", "--force", ENV_ROOT]);
 say(`all done; results in ${outRoot}`);
 for (const r of summary) console.log(`  ${String(r.id).padEnd(28)} ${String(r.status).padEnd(12)} ${r.minutes != null ? `${r.minutes.toFixed(1)} min` : r.error ?? ""}`);
