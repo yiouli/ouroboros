@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { askOverFiles } from "./lib/claude-files.mjs";
+import { scoreOf } from "./lib/score.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -68,14 +69,10 @@ for (const id of dirs) {
       writeFileSync(join(dir, "grade.json"), JSON.stringify(g, null, 1) + "\n");
     } catch (e) { console.error(`${id}: ${e.message}`); continue; } finally { rmSync(tmp, { recursive: true, force: true }); }
   }
-  const pts = { delivered: 1, "different-but-valid": 1, partly: 0.5, missing: 0 };
-  // The score counts only what the issue asked for; the reference's own extras are reported apart.
-  const asked = g.items.filter((it) => it.in_issue !== false), extra = g.items.filter((it) => it.in_issue === false);
-  const score = asked.length ? asked.reduce((a, it) => a + pts[it.agent], 0) / asked.length : 0;
-  const extraScore = extra.length ? extra.reduce((a, it) => a + pts[it.agent], 0) / extra.length : null;
+  const { score, asked, extra, extraScore } = scoreOf(g);
   const r = existsSync(join(dir, "result.json")) ? JSON.parse(readFileSync(join(dir, "result.json"), "utf8")) : {};
-  rows.push({ id, band: c.band, status: r.status ?? "?", minutes: r.minutes, score, asked: asked.length, extra: extra.length, extraScore, resolves: g.resolves_issue, summary: g.summary });
-  console.log(`${id}: asked items ${(score * 100).toFixed(0)}% of ${asked.length}${extra.length ? `, reference extras ${(extraScore * 100).toFixed(0)}% of ${extra.length}` : ""}, resolves ${g.resolves_issue}`);
+  rows.push({ id, band: c.band, status: r.status ?? "?", minutes: r.minutes, score, asked, extra, extraScore, resolves: g.resolves_issue, summary: g.summary });
+  console.log(`${id}: asked items ${(score * 100).toFixed(0)}% of ${asked}${extra ? `, reference extras ${(extraScore * 100).toFixed(0)}% of ${extra}` : ""}, resolves ${g.resolves_issue}`);
 }
 const md = ["| Case | Band | Status | Min | Asked items | Reference extras | Resolves issue | Summary |", "|---|---|---|---|---|---|---|---|",
   ...rows.map((r) => `| ${r.id} | ${r.band} | ${r.status} | ${r.minutes?.toFixed?.(0) ?? ""} | ${(r.score * 100).toFixed(0)}% of ${r.asked} | ${r.extra ? `${(r.extraScore * 100).toFixed(0)}% of ${r.extra}` : "–"} | ${r.resolves} | ${r.summary.replace(/\|/g, "\\|").replace(/\n/g, " ")} |`)].join("\n");

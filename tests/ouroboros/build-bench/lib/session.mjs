@@ -13,10 +13,10 @@ import { strayProcesses } from "./sandbox.mjs";
 export const REPLY = "your recommendation";
 
 /**
- * Runs the session to an end. Resolves with
+ * Runs the session to an end: task first, then each of next once the one before it is done. Resolves with
  * { status: done|blocked|stalled|timeout|crashed, verdicts, replies, lastMessage, strays, sessionId }.
  */
-export function runSession({ agent, task, model, effort, authEnv, streamPath, decide, limits, log, claudeArgs = [], env = {}, holding = () => false, ignoreProcs = null, spawnHere = null, strays: listStrays = null, settingsPath = "/opt/bench/settings.json" }) {
+export function runSession({ agent, task, next = [], model, effort, authEnv, streamPath, decide, limits, log, claudeArgs = [], env = {}, holding = () => false, ignoreProcs = null, spawnHere = null, strays: listStrays = null, settingsPath = "/opt/bench/settings.json" }) {
   return new Promise((resolve) => {
     const args = ["exec", "-i", "-u", "agent", "-w", "/work/repo",
       ...Object.entries({ ...env, ...authEnv }).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
@@ -121,6 +121,8 @@ export function runSession({ agent, task, model, effort, authEnv, streamPath, de
       st.verdicts.push({ at: new Date().toISOString(), ...v });
       stream.write(JSON.stringify({ runner: "verdict", ...v }) + "\n");
       log(`verdict: ${v.verdict} (${v.reason.slice(0, 140)})`);
+      // A mode that builds in steps gets its next step once the last one is done.
+      if (v.verdict === "done" && next.length) { log("next step"); return send(next.shift()); }
       if (v.verdict === "done" || v.verdict === "blocked") return finish(v.verdict);
       if (st.replies >= limits.maxReplies) { log("reply limit reached"); return finish("stalled"); }
       st.replies++;

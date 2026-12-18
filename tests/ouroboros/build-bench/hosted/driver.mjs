@@ -6,12 +6,14 @@
 //   2. starts this case's own mitmproxy on its own port (18000 plus the case's place in cases.json) with
 //      sandbox/proxy's addons (the case's repo refused, its own packages held at the base), and points the session at
 //      it through the proxy variables;
-//   3. runs plain headless Claude Code with the issue text as its task, its own HOME, every question answered
-//      "your recommendation"; when it stops, the Sonnet judge says done, blocked or asking (reply and go on);
-//   4. packs the change (every branch and worktree, lib/capture.mjs), last message, stream, transcripts and proxy logs into /work/<id>/out.tgz.
+//   3. installs the mode's toolkit, if it has one (modes.json), through that proxy into the case's own HOME;
+//   4. runs headless Claude Code on the mode's steps, the first holding the issue text, its own HOME, every question
+//      answered "your recommendation"; when it stops, the Sonnet judge says done (next step, or the end), blocked or
+//      asking (reply and go on);
+//   5. packs the change (every branch and worktree, lib/capture.mjs), last message, stream, transcripts and proxy logs into /work/<id>/out.tgz.
 // Unlike the local Docker box, nothing but the proxy variables keeps the session off the open network.
 // The session's limits are the case's PR-count band's (lib/limits.mjs), unless --max-replies or --timeout-min says otherwise.
-//   node driver.mjs --case <id> [--model M] [--effort E] [--judge-model M] [--max-replies N] [--timeout-min N] [--ob] ...
+//   node driver.mjs --case <id> [--mode plain|ob|gstack|...] [--model M] [--effort E] [--judge-model M] [--max-replies N] [--timeout-min N] ...
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { connect } from "node:net";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,11 +29,15 @@ import { hostedCase } from "../../hosted/case.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BENCH = join(HERE, "..");
 const opt = { case: null, model: "claude-opus-5-5", effort: "medium", "judge-model": "claude-sonnet-5-5",
-  "max-replies": null, "timeout-min": null, "stray-grace-min": 10, "quiet-sec": 20, depth: 200, ob: "" };
+  "max-replies": null, "timeout-min": null, "stray-grace-min": 10, "quiet-sec": 20, depth: 200, mode: "plain" };
 const argv = process.argv.slice(2);
-for (let i = 0; i < argv.length; i++) { const k = argv[i].replace(/^--/, ""); if (k === "ob") { opt.ob = "1"; continue; } opt[k] = typeof opt[k] === "number" || k === "max-replies" || k === "timeout-min" ? Number(argv[++i]) : argv[++i]; }
-// --ob: the session loads this worktree's ob plugin and is asked for /ob:build with the issue as its ticket.
+for (let i = 0; i < argv.length; i++) { const k = argv[i].replace(/^--/, ""); opt[k] = typeof opt[k] === "number" || k === "max-replies" || k === "timeout-min" ? Number(argv[++i]) : argv[++i]; }
 const PLUGIN = join(BENCH, "../../../plugins/ouroboros");
+// The way the session builds: its steps, and the toolkit it installs and loads (modes.json).
+const mode = JSON.parse(readFileSync(join(BENCH, "modes.json"), "utf8"))[opt.mode];
+if (!mode) { console.error(`no mode ${opt.mode} in modes.json`); process.exit(64); }
+// The ob mode: this worktree's ob plugin, whose own state and lanes the run follows.
+const isOb = (mode.plugin_dirs ?? []).includes("{ob_plugin}");
 const cases = JSON.parse(readFileSync(join(BENCH, "cases.json"), "utf8"));
 const c = cases.find((x) => x.id === opt.case);
 if (!c) { console.error(`no case ${opt.case}`); process.exit(64); }
@@ -44,8 +50,12 @@ const git = (...a) => execFileSync("git", a, { encoding: "utf8", stdio: ["ignore
 
 status({ phase: "checkout" });
 const issue = readFileSync(join(BENCH, "tasks", `${c.id}.md`), "utf8");
-const task = opt.ob ? `/ob:build ${issue}` : issue;
-writeFileSync(join(out, "task.md"), task);
+writeFileSync(join(work, "issue.md"), issue);
+const vars = { issue, issue_file: join(work, "issue.md"), home, work, ob_plugin: PLUGIN };
+const fill = (t) => t.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+if (mode.toolkit?.repo) vars.toolkit = fill(mode.toolkit.into ?? "{work}/toolkit");
+const [task, ...next] = mode.steps.map(fill);
+writeFileSync(join(out, "task.md"), [task, ...next].join("\n\n---\n\n"));
 
 let proxy = null, result;
 try {
@@ -84,8 +94,24 @@ try {
     ...Object.fromEntries(["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY"].map((k) => [k, proxyUrl])),
     NO_PROXY: "localhost,127.0.0.1,::1", no_proxy: "localhost,127.0.0.1,::1",
     ...Object.fromEntries(["SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "PIP_CERT", "NODE_EXTRA_CA_CERTS"].map((k) => [k, ca])),
-    UV_NATIVE_TLS: "1", ...(opt.ob ? { OB_STATE_HOME: join(work, "ob-state") } : {}) };
-  const lanes = opt.ob ? (await import(join(PLUGIN, "bin/ob-engine"))).lanesRunning : null;
+    UV_NATIVE_TLS: "1", ...(isOb ? { OB_STATE_HOME: join(work, "ob-state") } : {}),
+    ...Object.fromEntries(Object.entries(mode.env ?? {}).map(([k, v]) => [k, fill(v)])),
+    ...(mode.path ? { PATH: [...mode.path.map(fill), process.env.PATH].join(":") } : {}) };
+  const lanes = isOb ? (await import(join(PLUGIN, "bin/ob-engine"))).lanesRunning : null;
+
+  // The toolkit, at its pinned commit, and its own install steps, through this case's proxy into the case's HOME.
+  if (vars.toolkit) {
+    git("init", "-q", vars.toolkit);
+    git("-C", vars.toolkit, "fetch", "-q", "--depth=1", `https://github.com/${mode.toolkit.repo}.git`, mode.toolkit.commit);
+    git("-C", vars.toolkit, "checkout", "-q", "FETCH_HEAD");
+  }
+  for (const step of mode.install ?? []) {
+    status({ phase: "install" });
+    log(`install: ${fill(step)}`);
+    const r = spawnSync("bash", ["-c", fill(step)], { cwd: work, env: { ...process.env, ...env }, encoding: "utf8", timeout: 30 * 60000, maxBuffer: 64 << 20 });
+    writeFileSync(join(out, "install.log"), `$ ${fill(step)}\n${r.stdout}${r.stderr}\n`, { flag: "a" });
+    if (r.status !== 0) throw new Error(`install step failed (${r.status ?? r.signal}): ${fill(step)}: ${(r.stderr || r.stdout).slice(-500)}`);
+  }
 
   // What the agent left running: every process under this session's claude.
   const mine = () => {
@@ -95,27 +121,29 @@ try {
     const root = ps.find((p) => p.args.includes(`--settings ${settings}`) && /claude/.test(p.args));
     if (!root) return [];
     const all = []; const walk = (pid) => { for (const k of kids.get(pid) ?? []) { all.push(k); walk(k.pid); } }; walk(root.pid);
-    return all.filter((p) => !/<defunct>$|^ps -eo/.test(p.args) && !(opt.ob && /plugins\/ouroboros\/bin\/(ob|ob-engine|pixie-env)\b/.test(p.args)));
+    return all.filter((p) => !/<defunct>$|^ps -eo/.test(p.args) && !(isOb && /plugins\/ouroboros\/bin\/(ob|ob-engine|pixie-env)\b/.test(p.args)));
   };
 
   const judge = makeJudge({ model: opt["judge-model"] });
   status({ phase: "session" });
-  log(`session: ${opt.model}, effort ${opt.effort}; band ${c.band}: ${lim.timeoutMin} min, ${lim.maxReplies} replies`);
+  log(`session: mode ${opt.mode}, ${opt.model}, effort ${opt.effort}; band ${c.band}: ${lim.timeoutMin} min, ${lim.maxReplies} replies`);
   const s = await runSession({
-    agent: `build-bench-${c.id}`, spawnHere: repo, task, model: opt.model, effort: opt.effort, authEnv: {},
+    agent: `build-bench-${c.id}`, spawnHere: repo, task, next, model: opt.model, effort: opt.effort, authEnv: {},
     streamPath: join(out, "stream.jsonl"), settingsPath: settings, env, strays: mine,
-    ...(opt.ob ? { claudeArgs: ["--plugin-dir", PLUGIN], holding: () => lanes(join(work, "ob-state")) } : {}), decide: (last) => judge(task, last),
+    claudeArgs: (mode.plugin_dirs ?? []).flatMap((d) => ["--plugin-dir", fill(d)]),
+    ...(isOb ? { holding: () => lanes(join(work, "ob-state")) } : {}), decide: (last) => judge(task, last),
     limits: { maxReplies: lim.maxReplies, timeoutMin: lim.timeoutMin, strayGraceMin: opt["stray-grace-min"], quietSec: opt["quiet-sec"] }, log,
   });
 
   const changes = captureChanges(repo, c.base_sha, out);
   writeFileSync(join(out, "last-message.md"), s.lastMessage || "(no text)\n");
-  if (opt.ob && existsSync(join(work, "ob-state"))) cpSync(join(work, "ob-state"), join(out, "ob-state"), { recursive: true });
+  if (isOb && existsSync(join(work, "ob-state"))) cpSync(join(work, "ob-state"), join(out, "ob-state"), { recursive: true });
   if (existsSync(join(repo, ".ouroboros"))) cpSync(join(repo, ".ouroboros"), join(out, "ouroboros"), { recursive: true });
   if (existsSync(join(home, ".claude/projects"))) cpSync(join(home, ".claude/projects"), join(out, "transcripts"), { recursive: true });
   const blockedF = join(out, "proxy/blocked.jsonl");
   const blocked = existsSync(blockedF) ? readFileSync(blockedF, "utf8").trim().split("\n").filter(Boolean).length : 0;
-  result = { id: c.id, repo: c.repo, issue: c.issue, base_sha: c.base_sha, model: opt.model, effort: opt.effort, where: "hosted envd", ob: !!opt.ob, ...s,
+  result = { id: c.id, repo: c.repo, issue: c.issue, base_sha: c.base_sha, model: opt.model, effort: opt.effort, where: "hosted envd", mode: opt.mode, ob: isOb,
+    toolkit: mode.toolkit ?? null, ...s,
     changes, blocked_requests: blocked, own_packages: { cutoff: packages.cutoff, held_at: pkgNote },
     judge_cost_usd: s.verdicts.reduce((a, v) => a + (v.cost ?? 0), 0) };
   log(`${s.status} after ${s.minutes.toFixed(1)} min, ${s.replies} replies; change ${changes.lines} lines in ${changes.files} files; ${blocked} blocked request(s)`);
