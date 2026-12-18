@@ -47,6 +47,12 @@ build-bench runs with 8 vCPUs, 32 GB of memory and 100 GB of disk: the service g
 environment avoids the earlier full disks and overloaded machines when many cases shared one. Four runners, one per
 mode, run at the same time.
 
+The hosted service's max plan caps this: at most 10 environments at once, and at most 32 GB of memory each, so
+8 vCPUs and 32 GB is the largest environment it allows. Larger shared environments are therefore not possible, and
+80 cases can't all run at once. The runners share the 10 slots instead. A runner refused at the limit holds its case,
+starts no environment for 3 minutes, and tries again, so every mode keeps running while slots free up. A raised plan
+limit lets the same command run more cases at once, with no change to the runner.
+
 ## Grading and comparison
 
 `grade.mjs` grades each run folder as before. `compare.mjs <mode>=<folders>...` builds one table from the graded
