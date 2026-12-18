@@ -12,7 +12,8 @@
 // each case is saved to the private results repo as it lands (lib/save-results.mjs).
 //
 // --env-per-case gives each case an environment of its own, named <prefix><n> after --envs' first name, brought up
-// when the case starts and taken down once its results are copied out; --parallel caps how many are up at once.
+// when the case starts and taken down once its results are copied out; --parallel caps how many are up at once. At the
+// hosted plan's limit of environments at once, cases wait for one, so several runners can share the plan.
 // --cpus, --memory-gb and --disk-gb size the environments this run brings up, and only those: the runner brings them
 // up from a copy of this worktree (~/.cache/ob-<eval>/sized/<time>-<pid>) whose compose.env.yaml claims that size,
 // removed at the end.
@@ -129,7 +130,7 @@ async function prepare(n) {
 const names = opt.envs ? opt.envs.split(",").map((n) => n.trim()).filter(Boolean) : [null];
 if (opt["env-per-case"] && !names[0]) { console.error("--env-per-case names its environments after --envs: give one, such as --envs bbob"); process.exit(64); }
 const ENVS = opt["env-per-case"] ? [] : await Promise.all(names.map(prepare));
-let width = opt.parallel || picked.length;
+const width = opt.parallel || picked.length;
 say(`${bench} on ${opt["env-per-case"] ? `an environment per case (${names[0]}1, ${names[0]}2, ...)` : ENVS.join(", ")}; ${picked.length} case(s), ${width} at a time${pass.length ? `; drivers get ${pass.join(" ")}` : ""}`);
 
 const launch = (c) => {
@@ -161,7 +162,7 @@ function fetchOut(c) {
 }
 
 const queue = [...picked], running = new Map(), starting = new Set(), summary = [];
-let made = 0;
+let made = 0, holdUntil = 0;
 if (!opt["env-per-case"]) picked.forEach((c, i) => { c.env = ENVS[i % ENVS.length]; });
 const record = (r) => { summary.push(r); writeFileSync(join(outRoot, "summary.json"), JSON.stringify(summary, null, 1) + "\n"); };
 /** Starts a case: in its own new environment, readied in the background, or in the one it was dealt. */
@@ -172,9 +173,10 @@ const begin = (c) => {
   prepare(n)
     .then((id) => { c.env = id; launch(c); running.set(c.id, c); },
       async (e) => {
-        // The service may refuse more environments, such as at the account's vCPU limit: the case waits for one of
-        // those running to end, with one fewer at a time, up to three tries.
-        if ((c.tries = (c.tries ?? 0) + 1) < 3) { queue.push(c); width = Math.max(1, running.size + starting.size - 1); say(`${c.id}: no environment yet, tried again later with ${width} at a time: ${String(e.message).slice(0, 300)}`); }
+        // At the plan's limit of environments at once, the case waits, and this runner starts none for a few minutes:
+        // other runners' cases end and free theirs. Any other refusal gets three tries.
+        if (/environments at once/.test(e.message)) { queue.unshift(c); holdUntil = Date.now() + 3 * 60000; say(`${c.id}: waiting for an environment: ${String(e.message).slice(0, 200)}`); }
+        else if ((c.tries = (c.tries ?? 0) + 1) < 3) { queue.push(c); say(`${c.id}: no environment yet, tried again later: ${String(e.message).slice(0, 300)}`); }
         else { record({ id: c.id, status: "env-failed", error: String(e.message) }); say(`${c.id}: no environment: ${String(e.message).slice(0, 300)}`); }
         // An environment that came up part way still costs: it goes down too.
         c.env = (await peAsync("ls").catch(() => "")).split("\n").map((l) => l.trim().split(/\s+/)[0]).find((x) => x?.startsWith(`${n}-`));
@@ -183,7 +185,7 @@ const begin = (c) => {
     .finally(() => starting.delete(c.id));
 };
 while (queue.length || running.size || starting.size) {
-  while (queue.length && running.size + starting.size < width) begin(queue.shift());
+  while (queue.length && running.size + starting.size < width && Date.now() >= holdUntil) begin(queue.shift());
   await new Promise((r) => setTimeout(r, opt["poll-sec"] * 1000));
   const statuses = [];
   for (const env of new Set([...running.values()].map((c) => c.env))) {
