@@ -60,7 +60,11 @@ writeFileSync(join(out, "task.md"), [task, ...next].join("\n\n---\n\n"));
 let proxy = null, result;
 try {
   git("init", "-q", "-b", "eval-base", repo);
-  git("-C", repo, "fetch", "-q", `--depth=${opt.depth}`, `https://github.com/${c.repo}.git`, c.base_sha);
+  // GitHub sometimes answers a fetch with a 5xx: tried up to three times, a minute apart.
+  for (let i = 1; ; i++) {
+    try { git("-C", repo, "fetch", "-q", `--depth=${opt.depth}`, `https://github.com/${c.repo}.git`, c.base_sha); break; }
+    catch (e) { if (i >= 3 || !/error: 5\d\d/.test(String(e.stderr))) throw e; log(`fetch failed, trying again: ${String(e.stderr).trim().slice(0, 200)}`); spawnSync("sleep", ["60"]); }
+  }
   git("-C", repo, "checkout", "-q", "-B", "eval-base", c.base_sha);
   git("-C", repo, "reflog", "expire", "--expire=now", "--all");
   if (git("-C", repo, "rev-parse", "HEAD").trim() !== c.base_sha) throw new Error("checkout is not at the base");
