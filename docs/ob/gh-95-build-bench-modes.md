@@ -53,6 +53,11 @@ The hosted service's max plan caps this: at most 10 environments at once, and at
 starts no environment for 3 minutes, and tries again, so every mode keeps running while slots free up. A raised plan
 limit lets the same command run more cases at once, with no change to the runner.
 
+The service also puts an environment to sleep after 15 idle minutes, and the project can't raise that. A session
+that runs for hours without a runner call counts as idle, so each runner extends its running environments every
+10 minutes. A runner can be stopped and replaced part way: `--attach <case>@<env>` hands a running case to the new
+runner, which polls, copies out and takes it down as its own.
+
 ## Grading and comparison
 
 `grade.mjs` grades each run folder as before. `compare.mjs <mode>=<folders>...` builds one table from the graded
