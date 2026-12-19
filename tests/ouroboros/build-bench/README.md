@@ -101,6 +101,11 @@ node tests/ouroboros/hosted/run.mjs build-bench $SIZE --envs bbob --mode ob     
 
 Results land in `~/.cache/ob-build-bench/runs/<time>/<case id>/`, with the same files as below.
 
+The service puts an environment to sleep after 15 idle minutes, so the runner extends each running case's
+environment every 10 minutes. At the plan's limit of 10 environments at once, a case waits for a free one. A runner
+stopped part way leaves its cases running: a new runner takes them over with `--attach <case>@<env>`, and copies out
+and takes down each one as its own.
+
 ### Modes
 
 `--mode` picks a way of building from `modes.json`: `plain` (the default), `ob`, `gstack`, `superpowers` or
