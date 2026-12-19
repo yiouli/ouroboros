@@ -53,7 +53,7 @@
     {
       "id": "T1",
       "title": "T1 Modes file, driver --mode, session steps, sized per-case environments in the hosted runner, compare.mjs; verified by a smoke run of each mode on pytest-14675 (C1, C2, C3)",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -77,6 +77,6 @@
     "criteria": 7,
     "tasks": 4
   },
-  "updated_at": "2026-12-18T17:48:35.562Z",
+  "updated_at": "2026-12-19T06:24:23.713Z",
   "ticket": "GH-95"
 }
