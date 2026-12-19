@@ -20,7 +20,7 @@
 // --services ob starts only the services the eval uses, such as ob, and what they depend on.
 //
 //   node run.mjs <eval> [--case <id>]... [--envs a,b] [--services ob] [--parallel N] [--env-per-case] [--cpus N] [--memory-gb N]
-//                [--disk-gb N] [--poll-sec 60] [--out <dir>] [--no-clean]
+//                [--disk-gb N] [--attach <case>@<env>]... [--poll-sec 60] [--out <dir>] [--no-clean]
 //                [any other option, passed to every case's driver, such as --model claude-opus-5-5 or --mode ob]
 //
 // Needs pixie-env connected to the hosted service and signed in (pixie-env ls exits 0), and the project's
@@ -38,7 +38,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const [bench, ...argv] = process.argv.slice(2);
 const DRIVER = `tests/ouroboros/${bench}/hosted/driver.mjs`, SETUP = `tests/ouroboros/${bench}/hosted/setup.sh`;
 if (!bench || !existsSync(join(ROOT, DRIVER))) { console.error(`usage: run.mjs <eval> ...; the eval needs ${DRIVER}`); process.exit(64); }
-const opt = { case: [], envs: "", services: "", parallel: 0, "env-per-case": false, cpus: 0, "memory-gb": 0, "disk-gb": 0, "poll-sec": 60, out: null, "no-clean": false }, pass = [];
+const opt = { case: [], attach: [], envs: "", services: "", parallel: 0, "env-per-case": false, cpus: 0, "memory-gb": 0, "disk-gb": 0, "poll-sec": 60, out: null, "no-clean": false }, pass = [];
 for (let i = 0; i < argv.length; i++) {
   const k = argv[i].replace(/^--/, "");
   const flag = i + 1 >= argv.length || argv[i + 1].startsWith("--");
@@ -47,7 +47,11 @@ for (let i = 0; i < argv.length; i++) {
   else if (Array.isArray(opt[k])) opt[k].push(argv[++i]); else opt[k] = typeof opt[k] === "number" ? Number(argv[++i]) : argv[++i];
 }
 const cases = JSON.parse(readFileSync(join(ROOT, `tests/ouroboros/${bench}/cases.json`), "utf8"));
-const picked = opt.case.length ? opt.case.map((id) => cases.find((c) => c.id === id) ?? (console.error(`no case ${id}`), process.exit(64))) : cases;
+const find = (id) => cases.find((c) => c.id === id) ?? (console.error(`no case ${id}`), process.exit(64));
+// --attach <case>@<env>: a case an earlier runner started there, which this one polls, copies out and, with
+// --env-per-case, takes down, as its own.
+const attached = opt.attach.map((a) => { const [id, env] = a.split("@"); return { ...find(id), env }; });
+const picked = (opt.case.length ? opt.case.map(find) : cases).filter((c) => !attached.some((a) => a.id === c.id));
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const outRoot = resolve(opt.out ?? join(homedir(), `.cache/ob-${bench}/runs`, stamp));
 mkdirSync(outRoot, { recursive: true });
@@ -130,8 +134,8 @@ async function prepare(n) {
 const names = opt.envs ? opt.envs.split(",").map((n) => n.trim()).filter(Boolean) : [null];
 if (opt["env-per-case"] && !names[0]) { console.error("--env-per-case names its environments after --envs: give one, such as --envs bbob"); process.exit(64); }
 const ENVS = opt["env-per-case"] ? [] : await Promise.all(names.map(prepare));
-const width = opt.parallel || picked.length;
-say(`${bench} on ${opt["env-per-case"] ? `an environment per case (${names[0]}1, ${names[0]}2, ...)` : ENVS.join(", ")}; ${picked.length} case(s), ${width} at a time${pass.length ? `; drivers get ${pass.join(" ")}` : ""}`);
+const width = opt.parallel || picked.length + attached.length;
+say(`${bench} on ${opt["env-per-case"] ? `an environment per case (${names[0]}1, ${names[0]}2, ...)` : ENVS.join(", ")}; ${picked.length} case(s)${attached.length ? ` and ${attached.length} attached` : ""}, ${width} at a time${pass.length ? `; drivers get ${pass.join(" ")}` : ""}`);
 
 const launch = (c) => {
   inOb(c.env, `setsid nohup node ${DRIVER} --case ${c.id} ${pass.join(" ")} > /work/${c.id}.log 2>&1 < /dev/null &`);
@@ -161,7 +165,7 @@ function fetchOut(c) {
   return JSON.parse(readFileSync(join(dir, "result.json"), "utf8"));
 }
 
-const queue = [...picked], running = new Map(), starting = new Set(), summary = [];
+const queue = [...picked], running = new Map(attached.map((c) => [c.id, c])), starting = new Set(), summary = [];
 let made = 0, holdUntil = 0, probing = false;
 // The service puts an environment to sleep after 15 idle minutes, and an exec stuck behind the service's rate limit
 // counts as none: each running case's environment is held for two hours ahead, renewed every 10 minutes.
