@@ -88,13 +88,13 @@
         ]
       },
       "opened_at": "2026-12-22T14:06:43.296Z",
-      "cleared_at": null
+      "cleared_at": "2026-12-22T18:55:50.057Z"
     }
   ],
   "issued": {
     "criteria": 7,
     "tasks": 4
   },
-  "updated_at": "2026-12-22T14:06:43.296Z",
+  "updated_at": "2026-12-22T18:55:50.057Z",
   "ticket": "GH-95"
 }
