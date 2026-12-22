@@ -19,7 +19,7 @@ import { copyState, hostedCase } from "../../hosted/case.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BENCH = join(HERE, "..");
 const PLUGIN = join(BENCH, "../../../plugins/ouroboros");
-const opt = { case: null, model: "claude-opus-5-5", effort: "medium", "max-replies": 5, "timeout-min": 180, "quiet-sec": 30, "stray-grace-min": 10, depth: 200 };
+const opt = { case: null, model: "claude-opus-5-6", effort: "medium", "max-replies": 5, "timeout-min": 180, "quiet-sec": 30, "stray-grace-min": 10, depth: 200 };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) { const k = argv[i].replace(/^--/, ""); opt[k] = typeof opt[k] === "number" ? Number(argv[++i]) : argv[++i]; }
 const c = JSON.parse(readFileSync(join(BENCH, "cases.json"), "utf8")).find((x) => x.id === opt.case);

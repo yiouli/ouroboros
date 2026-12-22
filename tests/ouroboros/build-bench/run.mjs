@@ -9,7 +9,7 @@
 // After done or blocked the runner saves the change (git diff from the base, untracked files too),
 // the last message, the stream, the transcript and the proxy's logs.
 //
-//   node run.mjs [--case <id>]... [--out <dir>] [--model claude-opus-5-5] [--effort medium]
+//   node run.mjs [--case <id>]... [--out <dir>] [--model claude-opus-5-6] [--effort medium]
 //                [--judge-model claude-sonnet-5-5] [--max-replies N] [--timeout-min N] (default: by the case's PR-count band, lib/limits.mjs)
 //                [--stray-grace-min 10] [--quiet-sec 20] [--memory 12g] [--cpus 6] [--depth 200]
 //                [--rebuild-image] [--keep]
@@ -33,7 +33,7 @@ import { resultsPath, saveResults } from "../lib/save-results.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CACHE = join(homedir(), ".cache/ob-build-bench");
 
-const opt = { case: [], out: null, model: "claude-opus-5-5", effort: "medium", "judge-model": "claude-sonnet-5-5",
+const opt = { case: [], out: null, model: "claude-opus-5-6", effort: "medium", "judge-model": "claude-sonnet-5-5",
   "max-replies": null, "timeout-min": null, "stray-grace-min": 10, "quiet-sec": 20, memory: "12g", cpus: 6, depth: 200,
   "rebuild-image": false, keep: false };
 const argv = process.argv.slice(2);

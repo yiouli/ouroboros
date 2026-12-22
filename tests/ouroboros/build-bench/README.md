@@ -30,7 +30,7 @@ For each case, the runner:
    and no later history;
 2. gives the agent only `tasks/<id>.md`: the issue's title, its body as it stood when the PR was
    opened, and the comments posted before then (never the PR's text or diff);
-3. runs plain headless Claude Code (`claude-opus-5-5`, effort `medium`, no plugins, no user settings)
+3. runs plain headless Claude Code (`claude-opus-5-6`, effort `medium`, no plugins, no user settings)
    in a Docker box;
 4. answers every question the agent asks with "your recommendation". AskUserQuestion is answered by
    a hook; a question in plain text is answered by the judge loop below;

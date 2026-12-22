@@ -28,7 +28,7 @@ import { hostedCase } from "../../hosted/case.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BENCH = join(HERE, "..");
-const opt = { case: null, model: "claude-opus-5-5", effort: "medium", "judge-model": "claude-sonnet-5-5",
+const opt = { case: null, model: "claude-opus-5-6", effort: "medium", "judge-model": "claude-sonnet-5-5",
   "max-replies": null, "timeout-min": null, "stray-grace-min": 10, "quiet-sec": 20, depth: 200, mode: "plain" };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) { const k = argv[i].replace(/^--/, ""); opt[k] = typeof opt[k] === "number" || k === "max-replies" || k === "timeout-min" ? Number(argv[++i]) : argv[++i]; }
