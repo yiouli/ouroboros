@@ -58,7 +58,7 @@
     {
       "id": "T6",
       "title": "Every toolkit that uses a browser has a working one in the hosted sandbox: Chrome in the environment, the proxy's CA trusted, the browser routed through the case's proxy, /ob:build's test browser able to start, gstack's browser and /qa step back",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T7",
@@ -127,6 +127,6 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-22T21:12:10.820Z",
+  "updated_at": "2026-12-22T21:40:11.678Z",
   "ticket": "GH-95"
 }
