@@ -14,7 +14,7 @@ export const REPLY = "your recommendation";
 
 /**
  * Runs the session to an end: task first, then each of next once the one before it stops without a question. Resolves with
- * { status: done|blocked|stalled|timeout|crashed, verdicts, replies, lastMessage, strays, sessionId }.
+ * { status: done|blocked|stalled|timeout|crashed|judge-failed|usage-limit, verdicts, replies, lastMessage, strays, sessionId }.
  */
 export function runSession({ agent, task, next = [], model, effort, authEnv, streamPath, decide, limits, log, claudeArgs = [], env = {}, holding = () => false, ignoreProcs = null, spawnHere = null, strays: listStrays = null, settingsPath = "/opt/bench/settings.json" }) {
   return new Promise((resolve) => {
@@ -55,7 +55,7 @@ export function runSession({ agent, task, next = [], model, effort, authEnv, str
     child.stdout.on("data", (d) => {
       buf += d;
       let i;
-      while ((i = buf.indexOf("\n")) >= 0) {
+      while (!st.ended && (i = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         if (!line.trim()) continue;
         stream.write(line + "\n");
@@ -81,6 +81,8 @@ export function runSession({ agent, task, next = [], model, effort, authEnv, str
           st.busy = false;
           if (st.turnText.length) st.lastMessage = st.turnText.join("\n\n");
           else if (typeof ev.result === "string" && ev.result.trim()) st.lastMessage = ev.result;
+          // The account's usage limit ends the session with this message: no judge or reply can move it on.
+          if (!st.ended && /hit your .*limit/i.test(String(ev.result))) { log("usage limit reached"); finish("usage-limit"); }
         }
       }
     });

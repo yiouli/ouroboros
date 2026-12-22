@@ -123,7 +123,7 @@ Each run writes to `~/.cache/ob-build-bench/runs/<time>/<case id>/`:
 
 | file | what |
 |---|---|
-| `result.json` | status (done, blocked, stalled, timeout, crashed, judge-failed, error), minutes, replies, every judge verdict, change size, blocked-request count |
+| `result.json` | status (done, blocked, stalled, timeout, crashed, judge-failed, usage-limit, error), minutes, replies, every judge verdict, change size, blocked-request count |
 | `changes.patch` | the agent's whole change from the base: commits, staged, unstaged, untracked (built envs such as node_modules or .venv left out) |
 | `last-message.md` | the agent's last message, when it did not end done |
 | `stream.jsonl` | the session's stream-json, with the runner's messages and verdicts |

@@ -210,7 +210,11 @@ while (queue.length || running.size || starting.size) {
   for (const s of statuses.filter((x) => x.phase === "lost")) { const c = running.get(s.id); running.delete(s.id); record({ id: s.id, status: "lost", error: "the driver stopped without finishing" }); say(`${s.id}: lost`); takeDown(c); }
   for (const s of statuses.filter((x) => x.phase === "finished")) {
     const c = running.get(s.id); running.delete(s.id);
-    try { const r = fetchOut(c); record(r); say(`${c.id}: ${r.status}${r.minutes != null ? ` after ${r.minutes.toFixed(1)} min` : ` ${r.error ?? ""}`.slice(0, 300)}`); saveResults(join(outRoot, c.id), resultsPath(bench, join(outRoot, c.id)), { say: (m) => say(`${c.id}: ${m}`) }); }
+    try {
+      const r = fetchOut(c); record(r); say(`${c.id}: ${r.status}${r.minutes != null ? ` after ${r.minutes.toFixed(1)} min` : ` ${r.error ?? ""}`.slice(0, 300)}`); saveResults(join(outRoot, c.id), resultsPath(bench, join(outRoot, c.id)), { say: (m) => say(`${c.id}: ${m}`) });
+      // Past the account's usage limit every new case would stop at once too: the queued ones wait for a later run.
+      if (r.status === "usage-limit" && queue.length) { say(`usage limit reached: ${queue.length} queued case(s) not started`); for (const q of queue.splice(0)) record({ id: q.id, status: "not-started", error: "the account reached its Claude usage limit" }); }
+    }
     catch (e) { record({ id: c.id, status: "fetch-failed", error: String(e.message) }); say(`${c.id}: results not copied: ${e.message}`); }
     takeDown(c);
   }
