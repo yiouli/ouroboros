@@ -18,7 +18,7 @@
   ]
  },
  "gstack": {
-  "about": "gstack's skills, installed by its setup without the browser, run in its README's order: /office-hours, /autoplan, build the plan, /review. /qa needs a browser and /gstack-ship a GitHub remote, so both are left out.",
+  "about": "gstack's skills, installed by its setup with its browser, run in its README's order: /office-hours, /autoplan, build the plan, /review, /qa. /gstack-ship needs a GitHub remote, so it is left out.",
   "toolkit": {
    "repo": "garrytan/gstack",
    "commit": "b0e55c7e3807628c2a007f66fa934b8161e0a07b",
@@ -26,7 +26,7 @@
   },
   "install": [
    "npm install -g -s --prefix {work}/tools bun@1.4.5",
-   "cd {toolkit} && ./setup --no-browser --no-prefix --no-plan-tune-hooks -q"
+   "cd {toolkit} && ./setup --no-prefix --no-plan-tune-hooks -q"
   ],
   "path": [
    "{work}/tools/bin"
@@ -38,7 +38,8 @@
    "/office-hours {issue}",
    "/autoplan",
    "Approve the plan. Build it.",
-   "/review"
+   "/review",
+   "/qa"
   ]
  },
  "superpowers": {

@@ -6,8 +6,17 @@ set -eu
 # Each case builds and tests a real project; the project's default size can't hold several at once.
 [ "$(nproc)" -ge 8 ] || { echo "the environment has $(nproc) vCPUs; build-bench needs 8 or more: raise x-env.runtime.resources.cpus in compose.env.yaml, then bring it up again"; exit 1; }
 mkdir -p /work
-[ -f /work/.setup-done ] && { echo "setup already done"; exit 0; }
 export DEBIAN_FRONTEND=noninteractive
+# A browser for the toolkits that use one: Google Chrome (ob's test browser picks it when it is on PATH) and certutil,
+# with which each case trusts the proxy's CA in Chrome's own store. Its own marker, so an environment set up before
+# the browser was added gets it too.
+if [ ! -f /work/.browser-done ]; then
+  apt-get update -q
+  apt-get install -y -q --no-install-recommends libnss3-tools
+  npx -y -p @playwright/mcp@0.0.83 playwright install --with-deps chrome
+  touch /work/.browser-done
+fi
+[ -f /work/.setup-done ] && { echo "setup already done"; exit 0; }
 apt-get update -q
 apt-get install -y -q --no-install-recommends \
   python3 python3-pip python3-venv python3-dev pipx build-essential git ripgrep jq curl ca-certificates \

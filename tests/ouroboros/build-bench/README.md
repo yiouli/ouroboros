@@ -112,7 +112,14 @@ and takes down each one as its own.
 `gsd-core`. An entry gives the messages the session gets in order (`steps`; each next one goes once the judge calls the
 last one done), and for a toolkit its pinned repo commit or npm version, its install steps (run in the case's HOME
 through the case's proxy), its `--plugin-dir`s and its environment. Adding, changing or removing a mode is an edit to
-that file alone. To compare modes, grade each run folder, then:
+that file alone.
+
+Every mode has a browser. The environment's setup installs Google Chrome, and each case trusts the proxy's CA in
+Chrome's own certificate store in the case's HOME. A browser reaches the network only through the case's proxy, as
+everything else does: Playwright MCP is told it by `PLAYWRIGHT_MCP_PROXY_SERVER`, and gstack's browser reads
+`HTTPS_PROXY`. ob's test browser starts with an empty sign-in, since a case's apps run locally.
+
+To compare modes, grade each run folder, then:
 
 ```sh
 node grade.mjs <run folder>

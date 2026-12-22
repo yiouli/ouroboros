@@ -16,8 +16,8 @@
 //   node driver.mjs --case <id> [--mode plain|ob|gstack|...] [--model M] [--effort E] [--judge-model M] [--max-replies N] [--timeout-min N] ...
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { connect } from "node:net";
-import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runSession } from "../lib/session.mjs";
 import { makeJudge } from "../lib/judge.mjs";
@@ -99,9 +99,24 @@ try {
     NO_PROXY: "localhost,127.0.0.1,::1", no_proxy: "localhost,127.0.0.1,::1",
     ...Object.fromEntries(["SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "PIP_CERT", "NODE_EXTRA_CA_CERTS"].map((k) => [k, ca])),
     UV_NATIVE_TLS: "1", ...(isOb ? { OB_STATE_HOME: join(work, "ob-state") } : {}),
+    // A Playwright MCP browser, such as ob's test browser, goes through this case's proxy by name, not by guessing,
+    // and reaches the case's own local apps directly, as NO_PROXY says.
+    PLAYWRIGHT_MCP_PROXY_SERVER: proxyUrl, PLAYWRIGHT_MCP_PROXY_BYPASS: "localhost,127.0.0.1,::1",
     ...Object.fromEntries(Object.entries(mode.env ?? {}).map(([k, v]) => [k, fill(v)])),
     ...(mode.path ? { PATH: [...mode.path.map(fill), process.env.PATH].join(":") } : {}) };
   const lanes = isOb ? (await import(join(PLUGIN, "bin/ob-engine"))).lanesRunning : null;
+
+  // A browser in the case trusts the proxy's CA: Chrome reads its own certificate store in HOME, not the system's.
+  const nss = `sql:${join(home, ".pki/nssdb")}`;
+  mkdirSync(join(home, ".pki/nssdb"), { recursive: true });
+  execFileSync("certutil", ["-d", nss, "-N", "--empty-password"]);
+  execFileSync("certutil", ["-d", nss, "-A", "-t", "C,,", "-n", "build-bench proxy", "-i", "/work/mitm/mitmproxy-ca-cert.pem"]);
+  // ob's test browser starts from the test user's saved sign-in; a case's apps run locally and need none, so it
+  // starts signed out.
+  if (isOb) {
+    mkdirSync(join(work, "ob-state/browser/test"), { recursive: true });
+    writeFileSync(join(work, "ob-state/browser/test", `${basename(repo)}.json`), JSON.stringify({ cookies: [], origins: [] }));
+  }
 
   // The toolkit, at its pinned commit, and its own install steps, through this case's proxy into the case's HOME.
   if (vars.toolkit) {
