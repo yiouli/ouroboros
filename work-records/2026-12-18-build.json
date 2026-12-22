@@ -111,12 +111,27 @@
       "why": "You chose to raise the hosted budget and rerun the 15 stuck runs (6 superpowers, 9 gsd-core) now. At 20:50 UTC the quota still reads 100%, capped until 2027-01-10. Its command line has no command to change the plan, and the change is a spend on your account, so I can't make it. Until the budget is raised, superpowers stays compared on 14 issues and gsd-core on 10.",
       "opened_at": "2026-12-22T20:35:01.327Z",
       "cleared_at": "2026-12-22T20:38:26.053Z"
+    },
+    {
+      "id": "B4",
+      "needs": "Approve two changes to the hosted service on envd-staging.gopixie.ai (AWS account 346704954178, profile pixie-service, us-east-2). First, store the SSM parameter /pixie-service/plans again with the max plan's budget_usd raised from 115 to 1000. Nothing else changes, and version 5 keeps the old value. Second, make the control plane read it. Either approve replacing its host through a CloudFormation update of the stack pixie-service, which rebuilds the same release and leaves envd-staging down for several minutes. Or run `sudo systemctl reload pixie-cloud` on the host yourself after writing the parameter to /etc/pixie-cloud-plans.yaml.",
+      "why": "The Pixie account's monthly budget is used up, so its 10 environments sleep and the 15 superpowers and gsd-core reruns can't go on. The cap lifts only once the running control plane reads a higher budget. I tried an SSM command on the host (i-0e3c192b8fe632345), but Systems Manager answered AccessDenied twice, even though pixie-e2e has AdministratorAccess. The control plane has no admin route for plans. Auto mode blocked writing the plans parameter as a destructive change to a shared service.",
+      "question": {
+        "text": "How should the raised budget (max plan from $115 to $1,000 a month, staging service) reach the running control plane?",
+        "options": [
+          "Write the parameter and replace the host through the CloudFormation stack (envd-staging down several minutes)",
+          "Write the parameter, and you reload pixie-cloud on the host yourself",
+          "Leave the cap; the budget resets on Jan 10 2027"
+        ]
+      },
+      "opened_at": "2026-12-22T20:43:56.460Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 7,
     "tasks": 4
   },
-  "updated_at": "2026-12-22T20:38:26.053Z",
+  "updated_at": "2026-12-22T20:43:56.460Z",
   "ticket": "GH-95"
 }
