@@ -58,7 +58,7 @@
     {
       "id": "T2",
       "title": "T2 Full runs: ob on 19 cases, gstack, superpowers, gsd-core on 20 each, plain on assistant-ui-9217, four runners at once (C4, C7)",
-      "state": "building"
+      "state": "verifying"
     },
     {
       "id": "T3",
@@ -79,6 +79,6 @@
     "criteria": 7,
     "tasks": 4
   },
-  "updated_at": "2026-12-22T14:06:39.678Z",
+  "updated_at": "2026-12-22T14:06:43.199Z",
   "ticket": "GH-95"
 }
