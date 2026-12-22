@@ -51,23 +51,18 @@
   ],
   "tasks": [
     {
-      "id": "T1",
-      "title": "T1 Modes file, driver --mode, session steps, sized per-case environments in the hosted runner, compare.mjs; verified by a smoke run of each mode on pytest-14675 (C1, C2, C3)",
-      "state": "done"
-    },
-    {
-      "id": "T2",
-      "title": "T2 Full runs: ob on 19 cases, gstack, superpowers, gsd-core on 20 each, plain on assistant-ui-9217, four runners at once (C4, C7)",
-      "state": "verifying"
-    },
-    {
-      "id": "T3",
-      "title": "T3 Grade every run folder with grade.mjs, save grades to the results repo, build the comparison table (C5, C6)",
+      "id": "T5",
+      "title": "Toolkit modes, sized concurrent hosted runs, grading and the comparison table (PR #96)",
       "state": "pending"
     },
     {
-      "id": "T4",
-      "title": "T4 README, PR with Proof, merge, clean up",
+      "id": "T6",
+      "title": "Every toolkit that uses a browser has a working one in the hosted sandbox: Chrome in the environment, the proxy's CA trusted, the browser routed through the case's proxy, /ob:build's test browser able to start, gstack's browser and /qa step back",
+      "state": "pending"
+    },
+    {
+      "id": "T7",
+      "title": "Handoff ticket listing what is done, what is blocked and what is left (reruns, grading, comparison and report update, PR #96 to merge)",
       "state": "pending"
     }
   ],
@@ -130,8 +125,8 @@
   ],
   "issued": {
     "criteria": 7,
-    "tasks": 4
+    "tasks": 7
   },
-  "updated_at": "2026-12-22T21:10:18.370Z",
+  "updated_at": "2026-12-22T21:12:03.081Z",
   "ticket": "GH-95"
 }
