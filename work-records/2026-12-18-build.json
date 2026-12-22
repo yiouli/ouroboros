@@ -74,11 +74,27 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/96"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Reply on GH-95 or in this session with one of the options: rerun all 17 runs, rerun only the 7 superpowers runs, or rerun none and merge the comparison as it stands.",
+      "why": "The first pass used up the account's whole weekly Claude usage limit on 2026-12-19 at 07:50 UTC. 17 runs (7 superpowers, 10 gsd-core) stopped there and are left out of the comparison. The limit reset at 14:00 UTC today. Rerunning them would spend a large part of the new week's allowance, which the owner's other sessions also draw on. gsd-core is the costly part, with a median of 227 minutes per case. The runner now stops starting cases once one hits the limit, so a rerun can't burn through the queue the way the first pass did. Without an answer, superpowers stays compared on 13 cases and gsd-core on 10, against 20 for the others.",
+      "question": {
+        "text": "17 build-bench runs (7 superpowers, 10 gsd-core) stopped at the account's weekly usage limit. Rerun them on the new week's allowance?",
+        "options": [
+          "Rerun all 17 now (about 10 to 14 hours; gsd-core uses most of it)",
+          "Rerun only the 7 superpowers runs, and leave gsd-core compared on 10 cases",
+          "Rerun none, and merge the comparison as it stands"
+        ]
+      },
+      "opened_at": "2026-12-22T14:06:43.296Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 7,
     "tasks": 4
   },
-  "updated_at": "2026-12-22T14:06:43.199Z",
+  "updated_at": "2026-12-22T14:06:43.296Z",
   "ticket": "GH-95"
 }
