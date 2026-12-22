@@ -104,12 +104,19 @@
       },
       "opened_at": "2026-12-22T19:45:12.725Z",
       "cleared_at": "2026-12-22T20:21:08.482Z"
+    },
+    {
+      "id": "B3",
+      "needs": "1. Raise the Pixie hosted plan's monthly budget for this account (the service's refusal says \"change plan\"). 2. Check it took with `! pixie-env usage`: the quota's state should no longer read \"capped\". 3. Reply here, and I resume the 15 reruns.",
+      "why": "You chose to raise the hosted budget and rerun the 15 stuck runs (6 superpowers, 9 gsd-core) now. At 20:50 UTC the quota still reads 100%, capped until 2027-01-10. Its command line has no command to change the plan, and the change is a spend on your account, so I can't make it. Until the budget is raised, superpowers stays compared on 14 issues and gsd-core on 10.",
+      "opened_at": "2026-12-22T20:35:01.327Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 7,
     "tasks": 4
   },
-  "updated_at": "2026-12-22T20:21:08.482Z",
+  "updated_at": "2026-12-22T20:35:01.327Z",
   "ticket": "GH-95"
 }
