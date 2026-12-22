@@ -63,7 +63,7 @@
     {
       "id": "T7",
       "title": "Handoff ticket listing what is done, what is blocked and what is left (reruns, grading, comparison and report update, PR #96 to merge)",
-      "state": "pending"
+      "state": "done"
     }
   ],
   "prs": [
@@ -127,6 +127,6 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-22T21:40:11.678Z",
+  "updated_at": "2026-12-22T21:40:11.771Z",
   "ticket": "GH-95"
 }
