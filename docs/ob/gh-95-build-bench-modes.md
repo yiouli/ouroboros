@@ -24,7 +24,7 @@ Placeholders: `{issue}` (the task text), `{issue_file}`, `{home}`, `{work}`, `{t
 |---|---|---|
 | plain | none | The issue text. |
 | ob | this worktree's plugin | `/ob:build <issue>`. |
-| gstack | garrytan/gstack `b0e55c7`, setup `--no-browser` | `/office-hours <issue>`, `/autoplan`, "Approve the plan. Build it.", `/review`. `/qa` needs a browser and `/gstack-ship` a GitHub remote, so both are left out. `GSTACK_SESSION_KIND=spawned` makes its skills take the recommended option. |
+| gstack | garrytan/gstack `b0e55c7`, setup with its browser | `/office-hours <issue>`, `/autoplan`, "Approve the plan. Build it.", `/review`, `/qa`. `/gstack-ship` needs a GitHub remote, so it is left out. Runs before 2026-12-22 used setup `--no-browser` and had no `/qa` step. `GSTACK_SESSION_KIND=spawned` makes its skills take the recommended option. |
 | superpowers | obra/superpowers `522986d`, as a plugin | "Use the superpowers:brainstorming skill to design and then build this issue". Its skills chain on to planning, building and review. |
 | gsd-core | `@opengsd/gsd-core@1.25.0`, npm installer `--claude --global` | `/gsd-new-project --auto @<issue file>`, then `/gsd-autonomous`. |
 
@@ -64,3 +64,7 @@ runner, which polls, copies out and takes it down as its own.
 folders: per mode, issues resolved, mean coverage of the asked checklist items, minutes, lines changed and replies,
 and then each case. For a case found in several of a mode's folders, the last folder named wins. That is how
 assistant-ui-9217's plain rerun replaces the lost run, and how ob's earlier vitest-11915 run joins the 19 new ones.
+
+## Browser
+
+Every mode has a working browser (BB-R10). The hosted environment's setup installs Google Chrome and certutil. Each case trusts the proxy's CA in Chrome's own certificate store in the case's HOME, and its browser goes through the case's proxy: Playwright MCP by `PLAYWRIGHT_MCP_PROXY_SERVER`, gstack's browse by `HTTPS_PROXY`. ob's test browser starts with an empty saved sign-in, since a case's apps run locally. Runs before 2026-12-22 had no browser: four /ob:build runs tried one and could not start it, and gstack ran without `/qa`.
