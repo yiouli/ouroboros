@@ -52,7 +52,7 @@
     {
       "id": "C8",
       "text": "A session that doesn't answer a check in 30 minutes is reported to the owner once, even when it still counts as working, and that report is not withdrawn until the session writes something new. Verified by unit tests with a controlled clock.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C9",
@@ -95,5 +95,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-23T05:31:59.780Z"
+  "updated_at": "2026-12-23T05:31:59.869Z"
 }
