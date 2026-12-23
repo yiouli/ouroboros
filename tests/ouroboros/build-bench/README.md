@@ -89,12 +89,14 @@ Options: `--model`, `--effort`, `--judge-model`, `--max-replies` (20), `--timeou
 fetched, 200), `--out <dir>`, `--keep` (leave the box running), `--rebuild-image`.
 
 The same cases also run on Pixie's hosted envd service, in the `ob` service, through the evals' shared remote
-runner. A case needs at least 8 vCPUs, so the runner sizes the environments it brings up itself, and each case gets
-an environment of its own, taken down once its results are copied out. Each case's limits come from its PR-count
-band (`lib/limits.mjs`):
+runner. A case needs at least 4 vCPUs, so the runner sizes the environments it brings up itself, and each case gets
+an environment of its own, taken down once its results are copied out. Cases run on 4 vCPUs and 16 GB, except the
+big JavaScript repositories (expensify-82193, expensify-97971, ha-frontend-54788, streamlit-5827, assistant-ui-9217,
+payload-18333), which get 8 vCPUs and 32 GB. Each case's `result.json` records its peak use in `peak`: the highest
+1-minute load average and memory in use. Each case's limits come from its PR-count band (`lib/limits.mjs`):
 
 ```sh
-SIZE="--env-per-case --services ob --cpus 8 --memory-gb 32 --disk-gb 100"
+SIZE="--env-per-case --services ob --cpus 4 --memory-gb 16 --disk-gb 100"
 node tests/ouroboros/hosted/run.mjs build-bench $SIZE --envs bbp --case fastmcp-4626   # one case, plain
 node tests/ouroboros/hosted/run.mjs build-bench $SIZE --envs bbob --mode ob            # all 20 under /ob:build
 ```

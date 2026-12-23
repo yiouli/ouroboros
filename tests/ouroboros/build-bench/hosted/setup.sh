@@ -3,8 +3,8 @@
 # toolchain the local box had (sandbox/agent.Dockerfile), mitmproxy for the per-case filtering proxies, and its CA in
 # the system trust store. Idempotent; writes /work/.setup-done when finished.
 set -eu
-# Each case builds and tests a real project; the project's default size can't hold several at once.
-[ "$(nproc)" -ge 8 ] || { echo "the environment has $(nproc) vCPUs; build-bench needs 8 or more: raise x-env.runtime.resources.cpus in compose.env.yaml, then bring it up again"; exit 1; }
+# Each case builds and tests a real project on an environment of its own (--env-per-case).
+[ "$(nproc)" -ge 4 ] || { echo "the environment has $(nproc) vCPUs; build-bench needs 4 or more: pass --cpus 4 or more to hosted/run.mjs"; exit 1; }
 mkdir -p /work
 export DEBIAN_FRONTEND=noninteractive
 # A browser for the toolkits that use one: Google Chrome (ob's test browser picks it when it is on PATH) and certutil,

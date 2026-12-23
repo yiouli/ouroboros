@@ -17,6 +17,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { connect } from "node:net";
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runSession } from "../lib/session.mjs";
@@ -57,7 +58,7 @@ if (mode.toolkit?.repo) vars.toolkit = fill(mode.toolkit.into ?? "{work}/toolkit
 const [task, ...next] = mode.steps.map(fill);
 writeFileSync(join(out, "task.md"), [task, ...next].join("\n\n---\n\n"));
 
-let proxy = null, result;
+let proxy = null, result, peak = null;
 try {
   git("init", "-q", "-b", "eval-base", repo);
   // GitHub sometimes answers a fetch with a 5xx: tried up to three times, a minute apart.
@@ -143,6 +144,12 @@ try {
     return all.filter((p) => !/<defunct>$|^ps -eo/.test(p.args) && !(isOb && /plugins\/ouroboros\/bin\/(ob|ob-engine|pixie-env)\b/.test(p.args)));
   };
 
+  // The case's peak use of its environment, to size the next runs from: 1-minute load average and memory in use.
+  const meminfo = () => Object.fromEntries(readFileSync("/proc/meminfo", "utf8").split("\n").map((l) => l.split(/:\s+/)).filter(([, v]) => v).map(([k, v]) => [k, parseInt(v) / 2 ** 20]));
+  peak = { cpus: availableParallelism(), mem_total_gb: +meminfo().MemTotal.toFixed(1), load1: 0, mem_used_gb: 0 };
+  const sample = () => { const m = meminfo(); peak.load1 = Math.max(peak.load1, +readFileSync("/proc/loadavg", "utf8").split(" ")[0]);
+    peak.mem_used_gb = Math.max(peak.mem_used_gb, +(m.MemTotal - m.MemAvailable).toFixed(1)); };
+  const sampler = setInterval(sample, 10_000); sampler.unref();
   const judge = makeJudge({ model: opt["judge-model"] });
   status({ phase: "session" });
   log(`session: mode ${opt.mode}, ${opt.model}, effort ${opt.effort}; band ${c.band}: ${lim.timeoutMin} min, ${lim.maxReplies} replies`);
@@ -153,6 +160,7 @@ try {
     ...(isOb ? { holding: () => lanes(join(work, "ob-state")) } : {}), decide: (last) => judge(task, last),
     limits: { maxReplies: lim.maxReplies, timeoutMin: lim.timeoutMin, strayGraceMin: opt["stray-grace-min"], quietSec: opt["quiet-sec"] }, log,
   });
+  clearInterval(sampler); sample();
 
   const changes = captureChanges(repo, c.base_sha, out);
   writeFileSync(join(out, "last-message.md"), s.lastMessage || "(no text)\n");
@@ -163,11 +171,11 @@ try {
   const blocked = existsSync(blockedF) ? readFileSync(blockedF, "utf8").trim().split("\n").filter(Boolean).length : 0;
   result = { id: c.id, repo: c.repo, issue: c.issue, base_sha: c.base_sha, model: opt.model, effort: opt.effort, where: "hosted envd", mode: opt.mode, ob: isOb,
     toolkit: mode.toolkit ?? null, ...s,
-    changes, blocked_requests: blocked, own_packages: { cutoff: packages.cutoff, held_at: pkgNote },
+    changes, blocked_requests: blocked, peak, own_packages: { cutoff: packages.cutoff, held_at: pkgNote },
     judge_cost_usd: s.verdicts.reduce((a, v) => a + (v.cost ?? 0), 0) };
   log(`${s.status} after ${s.minutes.toFixed(1)} min, ${s.replies} replies; change ${changes.lines} lines in ${changes.files} files; ${blocked} blocked request(s)`);
 } catch (e) {
-  result = { id: c.id, repo: c.repo, status: "error", error: String(e.stack ?? e) };
+  result = { id: c.id, repo: c.repo, status: "error", error: String(e.stack ?? e), peak };
   log(`error: ${e.stack ?? e}`);
 } finally {
   proxy?.kill();
