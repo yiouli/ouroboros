@@ -54,7 +54,7 @@
     {
       "id": "T5",
       "title": "T5 Rerun plain/superpowers/gsd-core per the owner's model answer",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T6",
@@ -84,5 +84,5 @@
     "criteria": 9,
     "tasks": 6
   },
-  "updated_at": "2026-12-23T03:49:43.949Z"
+  "updated_at": "2026-12-23T03:49:44.040Z"
 }
