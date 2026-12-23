@@ -17,7 +17,7 @@
     {
       "id": "C7",
       "text": "Browser smoke test on marimo-9662, Opus 5.6, 4 vCPU/16 GB: /ob:build's stream shows Chrome driving the locally started marimo app; Chrome started in a case environment with the case's proxy settings gets the case's GitHub repository refused and blocked.jsonl logs it; gstack's stream shows /qa was sent and ran; result.json has a `peak` with load and memory.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C8",
@@ -84,5 +84,5 @@
     "criteria": 9,
     "tasks": 6
   },
-  "updated_at": "2026-12-23T04:43:10.568Z"
+  "updated_at": "2026-12-23T04:43:10.657Z"
 }
