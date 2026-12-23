@@ -79,7 +79,7 @@
     {
       "id": "T4",
       "title": "Replace the 2-hour check on idle sessions with one check per background command, and keep reporting sessions that don't get going",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T5",
@@ -95,5 +95,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-23T06:43:57.224Z"
+  "updated_at": "2026-12-23T06:43:57.373Z"
 }
