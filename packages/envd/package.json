@@ -2,7 +2,7 @@
   "name": "@pixie/envd",
   "version": "0.2.1",
   "description": "Per-machine daemon that gives coding agents a full-stack environment per worktree, locally or on a VM, with MCP tools and a CLI.",
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
