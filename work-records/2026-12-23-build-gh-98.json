@@ -8,13 +8,59 @@
   "stage": "understanding",
   "requirements": "Problem: on 22 December the GH-97 build asked the owner a question and stopped, but a leftover background command that could never end made the command center count it as working. So Dive in showed \"working\", no message about the question went out, and no check was due for two hours. The user is the owner of a command center, who follows builds from Slack or Discord.\n\nGoals:\n1. The owner gets one message per recorded blocker, as soon as the supervisor sees it, even while the build carries on. The same blocker is never sent again, across stops, resumes and restarts.\n2. A session whose turn has ended with a blocker open shows as waiting in Dive in, on the build's status message and in the supervisor's list, whatever runs in the background.\n3. The supervisor reads a session's background commands from the machine instead of asking the session. It leaves a really running one alone and asks once after 2 hours; stops counting one whose process is gone; nudges right away for one that waits on itself; leaves a timed wait alone; and asks once after 15 minutes about any other quiet wait.\n4. When a session doesn't get going after its checks, the owner is told, even if the session still counts as working.\n\nOut of scope: the stalled ob work-record lock, reminders for an unanswered blocker, and stopping a stuck command for the session. Replaces GH-33 and pull request #34.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "A build that records a blocker while its session is still working gets one message in the owner's Slack direct messages, in the build's thread, within two minutes, naming the blocker with its options. Verified in the test Slack app: record a blocker for a build whose session is working and screenshot the message.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "After that session stops, works again and stops again, and after the command center restarts, the thread still holds exactly one message for that blocker; a second, different blocker adds exactly one more. Verified by reading the thread's messages from Slack after each step, and by unit tests.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "When the blocker is cleared, its message says it is settled and its buttons are gone. Verified in the test Slack app with a screenshot.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "A session whose turn has ended with a blocker open and a background command still running shows waiting in Dive in, and its build's status message says it waits on the owner. The same session with no blocker and a really running background command shows working. Verified with a real Claude Code session in the test environment, with screenshots of Dive in.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "A session whose only background command waits for a process by a search that matches its own command line gets one nudge naming that command within three minutes of the search matching nothing else, and the session stops the command. Verified with a real session running the loop from the GH-97 build.",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "A background command that uses processor time or moves data gets no check before 2 hours, a plain `sleep` gets none at all, and any other quiet wait gets exactly one after 15 minutes. Verified by unit tests with a controlled clock over real processes' readings, plus a real session with a busy command and a plain sleep watched for 20 minutes with no check sent.",
+      "status": "pending"
+    },
+    {
+      "id": "C7",
+      "text": "A background command whose process is gone, though the session still lists it, no longer makes the session count as working. Verified by unit test, and by killing the process of a real session's background command.",
+      "status": "pending"
+    },
+    {
+      "id": "C8",
+      "text": "A session that doesn't answer a check in 30 minutes is reported to the owner once, even when it still counts as working, and that report is not withdrawn until the session writes something new. Verified by unit tests with a controlled clock.",
+      "status": "pending"
+    },
+    {
+      "id": "C9",
+      "text": "All four required CI jobs pass on the pull request and again on main after the merge.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 9,
     "tasks": 0
   },
-  "updated_at": "2026-12-23T04:35:13.874Z"
+  "updated_at": "2026-12-23T04:36:32.152Z"
 }
