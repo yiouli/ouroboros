@@ -84,7 +84,7 @@
     {
       "id": "T5",
       "title": "Verify all of it with real sessions and the test Slack app, then merge and verify main",
-      "state": "pending"
+      "state": "verifying"
     }
   ],
   "prs": [
@@ -95,5 +95,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-23T05:19:05.507Z"
+  "updated_at": "2026-12-23T05:19:05.687Z"
 }
