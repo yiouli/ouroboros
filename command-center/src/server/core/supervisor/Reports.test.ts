@@ -981,7 +981,7 @@ describe("the morning summary (supervisor design, Owner's direct messages)", () 
       "2026-11-22 17:00",
     ]);
     expect(w.db.sentRows().at(-1)).toEqual(
-      expect.objectContaining({ kind: "summary", ts: w.messenger.posts[0]?.at.id }),
+      expect.objectContaining({ kind: "summary", ts: w.messenger.posts.at(-2)?.at.id }),
     );
   });
 
