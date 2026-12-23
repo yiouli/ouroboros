@@ -32,7 +32,7 @@
     {
       "id": "C4",
       "text": "A session whose turn has ended with a blocker open and a background command still running shows waiting in Dive in, and its build's status message says it waits on the owner. The same session with no blocker and a really running background command shows working. Verified with a real Claude Code session in the test environment, with screenshots of Dive in.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -95,5 +95,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-23T05:19:05.127Z"
+  "updated_at": "2026-12-23T05:19:05.248Z"
 }
