@@ -12,7 +12,7 @@
     {
       "id": "C6",
       "text": "The 10 old bbspc*/bbgsdc* environments are gone: `pixie-env ls` lists none of them (verified: it printed 'No envs').",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C7",
@@ -84,5 +84,5 @@
     "criteria": 9,
     "tasks": 6
   },
-  "updated_at": "2026-12-23T03:49:44.040Z"
+  "updated_at": "2026-12-23T04:43:10.568Z"
 }
