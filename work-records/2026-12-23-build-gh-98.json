@@ -42,7 +42,7 @@
     {
       "id": "C6",
       "text": "A background command that uses processor time or moves data gets no check before 2 hours, a plain `sleep` gets none at all, and any other quiet wait gets exactly one after 15 minutes. Verified by unit tests with a controlled clock over real processes' readings, plus a real session with a busy command and a plain sleep watched for 20 minutes with no check sent.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C7",
@@ -95,5 +95,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-23T05:33:36.395Z"
+  "updated_at": "2026-12-23T06:30:01.516Z"
 }
