@@ -55,12 +55,38 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Send each recorded blocker once, as soon as it is seen, and close it when it clears",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Read a session's background commands from its processes and classify them",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "Show waiting when a blocker is open or no background command does real work, in Dive in, the status message and the supervisor's list",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "Replace the 2-hour check on idle sessions with one check per background command, and keep reporting sessions that don't get going",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "Verify all of it with real sessions and the test Slack app, then merge and verify main",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 9,
-    "tasks": 0
+    "tasks": 5
   },
-  "updated_at": "2026-12-23T04:36:36.168Z"
+  "updated_at": "2026-12-23T04:36:39.787Z"
 }
