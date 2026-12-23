@@ -7,7 +7,8 @@ import { z } from "zod";
 import { type LiveSessions, sessionStatus } from "../chat/sessionStatus.ts";
 import { readTranscriptTail } from "../chat/threads/transcriptEntries.ts";
 import type { RunnerRequest } from "../runner/SessionRunner.ts";
-import type { LastEntryKind, UsageLimit } from "../sync/functions/ingestState.ts";
+import type { BackgroundTask, LastEntryKind, UsageLimit } from "../sync/functions/ingestState.ts";
+import { allDead, type BackgroundFacts, backgroundFactsSchema, readBackground } from "./backgroundWork.ts";
 import { DAY } from "./common.ts";
 
 /** A piece of work the supervisor reports on: a work record, or a session no record lists. */
@@ -153,6 +154,10 @@ export const sessionFactsSchema = z.object({
   origin: z.enum(["command_center", "work_record"]).optional(),
   /** What it waits on the owner for: a question with its options, or a permission prompt's tool and command. */
   waitingOn: z.string().nullable().optional(),
+  /** Whether a process runs it and its turn has ended. */
+  turnOver: z.boolean().optional(),
+  /** The background work its process started and hasn't seen end (GH-98). */
+  background: z.array(backgroundFactsSchema).optional(),
 });
 export type SessionFacts = z.infer<typeof sessionFactsSchema>;
 export type SessionOrigin = NonNullable<SessionFacts["origin"]>;
@@ -225,6 +230,28 @@ export const openBlockers = (
     ? []
     : (w?.blockers ?? []).filter((b) => b.cleared_at === null);
 
+/**
+ * Whether a session whose turn ended waits, whatever background work it has open (GH-98): its build
+ * waits on the owner, or none of that work can end by itself.
+ */
+const waitsDespiteBackground = (
+  background: readonly BackgroundFacts[],
+  w: WorkFacts | null,
+): boolean => openBlockers(w).length > 0 || allDead(background);
+
+/** The snapshot's sessions that wait once their turn ends, whatever background work they have open. */
+export const waitingSessions = (snapshot: Snapshot): ReadonlySet<string> =>
+  new Set(
+    Object.values(snapshot.sessions)
+      .filter((s) =>
+        waitsDespiteBackground(
+          s.background ?? [],
+          s.workId === null ? null : (snapshot.work[s.workId] ?? null),
+        ),
+      )
+      .map((s) => s.id),
+  );
+
 /** The ob commands the snapshot reads; each rejects when ob is missing, fails or prints something else. */
 export type ObCommands = {
   workList: (dir: string) => Promise<WorkRecord[]>;
@@ -292,6 +319,7 @@ export type SessionSource = {
   fileMtimeMs: number;
   lastEntryKind: LastEntryKind;
   backgroundSinceMs: number | null;
+  backgroundTasks: readonly BackgroundTask[];
   usageLimit: UsageLimit | null;
 };
 
@@ -311,6 +339,8 @@ export type CollectorDeps = {
   lastMessage?: (filePath: string) => string | null;
   /** What a transcript's last tool call asks of the owner; the end of the file is read. */
   lastAsk?: (filePath: string) => string | null;
+  /** What open background tasks do now, from their processes. */
+  background?: typeof readBackground;
   now?: () => number;
 };
 
@@ -461,6 +491,7 @@ export class SnapshotCollector {
       }
     const live = this.deps.live();
     const sources = await this.deps.sessions([...ids]);
+    const background = await this.background(sources, live, prev, now);
     const sessions: Record<string, SessionFacts> = {};
     for (const { sessionId, firstRunAt, origin } of found) {
       if (sessionId in sessions) continue;
@@ -474,6 +505,7 @@ export class SnapshotCollector {
         projects.find((p) => p.id === src.projectId) ?? null,
         live,
         prev.sessions[sessionId],
+        background.filter((b) => src.backgroundTasks.some((t) => t.id === b.id)),
         work,
         now,
       );
@@ -534,6 +566,21 @@ export class SnapshotCollector {
     return { work, obErrors };
   }
 
+  /** What the open background tasks each session's current process started do now. */
+  private background(
+    sources: ReadonlyMap<string, SessionSource>,
+    live: LiveSessions,
+    prev: Snapshot,
+    now: number,
+  ): Promise<BackgroundFacts[]> {
+    const tasks = [...sources].flatMap(([id, src]) => {
+      const startedAt = (live.runner(id) ?? live.terminal.get(id))?.startedAt ?? null;
+      return startedAt === null ? [] : src.backgroundTasks.filter((t) => t.startedAt >= startedAt);
+    });
+    const before = Object.values(prev.sessions).flatMap((s) => s.background ?? []);
+    return (this.deps.background ?? readBackground)(tasks, before, now);
+  }
+
   private sessionFacts(
     id: string,
     firstRunAt: number,
@@ -542,9 +589,15 @@ export class SnapshotCollector {
     project: { dir: string; name: string } | null,
     live: LiveSessions,
     before: SessionFacts | undefined,
+    background: BackgroundFacts[],
     work: Record<string, WorkFacts>,
     now: number,
   ): SessionFacts {
+    const workId = linkedWork(id, work);
+    const waits = waitsDespiteBackground(
+      background,
+      workId === null ? null : (work[workId] ?? null),
+    );
     const status = sessionStatus(
       {
         id,
@@ -552,7 +605,7 @@ export class SnapshotCollector {
         backgroundSinceMs: src.backgroundSinceMs,
         usageLimit: src.usageLimit,
       },
-      live,
+      { ...live, waits: () => waits },
     );
     const run = live.runner(id);
     const process = run !== null ? "command_center" : live.terminal.has(id) ? "elsewhere" : null;
@@ -570,9 +623,11 @@ export class SnapshotCollector {
       lastMessage: WAITS.has(status) ? this.lastReply(src.filePath, src.fileMtimeMs) : null,
       usageResetsAt: src.usageLimit?.resetsAtMs ?? null,
       firstRunAt,
-      workId: linkedWork(id, work),
+      workId,
       origin,
       waitingOn: this.waitingOn(id, src, live),
+      turnOver: run === null ? live.terminal.get(id)?.state === "idle" : run.phase === "idle",
+      background,
     };
   }
 

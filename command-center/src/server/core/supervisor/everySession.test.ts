@@ -37,6 +37,7 @@ const source = (over: Partial<SessionSource> = {}): SessionSource => ({
   fileMtimeMs: T0 - MINUTE,
   lastEntryKind: "assistant_end",
   backgroundSinceMs: null,
+  backgroundTasks: [],
   usageLimit: null,
   ...over,
 });

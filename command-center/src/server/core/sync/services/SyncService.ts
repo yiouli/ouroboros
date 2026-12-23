@@ -20,7 +20,7 @@ import { isRegularSessionFile } from "../../session/functions/isRegularSessionFi
 import type { IngestResult } from "../../transcript-store/ingestCore.ts";
 import { TranscriptStore } from "../../transcript-store/TranscriptStore.ts";
 import { encodeFolder, fits, projectRoots } from "../functions/folderNames.ts";
-import { addUsage, backgroundSince, costOf, type UsageLimit } from "../functions/ingestState.ts";
+import { addUsage, backgroundSince, costOf, openTasks, type UsageLimit } from "../functions/ingestState.ts";
 import { completeLines, readRange } from "../functions/readRange.ts";
 
 /** How much of a transcript's start is read to learn the folder it was launched in. */
@@ -274,6 +274,7 @@ const LayerImpl = Effect.gen(function* () {
         lastEntryKind: main.state.lastEntryKind,
         lastTypedAtMs: main.state.lastTypedAtMs,
         backgroundSinceMs: backgroundSince(main.state),
+        backgroundTasksJson: JSON.stringify(openTasks(main.state)),
         usageLimitJson: usageLimitJson(main.state.usageLimit),
       };
 

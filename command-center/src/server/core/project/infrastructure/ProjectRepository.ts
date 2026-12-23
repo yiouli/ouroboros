@@ -9,7 +9,7 @@ import {
   sessions,
 } from "../../../lib/db/schema.ts";
 import type { InferEffect } from "../../../lib/effect/types.ts";
-import type { LastEntryKind, UsageLimit } from "../../sync/functions/ingestState.ts";
+import type { BackgroundTask, LastEntryKind, UsageLimit } from "../../sync/functions/ingestState.ts";
 import type { Project } from "../../types.ts";
 import { sessionTitle } from "../functions/sessionTitle.ts";
 
@@ -42,6 +42,20 @@ const storedUsageLimit = (json: string | null): UsageLimit | null => {
   }
 };
 
+const backgroundTasksSchema = z.array(
+  z.object({ id: z.string(), command: z.string().nullable(), startedAt: z.number() }),
+);
+
+/** The stored background tasks (GH-98); none, or ones it can't read, read as none. */
+const storedBackgroundTasks = (json: string | null): BackgroundTask[] => {
+  if (json === null) return [];
+  try {
+    return backgroundTasksSchema.safeParse(JSON.parse(json)).data ?? [];
+  } catch {
+    return [];
+  }
+};
+
 /** A session row as the chat side reads it; null for one whose project isn't configured. */
 const chatSessionOf = (row: SessionRow) => {
   if (row.configuredProjectId === null) return null;
@@ -55,6 +69,7 @@ const chatSessionOf = (row: SessionRow) => {
     fileMtimeMs: row.fileMtimeMs,
     lastEntryKind: lastEntryKindOf(row.lastEntryKind),
     backgroundSinceMs: row.backgroundSinceMs,
+    backgroundTasks: storedBackgroundTasks(row.backgroundTasksJson),
     usageLimit: storedUsageLimit(row.usageLimitJson),
   };
 };

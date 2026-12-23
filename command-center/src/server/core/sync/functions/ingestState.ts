@@ -63,6 +63,10 @@ export type IngestState = {
   prLinks: Record<string, PrLink>;
   /** Background shells, sub-agents and monitors the session started and hasn't seen end, by task id, with when each started (GH-386). */
   backgroundTasks: Record<string, number>;
+  /** The command of each background task that runs one, by task id (GH-98). */
+  backgroundCommands: Record<string, string>;
+  /** The commands of tool calls with no result yet, by tool call id, for when one goes to the background. */
+  callCommands: Record<string, string>;
   usageLimit: UsageLimit | null;
   usage: UsageSums;
   modelName: string;
@@ -96,6 +100,8 @@ export const emptyIngestState = (): IngestState => ({
   interactive: false,
   prLinks: {},
   backgroundTasks: {},
+  backgroundCommands: {},
+  callCommands: {},
   usageLimit: null,
   usage: emptyUsage(),
   modelName: DEFAULT_MODEL,
@@ -172,6 +178,16 @@ const startedTask = (result: Record<string, unknown>): string | null => {
   return null;
 };
 
+/** The tool calls a user entry holds the results of. */
+const resultIds = (conversation: Extract<ExtendedConversation, { type: "user" }>): string[] => {
+  const content = conversation.message.content;
+  return typeof content === "string"
+    ? []
+    : content.flatMap((block) =>
+        typeof block !== "string" && block.type === "tool_result" ? [block.tool_use_id] : [],
+      );
+};
+
 /** The task a queued notice says ended; a monitor's event notices carry no status and end nothing. */
 const endedTask = (notice: string): string | null => {
   if (!notice.startsWith("<task-notification>") || !notice.includes("<status>")) return null;
@@ -184,6 +200,16 @@ export const backgroundSince = (state: IngestState): number | null => {
   return starts.length === 0 ? null : Math.max(...starts);
 };
 
+/** A background task a session started and hasn't seen end; `command` null for one that runs none, or read before GH-98. */
+export type BackgroundTask = { id: string; command: string | null; startedAt: number };
+
+export const openTasks = (state: IngestState): BackgroundTask[] =>
+  Object.entries(state.backgroundTasks).map(([id, startedAt]) => ({
+    id,
+    command: state.backgroundCommands[id] ?? null,
+    startedAt,
+  }));
+
 /** Folds parsed lines into a state; `firstIndex` is the line number of the first one. */
 export const foldConversations = (
   previous: IngestState,
@@ -194,7 +220,13 @@ export const foldConversations = (
     ...previous,
     prLinks: { ...previous.prLinks },
     backgroundTasks: { ...previous.backgroundTasks },
+    backgroundCommands: { ...previous.backgroundCommands },
+    callCommands: { ...previous.callCommands },
     usage: { ...previous.usage },
+  };
+  const endTask = (task: string): void => {
+    delete state.backgroundTasks[task];
+    delete state.backgroundCommands[task];
   };
   conversations.forEach((conversation, i) => {
     if (
@@ -251,17 +283,29 @@ export const foldConversations = (
       const result = conversation.toolUseResult;
       const task = startedTask(result);
       const at = timeOf(conversation);
-      if (task !== null && at !== null) state.backgroundTasks[task] = at;
+      if (task !== null && at !== null) {
+        state.backgroundTasks[task] = at;
+        const command = resultIds(conversation)
+          .map((id) => state.callCommands[id])
+          .find((c) => c !== undefined);
+        if (command !== undefined) state.backgroundCommands[task] = command;
+      }
       // TaskStop's result: a stopped task queues no completion notice.
-      if (typeof result["task_id"] === "string") delete state.backgroundTasks[result["task_id"]];
+      if (typeof result["task_id"] === "string") endTask(result["task_id"]);
     }
+    if (conversation.type === "user")
+      for (const id of resultIds(conversation)) delete state.callCommands[id];
+    if (conversation.type === "assistant")
+      for (const block of conversation.message.content)
+        if (block.type === "tool_use" && typeof block.input["command"] === "string")
+          state.callCommands[block.id] = block.input["command"];
     if (
       conversation.type === "queue-operation" &&
       conversation.operation === "enqueue" &&
       typeof conversation.content === "string"
     ) {
       const task = endedTask(conversation.content);
-      if (task !== null) delete state.backgroundTasks[task];
+      if (task !== null) endTask(task);
     }
     if (conversation.type === "system" && conversation.subtype === "away_summary")
       state.awaySummary = conversation.content;

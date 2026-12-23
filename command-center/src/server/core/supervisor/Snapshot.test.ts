@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { LiveSessions } from "../chat/sessionStatus.ts";
 import type { RunState } from "../runner/SessionRunner.ts";
+import type { BackgroundFacts } from "./backgroundWork.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import {
   EMPTY_SNAPSHOT,
@@ -13,6 +14,7 @@ import {
   type ObCommands,
   type PullRequest,
   type SessionSource,
+  waitingSessions,
   type TicketView,
   type WorkRecordJson,
   workRecordSchema,
@@ -32,6 +34,7 @@ const source = (over: Partial<SessionSource> = {}): SessionSource => ({
   fileMtimeMs: T0 - MINUTE,
   lastEntryKind: "assistant_end",
   backgroundSinceMs: null,
+  backgroundTasks: [],
   usageLimit: null,
   ...over,
 });
@@ -156,6 +159,8 @@ describe("SnapshotCollector", () => {
       workId: null,
       origin: "command_center",
       waitingOn: null,
+      turnOver: false,
+      background: [],
     });
     expect(ob.listCalls).toEqual(["/work/app"]);
   });
@@ -539,5 +544,54 @@ describe("Supervisor", () => {
     expect(await supervisor.tick()).toEqual([{ kind: "no_record", sessionId: "s1" }]);
     expect(db.checksOf("s1")).toMatchObject([{ reason: "no_record", sent_at: null, due_at: T0 }]);
     expect(await supervisor.tick()).toEqual([]);
+  });
+});
+
+describe("a session whose turn ended with background work open (GH-98)", () => {
+  const b1 = { id: "b1", command: "sleep 600", startedAt: T0 - 5 * MINUTE };
+  const old = { id: "b0", command: "sleep 600", startedAt: T0 - 90 * MINUTE };
+  const blocker = {
+    needs: "Pick the database",
+    opened_at: new Date(T0 - MINUTE).toISOString(),
+    cleared_at: null,
+  };
+  const collect = async (state: BackgroundFacts["state"], blockers: (typeof blocker)[] = []) => {
+    const read: string[] = [];
+    const snapshot = await collector({
+      ob: fakeOb([record({ blockers })]),
+      sessions: (ids) =>
+        Promise.resolve(
+          new Map(
+            ids.map((id) => [
+              id,
+              source({ backgroundSinceMs: b1.startedAt, backgroundTasks: [old, b1] }),
+            ]),
+          ),
+        ),
+      live: () =>
+        live({ runner: () => ({ ...running(T0 - 30 * MINUTE), phase: "idle" }) }),
+      background: (tasks, _before, now) => {
+        read.push(...tasks.map((t) => t.id));
+        return Promise.resolve(tasks.map((t) => ({ ...t, state, since: now, used: null })));
+      },
+    }).collect(EMPTY_SNAPSHOT);
+    // The task an earlier process started ended with it.
+    expect(read).toEqual(["b1"]);
+    expect(snapshot.sessions["s1"]?.turnOver).toBe(true);
+    return [snapshot.sessions["s1"]?.status, [...waitingSessions(snapshot)]];
+  };
+
+  it("works while its command does, or while nothing tells what the task does", async () => {
+    for (const state of ["running", "timed", "quiet", "unknown"] as const)
+      expect(await collect(state)).toEqual(["working", []]);
+  });
+
+  it("waits when its command can't end or is gone", async () => {
+    expect(await collect("stuck")).toEqual(["waiting_for_input", ["s1"]]);
+    expect(await collect("gone")).toEqual(["waiting_for_input", ["s1"]]);
+  });
+
+  it("waits when its build has a blocker open, whatever its command does", async () => {
+    expect(await collect("running", [blocker])).toEqual(["waiting_for_input", ["s1"]]);
   });
 });

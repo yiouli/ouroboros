@@ -42,7 +42,13 @@ import { ProjectManager, runFailure } from "../supervisor/ProjectManager.ts";
 import { type ProjectOverview, Reports } from "../supervisor/Reports.ts";
 import { loadSupervisorSettings, obCommand } from "../supervisor/settings.ts";
 import { SignIn } from "../supervisor/SignIn.ts";
-import { obCommands, runOb, SnapshotCollector, type WorkKey } from "../supervisor/Snapshot.ts";
+import {
+  obCommands,
+  runOb,
+  SnapshotCollector,
+  waitingSessions,
+  type WorkKey,
+} from "../supervisor/Snapshot.ts";
 import { Supervisor } from "../supervisor/Supervisor.ts";
 import { SupervisorDb } from "../supervisor/SupervisorDb.ts";
 import { obUpdates } from "../supervisor/Updates.ts";
@@ -248,7 +254,10 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
           waiting,
           request: (id: string) => openRequests.get(id) ?? null,
           cutOff: (id: string) => turns.isCutOff(id),
+          waits: (id: string) => waitsDespiteBackground.has(id) && supervisorSettings().enabled,
         });
+        // The sessions the supervisor's last snapshot shows waiting, whatever background work they have open (GH-98).
+        let waitsDespiteBackground: ReadonlySet<string> = new Set();
         const projectsById = () => new Map(toPublished(latestSettings).map((p) => [p.id, p]));
         // A session is tracked when the chat side first asks for it, so its transcript is read then.
         const chatSession = (sessionId: string) =>
@@ -781,6 +790,10 @@ const make = (launch: ChatLaunch | undefined, deps: { messenger?: Messenger } = 
             reports: {
               // A build that stopped on a request gets its card right under its blockers reply.
               handle: (events, snapshot, notices) => {
+                const before = waitsDespiteBackground;
+                waitsDespiteBackground = waitingSessions(snapshot);
+                for (const id of before.symmetricDifference(waitsDespiteBackground))
+                  void status.changed(id).catch(report("updating a status line"));
                 // Each project's work list in the web app reads the new snapshot, without waiting for the chat.
                 void run(
                   Effect.forEach(latestSettings, (p) =>
