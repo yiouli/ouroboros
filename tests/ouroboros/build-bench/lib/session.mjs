@@ -11,6 +11,7 @@ import { createWriteStream } from "node:fs";
 import { strayProcesses } from "./sandbox.mjs";
 
 export const REPLY = "your recommendation";
+const STEP_ASKS = 3;
 
 /**
  * Runs the session to an end: task first, then each of next once the one before it stops without a question. Resolves with
@@ -30,7 +31,7 @@ export function runSession({ agent, task, next = [], model, effort, authEnv, str
     const started = Date.now();
     const st = {
       busy: true, bg: [], lastEventAt: Date.now(), idleSince: null, judging: false,
-      turnText: [], lastMessage: "", replies: 0, verdicts: [], sessionId: null, strays: [], ended: false,
+      turnText: [], lastMessage: "", replies: 0, stepAsks: 0, verdicts: [], sessionId: null, strays: [], ended: false,
     };
 
     const send = (text) => {
@@ -124,8 +125,13 @@ export function runSession({ agent, task, next = [], model, effort, authEnv, str
       stream.write(JSON.stringify({ runner: "verdict", ...v }) + "\n");
       log(`verdict: ${v.verdict} (${v.reason.slice(0, 140)})`);
       // A mode that builds in steps gets its next step once the last one stops without a question: before the last
-      // step, the issue is not meant to be built yet.
-      if (v.verdict !== "asking" && next.length) { log("next step"); return send(next.shift()); }
+      // step, the issue is not meant to be built yet. A step that still ends on a question after STEP_ASKS answers
+      // moves on too, so a question the reply can't settle doesn't keep the later steps from running.
+      if (next.length && (v.verdict !== "asking" || ++st.stepAsks >= STEP_ASKS)) {
+        log(v.verdict === "asking" ? `next step after ${STEP_ASKS} questions` : "next step");
+        st.stepAsks = 0;
+        return send(next.shift());
+      }
       if (v.verdict === "done" || v.verdict === "blocked") return finish(v.verdict);
       if (st.replies >= limits.maxReplies) { log("reply limit reached"); return finish("stalled"); }
       st.replies++;

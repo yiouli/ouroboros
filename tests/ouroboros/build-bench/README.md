@@ -112,7 +112,7 @@ and takes down each one as its own.
 
 `--mode` picks a way of building from `modes.json`: `plain` (the default), `ob`, `gstack`, `superpowers` or
 `gsd-core`. An entry gives the messages the session gets in order (`steps`; each next one goes once the judge calls the
-last one done), and for a toolkit its pinned repo commit or npm version, its install steps (run in the case's HOME
+last one done, or after the last one ended on a question three times), and for a toolkit its pinned repo commit or npm version, its install steps (run in the case's HOME
 through the case's proxy), its `--plugin-dir`s and its environment. Adding, changing or removing a mode is an edit to
 that file alone.
 
