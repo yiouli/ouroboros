@@ -10,28 +10,23 @@
   "designs": [],
   "criteria": [
     {
-      "id": "C1",
+      "id": "C6",
       "text": "The 10 old bbspc*/bbgsdc* environments are gone: `pixie-env ls` lists none of them (verified: it printed 'No envs').",
       "status": "pending"
     },
     {
-      "id": "C2",
-      "text": "Browser smoke test on marimo-9662 under --mode ob and --mode gstack, Opus 5.6, 4 vCPU/16 GB: each case's stream shows a browser tool loading the local marimo app; its proxy/blocked.jsonl lists a request to the case's GitHub repository refused; the gstack run's stream shows /qa ran; result.json has a `peak` with load and memory.",
+      "id": "C7",
+      "text": "Browser smoke test on marimo-9662, Opus 5.6, 4 vCPU/16 GB: /ob:build's stream shows Chrome driving the locally started marimo app; Chrome started in a case environment with the case's proxy settings gets the case's GitHub repository refused and blocked.jsonl logs it; gstack's stream shows /qa was sent and ran; result.json has a `peak` with load and memory.",
       "status": "pending"
     },
     {
-      "id": "C3",
-      "text": "/ob:build and gstack each have a finished, graded result on all 20 cases, every one run with --model claude-opus-5-6 (result.json model field) and the browser available; big JS cases on 8 vCPU/32 GB, the rest on 4 vCPU/16 GB.",
+      "id": "C8",
+      "text": "All five modes (plain, ob, gstack, superpowers, gsd-core) each have a finished, graded result on all 20 cases, every one with model claude-opus-5-6 in result.json and the browser available; the six big JS cases on 8 vCPU/32 GB, the rest on 4 vCPU/16 GB.",
       "status": "pending"
     },
     {
-      "id": "C4",
-      "text": "The superpowers and gsd-core cases the usage limit stopped (6 + 10) each have a finished, graded result, on the model the owner picks.",
-      "status": "pending"
-    },
-    {
-      "id": "C5",
-      "text": "The comparison in yiouli/ob-eval-results build-bench/, the results report artifact and PR #96's Proof section show all five modes on all 20 cases, with the model each ran on; PR #96 is marked ready and merged into main.",
+      "id": "C9",
+      "text": "The comparison in yiouli/ob-eval-results build-bench/, the results report artifact and PR #96's Proof section show all five modes on all 20 cases on Opus 5.6, with each case's peak load and memory; PR #96 is marked ready and merged into main.",
       "status": "pending"
     }
   ],
@@ -86,8 +81,8 @@
     }
   ],
   "issued": {
-    "criteria": 5,
+    "criteria": 9,
     "tasks": 6
   },
-  "updated_at": "2026-12-23T03:22:25.259Z"
+  "updated_at": "2026-12-23T03:39:40.724Z"
 }
