@@ -44,7 +44,7 @@
     {
       "id": "T3",
       "title": "T3 Browser smoke test: ob and gstack on marimo-9662 on Opus 5.6; check browser loaded the local app, blocked.jsonl refuses the repo, gstack /qa ran, peak recorded",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T4",
@@ -84,5 +84,5 @@
     "criteria": 9,
     "tasks": 6
   },
-  "updated_at": "2026-12-23T04:43:10.657Z"
+  "updated_at": "2026-12-23T04:43:10.779Z"
 }
