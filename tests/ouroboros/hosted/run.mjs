@@ -181,10 +181,10 @@ const begin = (c) => {
   prepare(n)
     .then((id) => { probing = false; c.env = id; launch(c); running.set(c.id, c); },
       async (e) => {
-        // At the plan's limit of environments at once, the case waits, and this runner starts none for a few minutes,
-        // then tries one at a time until one comes up: other runners' cases end and free theirs. Any other refusal
-        // gets three tries.
-        if (/environments at once/.test(e.message)) { queue.unshift(c); holdUntil = Date.now() + 3 * 60000; probing = true; say(`${c.id}: waiting for an environment: ${String(e.message).slice(0, 200)}`); }
+        // At the plan's limit of environments at once, or the cloud account's vCPU limit, the case waits, and this
+        // runner starts none for a few minutes, then tries one at a time until one comes up: other runners' cases end
+        // and free theirs. Any other refusal gets three tries.
+        if (/environments at once|vCPU limit/.test(e.message)) { queue.unshift(c); holdUntil = Date.now() + 3 * 60000; probing = true; say(`${c.id}: waiting for an environment: ${String(e.message).slice(0, 200)}`); }
         else if ((c.tries = (c.tries ?? 0) + 1) < 3) { queue.push(c); say(`${c.id}: no environment yet, tried again later: ${String(e.message).slice(0, 300)}`); }
         else { record({ id: c.id, status: "env-failed", error: String(e.message) }); say(`${c.id}: no environment: ${String(e.message).slice(0, 300)}`); }
         // An environment that came up part way still costs: it goes down too.
