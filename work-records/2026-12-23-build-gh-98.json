@@ -17,7 +17,7 @@
     {
       "id": "C1",
       "text": "A build that records a blocker while its session is still working gets one message in the owner's Slack direct messages, in the build's thread, within two minutes, naming the blocker with its options. Verified in the test Slack app: record a blocker for a build whose session is working and screenshot the message.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -95,5 +95,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-23T04:52:52.958Z"
+  "updated_at": "2026-12-23T05:19:05.029Z"
 }
