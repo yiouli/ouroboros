@@ -37,7 +37,7 @@
     {
       "id": "C5",
       "text": "A session whose only background command waits for a process by a search that matches its own command line gets one nudge naming that command within three minutes of the search matching nothing else, and the session stops the command. Verified with a real session running the loop from the GH-97 build.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C6",
@@ -95,5 +95,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-23T05:19:05.248Z"
+  "updated_at": "2026-12-23T05:19:05.507Z"
 }
