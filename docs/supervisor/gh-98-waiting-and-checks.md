@@ -55,8 +55,7 @@ which covers macOS.
 
 A session that can't be got going is reported by the blocker the supervisor records, which is now sent like any other
 blocker, whatever the session's status. That blocker is withdrawn only when a working session has written
-something since it was recorded. A session that answered its last check is alive, so it is asked again after
-`stall_hours` instead of being reported.
+something since it was recorded.
 
 ## Set aside
 
