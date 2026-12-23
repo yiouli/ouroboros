@@ -74,7 +74,7 @@
     {
       "id": "T3",
       "title": "Show waiting when a blocker is open or no background command does real work, in Dive in, the status message and the supervisor's list",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T4",
@@ -95,5 +95,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-23T06:43:57.060Z"
+  "updated_at": "2026-12-23T06:43:57.224Z"
 }
