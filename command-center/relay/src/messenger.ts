@@ -277,7 +277,7 @@ export type ChatMessage =
   | { kind: "question"; requestId: string; questions: Question[]; answered?: { answers: Record<string, string>; by: Answerer; clarify?: true }; closed?: { reason: string } }
   | { kind: "notice"; text: string }
   | { kind: "workCard"; card: WorkCard }
-  /** The reply under a build's status message when its session stopped on blockers; `mention` is the person notified. `closed` replaces the buttons once the session works again. */
+  /** A reply under a build's status message that asks the owner for something; `mention` is the person notified. `closed` replaces the buttons once it no longer waits. */
   | { kind: "blockers"; mention: string; name: string; blockers: BlockerItem[]; closed?: string }
   /** The Open status dashboard button alone; a click opens the live overview in a modal, as `/ob-status` does. */
   | { kind: "dashboard" };

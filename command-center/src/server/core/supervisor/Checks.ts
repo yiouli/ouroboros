@@ -1,4 +1,5 @@
 import type { MirrorEntry } from "../chat/threads/transcriptEntries.ts";
+import type { BackgroundFacts } from "./backgroundWork.ts";
 import { BATCH_MS, clockTime } from "./common.ts";
 import { deliver, type DeliverDeps } from "./deliver.ts";
 import type { SupervisorEvent } from "./events.ts";
@@ -37,6 +38,26 @@ export const stoppedText = (sentAt: number, work: string, stage: string): string
  */
 export const staleRecordText = (sentAt: number, work: string, finding: string): string =>
   `${OPENING}, at ${clockTime(sentAt)}: your work record for ${work} looks out of date: ${finding}. Bring it up to date with your work tools (stage, tasks, criteria, pull requests and blockers) so it matches what happened. Then carry on with any work that is left, or stop if none is.`;
+
+/** The most of a background command's text a check quotes. */
+const COMMAND_CHARS = 300;
+
+/**
+ * The check about a session's background command, fixed text code fills in (GH-98). It names the task's
+ * id, which tells that this command was asked about.
+ */
+export const backgroundText = (sentAt: number, task: BackgroundFacts): string => {
+  const command =
+    task.command === null ? "" : ` (\`${task.command.trim().slice(0, COMMAND_CHARS)}\`)`;
+  const opening = `${OPENING}, at ${clockTime(sentAt)}: your background command ${task.id}${command}`;
+  if (task.state === "stuck")
+    return `${opening} can never end. It waits until pgrep finds nothing, and pgrep now finds only the wait's own command line. Stop it, check what it waited for, and carry on.`;
+  const since =
+    task.state === "quiet"
+      ? `has only waited since ${clockTime(task.since)}, with nothing of its own running`
+      : `has run since ${clockTime(task.startedAt)}`;
+  return `${opening} ${since}. Check whether it is still worth waiting for. If not, stop it and carry on. If it is, say in one line what you wait for, and I won't ask about it again.`;
+};
 
 /** The no-work-record check, asked once per session. */
 export const noRecordText = (sentAt: number): string =>
@@ -149,6 +170,13 @@ export class Checks {
         if (s === undefined || w === undefined) continue;
         const text = staleRecordText(now, w.ticket ?? s.title, e.finding);
         const notice = await this.send(s.id, w.id, "stale_record", text, now, true);
+        if (notice !== null) out.push(notice);
+        continue;
+      }
+      if (e.kind === "background") {
+        const workId = snapshot.sessions[e.sessionId]?.workId ?? null;
+        const text = backgroundText(now, e.task);
+        const notice = await this.send(e.sessionId, workId, e.reason, text, now);
         if (notice !== null) out.push(notice);
         continue;
       }

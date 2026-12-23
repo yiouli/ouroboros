@@ -883,7 +883,7 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
     const [only, ...rest] = renderMessage(message);
     expect(rest).toEqual([]);
     const blocks = only?.blocks as any[];
-    expect(blocks[0].text.text).toBe(`<@${ALICE}> *GH-1090* stopped and needs you:`);
+    expect(blocks[0].text.text).toBe(`<@${ALICE}> *GH-1090* needs you:`);
     expect(textOf(blocks)).toContain("*Blocker 1*\\nStore the token with `pixie-env secret set`");
     expect(textOf(blocks)).toContain("The live run needs it.");
     expect(textOf(blocks)).toContain("*Blocker 2*\\nPick the storage");
