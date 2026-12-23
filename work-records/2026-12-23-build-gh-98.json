@@ -22,7 +22,7 @@
     {
       "id": "C2",
       "text": "After that session stops, works again and stops again, and after the command center restarts, the thread still holds exactly one message for that blocker; a second, different blocker adds exactly one more. Verified by reading the thread's messages from Slack after each step, and by unit tests.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -95,5 +95,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-23T05:31:59.869Z"
+  "updated_at": "2026-12-23T05:33:36.395Z"
 }
