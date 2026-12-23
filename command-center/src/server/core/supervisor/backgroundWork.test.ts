@@ -1,5 +1,3 @@
-/* oxlint-disable no-restricted-imports */
-/* Exception: these tests run real background commands, as Claude Code does. */
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, openSync } from "node:fs";
 import { tmpdir } from "node:os";

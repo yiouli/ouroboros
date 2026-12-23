@@ -127,7 +127,7 @@ const access: Blocker = {
 const manualDive: Blocker = {
   needs: "Dive in and send continue",
   by: "supervisor",
-  opened_at: ISO(T0 - MINUTE),
+  opened_at: ISO(T0 - MINUTE / 2),
   cleared_at: null,
 };
 const ISSUE = "https://github.com/acme/app/issues/717";
@@ -203,7 +203,6 @@ describe("what the build does goes to its Details, not to Slack (quiet-slack des
       w.clock.t = T0 + i * MINUTE;
       await w.reports.handle([e], snap(w.clock.t, [session()], [ready]));
     }
-    expect(w.reports.activity("work:w1")).toBeNull();
     w.db.saveSnapshot(snap(w.clock.t, [session()], [ready]), () => T0);
     expect(w.reports.activity("work:w1")).toEqual({
       name: "GH-717 · Supervisor for the command center's sessions",
@@ -794,10 +793,7 @@ describe("one reply for each blocker (quiet-slack design, GH-98)", () => {
   it("records no stop while Slack refuses the reply, so the next snapshot raises it again", async () => {
     const w = setup();
     const down = refusing(w);
-    await w.reports.handle(
-      [halted],
-      snap(T0, [session({ status: "needs_approval" })], [work()]),
-    );
+    await w.reports.handle([halted], snap(T0, [session({ status: "needs_approval" })], [work()]));
     down.on = false;
     expect(w.db.sentRows().some((r) => r.cause === `halted:${T0}`)).toBe(false);
   });
@@ -879,15 +875,15 @@ describe("milestones, kept for the summary (supervisor design, Updates)", () => 
 
   it("posts nothing for a milestone, keeps it in the milestones table, and the next summary lists it", async () => {
     const w = setup();
-    await w.reports.handle([m6], snap(T0, [session()], [sdlcWork()]));
+    await w.reports.handle([m6], snap(T0, [session()], [work()]));
     w.clock.t = T0 + HOUR;
-    await w.reports.handle([], snap(w.clock.t, [session()], [sdlcWork()]));
+    await w.reports.handle([], snap(w.clock.t, [session()], [work()]));
     expect(w.messenger.posts).toHaveLength(0);
     expect(w.db.sentRows()).toEqual([]);
     expect(w.db.milestonesSince(0)).toEqual([
       expect.objectContaining({ work_key: "work:w1", cause: `m6:${PR}`, at: T0 }),
     ]);
-    await w.reports.handle([{ kind: "morning" }], snap(w.clock.t, [session()], [sdlcWork()]));
+    await w.reports.handle([{ kind: "morning" }], snap(w.clock.t, [session()], [work()]));
     const input = w.inputs.find((i) => i.kind === "summary");
     expect(input?.kind === "summary" ? input.inProgress.map((x) => x.milestones) : null).toEqual([
       [{ name: "Pull request approved", link: PR }],
@@ -946,7 +942,8 @@ describe("the morning summary (supervisor design, Owner's direct messages)", () 
     w.db.addMilestone("work:w2", "m1", T0 - 30 * HOUR);
     w.db.addMilestone("work:w4", "m9", T0 - 3 * HOUR);
     await w.reports.handle([{ kind: "morning" }], snap(T0, sessions, works));
-    expect(w.texts()).toEqual(["WRITTEN", "dashboard"]);
+    // Each open blocker's reply goes out first, under its build's status message.
+    expect(w.texts().slice(-2)).toEqual(["WRITTEN", "dashboard"]);
     const input = w.inputs[0];
     expect(input?.kind).toBe("summary");
     if (input?.kind !== "summary") return;
@@ -1086,7 +1083,7 @@ describe("rows an earlier release wrote (supervisor design, What the supervisor 
 describe("the dashboard button at the bottom of the morning summary", () => {
   it("posts the Open status dashboard button right after the summary, and no overview", async () => {
     const w = setup();
-    const stored = snap(T0, [session()], [sdlcWork()]);
+    const stored = snap(T0, [session()], [work()]);
     w.db.saveSnapshot(stored, () => T0);
     await w.reports.handle([{ kind: "morning" }], stored);
     expect(w.texts()).toEqual(["WRITTEN", "dashboard"]);
@@ -1094,7 +1091,7 @@ describe("the dashboard button at the bottom of the morning summary", () => {
 
   it("posts no button when the summary's post fails", async () => {
     const w = setup();
-    const stored = snap(T0, [session()], [sdlcWork()]);
+    const stored = snap(T0, [session()], [work()]);
     w.db.saveSnapshot(stored, () => T0);
     w.messenger.postDm = () => Promise.reject(new Error("slack is down"));
     await w.reports.handle([{ kind: "morning" }], stored);

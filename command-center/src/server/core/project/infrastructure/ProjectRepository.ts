@@ -9,7 +9,11 @@ import {
   sessions,
 } from "../../../lib/db/schema.ts";
 import type { InferEffect } from "../../../lib/effect/types.ts";
-import type { BackgroundTask, LastEntryKind, UsageLimit } from "../../sync/functions/ingestState.ts";
+import type {
+  BackgroundTask,
+  LastEntryKind,
+  UsageLimit,
+} from "../../sync/functions/ingestState.ts";
 import type { Project } from "../../types.ts";
 import { sessionTitle } from "../functions/sessionTitle.ts";
 

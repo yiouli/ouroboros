@@ -568,8 +568,7 @@ describe("a session whose turn ended with background work open (GH-98)", () => {
             ]),
           ),
         ),
-      live: () =>
-        live({ runner: () => ({ ...running(T0 - 30 * MINUTE), phase: "idle" }) }),
+      live: () => live({ runner: () => ({ ...running(T0 - 30 * MINUTE), phase: "idle" }) }),
       background: (tasks, _before, now) => {
         read.push(...tasks.map((t) => t.id));
         return Promise.resolve(tasks.map((t) => ({ ...t, state, since: now, used: null })));

@@ -1097,8 +1097,7 @@ export class Reports {
     const folder = from?.folder ?? null;
     return {
       kind: "cannot_resume",
-      title:
-        resume === null ? "Get the stuck session going" : `Run \`${resume}\` on ${machine}`,
+      title: resume === null ? "Get the stuck session going" : `Run \`${resume}\` on ${machine}`,
       item: {
         actions:
           resume === null
@@ -1143,7 +1142,7 @@ export class Reports {
             r.text !== null &&
             parseRow(r.text, blockersMessageSchema)?.blockers.some(
               (b) => b.actions === blockers[0]?.actions,
-            ),
+            ) === true,
         );
         if (listed) continue;
         const posted = await this.reply(key, piece, blockers, all, now);
@@ -1207,13 +1206,7 @@ export class Reports {
       db.addSent({ ...kept, channel: "", ts: "" });
       return;
     }
-    const posted = await this.reply(
-      key,
-      piece,
-      await this.itemsOf(key, piece, requests),
-      all,
-      now,
-    );
+    const posted = await this.reply(key, piece, await this.itemsOf(key, piece, requests), all, now);
     if (posted !== null) db.addSent({ ...kept, ...posted });
   }
 

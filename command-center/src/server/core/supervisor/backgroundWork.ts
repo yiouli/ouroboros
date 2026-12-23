@@ -36,7 +36,7 @@ const SHELLS: ReadonlySet<string> = new Set(["bash", "sh", "zsh", "dash"]);
 const LOOP = /(?:^|[;&|({\n]|\b(?:do|then|else))\s*(?:while|until|for)\s/;
 /** A loop that goes on while `pgrep -f` finds its pattern; the pattern is the first group, quoted or not. */
 const PGREP_WAIT =
-  /\b(?:while|until\s+!)\s+pgrep\s+-[al]*f[al]*\s+('[^']*'|"[^"$`\\]*"|[^\s'"$`\\;|&<>()-][^\s'"$`\\;|&<>()]*)\s*(?:(?:[12&]?>\s*\/dev\/null|2>&1)\s*)*[;\n]\s*do\b([\s\S]*?)\bdone\b/;
+  /\b(?:while|until\s+!)\s+pgrep\s+-[al]*f[al]*\s+('[^']*'|"[^"$`\\]*"|[^\s'"$`\\;|&<>()-][^\s'"$`\\;|&<>()]*)\s*(?:(?:[12&]?>\s*\/dev\/null|2>&1)\s*)*[;\n]\s*do\b([\s\S]*)\bdone\b/;
 
 /** The pattern a command waits on with `pgrep -f` until nothing matches, or null when it has no such loop. */
 export const pgrepWait = (command: string): string | null => {
@@ -89,7 +89,9 @@ const processesOf = (ids: readonly string[]): Map<string, TaskProcesses> => {
       mine.set(p.pid, p);
       for (const child of children.get(p.pid) ?? []) add(child);
     };
-    const roots = processes.filter((p) => outputs.get(p.pid)?.endsWith(`/tasks/${id}.output`));
+    const roots = processes.filter(
+      (p) => outputs.get(p.pid)?.endsWith(`/tasks/${id}.output`) === true,
+    );
     for (const p of roots) add(p);
     const output = roots[0] === undefined ? undefined : outputs.get(roots[0].pid);
     if (output !== undefined)

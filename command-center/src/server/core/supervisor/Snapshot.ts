@@ -8,7 +8,12 @@ import { type LiveSessions, sessionStatus } from "../chat/sessionStatus.ts";
 import { readTranscriptTail } from "../chat/threads/transcriptEntries.ts";
 import type { RunnerRequest } from "../runner/SessionRunner.ts";
 import type { BackgroundTask, LastEntryKind, UsageLimit } from "../sync/functions/ingestState.ts";
-import { allDead, type BackgroundFacts, backgroundFactsSchema, readBackground } from "./backgroundWork.ts";
+import {
+  allDead,
+  type BackgroundFacts,
+  backgroundFactsSchema,
+  readBackground,
+} from "./backgroundWork.ts";
 import { DAY } from "./common.ts";
 
 /** A piece of work the supervisor reports on: a work record, or a session no record lists. */
