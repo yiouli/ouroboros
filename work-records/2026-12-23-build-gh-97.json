@@ -35,7 +35,38 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 Take down the 10 old environments (done: pixie-env ls prints No envs)",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "T2 Size cases at 4 vCPU/16 GB, 8/32 for the six big JS cases, and record each case's peak load and memory in result.json (commit 7377564 on PR #96's branch)",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "T3 Browser smoke test: ob and gstack on marimo-9662 on Opus 5.6; check browser loaded the local app, blocked.jsonl refuses the repo, gstack /qa ran, peak recorded",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "T4 Rerun /ob:build and gstack on all 20 cases on Opus 5.6 with the browser",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "T5 Rerun plain/superpowers/gsd-core per the owner's model answer",
+      "state": "pending"
+    },
+    {
+      "id": "T6",
+      "title": "T6 Grade the new runs, refresh the comparison, report and PR #96 Proof section; mark ready and merge",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [
     {
@@ -56,7 +87,7 @@
   ],
   "issued": {
     "criteria": 5,
-    "tasks": 0
+    "tasks": 6
   },
-  "updated_at": "2026-12-23T01:27:11.917Z"
+  "updated_at": "2026-12-23T01:27:19.585Z"
 }
