@@ -51,6 +51,14 @@ const perCase = [`| Case | Band | ${modes.map((m) => m.name).join(" | ")} |`, `|
     return `${x.g.resolves_issue}, ${pct(scoreOf(x.g).score)}, ${n0(x.r?.minutes)} min, ${x.lines ?? "?"} lines`;
   }).join(" | ")} |`)];
 
-const md = [...summary, "", "Each case: resolves the issue, asked-item coverage, minutes, lines changed.", "", ...perCase].join("\n") + "\n";
+// Each case's peak use of its environment, from result.json's peak (runs from 2026-12-23 on record it).
+const peaks = [`| Case | ${modes.map((m) => m.name).join(" | ")} |`, `|---|${modes.map(() => "---").join("|")}|`,
+  ...cases.map((c) => `| ${c.id} | ${modes.map(({ runs }) => {
+    const p = runs.get(c.id)?.r?.peak;
+    return p ? `${p.load1} on ${p.cpus} vCPUs, ${p.mem_used_gb} of ${p.mem_total_gb} GB` : "–";
+  }).join(" | ")} |`)];
+
+const md = [...summary, "", "Each case: resolves the issue, asked-item coverage, minutes, lines changed.", "", ...perCase, "",
+  "Each case's peak use: highest 1-minute load average, and memory in use.", "", ...peaks].join("\n") + "\n";
 if (out) writeFileSync(out, md);
 console.log(md);
