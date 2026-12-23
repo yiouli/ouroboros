@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -52,6 +52,13 @@ describe("sending a nudge between sessions (SV-R53)", () => {
     expect(w.calls[0]?.args).toEqual(expect.arrayContaining(["--allowedTools", "SendMessage"]));
     expect(w.calls[0]?.input).toBe(peerPrompt("pixie-swe-6f", "the nudge"));
     expect(w.calls[0]?.input).toContain("<<<\nthe nudge\n>>>");
+  });
+
+  it("makes the folder the one-shot claude runs in, which a machine's first message finds missing (GH-98)", async () => {
+    const w = world({ stdout: JSON.stringify({ result: "sent" }) }, live);
+    const cwd = join(w.deps.sessionsDir, "state", "supervisor");
+    expect(await sendToPeer({ ...w.deps, cwd }, "s1", "the nudge")).toBeNull();
+    expect(existsSync(cwd)).toBe(true);
   });
 
   it("says why when no live session holds it, without spawning", async () => {
