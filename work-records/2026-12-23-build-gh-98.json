@@ -69,7 +69,7 @@
     {
       "id": "T2",
       "title": "Read a session's background commands from its processes and classify them",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -95,5 +95,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-23T06:43:56.954Z"
+  "updated_at": "2026-12-23T06:43:57.060Z"
 }
