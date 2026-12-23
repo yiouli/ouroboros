@@ -37,10 +37,26 @@
   ],
   "tasks": [],
   "prs": [],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Reply with one of the options: which model the superpowers, gsd-core and plain runs use.",
+      "why": "/ob:build and gstack will run on Opus 5.6, but plain Claude Code, superpowers and gsd-core ran on Opus 5.5. If the comparison mixes models, nobody can tell whether a gap between modes comes from the toolkit or the model. The 16 stopped superpowers and gsd-core cases wait on this; the smoke test and the /ob:build and gstack reruns go ahead meanwhile.",
+      "question": {
+        "text": "Which model should plain Claude Code, superpowers and gsd-core run on, now that /ob:build and gstack rerun on Opus 5.6?",
+        "options": [
+          "Rerun all three on all 20 cases on Opus 5.6, so all five modes share one model (60 more runs)",
+          "Run only the 16 stopped superpowers and gsd-core cases, on Opus 5.5 as the issue said; the comparison then marks two models",
+          "Run only the 16 stopped cases, on Opus 5.6; superpowers and gsd-core then mix models within the mode"
+        ]
+      },
+      "opened_at": "2026-12-23T01:27:11.917Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 5,
     "tasks": 0
   },
-  "updated_at": "2026-12-23T01:24:36.082Z"
+  "updated_at": "2026-12-23T01:27:11.917Z"
 }
