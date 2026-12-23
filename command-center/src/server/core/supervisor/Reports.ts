@@ -427,8 +427,8 @@ const activityOf = (
 /**
  * What the supervisor tells the owner (quiet-slack design): each build's status message at the top
  * level, edited in place as the build moves, and under it one reply for each blocker, once, and one
- * each time the build stops on a session's request; what else the build does is kept for its Activity dialog, and milestones for the
- * morning summary. A blocker is kept in `sent` with no chat message, for the summary and the rules.
+ * each time the build stops on a session's request; what else the build does is kept for its Activity
+ * dialog, and milestones for the morning summary. A blocker is kept in `sent` with no chat message, for the summary and the rules.
  */
 export class Reports {
   private readonly deps: ReportsDeps;
@@ -512,8 +512,8 @@ export class Reports {
 
   /**
    * The owner's direct-message thread of the build a session works on, while the build is stopped
-   * on a session's request and its reply is posted: where the session's requests get a copy, right under the
-   * reply. Null otherwise, and for a session no work record lists.
+   * on a session's request and its reply is posted: where the session's requests get a copy, right
+   * under the reply. Null otherwise, and for a session no work record lists.
    */
   buildThreadOf(sessionId: string): { channel: string; root: string } | null {
     const all = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
@@ -852,7 +852,8 @@ export class Reports {
 
   /**
    * Each blocker code sees is kept open for the morning summary and the rules, with no message of
-   * its own: a build's recorded blocker and a session's request each get a reply instead (quiet-slack design).
+   * its own: a build's recorded blocker and a session's request each get a reply instead (quiet-slack
+   * design).
    */
   private recordAsks(all: Map<WorkKey, Piece>, now: number): void {
     const { db } = this.deps;
