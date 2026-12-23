@@ -6,7 +6,7 @@
   ],
   "ticket": "GH-97",
   "stage": "understanding",
-  "requirements": "",
+  "requirements": "Finish the build-bench five-way comparison from issue #97 (code in draft PR #96, branch build-bench-toolkit-modes). The owner wants the bench rerun on Opus 5.6 (model id claude-opus-5-6, confirmed accepted by the API) with a browser available in every mode. In scope: take down the 10 dead bbspc/bbgsdc environments (done); size environments at 4 vCPU/16 GB by default and 8 vCPU/32 GB for the six big JavaScript cases, recording each case's peak load and memory; smoke-test the browser with ob and gstack on marimo-9662; rerun /ob:build and gstack on all 20 cases on Opus 5.6 with the browser; rerun the superpowers and gsd-core cases the usage limit stopped (model open: see question); grade, refresh the comparison in ob-eval-results, the results report and PR #96's Proof section, then mark the PR ready and merge. Out of scope: changing the case set, the grader, or the modes' toolkits.",
   "designs": [],
   "criteria": [],
   "tasks": [],
@@ -16,5 +16,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-23T01:12:45.711Z"
+  "updated_at": "2026-12-23T01:24:28.383Z"
 }
