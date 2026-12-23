@@ -5,7 +5,7 @@
     "9956b6c6-a59d-4ad4-81df-8a213b801244"
   ],
   "ticket": "GH-98",
-  "stage": "building",
+  "stage": "delivering",
   "requirements": "Problem: on 22 December the GH-97 build asked the owner a question and stopped, but a leftover background command that could never end made the command center count it as working. So Dive in showed \"working\", no message about the question went out, and no check was due for two hours. The user is the owner of a command center, who follows builds from Slack or Discord.\n\nGoals:\n1. The owner gets one message per recorded blocker, as soon as the supervisor sees it, even while the build carries on. The same blocker is never sent again, across stops, resumes and restarts.\n2. A session whose turn has ended with a blocker open shows as waiting in Dive in, on the build's status message and in the supervisor's list, whatever runs in the background.\n3. The supervisor reads a session's background commands from the machine instead of asking the session. It leaves a really running one alone and asks once after 2 hours; stops counting one whose process is gone; nudges right away for one that waits on itself; leaves a timed wait alone; and asks once after 15 minutes about any other quiet wait.\n4. When a session doesn't get going after its checks, the owner is told, even if the session still counts as working.\n\nOut of scope: the stalled ob work-record lock, reminders for an unanswered blocker, and stopping a stuck command for the session. Replaces GH-33 and pull request #34.",
   "designs": [
     {
@@ -95,5 +95,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-23T06:30:01.516Z"
+  "updated_at": "2026-12-23T06:42:43.515Z"
 }
