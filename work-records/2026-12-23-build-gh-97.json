@@ -39,7 +39,7 @@
     {
       "id": "T1",
       "title": "T1 Take down the 10 old environments (done: pixie-env ls prints No envs)",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -89,5 +89,5 @@
     "criteria": 5,
     "tasks": 6
   },
-  "updated_at": "2026-12-23T01:27:19.585Z"
+  "updated_at": "2026-12-23T01:33:18.959Z"
 }
