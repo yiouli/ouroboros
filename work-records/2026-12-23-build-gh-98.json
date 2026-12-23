@@ -47,7 +47,7 @@
     {
       "id": "C7",
       "text": "A background command whose process is gone, though the session still lists it, no longer makes the session count as working. Verified by unit test, and by killing the process of a real session's background command.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C8",
@@ -95,5 +95,5 @@
     "criteria": 9,
     "tasks": 5
   },
-  "updated_at": "2026-12-23T05:19:05.687Z"
+  "updated_at": "2026-12-23T05:31:59.780Z"
 }
