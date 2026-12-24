@@ -39,7 +39,7 @@
     {
       "id": "T2",
       "title": "T2 Size cases at 4 vCPU/16 GB, 8/32 for the six big JS cases, and record each case's peak load and memory in result.json (commit 7377564 on PR #96's branch)",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -86,5 +86,5 @@
     "criteria": 9,
     "tasks": 6
   },
-  "updated_at": "2026-12-24T03:37:51.785Z"
+  "updated_at": "2026-12-24T03:44:16.693Z"
 }
