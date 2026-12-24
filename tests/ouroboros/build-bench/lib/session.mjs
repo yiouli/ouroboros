@@ -11,12 +11,13 @@ import { createWriteStream } from "node:fs";
 import { strayProcesses } from "./sandbox.mjs";
 
 export const REPLY = "your recommendation";
+const STEP_ASKS = 3;
 
 /**
- * Runs the session to an end. Resolves with
- * { status: done|blocked|stalled|timeout|crashed, verdicts, replies, lastMessage, strays, sessionId }.
+ * Runs the session to an end: task first, then each of next once the one before it stops without a question. Resolves with
+ * { status: done|blocked|stalled|timeout|crashed|judge-failed|usage-limit, verdicts, replies, lastMessage, strays, sessionId }.
  */
-export function runSession({ agent, task, model, effort, authEnv, streamPath, decide, limits, log, claudeArgs = [], env = {}, holding = () => false, ignoreProcs = null, spawnHere = null, strays: listStrays = null, settingsPath = "/opt/bench/settings.json" }) {
+export function runSession({ agent, task, next = [], model, effort, authEnv, streamPath, decide, limits, log, claudeArgs = [], env = {}, holding = () => false, ignoreProcs = null, spawnHere = null, strays: listStrays = null, settingsPath = "/opt/bench/settings.json" }) {
   return new Promise((resolve) => {
     const args = ["exec", "-i", "-u", "agent", "-w", "/work/repo",
       ...Object.entries({ ...env, ...authEnv }).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
@@ -30,7 +31,7 @@ export function runSession({ agent, task, model, effort, authEnv, streamPath, de
     const started = Date.now();
     const st = {
       busy: true, bg: [], lastEventAt: Date.now(), idleSince: null, judging: false,
-      turnText: [], lastMessage: "", replies: 0, verdicts: [], sessionId: null, strays: [], ended: false,
+      turnText: [], lastMessage: "", replies: 0, stepAsks: 0, verdicts: [], sessionId: null, strays: [], ended: false,
     };
 
     const send = (text) => {
@@ -55,7 +56,7 @@ export function runSession({ agent, task, model, effort, authEnv, streamPath, de
     child.stdout.on("data", (d) => {
       buf += d;
       let i;
-      while ((i = buf.indexOf("\n")) >= 0) {
+      while (!st.ended && (i = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         if (!line.trim()) continue;
         stream.write(line + "\n");
@@ -81,6 +82,8 @@ export function runSession({ agent, task, model, effort, authEnv, streamPath, de
           st.busy = false;
           if (st.turnText.length) st.lastMessage = st.turnText.join("\n\n");
           else if (typeof ev.result === "string" && ev.result.trim()) st.lastMessage = ev.result;
+          // The account's usage limit ends the session with this message: no judge or reply can move it on.
+          if (!st.ended && /hit your .*limit/i.test(String(ev.result))) { log("usage limit reached"); finish("usage-limit"); }
         }
       }
     });
@@ -121,6 +124,14 @@ export function runSession({ agent, task, model, effort, authEnv, streamPath, de
       st.verdicts.push({ at: new Date().toISOString(), ...v });
       stream.write(JSON.stringify({ runner: "verdict", ...v }) + "\n");
       log(`verdict: ${v.verdict} (${v.reason.slice(0, 140)})`);
+      // A mode that builds in steps gets its next step once the last one stops without a question: before the last
+      // step, the issue is not meant to be built yet. A step that still ends on a question after STEP_ASKS answers
+      // moves on too, so a question the reply can't settle doesn't keep the later steps from running.
+      if (next.length && (v.verdict !== "asking" || ++st.stepAsks >= STEP_ASKS)) {
+        log(v.verdict === "asking" ? `next step after ${STEP_ASKS} questions` : "next step");
+        st.stepAsks = 0;
+        return send(next.shift());
+      }
       if (v.verdict === "done" || v.verdict === "blocked") return finish(v.verdict);
       if (st.replies >= limits.maxReplies) { log("reply limit reached"); return finish("stalled"); }
       st.replies++;

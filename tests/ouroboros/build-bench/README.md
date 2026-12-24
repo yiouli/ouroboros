@@ -30,7 +30,7 @@ For each case, the runner:
    and no later history;
 2. gives the agent only `tasks/<id>.md`: the issue's title, its body as it stood when the PR was
    opened, and the comments posted before then (never the PR's text or diff);
-3. runs plain headless Claude Code (`claude-opus-5-5`, effort `medium`, no plugins, no user settings)
+3. runs plain headless Claude Code (`claude-opus-5-6`, effort `medium`, no plugins, no user settings)
    in a Docker box;
 4. answers every question the agent asks with "your recommendation". AskUserQuestion is answered by
    a hook; a question in plain text is answered by the judge loop below;
@@ -88,22 +88,51 @@ Options: `--model`, `--effort`, `--judge-model`, `--max-replies` (20), `--timeou
 `--stray-grace-min` (10), `--quiet-sec` (20), `--memory` (12g), `--cpus` (6), `--depth` (history
 fetched, 200), `--out <dir>`, `--keep` (leave the box running), `--rebuild-image`.
 
-The same cases also run on Pixie's hosted envd service, in the `ob` service of an environment named `bb`, through
-the evals' shared remote runner. It needs an environment of at least 8 vCPUs, which `x-env.runtime.resources` in
-`compose.env.yaml` sets (4 today), and each case's limits come from its PR-count band (`lib/limits.mjs`):
+The same cases also run on Pixie's hosted envd service, in the `ob` service, through the evals' shared remote
+runner. A case needs at least 4 vCPUs, so the runner sizes the environments it brings up itself, and each case gets
+an environment of its own, taken down once its results are copied out. Cases run on 4 vCPUs and 16 GB, except the
+big JavaScript repositories (expensify-82193, expensify-97971, ha-frontend-54788, streamlit-5827, assistant-ui-9217,
+payload-18333), which get 8 vCPUs and 32 GB. Each case's `result.json` records its peak use in `peak`: the highest
+1-minute load average and memory in use. Each case's limits come from its PR-count band (`lib/limits.mjs`):
 
 ```sh
-node tests/ouroboros/hosted/run.mjs build-bench --envs bb --case fastmcp-4626  # one case
-node tests/ouroboros/hosted/run.mjs build-bench --envs bb --ob                 # all 20 under /ob:build
+SIZE="--env-per-case --services ob --cpus 4 --memory-gb 16 --disk-gb 100"
+node tests/ouroboros/hosted/run.mjs build-bench $SIZE --envs bbp --case fastmcp-4626   # one case, plain
+node tests/ouroboros/hosted/run.mjs build-bench $SIZE --envs bbob --mode ob            # all 20 under /ob:build
 ```
 
 Results land in `~/.cache/ob-build-bench/runs/<time>/<case id>/`, with the same files as below.
+
+The service puts an environment to sleep after 15 idle minutes, so the runner extends each running case's
+environment every 10 minutes. At the plan's limit of 10 environments at once, a case waits for a free one. A runner
+stopped part way leaves its cases running: a new runner takes them over with `--attach <case>@<env>`, and copies out
+and takes down each one as its own.
+
+### Modes
+
+`--mode` picks a way of building from `modes.json`: `plain` (the default), `ob`, `gstack`, `superpowers` or
+`gsd-core`. An entry gives the messages the session gets in order (`steps`; each next one goes once the judge calls the
+last one done, or after the last one ended on a question three times), and for a toolkit its pinned repo commit or npm version, its install steps (run in the case's HOME
+through the case's proxy), its `--plugin-dir`s and its environment. Adding, changing or removing a mode is an edit to
+that file alone.
+
+Every mode has a browser. The environment's setup installs Google Chrome, and each case trusts the proxy's CA in
+Chrome's own certificate store in the case's HOME. A browser reaches the network only through the case's proxy, as
+everything else does: Playwright MCP is told it by `PLAYWRIGHT_MCP_PROXY_SERVER`, and gstack's browser reads
+`HTTPS_PROXY`. ob's test browser starts with an empty sign-in, since a case's apps run locally.
+
+To compare modes, grade each run folder, then:
+
+```sh
+node grade.mjs <run folder>
+node compare.mjs plain=<folder>[,<rerun folder>] ob=<folder> gstack=<folder> --out compare.md
+```
 
 Each run writes to `~/.cache/ob-build-bench/runs/<time>/<case id>/`:
 
 | file | what |
 |---|---|
-| `result.json` | status (done, blocked, stalled, timeout, crashed, judge-failed, error), minutes, replies, every judge verdict, change size, blocked-request count |
+| `result.json` | status (done, blocked, stalled, timeout, crashed, judge-failed, usage-limit, error), minutes, replies, every judge verdict, change size, blocked-request count |
 | `changes.patch` | the agent's whole change from the base: commits, staged, unstaged, untracked (built envs such as node_modules or .venv left out) |
 | `last-message.md` | the agent's last message, when it did not end done |
 | `stream.jsonl` | the session's stream-json, with the runner's messages and verdicts |
