@@ -59,7 +59,7 @@
     {
       "id": "T6",
       "title": "T6 Grade the new runs, refresh the comparison, report and PR #96 Proof section; mark ready and merge",
-      "state": "pending"
+      "state": "done"
     }
   ],
   "prs": [
@@ -86,5 +86,5 @@
     "criteria": 9,
     "tasks": 6
   },
-  "updated_at": "2026-12-24T03:45:22.942Z"
+  "updated_at": "2026-12-24T03:45:23.238Z"
 }
