@@ -22,7 +22,7 @@
     {
       "id": "C8",
       "text": "All five modes (plain, ob, gstack, superpowers, gsd-core) each have a finished, graded result on all 20 cases, every one with model claude-opus-5-6 in result.json and the browser available; the six big JS cases on 8 vCPU/32 GB, the rest on 4 vCPU/16 GB.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C9",
@@ -86,5 +86,5 @@
     "criteria": 9,
     "tasks": 6
   },
-  "updated_at": "2026-12-24T03:45:23.455Z"
+  "updated_at": "2026-12-24T03:45:31.499Z"
 }
