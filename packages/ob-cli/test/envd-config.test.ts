@@ -66,7 +66,7 @@ beforeEach(async () => {
   process.env.PATH = `${bin}:${saved.PATH}`;
   out.length = 0;
 });
-afterEach(() => { envd?.kill(); envd = undefined; process.env = { ...saved }; });
+afterEach(() => { envd?.kill(); envd = undefined; for (const k of Object.keys(process.env)) delete process.env[k]; Object.assign(process.env, saved); });
 
 /** Installs a stand-in user service, and an envd answering on its socket in a process of its own. */
 async function withService(): Promise<void> {

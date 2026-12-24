@@ -127,7 +127,7 @@ const access: Blocker = {
 const manualDive: Blocker = {
   needs: "Dive in and send continue",
   by: "supervisor",
-  opened_at: ISO(T0 - MINUTE),
+  opened_at: ISO(T0 - MINUTE / 2),
   cleared_at: null,
 };
 const ISSUE = "https://github.com/acme/app/issues/717";
@@ -189,9 +189,9 @@ describe("what the build does goes to its Details, not to Slack (quiet-slack des
     { kind: "delivered", key: "work:w1" },
   ];
 
-  it("posts nothing for a pull request ready, what the build recorded, a change, a blocker it recorded or its delivery", async () => {
+  it("posts nothing for a pull request ready, what the build recorded, a change or its delivery", async () => {
     const w = setup();
-    await w.reports.handle(events, snap(T0, [session()], [ready]));
+    await w.reports.handle(events, snap(T0, [session()], [{ ...ready, blockers: [] }]));
     expect(w.messenger.posts).toEqual([]);
     expect(w.inputs).toEqual([]);
     expect(w.db.sentRows()).toEqual([]);
@@ -203,7 +203,6 @@ describe("what the build does goes to its Details, not to Slack (quiet-slack des
       w.clock.t = T0 + i * MINUTE;
       await w.reports.handle([e], snap(w.clock.t, [session()], [ready]));
     }
-    expect(w.reports.activity("work:w1")).toBeNull();
     w.db.saveSnapshot(snap(w.clock.t, [session()], [ready]), () => T0);
     expect(w.reports.activity("work:w1")).toEqual({
       name: "GH-717 · Supervisor for the command center's sessions",
@@ -593,7 +592,7 @@ describe("a build's status message: four states, actions and progress (status-ca
   });
 });
 
-describe("a reply only when the build stops on blockers (quiet-slack design)", () => {
+describe("one reply for each blocker (quiet-slack design, GH-98)", () => {
   const asked: Blocker = {
     needs: "Pick the database",
     why: "The totals can't be checked without it.",
@@ -603,7 +602,7 @@ describe("a reply only when the build stops on blockers (quiet-slack design)", (
   };
   const halted: SupervisorEvent = { kind: "halted", key: "work:w1", at: T0 };
 
-  it("posts one reply under the status message, mentioning the owner and listing every blocker with its buttons", async () => {
+  it("posts one reply for each blocker under the status message, mentioning the owner, with its buttons", async () => {
     const w = setup(undefined, "U0OWNER");
     const c = new Reports({
       messenger: w.messenger,
@@ -616,20 +615,21 @@ describe("a reply only when the build stops on blockers (quiet-slack design)", (
       lastReply: () => "I **stopped** at the deploy.",
     });
     await c.handle([halted], stopped({ blockers: [access, asked, manualDive] }));
-    expect(w.messenger.posts).toHaveLength(2);
-    const [root, reply] = w.messenger.posts;
-    expect(reply?.thread.root).toBe(root?.at.id);
+    const [root, ...replies] = w.messenger.posts;
+    expect(replies.map((r) => r.thread.root)).toEqual([root?.at.id, root?.at.id, root?.at.id]);
     expect(cardOf(w)?.state).toBe("waiting_on_you");
     expect(cardOf(w)?.actions.map((a) => [a.kind, a.title])).toEqual([
       ["need", "Read access to the staging database"],
       ["need", "Which database?"],
       ["cannot_resume", "Run `claude --resume s1` on this machine"],
     ]);
-    expect(reply?.message).toEqual({
+    const head = {
       kind: "blockers",
       mention: "U0OWNER",
       name: "GH-717 · Supervisor for the command center's sessions",
-      blockers: [
+    };
+    expect(replies.map((r) => r.message)).toEqual(
+      [
         { actions: access.needs, why: null, question: null },
         {
           actions: asked.needs,
@@ -662,13 +662,8 @@ describe("a reply only when the build stops on blockers (quiet-slack design)", (
             ],
           },
         },
-      ],
-    });
-    expect(w.db.sentRows().find((r) => r.cause === `halted:${T0}`)).toMatchObject({
-      ts: reply?.at.id,
-      thread_ts: root?.at.id,
-      open: 1,
-    });
+      ].map((item) => ({ ...head, blockers: [item] })),
+    );
   });
 
   it("lists a session waiting on a request, and gives the build's thread for its card only while stopped", async () => {
@@ -689,21 +684,107 @@ describe("a reply only when the build stops on blockers (quiet-slack design)", (
     });
   });
 
-  it("closes the reply in place when the build works again, and a later stop gets a new reply", async () => {
+  const replies = (w: ReturnType<typeof setup>) =>
+    w.messenger.posts.flatMap((p) => (p.message.kind === "blockers" ? [p.message] : []));
+  const asks = (w: ReturnType<typeof setup>) =>
+    replies(w).flatMap((r) => r.blockers.map((b) => b.actions));
+
+  it("sends a blocker as soon as it is recorded while the session works, and never again when the build stops, works again, stops again or the command center restarts (GH-98)", async () => {
+    const w = setup();
+    const working = snap(T0, [session()], [sdlcWork()]);
+    await w.reports.handle([accessEvent], working);
+    expect(asks(w)).toEqual([access.needs]);
+    await w.reports.handle([halted], stopped());
+    await w.reports.handle([{ kind: "closed", key: "work:w1", cause: `halted:${T0}` }], working);
+    await w.reports.handle([{ kind: "halted", key: "work:w1", at: T0 + HOUR }], stopped());
+    const restarted = new Reports({
+      messenger: w.messenger,
+      db: w.db,
+      writer: { write: () => Promise.resolve(null) },
+      settings: () => DEFAULT_SETTINGS,
+      log: () => {},
+      now: () => w.clock.t,
+    });
+    await restarted.handle([], stopped());
+    expect(asks(w)).toEqual([access.needs]);
+    await restarted.handle([], stopped({ blockers: [access, asked] }));
+    expect(asks(w)).toEqual([access.needs, asked.needs]);
+  });
+
+  it("closes a blocker's reply once it clears, and leaves the others open (GH-98)", async () => {
+    const w = setup();
+    await w.reports.handle([], snap(T0, [session()], [sdlcWork({ blockers: [access, asked] })]));
+    const cleared = { ...access, cleared_at: ISO(T0) };
+    await w.reports.handle([], snap(T0, [session()], [sdlcWork({ blockers: [cleared, asked] })]));
+    await w.reports.handle([], snap(T0, [session()], [sdlcWork({ blockers: [cleared, asked] })]));
+    expect(replies(w).map((r) => r.closed)).toEqual([
+      "Settled: this no longer waits on you.",
+      undefined,
+    ]);
+  });
+
+  it("tries a blocker's reply again at the next snapshot when the chat refused it (GH-98)", async () => {
+    const w = setup();
+    const down = refusing(w);
+    await w.reports.handle([], stopped());
+    down.on = false;
+    await w.reports.handle([], stopped());
+    await w.reports.handle([], stopped());
+    expect(asks(w)).toEqual([access.needs]);
+  });
+
+  it("does not send a blocker an earlier release listed in a stop's reply (GH-98)", async () => {
+    const w = setup();
+    const id = w.db.addSent({
+      workKey: "work:w1",
+      kind: "action",
+      channel: "D1",
+      ts: "1.1",
+      cause: `halted:${T0}`,
+      sentAt: T0,
+      text: JSON.stringify({
+        kind: "blockers",
+        mention: "",
+        name: "GH-717",
+        blockers: [{ actions: access.needs, why: null, question: null }],
+      }),
+    });
+    w.db.closeSent(id);
+    await w.reports.handle([], stopped({ blockers: [access, asked] }));
+    expect(asks(w)).toEqual([asked.needs]);
+  });
+
+  it("posts a session's request that joins a build already stopped on a blocker (GH-98)", async () => {
     const w = setup();
     await w.reports.handle([halted], stopped());
+    const waiting = snap(T0, [session({ status: "needs_approval" })], [sdlcWork()]);
+    w.db.saveSnapshot(waiting, () => T0);
+    expect(w.reports.buildThreadOf("s1")).toBeNull();
+    await w.reports.handle([], waiting);
+    await w.reports.handle([], waiting);
+    expect(asks(w)).toEqual([
+      access.needs,
+      "Answer the permission prompt or question of the session Supervisor build, posted below.",
+    ]);
+    expect(w.reports.buildThreadOf("s1")).not.toBeNull();
+  });
+
+  it("closes the reply about a request in place when the build works again, and a later stop gets a new reply", async () => {
+    const w = setup();
+    const waiting = snap(T0, [session({ status: "needs_approval" })], [work()]);
+    await w.reports.handle([halted], waiting);
     const reply = w.messenger.posts[1];
     await w.reports.handle(
       [{ kind: "closed", key: "work:w1", cause: `halted:${T0}` }],
-      snap(T0, [session()], [sdlcWork()]),
+      snap(T0, [session()], [work()]),
     );
     const closed = w.messenger.posts[1]?.message;
     expect(closed?.kind === "blockers" ? closed.closed : null).toBe(
-      "Settled: GH-717 · Supervisor for the command center's sessions no longer waits on you.",
+      "Settled: this no longer waits on you.",
     );
     expect(w.db.hasOpenCause("work:w1", `halted:${T0}`)).toBe(false);
     w.clock.t = T0 + HOUR;
-    await w.reports.handle([{ kind: "halted", key: "work:w1", at: w.clock.t }], stopped());
+    await w.reports.handle([{ kind: "halted", key: "work:w1", at: w.clock.t }], waiting);
     expect(w.messenger.posts).toHaveLength(3);
     expect(w.messenger.posts[2]?.at.id).not.toBe(reply?.at.id);
     expect(w.messenger.posts[2]?.message.kind).toBe("blockers");
@@ -712,7 +793,7 @@ describe("a reply only when the build stops on blockers (quiet-slack design)", (
   it("records no stop while Slack refuses the reply, so the next snapshot raises it again", async () => {
     const w = setup();
     const down = refusing(w);
-    await w.reports.handle([halted], stopped());
+    await w.reports.handle([halted], snap(T0, [session({ status: "needs_approval" })], [work()]));
     down.on = false;
     expect(w.db.sentRows().some((r) => r.cause === `halted:${T0}`)).toBe(false);
   });
@@ -751,18 +832,6 @@ describe("a reply only when the build stops on blockers (quiet-slack design)", (
     });
     const reply = w.messenger.posts[1]?.message;
     expect(reply?.kind === "blockers" ? reply.blockers[0]?.question?.options : []).toHaveLength(2);
-  });
-
-  it("lists a blocker the session opens next in the blockers reply, in place of the one it cleared", async () => {
-    const w = setup();
-    await w.reports.handle([halted], stopped({ blockers: [asked] }));
-    const next = { ...asked, needs: "Keep the old table?", opened_at: ISO(T0 + 1000) };
-    const cleared = { ...asked, cleared_at: next.opened_at };
-    await w.reports.handle([], stopped({ blockers: [cleared, next] }));
-    const reply = w.messenger.posts[1]?.message;
-    expect(reply?.kind === "blockers" ? reply.blockers.map((b) => b.actions) : []).toEqual([
-      "Keep the old table?",
-    ]);
   });
 
   it("forgets an answer once the session clears its blocker", async () => {
@@ -806,15 +875,15 @@ describe("milestones, kept for the summary (supervisor design, Updates)", () => 
 
   it("posts nothing for a milestone, keeps it in the milestones table, and the next summary lists it", async () => {
     const w = setup();
-    await w.reports.handle([m6], snap(T0, [session()], [sdlcWork()]));
+    await w.reports.handle([m6], snap(T0, [session()], [work()]));
     w.clock.t = T0 + HOUR;
-    await w.reports.handle([], snap(w.clock.t, [session()], [sdlcWork()]));
+    await w.reports.handle([], snap(w.clock.t, [session()], [work()]));
     expect(w.messenger.posts).toHaveLength(0);
     expect(w.db.sentRows()).toEqual([]);
     expect(w.db.milestonesSince(0)).toEqual([
       expect.objectContaining({ work_key: "work:w1", cause: `m6:${PR}`, at: T0 }),
     ]);
-    await w.reports.handle([{ kind: "morning" }], snap(w.clock.t, [session()], [sdlcWork()]));
+    await w.reports.handle([{ kind: "morning" }], snap(w.clock.t, [session()], [work()]));
     const input = w.inputs.find((i) => i.kind === "summary");
     expect(input?.kind === "summary" ? input.inProgress.map((x) => x.milestones) : null).toEqual([
       [{ name: "Pull request approved", link: PR }],
@@ -873,7 +942,8 @@ describe("the morning summary (supervisor design, Owner's direct messages)", () 
     w.db.addMilestone("work:w2", "m1", T0 - 30 * HOUR);
     w.db.addMilestone("work:w4", "m9", T0 - 3 * HOUR);
     await w.reports.handle([{ kind: "morning" }], snap(T0, sessions, works));
-    expect(w.texts()).toEqual(["WRITTEN", "dashboard"]);
+    // Each open blocker's reply goes out first, under its build's status message.
+    expect(w.texts().slice(-2)).toEqual(["WRITTEN", "dashboard"]);
     const input = w.inputs[0];
     expect(input?.kind).toBe("summary");
     if (input?.kind !== "summary") return;
@@ -911,7 +981,7 @@ describe("the morning summary (supervisor design, Owner's direct messages)", () 
       "2026-11-22 17:00",
     ]);
     expect(w.db.sentRows().at(-1)).toEqual(
-      expect.objectContaining({ kind: "summary", ts: w.messenger.posts[0]?.at.id }),
+      expect.objectContaining({ kind: "summary", ts: w.messenger.posts.at(-2)?.at.id }),
     );
   });
 
@@ -1013,7 +1083,7 @@ describe("rows an earlier release wrote (supervisor design, What the supervisor 
 describe("the dashboard button at the bottom of the morning summary", () => {
   it("posts the Open status dashboard button right after the summary, and no overview", async () => {
     const w = setup();
-    const stored = snap(T0, [session()], [sdlcWork()]);
+    const stored = snap(T0, [session()], [work()]);
     w.db.saveSnapshot(stored, () => T0);
     await w.reports.handle([{ kind: "morning" }], stored);
     expect(w.texts()).toEqual(["WRITTEN", "dashboard"]);
@@ -1021,7 +1091,7 @@ describe("the dashboard button at the bottom of the morning summary", () => {
 
   it("posts no button when the summary's post fails", async () => {
     const w = setup();
-    const stored = snap(T0, [session()], [sdlcWork()]);
+    const stored = snap(T0, [session()], [work()]);
     w.db.saveSnapshot(stored, () => T0);
     w.messenger.postDm = () => Promise.reject(new Error("slack is down"));
     await w.reports.handle([{ kind: "morning" }], stored);

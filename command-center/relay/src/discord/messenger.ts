@@ -305,7 +305,7 @@ export function renderMessage(message: ChatMessage): DiscordPost[] {
       return [workCardPost(message.card)];
     case "blockers": {
       const several = message.blockers.length > 1;
-      const lines = [`<@${message.mention}> **${escapeMarkdown(message.name)}** stopped and needs you:`];
+      const lines = [`<@${message.mention}> **${escapeMarkdown(message.name)}** needs you:`];
       const rows: DiscordRow[] = [];
       message.blockers.forEach((b, i) => {
         lines.push(several ? `**Blocker ${i + 1}**\n${b.actions}` : b.actions);

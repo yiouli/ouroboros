@@ -11,6 +11,8 @@ export type CheckReason =
   | "no_movement"
   | "stale_record"
   | "stopped"
+  | "background_stuck"
+  | "background_open"
   | "no_record"
   | "owner_question"
   | "owner_decision";
@@ -32,7 +34,8 @@ export type CheckRow = {
 
 /**
  * `root`: a build's root, the top-level message its thread replies under; `action`: a message the
- * owner can act on; `milestone`: a milestone an earlier release batched; `check`: a nudge the runner
+ * owner can act on; `blocker`: the one message about a recorded blocker, its cause when it opened,
+ * open until it clears; `milestone`: a milestone an earlier release batched; `check`: a nudge the runner
  * couldn't deliver; `signin`: the message that Claude Code is signed out on this machine, open
  * until it works again. Milestones are kept in their own table (`addMilestone`). An
  * earlier release's `needs_you`, `moved` and `overview` rows are read but closed at start.
@@ -40,6 +43,7 @@ export type CheckRow = {
 export type SentKind =
   | "root"
   | "action"
+  | "blocker"
   | "milestone"
   | "summary"
   | "answer"
@@ -141,6 +145,8 @@ const REASONS: readonly CheckReason[] = [
   "no_movement",
   "stale_record",
   "stopped",
+  "background_stuck",
+  "background_open",
   "no_record",
   "owner_question",
   "owner_decision",

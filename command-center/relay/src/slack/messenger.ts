@@ -516,7 +516,7 @@ export function renderActivity(view: ActivityView): unknown {
 const MAX_MODAL_BLOCKS = 100;
 
 function blockersMessage(message: Extract<ChatMessage, { kind: "blockers" }>): Rendered {
-  const blocks: unknown[] = [{ type: "section", text: { type: "mrkdwn", text: `<@${message.mention}> *${escapeMrkdwn(message.name)}* stopped and needs you:` } }];
+  const blocks: unknown[] = [{ type: "section", text: { type: "mrkdwn", text: `<@${message.mention}> *${escapeMrkdwn(message.name)}* needs you:` } }];
   // A blocker's actions are often a numbered list, so a lone blocker gets no number of its own.
   const several = message.blockers.length > 1;
   message.blockers.slice(0, MAX_BLOCKERS).forEach((b, i) => {
@@ -530,7 +530,7 @@ function blockersMessage(message: Extract<ChatMessage, { kind: "blockers" }>): R
   const left = message.blockers.length - MAX_BLOCKERS;
   if (left > 0) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `and ${left} more` }] });
   if (message.closed !== undefined) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `_${escapeMrkdwn(message.closed)}_` }] });
-  return { text: `${message.name} stopped and needs you`, blocks };
+  return { text: `${message.name} needs you`, blocks };
 }
 
 /**

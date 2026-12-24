@@ -1,10 +1,10 @@
 # The command center's image for the repo's envd environment (compose.env.yaml at the repo root): built from the repo
 # root the way its release builds it (`pnpm --filter "@pixie/command-center..." build`), so the relay package it
 # imports is built too. git, jq and uuidgen are what scripts/e2e/prepare_fixture.sh needs to make the e2e fixture
-# the service serves.
+# the service serves. procps holds pgrep, which the supervisor and the sessions' own commands run.
 FROM node:24-bookworm-slim
 RUN corepack enable && apt-get update \
- && apt-get install -y --no-install-recommends git openssh-client jq uuid-runtime ca-certificates curl gh \
+ && apt-get install -y --no-install-recommends git openssh-client jq uuid-runtime ca-certificates curl gh procps \
  && rm -rf /var/lib/apt/lists/*
 # Claude Code on the PATH, the version the owner's machines run, so a check sees what the owner's sessions do
 # (run-command-center's driver warns when this machine runs another): without it the web app's /api/feature-flags

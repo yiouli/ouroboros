@@ -1,6 +1,6 @@
 /* oxlint-disable no-restricted-imports */
 /* Exception: the supervisor reads Claude Code's live-session files on its own timer, outside any Effect fiber. */
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { type Spawn, spawnClaude } from "./ai.ts";
@@ -99,6 +99,7 @@ export const sendToPeer = async (
     "--settings",
     '{"disableAllHooks":true}',
   ];
+  mkdirSync(deps.cwd, { recursive: true });
   const result = await (deps.spawn ?? spawnClaude)(deps.claudeCommand(), args, {
     cwd: deps.cwd,
     input: peerPrompt(name, text),

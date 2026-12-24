@@ -156415,7 +156415,7 @@ var require_wrapper = __commonJS({
     var require_index = __commonJS2({
       "index.js"(exports22, module22) {
         "use strict";
-        var { existsSync: existsSync18, readFileSync: readFileSync13 } = __require("fs");
+        var { existsSync: existsSync18, readFileSync: readFileSync14 } = __require("fs");
         var { join: join21 } = __require("path");
         var { platform, arch } = process;
         var nativeBinding = null;
@@ -156425,7 +156425,7 @@ var require_wrapper = __commonJS({
           if (!process.report || typeof process.report.getReport !== "function") {
             try {
               const lddPath = __require("child_process").execSync("which ldd").toString().trim();
-              return readFileSync13(lddPath, "utf8").includes("musl");
+              return readFileSync14(lddPath, "utf8").includes("musl");
             } catch (e) {
               return true;
             }
@@ -189678,7 +189678,7 @@ ${escapeMrkdwn(item.text)}${link3}`, MAX_TEXT) } });
 }
 var MAX_MODAL_BLOCKS = 100;
 function blockersMessage(message) {
-  const blocks = [{ type: "section", text: { type: "mrkdwn", text: `<@${message.mention}> *${escapeMrkdwn(message.name)}* stopped and needs you:` } }];
+  const blocks = [{ type: "section", text: { type: "mrkdwn", text: `<@${message.mention}> *${escapeMrkdwn(message.name)}* needs you:` } }];
   const several = message.blockers.length > 1;
   message.blockers.slice(0, MAX_BLOCKERS).forEach((b, i) => {
     blocks.push({ type: "section", text: { type: "mrkdwn", text: truncate(several ? `*Blocker ${i + 1}*
@@ -189692,7 +189692,7 @@ ${markdownToMrkdwn(b.actions)}` : markdownToMrkdwn(b.actions), MAX_TEXT) } });
   const left3 = message.blockers.length - MAX_BLOCKERS;
   if (left3 > 0) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `and ${left3} more` }] });
   if (message.closed !== void 0) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `_${escapeMrkdwn(message.closed)}_` }] });
-  return { text: `${message.name} stopped and needs you`, blocks };
+  return { text: `${message.name} needs you`, blocks };
 }
 var threadButton = (at, workspace) => ({
   type: "button",
@@ -191203,7 +191203,7 @@ ${message.answered.allow ? `${emoji2("white_check_mark")} Allowed` : `${emoji2("
       return [workCardPost(message.card)];
     case "blockers": {
       const several = message.blockers.length > 1;
-      const lines3 = [`<@${message.mention}> **${escapeMarkdown(message.name)}** stopped and needs you:`];
+      const lines3 = [`<@${message.mention}> **${escapeMarkdown(message.name)}** needs you:`];
       const rows = [];
       message.blockers.forEach((b, i) => {
         lines3.push(several ? `**Blocker ${i + 1}**
@@ -222985,6 +222985,8 @@ var sessions = sqliteTable(
     lastTypedAtMs: integer2("last_typed_at_ms"),
     /** When the latest background task the session started and hasn't seen end began (GH-386); null when none runs. */
     backgroundSinceMs: integer2("background_since_ms"),
+    /** The background tasks the session started and hasn't seen end, as BackgroundTask[] JSON (GH-98); null before a read. */
+    backgroundTasksJson: text("background_tasks_json"),
     /** The usage limit the last turn ended on, as UsageLimit JSON (GH-670); null when none. */
     usageLimitJson: text("usage_limit_json"),
     /** LastEntryKind of the transcript's last entry; null until an entry sets it. */
@@ -223701,6 +223703,11 @@ var backgroundSince = (state) => {
   const starts = Object.values(state.backgroundTasks);
   return starts.length === 0 ? null : Math.max(...starts);
 };
+var openTasks = (state) => Object.entries(state.backgroundTasks).map(([id3, startedAt]) => ({
+  id: id3,
+  command: state.backgroundCommands[id3] ?? null,
+  startedAt
+}));
 var addUsage = (a, b) => ({
   inputTokens: a.inputTokens + b.inputTokens,
   outputTokens: a.outputTokens + b.outputTokens,
@@ -223843,6 +223850,7 @@ var LayerImpl5 = Effect_exports.gen(function* () {
       lastEntryKind: main2.state.lastEntryKind,
       lastTypedAtMs: main2.state.lastTypedAtMs,
       backgroundSinceMs: backgroundSince(main2.state),
+      backgroundTasksJson: JSON.stringify(openTasks(main2.state)),
       usageLimitJson: usageLimitJson(main2.state.usageLimit)
     };
     db.transaction((tx) => {
@@ -224255,8 +224263,8 @@ var AgentSessionController = class extends Context_exports.Tag("AgentSessionCont
 var AgentSessionLayer = Layer_exports.mergeAll(AgentSessionRepository.Live);
 
 // src/server/core/chat/ChatBridge.ts
-import { execFile as execFile4 } from "node:child_process";
-import { mkdirSync as mkdirSync10, writeFileSync as writeFileSync8 } from "node:fs";
+import { execFile as execFile5 } from "node:child_process";
+import { mkdirSync as mkdirSync11, writeFileSync as writeFileSync8 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
 import { join as join19 } from "node:path";
 
@@ -224366,6 +224374,17 @@ var storedUsageLimit = (json5) => {
     return null;
   }
 };
+var backgroundTasksSchema = external_exports.array(
+  external_exports.object({ id: external_exports.string(), command: external_exports.string().nullable(), startedAt: external_exports.number() })
+);
+var storedBackgroundTasks = (json5) => {
+  if (json5 === null) return [];
+  try {
+    return backgroundTasksSchema.safeParse(JSON.parse(json5)).data ?? [];
+  } catch {
+    return [];
+  }
+};
 var chatSessionOf = (row) => {
   if (row.configuredProjectId === null) return null;
   return {
@@ -224378,6 +224397,7 @@ var chatSessionOf = (row) => {
     fileMtimeMs: row.fileMtimeMs,
     lastEntryKind: lastEntryKindOf(row.lastEntryKind),
     backgroundSinceMs: row.backgroundSinceMs,
+    backgroundTasks: storedBackgroundTasks(row.backgroundTasksJson),
     usageLimit: storedUsageLimit(row.usageLimitJson)
   };
 };
@@ -228136,7 +228156,7 @@ var isWorkKey = (k) => k.startsWith("work:") || k.startsWith("session:");
 var lastActive = (s) => s.lastEntryAt ?? s.firstRunAt;
 
 // src/server/core/supervisor/Snapshot.ts
-import { execFile as execFile3 } from "node:child_process";
+import { execFile as execFile4 } from "node:child_process";
 import { closeSync as closeSync3, fstatSync as fstatSync3, openSync as openSync3, readSync as readSync3 } from "node:fs";
 
 // src/server/core/chat/sessionStatus.ts
@@ -228172,19 +228192,19 @@ var usageLimitChanged = (before2, after3) => (before2?.usageLimit ?? null) === n
 var sessionStatus = (s, live) => {
   const limit = s.usageLimit ?? null;
   const limited = limit !== null && (limit.resetsAtMs === null || (live.now ?? Date.now)() < limit.resetsAtMs);
+  const worksOn = (processStartedAt) => startedSince(s.backgroundSinceMs, processStartedAt) && live.waits?.(s.id) !== true;
   const run7 = live.runner(s.id);
   if (run7 !== null && live.waiting.has(s.id)) return "needs_approval";
   if (run7 !== null) {
     if (run7.phase !== "idle") return "working";
-    if (startedSince(s.backgroundSinceMs, run7.startedAt)) return "working";
+    if (worksOn(run7.startedAt)) return "working";
     return limited ? "usage_limit" : "waiting_for_input";
   }
   const midTurn = s.lastEntryKind === "user" || s.lastEntryKind === "assistant_tool";
   const terminal = live.terminal.get(s.id);
   if (terminal !== void 0) {
     if (terminal.state === "busy") return "working";
-    if (terminal.state === "idle" && startedSince(s.backgroundSinceMs, terminal.startedAt))
-      return "working";
+    if (terminal.state === "idle" && worksOn(terminal.startedAt)) return "working";
     if (terminal.state === "waiting") return "waiting_for_input";
     if (terminal.state === null && midTurn) return "working";
     return limited ? "usage_limit" : "waiting_for_input";
@@ -228341,6 +228361,136 @@ var contextWindowEntries = (filePath, machine) => {
   }
 };
 
+// src/server/core/supervisor/backgroundWork.ts
+import { execFile as execFile3 } from "node:child_process";
+import { readdirSync as readdirSync2, readFileSync as readFileSync7, readlinkSync, statSync as statSync5 } from "node:fs";
+var backgroundFactsSchema = external_exports.object({
+  id: external_exports.string(),
+  command: external_exports.string().nullable(),
+  startedAt: external_exports.number(),
+  state: external_exports.enum(["running", "timed", "quiet", "stuck", "gone", "unknown"]),
+  /** When it got into `state`. */
+  since: external_exports.number(),
+  /** The processor time, bytes moved and output size of its processes at the last reading. */
+  used: external_exports.number().nullable()
+});
+var SHELLS = /* @__PURE__ */ new Set(["bash", "sh", "zsh", "dash"]);
+var LOOP = /(?:^|[;&|({\n]|\b(?:do|then|else))\s*(?:while|until|for)\s/;
+var PGREP_WAIT = /\b(?:while|until\s+!)\s+pgrep\s+-[al]*f[al]*\s+('[^']*'|"[^"$`\\]*"|[^\s'"$`\\;|&<>()-][^\s'"$`\\;|&<>()]*)\s*(?:(?:[12&]?>\s*\/dev\/null|2>&1)\s*)*[;\n]\s*do\b([\s\S]*)\bdone\b/;
+var pgrepWait = (command) => {
+  const [, pattern2, body2] = PGREP_WAIT.exec(command) ?? [];
+  if (pattern2 === void 0 || body2 === void 0 || /\b(?:break|exit|return)\b/.test(body2))
+    return null;
+  return pattern2.replace(/^(['"])(.*)\1$/s, "$2");
+};
+var readProcesses = () => {
+  const processes = [];
+  const outputs = /* @__PURE__ */ new Map();
+  let entries2;
+  try {
+    entries2 = readdirSync2("/proc").filter((name2) => /^\d+$/.test(name2));
+  } catch {
+    return { processes, outputs };
+  }
+  for (const entry of entries2) {
+    try {
+      const stat3 = readFileSync7(`/proc/${entry}/stat`, "utf8");
+      const close3 = stat3.lastIndexOf(")");
+      const fields = stat3.slice(close3 + 2).split(" ");
+      const pid = Number(entry);
+      processes.push({
+        pid,
+        ppid: Number(fields[1]),
+        name: stat3.slice(stat3.indexOf("(") + 1, close3),
+        ticks: [11, 12, 13, 14].reduce((sum3, i) => sum3 + Number(fields[i]), 0)
+      });
+      outputs.set(pid, readlinkSync(`/proc/${entry}/fd/1`));
+    } catch {
+    }
+  }
+  return { processes, outputs };
+};
+var processesOf = (ids3) => {
+  const { processes, outputs } = readProcesses();
+  const children3 = /* @__PURE__ */ new Map();
+  for (const p of processes) children3.set(p.ppid, [...children3.get(p.ppid) ?? [], p]);
+  const out = /* @__PURE__ */ new Map();
+  for (const id3 of ids3) {
+    const mine = /* @__PURE__ */ new Map();
+    const add7 = (p) => {
+      if (mine.has(p.pid)) return;
+      mine.set(p.pid, p);
+      for (const child of children3.get(p.pid) ?? []) add7(child);
+    };
+    const roots4 = processes.filter(
+      (p) => outputs.get(p.pid)?.endsWith(`/tasks/${id3}.output`) === true
+    );
+    for (const p of roots4) add7(p);
+    const output2 = roots4[0] === void 0 ? void 0 : outputs.get(roots4[0].pid);
+    if (output2 !== void 0)
+      out.set(id3, {
+        processes: [...mine.values()],
+        outputBytes: statSync5(output2, { throwIfNoEntry: false })?.size ?? 0
+      });
+  }
+  return out;
+};
+var bytesMoved = (pid) => {
+  try {
+    const io = readFileSync7(`/proc/${pid}/io`, "utf8");
+    return Number(/^rchar: (\d+)/m.exec(io)?.[1]) + Number(/^wchar: (\d+)/m.exec(io)?.[1]);
+  } catch {
+    return 0;
+  }
+};
+var findsOnlyWaits = async (pattern2) => {
+  const found2 = await new Promise((resolve5) => {
+    execFile3(
+      "pgrep",
+      ["-f", "--", pattern2],
+      (_error, stdout3) => resolve5(stdout3.split("\n").filter((pid) => pid !== ""))
+    );
+  });
+  return found2.length > 0 && found2.every((pid) => {
+    try {
+      return /\bpgrep\b/.test(readFileSync7(`/proc/${pid}/cmdline`, "utf8"));
+    } catch {
+      return true;
+    }
+  });
+};
+var readBackground = async (tasks, before2, now) => {
+  if (tasks.length === 0) return [];
+  const found2 = processesOf(tasks.map((t) => t.id));
+  return Promise.all(
+    tasks.map(async (task) => {
+      const was = before2.find((b) => b.id === task.id);
+      const facts = (state, used2) => ({
+        ...task,
+        state,
+        since: was?.state === state ? was.since : now,
+        used: used2
+      });
+      const mine = found2.get(task.id);
+      if (mine === void 0)
+        return facts(was === void 0 || was.state === "unknown" ? "unknown" : "gone", null);
+      const working = mine.processes.filter((p) => !SHELLS.has(p.name) && p.name !== "sleep");
+      const used = mine.outputBytes + working.reduce((sum3, p) => sum3 + p.ticks + bytesMoved(p.pid), 0);
+      const command = task.command ?? "";
+      if (working.length === 0) {
+        const pattern2 = pgrepWait(command);
+        if (pattern2 !== null && await findsOnlyWaits(pattern2)) return facts("stuck", used);
+        if (task.command !== null && !LOOP.test(command)) {
+          if (mine.processes.some((p) => p.name === "sleep")) return facts("timed", used);
+        }
+      }
+      const moved = was === void 0 || was.used === null ? working.length > 0 : was.used !== used;
+      return facts(moved ? "running" : "quiet", used);
+    })
+  );
+};
+var allDead = (background) => background.length > 0 && background.every((b) => b.state === "gone" || b.state === "stuck");
+
 // src/server/core/supervisor/Snapshot.ts
 var MINUTE = 6e4;
 var TICKET_READ_MS = 5 * MINUTE;
@@ -228457,7 +228607,11 @@ var sessionFactsSchema = external_exports.object({
   /** Where the supervisor found it: the run record, or a work record's sessions. Absent reads as the run record. */
   origin: external_exports.enum(["command_center", "work_record"]).optional(),
   /** What it waits on the owner for: a question with its options, or a permission prompt's tool and command. */
-  waitingOn: external_exports.string().nullable().optional()
+  waitingOn: external_exports.string().nullable().optional(),
+  /** Whether a process runs it and its turn has ended. */
+  turnOver: external_exports.boolean().optional(),
+  /** The background work its process started and hasn't seen end (GH-98). */
+  background: external_exports.array(backgroundFactsSchema).optional()
 });
 var workFactsSchema = external_exports.object({
   id: external_exports.string(),
@@ -228496,8 +228650,17 @@ var keyOf = (s) => s.workId === null ? `session:${s.id}` : `work:${s.workId}`;
 var furthest = (a, b) => b === "abandoned" ? a : STAGES.indexOf(b) > STAGES.indexOf(a) ? b : a;
 var inProgress = (w) => w.stage !== "delivered" && w.stage !== "abandoned";
 var openBlockers = (w) => w?.stage !== void 0 && !inProgress({ stage: w.stage }) ? [] : (w?.blockers ?? []).filter((b) => b.cleared_at === null);
+var waitsDespiteBackground = (background, w) => openBlockers(w).length > 0 || allDead(background);
+var waitingSessions = (snapshot) => new Set(
+  Object.values(snapshot.sessions).filter(
+    (s) => waitsDespiteBackground(
+      s.background ?? [],
+      s.workId === null ? null : snapshot.work[s.workId] ?? null
+    )
+  ).map((s) => s.id)
+);
 var runOb = (ob, args2, cwd, env3) => new Promise((resolve5, reject) => {
-  execFile3(
+  execFile4(
     ob,
     args2,
     { cwd, env: env3, timeout: OB_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
@@ -228641,6 +228804,7 @@ var SnapshotCollector = class {
       }
     const live = this.deps.live();
     const sources = await this.deps.sessions([...ids3]);
+    const background = await this.background(sources, live, prev2, now);
     const sessions2 = {};
     for (const { sessionId, firstRunAt, origin } of found2) {
       if (sessionId in sessions2) continue;
@@ -228654,6 +228818,7 @@ var SnapshotCollector = class {
         projects2.find((p) => p.id === src.projectId) ?? null,
         live,
         prev2.sessions[sessionId],
+        background.filter((b) => src.backgroundTasks.some((t) => t.id === b.id)),
         work,
         now
       );
@@ -228710,7 +228875,21 @@ var SnapshotCollector = class {
     }
     return { work, obErrors };
   }
-  sessionFacts(id3, firstRunAt, origin, src, project3, live, before2, work, now) {
+  /** What the open background tasks each session's current process started do now. */
+  background(sources, live, prev2, now) {
+    const tasks = [...sources].flatMap(([id3, src]) => {
+      const startedAt = (live.runner(id3) ?? live.terminal.get(id3))?.startedAt ?? null;
+      return startedAt === null ? [] : src.backgroundTasks.filter((t) => t.startedAt >= startedAt);
+    });
+    const before2 = Object.values(prev2.sessions).flatMap((s) => s.background ?? []);
+    return (this.deps.background ?? readBackground)(tasks, before2, now);
+  }
+  sessionFacts(id3, firstRunAt, origin, src, project3, live, before2, background, work, now) {
+    const workId = linkedWork(id3, work);
+    const waits = waitsDespiteBackground(
+      background,
+      workId === null ? null : work[workId] ?? null
+    );
     const status3 = sessionStatus(
       {
         id: id3,
@@ -228718,7 +228897,7 @@ var SnapshotCollector = class {
         backgroundSinceMs: src.backgroundSinceMs,
         usageLimit: src.usageLimit
       },
-      live
+      { ...live, waits: () => waits }
     );
     const run7 = live.runner(id3);
     const process2 = run7 !== null ? "command_center" : live.terminal.has(id3) ? "elsewhere" : null;
@@ -228736,9 +228915,11 @@ var SnapshotCollector = class {
       lastMessage: WAITS.has(status3) ? this.lastReply(src.filePath, src.fileMtimeMs) : null,
       usageResetsAt: src.usageLimit?.resetsAtMs ?? null,
       firstRunAt,
-      workId: linkedWork(id3, work),
+      workId,
       origin,
-      waitingOn: this.waitingOn(id3, src, live)
+      waitingOn: this.waitingOn(id3, src, live),
+      turnOver: run7 === null ? live.terminal.get(id3)?.state === "idle" : run7.phase === "idle",
+      background
     };
   }
   /**
@@ -228858,8 +229039,10 @@ var HOUR = 60 * MINUTE2;
 var STOPPED_MS = 2 * MINUTE2;
 var NO_RECORD_MS = 10 * MINUTE2;
 var TURN_END_MS = 3 * MINUTE2;
+var QUIET_MS = 15 * MINUTE2;
 var NUDGES_BEFORE_OWNER = 2;
 var NUDGES = /* @__PURE__ */ new Set(["no_movement", "stopped"]);
+var ANSWERED = /* @__PURE__ */ new Set([...NUDGES, "background_stuck", "background_open"]);
 var pieces = (s) => {
   const out = /* @__PURE__ */ new Map();
   for (const w of Object.values(s.work)) out.set(`work:${w.id}`, { work: w, sessions: [] });
@@ -228889,7 +229072,7 @@ var sessionOf = (piece) => {
 var isManualDive = (b) => b.by === "supervisor";
 var stopsOf = (piece) => [
   ...openBlockers(piece.work).map(
-    (blocker) => isManualDive(blocker) ? { kind: "cannot_resume" } : { kind: "need", blocker }
+    (blocker) => isManualDive(blocker) ? { kind: "cannot_resume", blocker } : { kind: "need", blocker }
   ),
   ...piece.sessions.filter(
     (s) => s.status === "needs_approval" || s.status === "usage_limit" || s.status === "waiting_for_input" && (s.waitingOn ?? null) !== null
@@ -229000,14 +229183,18 @@ var cannotResume = (key) => ({
   lastMessage: ""
 });
 var resumed = ({ db, all: all9 }) => {
-  const open4 = new Set(
-    db.openSent("action").filter((r) => r.cause === "blocker:cannot_resume").map((r) => r.work_key)
+  const open4 = new Map(
+    db.openSent("action").filter((r) => r.cause === "blocker:cannot_resume").map((r) => [r.work_key, r.sent_at])
   );
-  for (const [key, piece] of all9) if (openBlockers(piece.work).some(isManualDive)) open4.add(key);
-  return [...open4].flatMap((key) => {
+  for (const [key, piece] of all9)
+    for (const b of openBlockers(piece.work).filter(isManualDive))
+      if (!open4.has(key)) open4.set(key, ms(b.opened_at));
+  return [...open4].flatMap(([key, since]) => {
     if (!isWorkKey(key)) return [];
     const piece = all9.get(key);
-    const moved = piece === void 0 || buildSessions(key, all9).some((s) => s.status === "working" && s.process !== null);
+    const moved = piece === void 0 || buildSessions(key, all9).some(
+      (s) => s.status === "working" && s.process !== null && (s.lastEntryAt ?? 0) > since
+    );
     return moved ? [{ kind: "closed", key, cause: "blocker:cannot_resume" }] : [];
   });
 };
@@ -229168,7 +229355,29 @@ var stopped = ({ prev: prev2, next: next4, db, all: all9 }) => {
   }
   return [...out.values()];
 };
-var turnEnded = ({ next: next4, now, db, all: all9 }) => {
+var toCheck = (s, piece, now, settings, db) => {
+  if (s.turnOver !== true || s.status === "needs_approval" || s.status === "usage_limit")
+    return void 0;
+  const checks = db.checksOf(s.id);
+  const unasked2 = (reason) => (s.background ?? []).filter(
+    (b) => !checks.some((c) => c.reason === reason && c.text.includes(b.id))
+  );
+  const stuck = unasked2("background_stuck").find((b) => b.state === "stuck");
+  if (stuck !== void 0) return { reason: "background_stuck", task: stuck };
+  if (!nothingBlocks(s, piece, db)) return void 0;
+  const open4 = unasked2("background_open").find(
+    (b) => b.state === "quiet" && now - b.since >= QUIET_MS || (b.state === "running" || b.state === "quiet") && now - b.startedAt >= settings.stallHours * HOUR
+  );
+  return open4 === void 0 ? void 0 : { reason: "background_open", task: open4 };
+};
+var backgroundChecks = ({ next: next4, now, settings, db, all: all9 }) => Object.values(next4.sessions).flatMap((s) => {
+  if (s.process === "elsewhere" && s.workId === null) return [];
+  const key = keyOf(s);
+  if (db.hasOpenCause(key, "blocker:cannot_resume")) return [];
+  const due = toCheck(s, all9.get(key), now, settings, db);
+  return due === void 0 ? [] : [{ kind: "background", key, sessionId: s.id, ...due }];
+});
+var turnEnded = ({ next: next4, now, settings, db, all: all9 }) => {
   const out = /* @__PURE__ */ new Map();
   for (const s of Object.values(next4.sessions)) {
     if (s.workId === null || s.process === null) continue;
@@ -229179,6 +229388,7 @@ var turnEnded = ({ next: next4, now, db, all: all9 }) => {
     const key = keyOf(s);
     const piece = all9.get(key);
     if (!nothingBlocks(s, piece, db) || db.hasOpenCause(key, "blocker:cannot_resume")) continue;
+    if (toCheck(s, piece, now, settings, db)?.reason === "background_stuck") continue;
     const since = s.lastEntryAt;
     if (db.checksOf(s.id).some((c) => NUDGES.has(c.reason) && c.due_at >= since)) continue;
     out.set(
@@ -229214,6 +229424,9 @@ var movedSince = (snapshot, key, db, all9 = pieces(snapshot)) => {
 var noMovement = ({ next: next4, now, settings, db, all: all9 }) => Object.values(next4.sessions).flatMap((s) => {
   if (s.status !== "working" || s.process === null) return [];
   if (s.process === "elsewhere" && s.workId === null) return [];
+  const background = s.background ?? [];
+  if (s.turnOver === true && background.length > 0 && background.every((b) => b.state !== "unknown"))
+    return [];
   const key = keyOf(s);
   const since = movedSince(next4, key, db, all9);
   if (now - since < settings.stallHours * HOUR) return [];
@@ -229230,7 +229443,7 @@ var noAnswer = ({ prev: prev2, now, settings, db }) => db.unansweredChecks().fla
   const key = c.work_id === null ? `session:${c.session_id}` : `work:${c.work_id}`;
   if (c.reason === "owner_question" || c.reason === "owner_decision")
     return [{ kind: "no_answer", key, checkId: c.id }];
-  if (!NUDGES.has(c.reason) || db.hasOpenCause(key, "blocker:cannot_resume")) return [];
+  if (!ANSWERED.has(c.reason) || db.hasOpenCause(key, "blocker:cannot_resume")) return [];
   return [cannotResume(key)];
 });
 var noRecord = ({ next: next4, now, db }) => Object.values(next4.sessions).flatMap((s) => {
@@ -229268,6 +229481,7 @@ var diff8 = (prev2, next4, now, settings, db) => {
     ...stopped(rule),
     ...turnEnded(rule),
     ...limitReset(rule),
+    ...backgroundChecks(rule),
     ...noMovement(rule),
     ...noAnswer(rule),
     ...noRecord(rule),
@@ -229310,6 +229524,8 @@ var describeEvent = (e) => {
       return `stopped ${e.key} session=${e.sessionId}`;
     case "no_movement":
       return `no_movement ${e.key} session=${e.sessionId} since=${new Date(e.since).toISOString()}`;
+    case "background":
+      return `background ${e.key} session=${e.sessionId} task=${e.task.id} ${e.task.state}`;
     case "no_answer":
       return `no_answer ${e.key} check=${e.checkId}`;
     case "no_record":
@@ -229371,7 +229587,7 @@ var deliver = async (deps, sessionId, text3, resume2) => {
 
 // src/server/core/supervisor/ai.ts
 import { spawn as spawnChild } from "node:child_process";
-import { mkdirSync as mkdirSync6, readFileSync as readFileSync7 } from "node:fs";
+import { mkdirSync as mkdirSync6, readFileSync as readFileSync8 } from "node:fs";
 var WRITER_MODEL = "sonnet";
 var PROBE_MODEL = "haiku";
 var AI_TIMEOUT_MS = 12e4;
@@ -229600,7 +229816,7 @@ var probeSignIn = async (deps) => {
   if (signedOut(result.stdout)) return false;
   return result.code === 0 && !result.timedOut ? true : null;
 };
-var loadPrompt = () => readFileSync7(new URL("./prompts/writer.md", import.meta.url), "utf8");
+var loadPrompt = () => readFileSync8(new URL("./prompts/writer.md", import.meta.url), "utf8");
 var ROUTER_MODEL = "haiku";
 var ROUTE_TIMEOUT_MS = 2e4;
 var routeSchema = external_exports.object({
@@ -229618,7 +229834,7 @@ var ROUTE_SCHEMA = {
   required: ["to", "work", "blocker"],
   additionalProperties: false
 };
-var loadRouterPrompt = () => readFileSync7(new URL("./prompts/router.md", import.meta.url), "utf8");
+var loadRouterPrompt = () => readFileSync8(new URL("./prompts/router.md", import.meta.url), "utf8");
 var Ai = class {
   deps;
   queue = Promise.resolve();
@@ -229704,7 +229920,7 @@ var Ai = class {
 };
 
 // src/server/core/supervisor/settings.ts
-import { existsSync as existsSync15, readFileSync as readFileSync8 } from "node:fs";
+import { existsSync as existsSync15, readFileSync as readFileSync9 } from "node:fs";
 import { dirname as dirname8, join as join16 } from "node:path";
 import { fileURLToPath as fileURLToPath5 } from "node:url";
 var DEFAULT_SETTINGS = {
@@ -229767,12 +229983,12 @@ var parseSupervisorSettings = (text3) => {
 var loadSupervisorSettings = (stateDir) => {
   const file2 = supervisorSettingsPath(stateDir);
   if (!existsSync15(file2)) return { settings: { ...DEFAULT_SETTINGS }, problems: [] };
-  return parseSupervisorSettings(readFileSync8(file2, "utf8"));
+  return parseSupervisorSettings(readFileSync9(file2, "utf8"));
 };
 var profileUnits = (projectDir) => {
   const file2 = join16(projectDir, ".ouroboros", "profile.yaml");
   if (!existsSync15(file2)) return [];
-  const lines3 = readFileSync8(file2, "utf8").split("\n");
+  const lines3 = readFileSync9(file2, "utf8").split("\n");
   const at = lines3.indexOf("units:");
   const names = [];
   for (const line2 of at < 0 ? [] : lines3.slice(at + 1)) {
@@ -230058,19 +230274,22 @@ var Reports = class {
     await this.refreshCards(all9, this.now());
     await this.refreshReplies(all9, key);
   }
-  /** Edits each halted build's open blockers reply, or only `only`'s, when what it lists changed. */
+  /** Edits each open reply about a blocker or a request, or only `only`'s, when what it lists changed. */
   async refreshReplies(all9, only) {
     const { db } = this.deps;
-    for (const row of db.openSent("action")) {
-      if (!isHaltCause(row.cause) || only !== void 0 && row.work_key !== only) continue;
+    for (const row of [...db.openSent("action"), ...db.openSent("blocker")]) {
+      if (row.kind === "action" && !isHaltCause(row.cause)) continue;
+      if (only !== void 0 && row.work_key !== only) continue;
       const key = row.work_key;
       if (!isWorkKey(key)) continue;
       const piece = all9.get(key);
       const shown = row.text === null ? null : parseRow(row.text, blockersMessageSchema);
       if (piece === void 0 || shown === null) continue;
-      const blockers2 = (await this.actionsOf(key, piece)).map((a) => a.item);
-      if (blockers2.length === 0) continue;
-      const message = { ...shown, blockers: blockers2 };
+      const stops = stopsOf(piece).filter(
+        (stop3) => row.kind === "blocker" ? stop3.kind !== "request" && stop3.blocker.opened_at === row.cause : stop3.kind === "request"
+      );
+      if (stops.length === 0) continue;
+      const message = { ...shown, blockers: await this.itemsOf(key, piece, stops) };
       const json5 = JSON.stringify(message);
       if (json5 === row.text) continue;
       try {
@@ -230086,8 +230305,8 @@ var Reports = class {
   }
   /**
    * The owner's direct-message thread of the build a session works on, while the build is stopped
-   * on blockers and its reply is posted: where the session's requests get a copy, right under the
-   * reply. Null otherwise, and for a session no work record lists.
+   * on a session's request and its reply is posted: where the session's requests get a copy, right
+   * under the reply. Null otherwise, and for a session no work record lists.
    */
   buildThreadOf(sessionId) {
     const all9 = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
@@ -230295,7 +230514,10 @@ var Reports = class {
     if (morning2)
       db.addOutbox("summary_sdlc", JSON.stringify({ input: await this.summary(all9, now) }), now);
     await this.sendRoots(all9, now);
+    await this.settleBlockers(all9);
+    await this.tellBlockers(all9, now);
     for (const h of halts2) await this.halt(h.key, h.at, all9, now);
+    await this.sendLaterRequests(all9, now);
     await this.refreshCards(all9, now);
     await this.refreshReplies(all9);
     await this.sendWritten(all9, now);
@@ -230380,7 +230602,8 @@ var Reports = class {
   }
   /**
    * Each blocker code sees is kept open for the morning summary and the rules, with no message of
-   * its own: a build stopped on it gets its blockers reply instead (quiet-slack design).
+   * its own: a build's recorded blocker and a session's request each get a reply instead (quiet-slack
+   * design).
    */
   recordAsks(all9, now) {
     const { db } = this.deps;
@@ -230521,114 +230744,178 @@ var Reports = class {
       db.removeOutbox([row.id]);
     }
   }
-  /** What each thing stopping a build asks of the owner, for its status message and its blockers reply. */
-  async actionsOf(key, piece) {
-    const actions = [];
-    const push = (kind, title, item, openedAt) => actions.push({ kind, title, item, ...openedAt === void 0 ? {} : { openedAt } });
-    for (const stop3 of stopsOf(piece)) {
-      if (stop3.kind === "need") {
-        const b = stop3.blocker;
-        const answer2 = this.deps.db.answerOf(key, b.opened_at);
-        const first2 = (b.question?.text ?? b.needs).split("\n").find((l) => l.trim() !== "") ?? "";
-        push(
-          "need",
-          first2.trim().slice(0, ACTION_TITLE_CHARS),
-          {
-            actions: b.needs,
-            why: b.why ?? null,
-            question: b.question === void 0 ? null : {
-              text: b.question.text,
-              // The value names the blocker, so a click finds it among the reply's others.
-              options: (answer2 === null ? b.question.options : []).map((label, i) => ({
-                action: `answer_${i}`,
-                label,
-                value: `${key} ${b.opened_at}`,
-                ...i === 0 ? { style: "primary" } : {}
-              }))
-            },
-            ...answer2 === null ? {} : { answered: { words: answer2.words, delivered: answer2.state === "delivered" } }
+  /** What each thing stopping a build asks of the owner, for its status message. */
+  actionsOf(key, piece) {
+    return Promise.all(stopsOf(piece).map((stop3) => this.actionOf(key, piece, stop3)));
+  }
+  /** What `stops` ask of the owner, for a reply under the build's status message. */
+  async itemsOf(key, piece, stops) {
+    return (await Promise.all(stops.map((stop3) => this.actionOf(key, piece, stop3)))).map(
+      (a) => a.item
+    );
+  }
+  async actionOf(key, piece, stop3) {
+    if (stop3.kind === "need") {
+      const b = stop3.blocker;
+      const answer2 = this.deps.db.answerOf(key, b.opened_at);
+      const first2 = (b.question?.text ?? b.needs).split("\n").find((l) => l.trim() !== "") ?? "";
+      return {
+        kind: "need",
+        title: first2.trim().slice(0, ACTION_TITLE_CHARS),
+        item: {
+          actions: b.needs,
+          why: b.why ?? null,
+          question: b.question === void 0 ? null : {
+            text: b.question.text,
+            // The value names the blocker, so a click finds it.
+            options: (answer2 === null ? b.question.options : []).map((label, i) => ({
+              action: `answer_${i}`,
+              label,
+              value: `${key} ${b.opened_at}`,
+              ...i === 0 ? { style: "primary" } : {}
+            }))
           },
-          b.opened_at
-        );
-      } else if (stop3.kind === "request") {
-        const name2 = escapeMarkdown(stop3.session.title);
-        const limited = stop3.session.status === "usage_limit";
-        push(
-          "request",
-          limited ? `${name2} reached its usage limit` : `Answer the permission prompt or question of ${name2}`,
-          {
-            actions: limited ? `The session ${name2} stopped at the account's usage limit. Dive in and send "continue" once it resets.` : `Answer the permission prompt or question of the session ${name2}, posted below.`,
-            why: null,
-            question: null
-          }
-        );
-      } else {
-        const from = sessionOf(piece);
-        const last5 = from === void 0 ? null : await this.deps.lastReply?.(from.id) ?? null;
-        const machine = this.deps.machine ?? "this machine";
-        const resume2 = from === void 0 ? null : `claude --resume ${from.id}`;
-        const folder = from?.folder ?? null;
-        push(
-          "cannot_resume",
-          resume2 === null ? "Get the stuck session going" : `Run \`${resume2}\` on ${machine}`,
-          {
-            actions: resume2 === null ? `${BLOCKER_ASKS.cannot_resume}.` : `${BLOCKER_ASKS.cannot_resume}. To resume it yourself, run \`${resume2}\`${folder === null ? "" : ` in \`${folder}\``} on ${machine}.`,
-            why: last5 === null ? null : `Its last message: ${last5.slice(0, LAST_MESSAGE_CHARS2)}`,
-            question: {
-              text: "Resume it, or abandon the build?",
-              options: [
-                { action: "resume", label: "Resume", value: key, style: "primary" },
-                { action: "abandon", label: "Abandon", value: key, style: "danger" }
-              ]
-            }
-          }
-        );
-      }
+          ...answer2 === null ? {} : { answered: { words: answer2.words, delivered: answer2.state === "delivered" } }
+        },
+        openedAt: b.opened_at
+      };
     }
-    return actions;
+    if (stop3.kind === "request") {
+      const name2 = escapeMarkdown(stop3.session.title);
+      const limited = stop3.session.status === "usage_limit";
+      return {
+        kind: "request",
+        title: limited ? `${name2} reached its usage limit` : `Answer the permission prompt or question of ${name2}`,
+        item: {
+          actions: limited ? `The session ${name2} stopped at the account's usage limit. Dive in and send "continue" once it resets.` : `Answer the permission prompt or question of the session ${name2}, posted below.`,
+          why: null,
+          question: null
+        }
+      };
+    }
+    const from = sessionOf(piece);
+    const last5 = from === void 0 ? null : await this.deps.lastReply?.(from.id) ?? null;
+    const machine = this.deps.machine ?? "this machine";
+    const resume2 = from === void 0 ? null : `claude --resume ${from.id}`;
+    const folder = from?.folder ?? null;
+    return {
+      kind: "cannot_resume",
+      title: resume2 === null ? "Get the stuck session going" : `Run \`${resume2}\` on ${machine}`,
+      item: {
+        actions: resume2 === null ? `${BLOCKER_ASKS.cannot_resume}.` : `${BLOCKER_ASKS.cannot_resume}. To resume it yourself, run \`${resume2}\`${folder === null ? "" : ` in \`${folder}\``} on ${machine}.`,
+        why: last5 === null ? null : `Its last message: ${last5.slice(0, LAST_MESSAGE_CHARS2)}`,
+        question: {
+          text: "Resume it, or abandon the build?",
+          options: [
+            { action: "resume", label: "Resume", value: key, style: "primary" },
+            { action: "abandon", label: "Abandon", value: key, style: "danger" }
+          ]
+        }
+      }
+    };
   }
   /**
-   * A build stopped on blockers: one reply under its status message mentions the owner and lists
-   * everything that stops it. When the chat refuses it, no stop is recorded, so the next snapshot
-   * raises it again.
+   * Each blocker a build in progress records gets one reply under its status message, the first time
+   * a snapshot holds it, whatever the build's sessions do (GH-98). It is never sent again; one the
+   * chat refuses is tried at the next snapshot.
    */
-  async halt(key, at, all9, now) {
+  async tellBlockers(all9, now) {
     const { db } = this.deps;
-    const piece = all9.get(key);
-    if (piece?.work === null || piece === void 0) return;
+    const sent = db.sentRows();
+    const told = new Set(
+      sent.filter((r) => r.kind === "blocker").map((r) => `${r.work_key} ${r.cause}`)
+    );
+    for (const [key, piece] of all9) {
+      if (piece.work === null || !inProgress(piece.work)) continue;
+      for (const stop3 of stopsOf(piece)) {
+        if (stop3.kind === "request") continue;
+        const openedAt = stop3.blocker.opened_at;
+        if (told.has(`${key} ${openedAt}`)) continue;
+        const blockers2 = await this.itemsOf(key, piece, [stop3]);
+        const listed2 = sent.some(
+          (r) => r.work_key === key && isHaltCause(r.cause) && r.sent_at >= ms(openedAt) && r.text !== null && parseRow(r.text, blockersMessageSchema)?.blockers.some(
+            (b) => b.actions === blockers2[0]?.actions
+          ) === true
+        );
+        if (listed2) continue;
+        const posted = await this.reply(key, piece, blockers2, all9, now);
+        if (posted === null) continue;
+        db.addSent({ ...posted, workKey: key, kind: "blocker", cause: openedAt, sentAt: now });
+      }
+    }
+  }
+  /** Closes the reply of each blocker that is no longer open, its buttons gone. */
+  async settleBlockers(all9) {
+    const { db } = this.deps;
+    for (const row of db.openSent("blocker")) {
+      const work = pieceAt(all9, row.work_key)?.work ?? null;
+      if (openBlockers(work).some((b) => b.opened_at === row.cause)) continue;
+      db.closeSent(row.id);
+      await this.closeReply(row);
+    }
+  }
+  /** Posts a reply under the build's status message that mentions the owner and lists `blockers`; null when the chat refuses it. */
+  async reply(key, piece, blockers2, all9, now) {
     const root = await this.threadOf(key, all9, now);
-    if (typeof root !== "string") return;
+    if (typeof root !== "string") return null;
     const { name: name2, title } = namesOf(piece);
     const message = {
       kind: "blockers",
       mention: this.deps.owner?.() ?? "",
       name: title === null ? name2 : `${name2} \xB7 ${title}`,
-      blockers: (await this.actionsOf(key, piece)).map((a) => a.item)
+      blockers: blockers2
     };
     const posted = await this.send(message, root);
-    if (posted === null) return;
-    db.addSent({
-      workKey: key,
-      kind: "action",
+    return posted === null ? null : {
       channel: posted.channel,
       ts: posted.id,
       threadTs: root,
-      cause: `halted:${at}`,
-      sentAt: now,
       text: JSON.stringify(message)
-    });
+    };
   }
-  /** The build works again or nothing stops it: its blockers reply closes, its buttons gone. */
+  /**
+   * A build stopped: when a session's request or usage limit stops it, one reply lists them; its
+   * recorded blockers have replies of their own, so without a request the stop is kept with no
+   * message. When the chat refuses the reply, no stop is recorded, so the next snapshot raises it again.
+   */
+  async halt(key, at, all9, now) {
+    const { db } = this.deps;
+    const piece = all9.get(key);
+    if (piece?.work === null || piece === void 0) return;
+    const requests = stopsOf(piece).filter((stop3) => stop3.kind === "request");
+    const kept = { workKey: key, kind: "action", cause: `halted:${at}`, sentAt: now };
+    if (requests.length === 0) {
+      db.addSent({ ...kept, channel: "", ts: "" });
+      return;
+    }
+    const posted = await this.reply(key, piece, await this.itemsOf(key, piece, requests), all9, now);
+    if (posted !== null) db.addSent({ ...kept, ...posted });
+  }
+  /** Posts the reply of a stop kept with no message once a session's request joins what stops the build. */
+  async sendLaterRequests(all9, now) {
+    const { db } = this.deps;
+    for (const row of db.openSent("action")) {
+      if (!isHaltCause(row.cause) || row.ts !== "" || !isWorkKey(row.work_key)) continue;
+      const piece = all9.get(row.work_key);
+      if (piece === void 0 || !stopsOf(piece).some((stop3) => stop3.kind === "request")) continue;
+      db.closeSent(row.id);
+      await this.halt(row.work_key, now, all9, now);
+    }
+  }
+  /** The build works again or nothing stops it: the stop's reply closes, its buttons gone. */
   async unhalt(key, cause3) {
     const { db } = this.deps;
     const row = db.openSent("action").find((r) => r.work_key === key && r.cause === cause3);
     db.closeCause(key, cause3);
-    const message = row?.text === void 0 || row.text === null ? null : parseRow(row.text, blockersMessageSchema);
-    if (row === void 0 || message === null) return;
+    if (row !== void 0) await this.closeReply(row);
+  }
+  async closeReply(row) {
+    const message = row.text === null ? null : parseRow(row.text, blockersMessageSchema);
+    if (message === null) return;
     try {
       await this.deps.messenger.update(
         { channel: row.channel, id: row.ts },
-        { ...message, closed: `Settled: ${message.name} no longer waits on you.` }
+        { ...message, closed: "Settled: this no longer waits on you." }
       );
     } catch (error64) {
       this.deps.log(`[Supervisor] couldn't close a blockers reply: ${errorText2(error64)}`);
@@ -232049,6 +232336,15 @@ var noMovementText = (sentAt2, work, since) => {
 };
 var stoppedText = (sentAt2, work, stage) => `${OPENING}, at ${clockTime(sentAt2)}: your work on ${work} stopped at its ${stage.replace(/_/g, " ")} stage, unfinished, and its work record holds no hard blocker. Carry on with it now. If something only the owner can do or approve stops you, or a question only the owner can answer, call work_block with what they do and why. Any other question is yours to decide: take the best option and carry on.`;
 var staleRecordText = (sentAt2, work, finding) => `${OPENING}, at ${clockTime(sentAt2)}: your work record for ${work} looks out of date: ${finding}. Bring it up to date with your work tools (stage, tasks, criteria, pull requests and blockers) so it matches what happened. Then carry on with any work that is left, or stop if none is.`;
+var COMMAND_CHARS = 300;
+var backgroundText = (sentAt2, task) => {
+  const command = task.command === null ? "" : ` (\`${task.command.trim().slice(0, COMMAND_CHARS)}\`)`;
+  const opening = `${OPENING}, at ${clockTime(sentAt2)}: your background command ${task.id}${command}`;
+  if (task.state === "stuck")
+    return `${opening} can never end. It waits until pgrep finds nothing, and pgrep now finds only the wait's own command line. Stop it, check what it waited for, and carry on.`;
+  const since = task.state === "quiet" ? `has only waited since ${clockTime(task.since)}, with nothing of its own running` : `has run since ${clockTime(task.startedAt)}`;
+  return `${opening} ${since}. Check whether it is still worth waiting for. If not, stop it and carry on. If it is, say in one line what you wait for, and I won't ask about it again.`;
+};
 var noRecordText = (sentAt2) => `${OPENING}, at ${clockTime(sentAt2)}: this session has no ob work record. Record your work with the ob command your task fits, such as /ob:build for a change or /ob:fix for a bug. If your task needs none, say in one line what you are doing. Then carry on.`;
 var answerAfter = (entries2, text3) => {
   const asked = entries2.findLastIndex(
@@ -232126,6 +232422,13 @@ var Checks = class {
         if (notice2 !== null) out.push(notice2);
         continue;
       }
+      if (e.kind === "background") {
+        const workId = snapshot.sessions[e.sessionId]?.workId ?? null;
+        const text4 = backgroundText(now, e.task);
+        const notice2 = await this.send(e.sessionId, workId, e.reason, text4, now);
+        if (notice2 !== null) out.push(notice2);
+        continue;
+      }
       if (e.kind !== "no_movement" && e.kind !== "no_record") continue;
       const s = snapshot.sessions[e.sessionId];
       if (s === void 0 || s.process === null) continue;
@@ -232161,7 +232464,7 @@ var Checks = class {
 };
 
 // src/server/core/supervisor/peers.ts
-import { readdirSync as readdirSync2, readFileSync as readFileSync9 } from "node:fs";
+import { mkdirSync as mkdirSync7, readdirSync as readdirSync3, readFileSync as readFileSync10 } from "node:fs";
 import { join as join17 } from "node:path";
 var PEER_TIMEOUT_MS = 12e4;
 var NAME_WAIT_MS = 3e4;
@@ -232182,14 +232485,14 @@ var alive = (pid) => {
 var peerName = (sessionsDir, sessionId) => {
   let files;
   try {
-    files = readdirSync2(sessionsDir).filter((f) => f.endsWith(".json"));
+    files = readdirSync3(sessionsDir).filter((f) => f.endsWith(".json"));
   } catch {
     return null;
   }
   for (const f of files) {
     let parsed2;
     try {
-      parsed2 = liveSessionSchema.safeParse(JSON.parse(readFileSync9(join17(sessionsDir, f), "utf8")));
+      parsed2 = liveSessionSchema.safeParse(JSON.parse(readFileSync10(join17(sessionsDir, f), "utf8")));
     } catch {
       continue;
     }
@@ -232224,6 +232527,7 @@ var sendToPeer = async (deps, sessionId, text3) => {
     "--settings",
     '{"disableAllHooks":true}'
   ];
+  mkdirSync7(deps.cwd, { recursive: true });
   const result = await (deps.spawn ?? spawnClaude2)(deps.claudeCommand(), args2, {
     cwd: deps.cwd,
     input: peerPrompt(name2, text3),
@@ -232549,7 +232853,7 @@ var pieceOf = (snapshot, key) => {
 };
 
 // src/server/core/supervisor/SupervisorDb.ts
-import { mkdirSync as mkdirSync7 } from "node:fs";
+import { mkdirSync as mkdirSync8 } from "node:fs";
 import { dirname as dirname9 } from "node:path";
 import { DatabaseSync as DatabaseSync7 } from "node:sqlite";
 var toSent = (row) => ({
@@ -232587,6 +232891,8 @@ var REASONS = [
   "no_movement",
   "stale_record",
   "stopped",
+  "background_stuck",
+  "background_open",
   "no_record",
   "owner_question",
   "owner_decision"
@@ -232594,7 +232900,7 @@ var REASONS = [
 var reasonOf = (v) => REASONS.find((r) => r === v);
 var numOrNull = (v) => v === null || v === void 0 ? null : Number(v);
 var strOrNull = (v) => typeof v === "string" ? v : typeof v === "number" ? String(v) : null;
-var toCheck = (row) => {
+var toCheck2 = (row) => {
   const reason = reasonOf(row["reason"]);
   if (reason === void 0) return [];
   return [
@@ -232619,7 +232925,7 @@ var SupervisorDb = class _SupervisorDb {
     this.db = db;
   }
   static open(file2) {
-    mkdirSync7(dirname9(file2), { recursive: true });
+    mkdirSync8(dirname9(file2), { recursive: true });
     const db = new DatabaseSync7(file2);
     db.exec("PRAGMA journal_mode = WAL");
     db.exec(SCHEMA);
@@ -232715,26 +233021,26 @@ var SupervisorDb = class _SupervisorDb {
   }
   check(id3) {
     const row = this.db.prepare("SELECT * FROM checks WHERE id = ?").get(id3);
-    return row === void 0 ? null : toCheck(row)[0] ?? null;
+    return row === void 0 ? null : toCheck2(row)[0] ?? null;
   }
   /** The checks on a piece of work (`work:<id>`) or a session no record lists (`session:<id>`), oldest first. */
   checksForKey(key) {
     const [column, id3] = key.startsWith("work:") ? ["work_id", key.slice("work:".length)] : ["session_id", key.slice("session:".length)];
-    return this.db.prepare(`SELECT * FROM checks WHERE ${column} = ? ORDER BY id`).all(id3).flatMap(toCheck);
+    return this.db.prepare(`SELECT * FROM checks WHERE ${column} = ? ORDER BY id`).all(id3).flatMap(toCheck2);
   }
   /** The session's checks, oldest first. */
   checksOf(sessionId) {
-    return this.db.prepare("SELECT * FROM checks WHERE session_id = ? ORDER BY id").all(sessionId).flatMap(toCheck);
+    return this.db.prepare("SELECT * FROM checks WHERE session_id = ? ORDER BY id").all(sessionId).flatMap(toCheck2);
   }
   /** Every check, oldest first. */
   allChecks() {
-    return this.db.prepare("SELECT * FROM checks ORDER BY id").all().flatMap(toCheck);
+    return this.db.prepare("SELECT * FROM checks ORDER BY id").all().flatMap(toCheck2);
   }
   /** Checks the runner delivered that have no answer yet, oldest first; an undelivered one waits for none. */
   unansweredChecks() {
     return this.db.prepare(
       "SELECT * FROM checks WHERE sent_at IS NOT NULL AND answered_at IS NULL AND (outcome IS NULL OR outcome = 'delivered') ORDER BY id"
-    ).all().flatMap(toCheck);
+    ).all().flatMap(toCheck2);
   }
   addSent(s) {
     const result = this.db.prepare(
@@ -232971,12 +233277,12 @@ var retireEarlierRows = (db) => {
 };
 
 // src/server/core/supervisor/Updates.ts
-import { readFileSync as readFileSync10, realpathSync as realpathSync3 } from "node:fs";
+import { readFileSync as readFileSync11, realpathSync as realpathSync3 } from "node:fs";
 import { basename as basename3, join as join18 } from "node:path";
 var pluginFolder = (stateDir) => {
   const install = join18(stateDir, "install");
   const current2 = basename3(realpathSync3(join18(install, "current")));
-  const offers = external_exports.array(external_exports.object({ version: external_exports.string(), plugin_folder: external_exports.string() })).parse(JSON.parse(readFileSync10(join18(install, "offers.json"), "utf8")));
+  const offers = external_exports.array(external_exports.object({ version: external_exports.string(), plugin_folder: external_exports.string() })).parse(JSON.parse(readFileSync11(join18(install, "offers.json"), "utf8")));
   const folder = offers.find((o) => o.version === current2)?.plugin_folder;
   if (folder === void 0)
     throw new Error(`the command center's install ${current2} came from no plugin it recorded`);
@@ -233004,10 +233310,10 @@ var obUpdates = (o) => ({
 
 // src/server/core/chat/adminToken.ts
 import { randomBytes as randomBytes3 } from "node:crypto";
-import { chmodSync as chmodSync2, mkdirSync as mkdirSync8, writeFileSync as writeFileSync7 } from "node:fs";
+import { chmodSync as chmodSync2, mkdirSync as mkdirSync9, writeFileSync as writeFileSync7 } from "node:fs";
 var writeAdminToken = (stateDir) => {
   const token = randomBytes3(32).toString("hex");
-  mkdirSync8(stateDir, { recursive: true, mode: 448 });
+  mkdirSync9(stateDir, { recursive: true, mode: 448 });
   const file2 = statePaths(stateDir).adminToken;
   writeFileSync7(file2, `${token}
 `, { mode: 384 });
@@ -233017,7 +233323,7 @@ var writeAdminToken = (stateDir) => {
 
 // src/server/core/chat/ChatDb.ts
 import { createHash as createHash3 } from "node:crypto";
-import { existsSync as existsSync16, mkdirSync as mkdirSync9, renameSync as renameSync3 } from "node:fs";
+import { existsSync as existsSync16, mkdirSync as mkdirSync10, renameSync as renameSync3 } from "node:fs";
 import { dirname as dirname10 } from "node:path";
 import { DatabaseSync as DatabaseSync8 } from "node:sqlite";
 var CHAT_DB_VERSION = 1;
@@ -233095,7 +233401,7 @@ var relaySessionIds = (db) => {
   );
 };
 var openChatDb = (file2) => {
-  mkdirSync9(dirname10(file2), { recursive: true });
+  mkdirSync10(dirname10(file2), { recursive: true });
   if (existsSync16(file2)) {
     const probe = new DatabaseSync8(file2);
     const row = probe.prepare("PRAGMA user_version").get();
@@ -234407,7 +234713,7 @@ var StatusLine = class {
 var AGENTS_POLL_MS = 5e3;
 var PROJECT_MANAGER_TIMEOUT_MS = 30 * 6e4;
 var listAgents2 = (claudeCommand) => new Promise((resolve5) => {
-  execFile4(
+  execFile5(
     claudeCommand,
     ["agents", "--json"],
     { timeout: AGENTS_POLL_MS },
@@ -234503,8 +234809,10 @@ var make67 = (launch3, deps = {}) => Effect_exports.gen(function* () {
       terminal,
       waiting,
       request: (id3) => openRequests.get(id3) ?? null,
-      cutOff: (id3) => turns.isCutOff(id3)
+      cutOff: (id3) => turns.isCutOff(id3),
+      waits: (id3) => waitsDespiteBackground2.has(id3) && supervisorSettings().enabled
     });
+    let waitsDespiteBackground2 = /* @__PURE__ */ new Set();
     const projectsById = () => new Map(toPublished(latestSettings).map((p) => [p.id, p]));
     const chatSession = (sessionId) => run7(
       syncService.track([sessionId]).pipe(Effect_exports.andThen(projectRepository.getChatSession(sessionId)))
@@ -234808,7 +235116,7 @@ var make67 = (launch3, deps = {}) => Effect_exports.gen(function* () {
         stop: (sessionId) => runner.stop(sessionId),
         send: async (sessionId, text3, first2) => {
           const dir3 = agentDir;
-          mkdirSync10(dir3, { recursive: true });
+          mkdirSync11(dir3, { recursive: true });
           if (first2)
             await runner.start({
               dir: dir3,
@@ -234914,7 +235222,7 @@ var make67 = (launch3, deps = {}) => Effect_exports.gen(function* () {
         },
         run: async (projectDir, conversation) => {
           const dir3 = join19(launch3.stateDir, "supervisor", "project-manager");
-          mkdirSync10(dir3, { recursive: true });
+          mkdirSync11(dir3, { recursive: true });
           const file2 = join19(dir3, `${conversation.work}-${Date.now()}.json`);
           writeFileSync8(file2, JSON.stringify(conversation, null, 2));
           const done12 = await spawnClaude2(
@@ -234963,6 +235271,10 @@ var make67 = (launch3, deps = {}) => Effect_exports.gen(function* () {
         reports: {
           // A build that stopped on a request gets its card right under its blockers reply.
           handle: (events, snapshot, notices) => {
+            const before2 = waitsDespiteBackground2;
+            waitsDespiteBackground2 = waitingSessions(snapshot);
+            for (const id3 of before2.symmetricDifference(waitsDespiteBackground2))
+              void status3.changed(id3).catch(report2("updating a status line"));
             void run7(
               Effect_exports.forEach(
                 latestSettings,
@@ -243754,12 +244066,12 @@ var authRoutes = Effect_exports.gen(function* () {
 
 // src/server/hono/routes/chatRoutes.ts
 import { timingSafeEqual as timingSafeEqual3 } from "node:crypto";
-import { readFileSync as readFileSync12 } from "node:fs";
+import { readFileSync as readFileSync13 } from "node:fs";
 import { dirname as dirname11 } from "node:path";
 import { fileURLToPath as fileURLToPath6 } from "node:url";
 
 // src/server/core/chat/buildInfo.ts
-import { readFileSync as readFileSync11 } from "node:fs";
+import { readFileSync as readFileSync12 } from "node:fs";
 import { join as join20 } from "node:path";
 var checkoutStamp = external_exports.object({
   version: external_exports.string().optional(),
@@ -243770,7 +244082,7 @@ var bundleStamp = external_exports.object({ version: external_exports.string() }
 var readBuildInfo = (dir3) => {
   let raw2;
   try {
-    raw2 = JSON.parse(readFileSync11(join20(dir3, "build-info.json"), "utf8"));
+    raw2 = JSON.parse(readFileSync12(join20(dir3, "build-info.json"), "utf8"));
   } catch {
     return null;
   }
@@ -243819,7 +244131,7 @@ var chatRoutes = (deps = {}) => Effect_exports.gen(function* () {
       );
     let expected = "";
     try {
-      expected = readFileSync12(statePaths(stateDir).adminToken, "utf8").trim();
+      expected = readFileSync13(statePaths(stateDir).adminToken, "utf8").trim();
     } catch {
     }
     const given = c.req.header("authorization")?.replace(/^Bearer /, "") ?? "";

@@ -4,6 +4,7 @@ import {
   emptyIngestState,
   foldConversations,
   needsReread,
+  openTasks,
   parseIngestState,
 } from "./ingestState.ts";
 
@@ -302,6 +303,21 @@ describe("background work a session started (GH-386)", () => {
     const done = notified(4, "<task-id>b1</task-id>\n<status>completed</status>");
     const stopped = started(5, { message: "Successfully stopped task: a1", task_id: "a1" });
     expect(fold(shell, agent, monitor, done, stopped).backgroundTasks).toEqual({ m1: ms(3) });
+  });
+
+  it("keeps the command a background shell runs until it ends (GH-98)", () => {
+    const call = (id: string, command: string) =>
+      assistant([{ type: "tool_use", id, name: "Bash", input: { command } }]);
+    const waiting = fold(call("other", "ls"), call("t", "sleep 600"));
+    expect(waiting.callCommands).toEqual({ other: "ls", t: "sleep 600" });
+    const open = fold(call("t", "sleep 600"), shell, agent);
+    expect(open.callCommands).toEqual({});
+    expect(openTasks(open)).toEqual([
+      { id: "b1", command: "sleep 600", startedAt: ms(1) },
+      { id: "a1", command: null, startedAt: ms(2) },
+    ]);
+    const done = notified(4, "<task-id>b1</task-id>\n<status>completed</status>");
+    expect(fold(call("t", "sleep 600"), shell, done).backgroundCommands).toEqual({});
   });
 
   it("keeps a monitor running through its event notices, which carry no status", () => {

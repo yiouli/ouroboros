@@ -9,6 +9,7 @@ import { parseJsonl } from "../claude-code/functions/parseJsonl.ts";
 import type { WriterInput, WriterOutput } from "./ai.ts";
 import {
   answerAfter,
+  backgroundText,
   type CheckNotice,
   Checks,
   type ChecksDeps,
@@ -680,6 +681,41 @@ describe("stale work records (GH-1040)", () => {
     );
     expect(notices).toEqual([
       expect.objectContaining({ kind: "undelivered", checkId: w.db.checksOf("s1")[0]?.id }),
+    ]);
+  });
+});
+
+describe("the check about a background command (GH-98)", () => {
+  const task = {
+    id: "b1x2",
+    command: "while pgrep -f build.mjs; do sleep 60; done",
+    startedAt: T0 - HOUR,
+    state: "stuck" as const,
+    since: T0 - 20 * MINUTE,
+    used: 0,
+  };
+
+  it("names the command and its task, and what is wrong with it", () => {
+    const command = "your background command b1x2 (`while pgrep -f build.mjs; do sleep 60; done`)";
+    expect(backgroundText(T0, task)).toContain(`${command} can never end.`);
+    expect(backgroundText(T0, { ...task, state: "quiet" })).toContain(
+      `${command} has only waited since 13:45,`,
+    );
+    expect(backgroundText(T0, { ...task, state: "running" })).toContain(
+      `${command} has run since 13:05.`,
+    );
+  });
+
+  it("goes to the session as a message, kept under its reason", async () => {
+    const w = setup();
+    await w.checks.raise(
+      [{ kind: "background", key: "work:w1", sessionId: "s1", reason: "background_stuck", task }],
+      snap(T0, [session()], [work()]),
+      T0,
+    );
+    expect(w.sent).toEqual([{ sessionId: "s1", text: backgroundText(T0, task) }]);
+    expect(w.db.checksOf("s1")).toEqual([
+      expect.objectContaining({ reason: "background_stuck", work_id: "w1", sent_at: T0 }),
     ]);
   });
 });
