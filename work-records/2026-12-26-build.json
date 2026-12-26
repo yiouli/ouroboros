@@ -31,7 +31,7 @@
     {
       "id": "C10",
       "text": "ai-23760 is judged by the wire format Vertex really sends, which vercel/ai's later fix #25808 recorded from live output ($.x{} ends an object): ob's change passes the empty-object check and a change that only handles a bare $.x fails it. Verified by the runs' output. This replaces the earlier belief that ob's format was the wrong one.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C11",
@@ -77,5 +77,5 @@
     "criteria": 12,
     "tasks": 5
   },
-  "updated_at": "2026-12-26T01:21:24.753Z"
+  "updated_at": "2026-12-26T01:21:25.225Z"
 }
