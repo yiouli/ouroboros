@@ -135,12 +135,13 @@ request open; Skip for a credential, for anything a person would have to do, suc
 fix to the project's own code. What the session offers to do itself, it does, with its recommended option.
 
 The setup is then **proven** with no model (`lib/profile.mjs`): on a clean checkout of the base with only the saved
-files added, each unit is launched with its profile's own commands, and its run driver must exit 0. Each case keeps:
+files added, each unit is launched with its profile's own commands, and its run driver must exit 0. A unit
+`/ob:hello` itself offers no launch for, such as a library, has nothing to run and doesn't count. Each case keeps:
 
 | file | what |
 |---|---|
 | `profiles/<case id>/setup.patch` | every file `/ob:hello` wrote, as one patch on the base |
-| `profiles/<case id>/setup.json` | how it was made, and each proof step with what it printed |
+| `profiles/<case id>/setup.json` | how it was made, what its session said at the end, and each proof step with what it printed |
 | `profiles/report.md` | one row per case: proven or not, and what failed |
 
 A run commits the patch on the base before the session starts, and measures the change from there. The setup's files

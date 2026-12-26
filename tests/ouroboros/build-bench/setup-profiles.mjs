@@ -12,7 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFi
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { profileDir } from "./lib/profile.mjs";
+import { judged, profileDir } from "./lib/profile.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const cases = JSON.parse(readFileSync(join(HERE, "cases.json"), "utf8"));
@@ -32,10 +32,17 @@ function save(dir, id) {
   const to = profileDir(id), patch = join(dir, id, "setup.patch"), made = !!r.setup?.files;
   if (!made && existsSync(join(to, "setup.patch"))) { console.log(`${id}: this run made no setup (${r.setup?.why ?? r.error ?? r.status}); the saved one stays`); return; }
   mkdirSync(to, { recursive: true });
+  // A run that only proved the setup again kept the menus of the session that made it in the saved result.
+  const old = read(join(to, "setup.json"));
+  if (made && r.status === "proved") {
+    for (const [name, u] of Object.entries(r.setup.units)) if (old.units[name]?.nothing_to_run) r.setup.units[name] = old.units[name];
+    r.setup = judged(r.setup, "");
+  } else if (made) r.setup = judged(r.setup, readFileSync(join(dir, id, "stream.jsonl"), "utf8"));
   if (made) copyFileSync(patch, join(to, "setup.patch"));
   // A setup proven again keeps how it was made.
-  const { made: day, plugin, model, effort, session, minutes } = r.status === "proved" ? read(join(to, "setup.json")) : { ...r, made: new Date().toISOString().slice(0, 10), session: r.status };
-  writeFileSync(join(to, "setup.json"), JSON.stringify({ id, repo: r.repo, base_sha: r.base_sha, made: day, plugin, model, effort, session, minutes, proven: !!r.setup?.proven, ...(r.setup ?? { why: String(r.error ?? r.status).slice(0, 500), units: {} }) }, null, 1) + "\n");
+  const said = join(dir, id, "last-message.md");
+  const { made: day, plugin, model, effort, session, minutes, closing_message } = r.status === "proved" ? old : { ...r, closing_message: existsSync(said) ? readFileSync(said, "utf8") : undefined, made: new Date().toISOString().slice(0, 10), session: r.status };
+  writeFileSync(join(to, "setup.json"), JSON.stringify({ id, repo: r.repo, base_sha: r.base_sha, made: day, plugin, model, effort, session, minutes, closing_message, proven: !!r.setup?.proven, ...(r.setup ?? { why: String(r.error ?? r.status).slice(0, 500), units: {} }) }, null, 1) + "\n");
 }
 
 function report() {
@@ -44,11 +51,11 @@ function report() {
     const s = read(join(profileDir(id), "setup.json"));
     if (!s) return `| ${id} | not run | | |`;
     const units = Object.entries(s.units ?? {});
-    const failed = units.filter(([, u]) => !u.proven).map(([n, u]) => { const last = u.steps.at(-1); return `${n}: ${u.why}${last && last.code !== 0 ? `. \`${cell(last.output.trim().split("\n").at(-1))}\`` : ""}`; });
-    return `| ${id} | ${s.proven ? "proven" : "not proven"} | ${units.map(([n, u]) => `${n} ${u.proven ? "✓" : "✗"}`).join(", ")} | ${cell(s.why ?? failed.join("; "))} |`;
+    const failed = units.filter(([, u]) => !u.proven && !u.nothing_to_run).map(([n, u]) => { const last = u.steps.at(-1); return `${n}: ${u.why}${last && last.code !== 0 ? `. \`${cell(last.output.trim().split("\n").at(-1))}\`` : ""}`; });
+    return `| ${id} | ${s.proven ? "proven" : "not proven"} | ${units.map(([n, u]) => `${n} ${u.proven ? "✓" : u.nothing_to_run ? "(nothing to run)" : "✗"}`).join(", ")} | ${cell(s.why ?? failed.join("; "))} |`;
   });
   const proven = cases.filter(({ id }) => read(join(profileDir(id), "setup.json"))?.proven).length;
-  writeFileSync(join(HERE, "profiles/report.md"), `# The cases' ob setups\n\n${proven} of ${cases.length} proven. Written by \`setup-profiles.mjs\` from each case's \`setup.json\`, which holds the commands and what they printed.\nProven means that, on a clean checkout of the base with only the saved files added, each unit launched with its profile's own command and its run driver exited 0.\n\n| Case | Setup | Units | What failed |\n| --- | --- | --- | --- |\n${rows.join("\n")}\n`);
+  writeFileSync(join(HERE, "profiles/report.md"), `# The cases' ob setups\n\n${proven} of ${cases.length} proven. Written by \`setup-profiles.mjs\` from each case's \`setup.json\`, which holds the commands and what they printed.\nProven means that, on a clean checkout of the base with only the saved files added, each unit launched with its profile's own command and its run driver exited 0.\nA unit has nothing to run when /ob:hello itself offered no launch for it, as for a library; its checks are set up, and it doesn't count.\n\n| Case | Setup | Units | What failed |\n| --- | --- | --- | --- |\n${rows.join("\n")}\n`);
 }
 
 if (from) for (const id of readdirSync(from).filter((d) => cases.some((c) => c.id === d))) save(from, id);

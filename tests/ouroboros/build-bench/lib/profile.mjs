@@ -24,6 +24,23 @@ export function applyPatch(patch, repo) {
   return git("diff", "--name-only", "HEAD~1", "HEAD").split("\n");
 }
 
+const NO_RUN = "the setup recorded no launch and driver for it";
+/**
+ * A proof's result, with the units that have nothing to run told from those whose launch is missing: /ob:hello asks what
+ * to set up for each unit, and offers no Run for a library. Such a unit doesn't count against the setup, unless no other
+ * runs either. stream: the setup session's stream-json.
+ */
+export function judged(setup, stream) {
+  const menus = stream.split("\n").filter((l) => l.includes("AskUserQuestion")).flatMap((l) => { try { return JSON.parse(l).message.content; } catch { return []; } })
+    .flatMap((b) => (b.name === "AskUserQuestion" ? b.input.questions ?? [] : [])).filter((q) => q.options?.some((o) => o.label === "Checks"));
+  const units = Object.fromEntries(Object.entries(setup.units).map(([name, u]) => {
+    const mine = menus.filter((q) => q.question.endsWith(` ${name}?`));
+    const nothing = u.why === NO_RUN && mine.length > 0 && !mine.some((q) => q.options.some((o) => o.label === "Run"));
+    return [name, nothing ? { nothing_to_run: true, proven: false, steps: [] } : u];
+  }));
+  return { ...setup, units, proven: Object.values(units).some((u) => u.proven) && Object.values(units).every((u) => u.proven || u.nothing_to_run) };
+}
+
 const tail = (s, n = 3000) => (s.length > n ? `...${s.slice(-n)}` : s);
 
 /** One shell command in the checkout, stopped after minutes. Resolves with { command, code, minutes, output }. */
@@ -52,7 +69,7 @@ export async function prove({ checkout, env, log }) {
     // ob names a unit's settings by a path in it, and gives a path to the first unit whose globs match.
     const settings = paths.map((g) => ob("part", "checks", g.replace(/\*+/g, "x"), "--json")).find((r) => r.part === name)?.settings ?? {};
     const value = (k) => settings[k];
-    if (!value("run.launch") || !value("run.driver.command")) { unit.why = "the setup recorded no launch and driver for it"; continue; }
+    if (!value("run.launch") || !value("run.driver.command")) { unit.why = NO_RUN; continue; }
     // The launch comes first: on Pixie, setup and build may run inside the environment.
     for (const [k, minutes] of [["run.launch", 60], ["run.ready.check", 5], ["run.setup", 60], ["run.build", 40], ["run.driver.command", 40]]) {
       if (!value(k)) continue;
