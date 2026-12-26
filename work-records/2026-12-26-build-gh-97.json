@@ -15,49 +15,49 @@
   ],
   "criteria": [
     {
-      "id": "C10",
+      "id": "C19",
       "text": "`node tests/ouroboros/build-bench/setup-profiles.mjs --case pytest-13893` runs /ob:hello in a Pixie environment and ends printing the case's status and its saved folder, whose setup.patch holds .ouroboros/profile.yaml, the skill templates, the rendered .claude/skills and compose.env.yaml. Verified by running it and listing the patch's files.",
-      "status": "passed"
+      "status": "pending"
     },
     {
-      "id": "C11",
+      "id": "C20",
       "text": "All 20 cases in cases.json went through that command, and profiles/report.md has one row for each, saying proven or not proven and, for the latter, the step that failed and its error. Verified by reading the report beside the run folders.",
       "status": "pending"
     },
     {
-      "id": "C12",
-      "text": "A case is called proven only when its saved files, on a fresh checkout of the base with nothing else added, launch with the profile's own command and every unit's run driver exits 0. Verified by that second run's log, kept in each setup.json.",
+      "id": "C21",
+      "text": "A case is called proven only when its saved files, on a fresh checkout of the base with nothing else added, launch with the profile's own command and the run driver of every unit that can run exits 0. A unit /ob:hello itself offers no Run for, such as a library, is shown as nothing to run, and a case where no unit runs is not proven. Verified by that second run's log, kept in each setup.json.",
       "status": "pending"
     },
     {
-      "id": "C13",
+      "id": "C22",
       "text": "One real `--mode ob` run on a small case starts from the saved setup: its transcript shows `pixie-env up` reaching ready and a check or driver running in that environment, and no /ob:hello gap run for a missing profile. Verified by reading the transcript.",
-      "status": "passed"
+      "status": "pending"
     },
     {
-      "id": "C14",
+      "id": "C23",
       "text": "A session never holds the owner's Pixie sign-in: no session, refresh or relay key in its files or process environment. From the box, another project's environment is refused and `pixie-env secret list` names nothing. Verified by running both from a box and searching its files.",
-      "status": "passed"
+      "status": "pending"
     },
     {
-      "id": "C15",
+      "id": "C24",
       "text": "The case's own repository and its later releases are refused, and an unrelated package allowed, in the box, in a launched environment's running service and in its image builds. Verified by each request's printed answer in all three places.",
       "status": "pending"
     },
     {
-      "id": "C16",
+      "id": "C25",
       "text": "Each setup session's first message is only /ob:hello, and the issue's title appears nowhere in its transcript. Verified by searching all 20 transcripts.",
       "status": "pending"
     },
     {
-      "id": "C17",
+      "id": "C26",
       "text": "After `pkill -9 -f mitmdump` in a box, a package page loads through the proxy within 30 seconds and the case's repository is still refused. Verified by running it in a box.",
-      "status": "passed"
+      "status": "pending"
     },
     {
-      "id": "C18",
+      "id": "C27",
       "text": "In the same real --mode ob run, the push and `gh pr create` succeed and the run does not end blocked on a missing remote. Verified in its transcript and result.json.",
-      "status": "passed"
+      "status": "pending"
     }
   ],
   "tasks": [
@@ -100,8 +100,8 @@
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 18,
+    "criteria": 27,
     "tasks": 7
   },
-  "updated_at": "2026-12-26T07:18:35.211Z"
+  "updated_at": "2026-12-26T07:35:56.664Z"
 }
