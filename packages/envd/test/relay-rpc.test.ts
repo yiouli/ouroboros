@@ -33,7 +33,7 @@ describe("I5 through the relay (design §5.5, §13.2)", async () => {
     let sessions = 0;
     const grants: { target: unknown; verbs: LiveVerb[] }[] = [];
     const services: LiveServices = {
-      target: async (env) => (env === "env_1" ? target() : null),
+      target: async (env) => (/^env_1\d*$/.test(env) ? target() : null),
       exec: async (_e, _t, req) => ({ code: 0, stdout: `ran ${req.argv.join(" ")}`, stderr: "", truncated: false }),
       sqlDefaults: async () => ({ service: "db", db: "app" }),
       scenarios: async () => [],
@@ -202,6 +202,22 @@ describe("I5 through the relay (design §5.5, §13.2)", async () => {
     // Past the first grant's expiry: only the renewed grants, sent in the open session, get this stream served.
     vi.setSystemTime(first + 60_000);
     expect(await client.exec("env_1", target(), { service: "api", argv: ["b"] })).toMatchObject({ stdout: "ran b" });
+    await client.stop();
+  });
+
+  it("RLY-8: a machine that reaches more environments than one renewal can carry keeps reaching each of them", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now());
+    const { client, sessions } = setup();
+    const ran = (env: string) => client.exec(env, target(), { service: "api", argv: ["a"] }).then((r) => r.stdout);
+    for (let i = 0; i < 200; i++) expect(await ran(`env_1${i}`)).toBe("ran a");
+    // One dropped long ago is asked for again, and the rest are renewed in the open session.
+    expect(await ran("env_10")).toBe("ran a");
+    vi.setSystemTime(Date.now() + 8 * 60_000);
+    await client.renewAll();
+    vi.setSystemTime(Date.now() + 4 * 60_000);
+    expect(await Promise.all(["env_10", "env_11", "env_1199"].map(ran))).toEqual(["ran a", "ran a", "ran a"]);
+    expect(sessions()).toBe(1);
     await client.stop();
   });
 

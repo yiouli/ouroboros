@@ -27,6 +27,11 @@ const ADMIN_VERBS: LiveVerb[] = ["ssh", "forward"];
 const SECRETS_VERBS: LiveVerb[] = ["secrets"];
 /** A grant within this of its expiry is renewed. */
 const RENEW_BEFORE_MS = 3 * 60_000;
+/**
+ * The grants a session holds at most: every renewal sends them all in one relay message of 64 KiB, and a grant takes
+ * up to about 1 KiB. Past it the one used longest ago is dropped, and asked for again when a call needs it.
+ */
+const MAX_GRANTS = 60;
 const CODES: readonly ErrorCode[] = ["unauthorized", "forbidden", "not_found", "invalid", "busy", "internal"];
 
 export interface RelayClientDeps {
@@ -43,8 +48,17 @@ export interface RelayClientDeps {
   brokerWaitMs?: number;
 }
 
-interface GrantAt { index: number; expiresAt: number; target: { project: string; env?: string }; verbs: LiveVerb[] }
-interface Grants { list: string[]; at: Map<string, GrantAt>; pending: Map<string, Promise<GrantAt>> }
+interface GrantAt { index: number; token: string; expiresAt: number; target: { project: string; env?: string }; verbs: LiveVerb[] }
+/** `at` is in the order of last use, the latest last. */
+interface Grants { at: Map<string, GrantAt>; pending: Map<string, Promise<GrantAt>> }
+
+/** Sends the session its grants, each now at its `index` in what the executor holds. */
+function sendGrants(s: ClientSession, grants: Grants): void {
+  for (const key of [...grants.at.keys()].slice(0, -MAX_GRANTS)) grants.at.delete(key);
+  const held = [...grants.at.values()];
+  held.forEach((g, i) => { g.index = i; });
+  s.renew({ grants: held.map((g) => g.token) });
+}
 
 const toIpc = (e: unknown): IpcError => {
   if (e instanceof IpcError) return e;
@@ -113,14 +127,14 @@ export class RelayClient implements AgentRpc {
     const opening = (async () => {
       step("asking the control plane for a grant");
       const g = await this.grant(first.target, first.verbs);
-      const grants: Grants = { list: [g.token], at: new Map([[first.key, { index: 0, expiresAt: g.expiresAt, target: first.target, verbs: first.verbs }]]), pending: new Map() };
+      const grants: Grants = { at: new Map([[first.key, { index: 0, token: g.token, expiresAt: g.expiresAt, target: first.target, verbs: first.verbs }]]), pending: new Map() };
       const executorKey = Buffer.from(ex.relayKey, "base64");
       await this.d.sawKey?.(ex.id, fingerprint(executorKey));
       // The grants are the proofs (#572): the executor takes the member from them, so no ID token goes with them.
       const wire = await this.dialWhenLinked(ex.brokerUrl, ex.id, step);
       step("opening the encrypted session with the project's executor");
       const s = await openSession(wire, {
-        key: this.d.key, executorKey, pinned: this.d.pinned(), proofs: { grants: grants.list },
+        key: this.d.key, executorKey, pinned: this.d.pinned(), proofs: { grants: [g.token] },
       });
       s.onClose(() => { if (this.sessions.get(ex.id) === opening) this.sessions.delete(ex.id); });
       return { s, grants };
@@ -162,23 +176,24 @@ export class RelayClient implements AgentRpc {
       // A secrets grant is asked for each call, never kept: a kept one would still name the executor a project has
       // since left, and that executor would go on storing the project's secrets.
       if (!g || own || g.expiresAt - this.d.now() < RENEW_BEFORE_MS) {
-        // One request per grant at a time; its index is taken only once it is in hand, so the list never holds a gap.
+        // One request per grant at a time; it joins the session's grants only once it is in hand.
         let p = grants.pending.get(key);
         if (!p) {
           p = (async () => {
             step("asking the control plane for a grant");
             const fresh = await this.grant(scope, verbs);
-            const old = grants.at.get(key);
-            const index = old ? old.index : grants.list.push(fresh.token) - 1;
-            grants.list[index] = fresh.token;
-            const at: GrantAt = { index, expiresAt: fresh.expiresAt, target: scope, verbs };
+            const at: GrantAt = { index: 0, token: fresh.token, expiresAt: fresh.expiresAt, target: scope, verbs };
+            grants.at.delete(key);
             grants.at.set(key, at);
-            s.renew({ grants: grants.list });
+            sendGrants(s, grants);
             return at;
           })().finally(() => grants.pending.delete(key));
           grants.pending.set(key, p);
         }
         g = await p;
+      } else {
+        grants.at.delete(key);
+        grants.at.set(key, g);
       }
       return s.open({ verb, grant: g.index, env: scope.env ?? null, args: { project, ...(args as object) } });
     } catch (e) {
@@ -235,12 +250,12 @@ export class RelayClient implements AgentRpc {
       if (!got || got.s.closed) continue;
       const soon = [...got.grants.at.values()].some((g) => g.expiresAt - this.d.now() < RENEW_BEFORE_MS);
       if (!soon) continue;
-      for (const g of got.grants.at.values()) {
+      for (const g of [...got.grants.at.values()]) {
         const fresh = await this.grant(g.target, g.verbs);
-        got.grants.list[g.index] = fresh.token;
+        g.token = fresh.token;
         g.expiresAt = fresh.expiresAt;
       }
-      got.s.renew({ grants: got.grants.list });
+      sendGrants(got.s, got.grants);
     }
   }
 
