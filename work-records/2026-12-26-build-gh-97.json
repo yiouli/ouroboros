@@ -89,7 +89,7 @@
     {
       "id": "T13",
       "title": "Run the setup for all 20 cases, fix what the bench itself gets wrong, and write the report. Needs the setup mode.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T14",
@@ -103,5 +103,5 @@
     "criteria": 27,
     "tasks": 14
   },
-  "updated_at": "2026-12-26T09:14:09.468Z"
+  "updated_at": "2026-12-26T09:14:09.676Z"
 }
