@@ -36,7 +36,7 @@
     {
       "id": "C11",
       "text": "All 100 existing Opus 5.6 runs (20 cases in 5 modes) are regraded by the new method, or named with the reason they could not be. Verified by the comparison table printing 20 of 20 per mode, with old and new scores side by side and scrapy-6916's ob run marked as cut short.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C12",
@@ -79,5 +79,5 @@
     "criteria": 12,
     "tasks": 5
   },
-  "updated_at": "2026-12-26T08:25:36.749Z"
+  "updated_at": "2026-12-26T08:25:37.002Z"
 }
