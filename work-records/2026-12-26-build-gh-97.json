@@ -8,13 +8,59 @@
   "stage": "setting_criteria",
   "requirements": "Problem: build-bench measures /ob:build on repositories that never had /ob:hello, so /ob:build spends its run on setup or skips verification, and no session has ever launched an environment of the project's own. The comparison is not apple to apple.\n\nUsers: the owner, who reads the comparison, and whoever runs the bench.\n\nGoals:\n1. A utility generates one case's ob profile by running the real /ob:hello inside a Pixie environment, on the case's base commit, and saves everything it writes (profile, skills with drivers, environment spec and its files).\n2. It is run for all 20 cases, with a report per case: proven or not, and what failed. Proven means the saved profile, put on a clean checkout, launches and its run driver passes.\n3. The bench's ob mode starts from the saved profile and can launch that environment from inside the case's box, without holding the owner's sign-in.\n4. Setup and the launched environments are filtered as a run is: no case repository online, no later releases of its packages, nothing about the issue.\n5. /ob:hello's questions are answered by preset answers; heavy work goes to Pixie.\n6. A session can't take the bench's proxy down.\n7. /ob:build can push and open its pull request against a stand-in, so it neither ends blocked nor loops on that.\n\nLimits: at most 20 hosted environments at once, shared with other runs; each case can use two (its box and its project's environment).\n\nOut of scope: running ob with and without the environment, grading with the real fix's tests, a fresh full comparison run.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "One command sets up one case: `node tests/ouroboros/build-bench/setup-profiles.mjs --case pytest-13893` runs /ob:hello in a Pixie environment and ends by printing the case's status and the folder it saved. Verified by running it and listing that folder: it holds .ouroboros/profile.yaml, the skill templates, the rendered .claude/skills and compose.env.yaml.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "All 20 cases in cases.json have been through that command. Verified by a report table with 20 rows, each saying proven or not proven, and for each one not proven the step that failed with the error it printed.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "A case is called proven only when its saved profile, applied to a fresh checkout of the base commit, brings its environment up with the profile's own launch command and its run driver exits 0 there. A library with nothing to run is proven by its recorded test check running in the environment. Verified by that second run's log for each proven case.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "In the bench, `--mode ob` starts from the case's saved profile and the session can launch its environment. Verified by one real ob run on a small case: its transcript shows `pixie-env up` reaching ready and a check or driver running in that environment, and no /ob:hello gap run for a missing profile.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "The session never holds the owner's sign-in to the hosted service. Verified by searching the box's files and process environment during a run for the owner's session, refresh and relay keys (absent), and by calling another project's environment and `pixie-env secret list` from the box (both refused).",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "The case's repository and its later releases are refused in the box, in the launched environment's running services, and in its image builds. Verified by the self-test's output for each of the three places: the repository's GitHub page refused, a release later than the base refused, an unrelated package allowed.",
+      "status": "pending"
+    },
+    {
+      "id": "C7",
+      "text": "The setup session is told nothing about the issue. Verified on every case: the session's first message is only /ob:hello, and the issue's title appears nowhere in its transcript.",
+      "status": "pending"
+    },
+    {
+      "id": "C8",
+      "text": "Killing the proxy from a session doesn't end the run. Verified by running `pkill -9 -f mitmdump` in the box and then fetching a package page through the proxy: it succeeds within 30 seconds, and the case's repository is still refused.",
+      "status": "pending"
+    },
+    {
+      "id": "C9",
+      "text": "/ob:build can push its branch and open its pull request against the bench's stand-in. Verified on the same real ob run: the push and `gh pr create` succeed, and the run ends done, not blocked on a missing remote.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 9,
     "tasks": 0
   },
-  "updated_at": "2026-12-26T00:56:49.116Z"
+  "updated_at": "2026-12-26T00:57:12.910Z"
 }
