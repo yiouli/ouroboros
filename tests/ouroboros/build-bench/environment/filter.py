@@ -280,7 +280,7 @@ def main(root, cfg):
         "build": {"context": "./.bench-proxy"}, "init": True, "restart": "unless-stopped",
         "healthcheck": {"test": ["CMD-SHELL", "test -e /tmp/ready"], "interval": "2s", "retries": 60}}
     write(root, ".bench-proxy/compose.yaml", json.dumps(layer, indent=1) + "\n")
-    write(root, ".bench-proxy/Dockerfile", stage + 'FROM debian:bookworm-slim\nCOPY --from=bench-filter /bench /bench\nENV PROXY_READY=/tmp/ready\nCMD ["/bench/proxy", "3128", "0.0.0.0"]\n')
+    write(root, ".bench-proxy/Dockerfile", stage + 'FROM public.ecr.aws/docker/library/debian:bookworm-slim\nCOPY --from=bench-filter /bench /bench\nENV PROXY_READY=/tmp/ready\nCMD ["/bench/proxy", "3128", "0.0.0.0"]\n')
     write(root, ".bench-proxy/ca.pem", open(os.path.join(cfg["ca_dir"], "bundle.pem")).read())
 
     x = doc["x-env"]

@@ -1,5 +1,5 @@
 # --- bench-filter: the bench's proxy
-FROM python:3.12-slim-bookworm AS bench-filter
+FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm AS bench-filter
 RUN unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy \
  && pip install -q --no-cache-dir --no-compile --target /bench/site mitmproxy==11.1.3 \
  && mkdir -p /bench/py/bin /bench/py/lib /bench/lib \
