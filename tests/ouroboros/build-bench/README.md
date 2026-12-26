@@ -20,7 +20,7 @@ A case is kept only when:
 
 For a multi-PR case, `base_sha` is the commit just before the first PR merged, and `pr` is the
 earliest-opened PR, which sets the cutoff for the task text. Each case also records the `concerns` found during
-selection, and a `checklist` of what the reference delivers, which grading used before `verify/` (below).
+selection.
 `task_body: "current"` builds the task from the issue's current body, for cases where the
 maintainer narrowed the issue and the reference implements that narrowed version.
 
@@ -166,6 +166,9 @@ The verdicts are fixed rules (`lib/score.mjs`). A change **resolves** the issue 
 only some are, `no` when no core item is). It is **mergeable** when every expected item is met too. For a failed check the
 grading model may say that the check is at fault, for relying on something the task gave no way to know: the item is then
 void and counts for nothing. Read those by hand, and fix the check.
+
+Checks and grader see the same change (`lib/change.mjs`): a mode's own planning files (`own_files` in `modes.json`) are left
+out, and branches that conflict are merged from the run's `repo.bundle`, with what the agent left checked out first.
 
 To add a case, write its folder like the others', prove it with `verify.mjs --case <id>`, and run `check-methods.mjs`.
 `--on <environment id>` runs in an environment that is already up, one case at a time.
