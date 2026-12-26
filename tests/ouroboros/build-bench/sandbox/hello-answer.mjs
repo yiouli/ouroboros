@@ -10,7 +10,10 @@ export function answerFor(q) {
   if (q.multiSelect && pick(/^checks$/i) && pick(/^run$/i)) return `${pick(/^checks$/i)}, ${pick(/^run$/i)}`;
   if (q.multiSelect && (pick(/^work tracking$/i) || pick(/^document sharing$/i))) return "None of these";
   if (q.multiSelect && /^units$/i.test(q.header ?? "")) return labels.join(", ");
-  return pick(/on pixie/i) ?? pick(/^skip\b/i) ?? pick(/^leave it open/i) ?? (/^pixie sign-in$/i.test(q.header ?? "") ? pick(/^done$/i) : undefined) ?? recommended(q);
+  const preset = pick(/on pixie/i) ?? pick(/^leave it open/i) ?? (/^pixie sign-in$/i.test(q.header ?? "") ? pick(/^done$/i) : undefined);
+  // A case gives out no credential, not even one the session found. Any other recommendation is taken before a Skip.
+  const skip = pick(/^skip\b/i);
+  return preset ?? (skip && (pick(/^use the one in/i) || !pick(/\(recommended\)\s*$/i)) ? skip : recommended(q));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -17,5 +17,6 @@ for (const [name, answer] of Object.entries({
 
 test("a lane's own question takes its recommended option, else the typed answer", () => {
   assert.equal(answerFor({ options: [{ label: "A" }, { label: "B (Recommended)" }] }), "B (Recommended)");
+  assert.equal(answerFor({ options: [{ label: "Replace it (Recommended)" }, { label: "Skip" }] }), "Replace it (Recommended)");
   assert.equal(answerFor({ options: [{ label: "A" }, { label: "B" }] }), "your recommendation");
 });

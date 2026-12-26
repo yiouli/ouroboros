@@ -129,8 +129,9 @@ node setup-profiles.mjs                         # all 20, six at a time
 For each case it starts a hosted environment as a run does, behind the same proxy, at the same base. The session is
 typed `/ob:hello` and nothing else, and the issue's text is never put in that environment. The one trace of the issue
 is its number, in the case's folder name. Its menus get the same answers in every case (`sandbox/hello-answer.mjs`):
-every unit; Checks and Run; heavy work on Pixie; none of the shared tools; Skip for a credential, a sign-in or a build
-fix; leave the setup's pull request open; the recommended option for anything else.
+every unit; Checks and Run; heavy work on Pixie; none of the shared tools; leave the setup's pull
+request open; no credential; then the recommended option, or Skip where none is recommended, as for a sign-in or an
+install.
 
 The setup is then **proven** with no model (`lib/profile.mjs`): on a clean checkout of the base with only the saved
 files added, each unit is launched with its profile's own commands, and its run driver must exit 0. Each case keeps:
