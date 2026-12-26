@@ -44,12 +44,38 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Runner: run a case's checks on the base, the real change and any agent changes in one hosted environment. Done when pytest-14675 and ai-23760 print check results for all three kinds.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Grading: score from executed checks plus review items, verdicts by fixed rules, and the comparison table. Depends on the runner. Done when the two pilot cases grade, twice with the same items.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "Verification methods for the other 18 cases, each studied from its PRs and proven on the real change and the base. Depends on the two pilots.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "Regrade the 100 existing runs, read every failure the grader blamed on a check, and fix wrong checks. Depends on all methods.",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "Report page, README, PR with proof, merge.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 6,
-    "tasks": 0
+    "tasks": 5
   },
-  "updated_at": "2026-12-26T01:03:03.285Z"
+  "updated_at": "2026-12-26T01:03:03.409Z"
 }
