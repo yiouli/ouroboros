@@ -17,10 +17,14 @@
 // --cpus, --memory-gb and --disk-gb size the environments this run brings up, and only those: the runner brings them
 // up from a copy of this worktree (~/.cache/ob-<eval>/sized/<time>-<pid>) whose compose.env.yaml claims that size,
 // removed at the end.
+// --driver starts another driver than the eval's hosted/driver.mjs, named from the repo root. --send names a folder on this
+// machine holding <case id>.tgz for each case: it is unpacked in /work/send/<case id>/ before the case starts, and the
+// driver runs from there, so a driver and its files need not be in the image. --on names one environment already up.
 // --services ob starts only the services the eval uses, such as ob, and what they depend on.
 //
 //   node run.mjs <eval> [--case <id>]... [--envs a,b] [--services ob] [--parallel N] [--env-per-case] [--cpus N] [--memory-gb N]
 //                [--disk-gb N] [--attach <case>@<env>]... [--poll-sec 60] [--out <dir>] [--no-clean]
+//                [--driver <path>] [--send <dir>] [--on <environment id>]
 //                [any other option, passed to every case's driver, such as --model claude-opus-5-6 or --mode ob]
 //
 // Needs pixie-env connected to the hosted service and signed in (pixie-env ls exits 0), and the project's
@@ -36,9 +40,7 @@ import { resultsPath, saveResults } from "../lib/save-results.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const [bench, ...argv] = process.argv.slice(2);
-const DRIVER = `tests/ouroboros/${bench}/hosted/driver.mjs`, SETUP = `tests/ouroboros/${bench}/hosted/setup.sh`;
-if (!bench || !existsSync(join(ROOT, DRIVER))) { console.error(`usage: run.mjs <eval> ...; the eval needs ${DRIVER}`); process.exit(64); }
-const opt = { case: [], attach: [], envs: "", services: "", parallel: 0, "env-per-case": false, cpus: 0, "memory-gb": 0, "disk-gb": 0, "poll-sec": 60, out: null, "no-clean": false }, pass = [];
+const opt = { case: [], attach: [], envs: "", services: "", parallel: 0, "env-per-case": false, cpus: 0, "memory-gb": 0, "disk-gb": 0, "poll-sec": 60, out: null, "no-clean": false, driver: `tests/ouroboros/${bench}/hosted/driver.mjs`, send: "", on: "" }, pass = [];
 for (let i = 0; i < argv.length; i++) {
   const k = argv[i].replace(/^--/, "");
   const flag = i + 1 >= argv.length || argv[i + 1].startsWith("--");
@@ -46,6 +48,10 @@ for (let i = 0; i < argv.length; i++) {
   if (typeof opt[k] === "boolean") opt[k] = true;
   else if (Array.isArray(opt[k])) opt[k].push(argv[++i]); else opt[k] = typeof opt[k] === "number" ? Number(argv[++i]) : argv[++i];
 }
+const DRIVER = opt.driver, SETUP = `tests/ouroboros/${bench}/hosted/setup.sh`;
+if (!bench || !existsSync(join(ROOT, DRIVER))) { console.error(`usage: run.mjs <eval> ...; the eval needs ${DRIVER}`); process.exit(64); }
+// The driver's process, as pgrep and pkill match it, without matching their own command line.
+const DRIVER_RE = DRIVER.split("/").slice(-2).join("/").replace(/r\.mjs$/, "[r].mjs");
 const cases = JSON.parse(readFileSync(join(ROOT, `tests/ouroboros/${bench}/cases.json`), "utf8"));
 const find = (id) => cases.find((c) => c.id === id) ?? (console.error(`no case ${id}`), process.exit(64));
 // --attach <case>@<env>: a case an earlier runner started there, which this one polls, copies out and, with
@@ -59,7 +65,7 @@ const say = (m) => { const line = `[${new Date().toISOString().slice(11, 19)}] $
 
 /** The worktree environments come up from: this one, or a sized copy of it, uncommitted edits included. */
 function sizedRoot() {
-  if (!opt.cpus && !opt["memory-gb"] && !opt["disk-gb"]) return ROOT;
+  if (opt.on || !opt.cpus && !opt["memory-gb"] && !opt["disk-gb"]) return ROOT;
   const dir = join(homedir(), `.cache/ob-${bench}/sized`, `${stamp}-${process.pid}`);
   const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { encoding: "utf8", maxBuffer: 512 << 20 });
   git(ROOT, "worktree", "add", "-q", "--detach", dir, "HEAD");
@@ -105,14 +111,17 @@ const inOb = (env, script) => pe("exec", env, "ob", "--", "sh", "-c", `cd /repo 
 const claude = execFileSync("claude", ["--version"], { encoding: "utf8" }).match(/\d+\.\d+\.\d+/)[0];
 /** Brings one environment up and readies it: a clean ob service, the eval's setup, this machine's Claude Code. Resolves with its id. */
 async function prepare(n) {
-  say(`bringing ${n ?? "the environment"} up (rebuilds the ob image from this worktree's code)`);
-  await peAsync("up", ...(n ? ["--name", n] : []), ...(opt.services ? ["--services", opt.services] : []), "--wait", "1800")
-    .catch((e) => { throw new Error(`pixie-env up ${n ?? ""} failed: ${(`${e.stdout ?? ""}${e.stderr ?? ""}` || e.message).slice(-500)}`); });
-  const id = n ? (await peAsync("ls")).split("\n").map((l) => l.trim().split(/\s+/)[0]).find((e) => e?.startsWith(`${n}-`)) : (await peAsync("status")).split("\n")[0].trim().split(/\s+/)[0];
+  let id = opt.on;
+  if (!id) {
+    say(`bringing ${n ?? "the environment"} up (rebuilds the ob image from this worktree's code)`);
+    await peAsync("up", ...(n ? ["--name", n] : []), ...(opt.services ? ["--services", opt.services] : []), "--wait", "1800")
+      .catch((e) => { throw new Error(`pixie-env up ${n ?? ""} failed: ${(`${e.stdout ?? ""}${e.stderr ?? ""}` || e.message).slice(-500)}`); });
+    id = n ? (await peAsync("ls")).split("\n").map((l) => l.trim().split(/\s+/)[0]).find((e) => e?.startsWith(`${n}-`)) : (await peAsync("status")).split("\n")[0].trim().split(/\s+/)[0];
+  }
   if (!id || !/ob\s+running/.test(await peAsync("status", id))) throw new Error(`${id ?? n}: the ob service is not running`);
   const sh = (script) => peAsync("exec", id, "ob", "--", "sh", "-c", `cd /repo && ${script}`, bench);
   // A clean start: no driver or session left from an earlier launch. --no-clean adds cases beside running ones.
-  if (!opt["no-clean"]) await sh("pkill -f 'hosted/drive[r].mjs' ; pkill -f 'claud[e] -p' ; for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -f 'claud[e] -p' >/dev/null || break; sleep 1; done; pkill -9 -f 'claud[e] -p' ; true");
+  if (!opt["no-clean"]) await sh(`pkill -f '${DRIVER_RE}' ; pkill -f 'claud[e] -p' ; for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -f 'claud[e] -p' >/dev/null || break; sleep 1; done; pkill -9 -f 'claud[e] -p' ; true`);
   if (existsSync(join(ROOT, SETUP))) {
     // Detached and polled, since a setup can outlast one exec's time limit. A setup that already passed in this
     // container, or is running, is waited for rather than started again.
@@ -137,8 +146,17 @@ const ENVS = opt["env-per-case"] ? [] : await Promise.all(names.map(prepare));
 const width = opt.parallel || picked.length + attached.length;
 say(`${bench} on ${opt["env-per-case"] ? `an environment per case (${names[0]}1, ${names[0]}2, ...)` : ENVS.join(", ")}; ${picked.length} case(s)${attached.length ? ` and ${attached.length} attached` : ""}, ${width} at a time${pass.length ? `; drivers get ${pass.join(" ")}` : ""}`);
 
+/** Copies <send>/<case id>.tgz into the service in chunks one message to the service holds, and unpacks it. */
+function sendIn(c) {
+  const to = `/work/send/${c.id}`, tgz = readFileSync(join(opt.send, `${c.id}.tgz`)), CHUNK = 36000;
+  inOb(c.env, `rm -rf ${to} ${to}.tgz.part && mkdir -p ${to}`);
+  for (let off = 0; off < tgz.length; off += CHUNK) inOb(c.env, `echo ${tgz.subarray(off, off + CHUNK).toString("base64")} | base64 -d >> ${to}.tgz.part`);
+  inOb(c.env, `echo '${createHash("sha256").update(tgz).digest("hex")}  ${to}.tgz.part' | sha256sum -c - && tar -xzf ${to}.tgz.part -C ${to} && rm ${to}.tgz.part`);
+}
+
 const launch = (c) => {
-  inOb(c.env, `setsid nohup node ${DRIVER} --case ${c.id} ${pass.join(" ")} > /work/${c.id}.log 2>&1 < /dev/null &`);
+  if (opt.send) sendIn(c);
+  inOb(c.env, `${opt.send ? `cd /work/send/${c.id} && ` : ""}setsid nohup node ${DRIVER} --case ${c.id} ${pass.join(" ")} > /work/${c.id}.log 2>&1 < /dev/null &`);
   say(`${c.id}: started in ${c.env}`);
 };
 /** Takes down a case's own environment; one left up is named, never fatal. */
@@ -202,7 +220,7 @@ while (queue.length || running.size || starting.size) {
     keepUp(env);
     // A driver that died (out of memory, the container replaced) never writes "finished": it shows as lost.
     try {
-      statuses.push(...inOb(env, ids.map((id) => `if grep -q '"finished"' /work/${id}/status.json 2>/dev/null || pgrep -f 'hosted/drive[r].mjs --case ${id}( |$)' >/dev/null; then cat /work/${id}/status.json 2>/dev/null || echo '{"id":"${id}","phase":"starting","minutes":0}'; else echo '{"id":"${id}","phase":"lost","minutes":0}'; fi; echo`).join("; "))
+      statuses.push(...inOb(env, ids.map((id) => `if grep -q '"finished"' /work/${id}/status.json 2>/dev/null || pgrep -f '${DRIVER_RE} --case ${id}( |$)' >/dev/null; then cat /work/${id}/status.json 2>/dev/null || echo '{"id":"${id}","phase":"starting","minutes":0}'; else echo '{"id":"${id}","phase":"lost","minutes":0}'; fi; echo`).join("; "))
         .split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l)));
     } catch (e) { say(`poll of ${env} failed: ${String(e.message).slice(0, 200)}`); }
   }

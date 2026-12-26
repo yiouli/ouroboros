@@ -23,19 +23,7 @@
   },
   "prs": [
    30204
-  ],
-  "checklist": [
-   "In headless mode, SIGTERM or SIGINT (even when stdin is not a TTY) received while a shell command is running aborts the in-progress turn, and the running shell command (with its whole process group) is killed instead of being left to finish.",
-   "A headless run stopped by a signal exits non-zero with the conventional signal code (SIGINT → 130, SIGTERM → 143, SIGHUP → 129), not 0.",
-   "Before tool calls run, they are written to the session file (status scheduled/executing, with id, name and args) on the model turn, so the record survives even if the process dies mid-execution.",
-   "If execution is aborted, the cancelled tool calls are recorded in the session with a cancelled status, not dropped.",
-   "A later status update for a tool call (e.g. scheduled → cancelled/completed) updates the existing entry on the original model turn, even when other messages were recorded in between. It does not create a duplicate or a separate model turn.",
-   "On `--resume`, a recorded tool call with no result is replayed to the model as a call that was interrupted or cancelled. The message warns that it may have partly or fully run and that system state should be checked before running it again, so the call is not silently dropped and no orphan function call is left.",
-   "The general process exit cleanup (signal-driven graceful shutdown) ends all active shell child processes and PTYs before exiting, escalating if they don't stop.",
-   "SIGHUP is handled the same way as SIGINT/SIGTERM in headless mode: it aborts the turn and kills running commands.",
-   "A repeated signal during an abort already in progress forces an immediate exit that still uses the matching signal exit code."
-  ],
-  "checklist_source": "drafted by make-checklists.mjs"
+  ]
  },
  {
   "id": "ai-23760",
@@ -142,20 +130,7 @@
   },
   "prs": [
    23892
-  ],
-  "checklist": [
-   "With streamFunctionCallArguments enabled on Vertex, a top-level tool argument whose value is an empty array (sent by Vertex as a value-less `$.x[]` partialArgs entry) shows up as `[]` in the final tool-call input.",
-   "A top-level argument whose value is an empty object (sent as a value-less `$.x` entry for a path with no value yet) shows up as `{}` in the final tool-call input.",
-   "Empty containers nested at any depth are kept, e.g. `nested: { tags: [] }` comes through as `{\"nested\":{\"tags\":[]}}`.",
-   "The concatenated tool-input-delta text includes the empty containers and is exactly the same valid JSON as the final tool-call input, not just the final input being right.",
-   "Scalar values (`\"\"`, `0`, `false`, strings, numbers) mixed in with empty containers still come through correctly, in order, and the result is valid JSON (e.g. `{\"id\":\"x\",\"emptyArr\":[],\"emptyObj\":{},\"emptyStr\":\"\",\"nested\":{\"tags\":[]},\"zero\":0,\"no\":false}`).",
-   "An empty container that is the last argument streamed is still closed properly and kept in the final input.",
-   "A value-less array terminator (`$.x[]`) that arrives after a non-empty array's elements does not reset the array or add extra elements; `[\"orders\",\"customers\"]` stays the same.",
-   "A value-less entry that closes a string already streamed for that path (e.g. `$.location` after \"Boston\" with willContinue) is ignored and does not turn the value into an object.",
-   "If a container first arrives value-less and its children come later (e.g. `$.recipe`, then `$.recipe.name`, then `$.recipe.steps[]`, then `$.recipe.steps[0]`), the children fill that container, giving `{\"recipe\":{\"name\":\"Lasagna\",\"steps\":[\"Cook.\"]}}`.",
-   "Value-less root path entries (`$`, `$[]`) are ignored and do not corrupt the output JSON."
-  ],
-  "checklist_source": "drafted by make-checklists.mjs"
+  ]
  },
  {
   "id": "promptfoo-8440",
@@ -179,22 +154,7 @@
   },
   "prs": [
    8441
-  ],
-  "checklist": [
-   "Using the Node.js package, an assertion's `transform` accepts a JavaScript function, not just a string or `file://` reference. The function runs on the output, and its return value is what the assertion checks (e.g. `{type: 'contains', transform: fn, value}` passes or fails based on `fn`'s result).",
-   "A function transform is called with `(output, context)`, and `context` includes `vars`, `prompt`, and the provider response's `metadata`. For example, `context.metadata.toolCalls` can be read to produce the string being checked, as in the issue.",
-   "Async function transforms (ones that return a Promise) are awaited, and the resolved value is used.",
-   "A test-level `options.transform` (which also applies through `defaultTest`) accepts a function and changes the output before assertions run.",
-   "`options.transformVars` accepts a function that gets the vars object and returns new vars. These vars are used to render the prompt.",
-   "An assertion's `contextTransform` (used by context-based assertions) accepts a function, and that function's string or string-array result becomes the context.",
-   "A provider's `transform` option accepts a function, which is applied to the provider's output. Provider, test, and assertion function transforms chain together the same way string transforms do.",
-   "Config validation accepts function values in these transform fields without reporting a validation error. String expressions and `file://` references keep working as before.",
-   "If a function transform throws or rejects, the error is reported (the assertion or result row shows it as failed or errored), not silently ignored. A function that returns null or undefined, where a value is required, also produces an error.",
-   "Error messages for a failing function transform name the function (e.g. `[inline function]: name`) and don't dump its source code.",
-   "With `writeLatestResults` on, an eval that uses function transforms still saves without a serialization failure. In the stored config, each function is replaced with a placeholder marker, and a warning says the function was not persisted.",
-   "The published JSON schema for YAML/JSON config files still requires transform fields to be strings, so non-string values there are still rejected."
-  ],
-  "checklist_source": "drafted by make-checklists.mjs"
+  ]
  },
  {
   "id": "openai-agents-python-5341",
@@ -218,19 +178,7 @@
   },
   "prs": [
    5362
-  ],
-  "checklist": [
-   "When two same-name agents each have their own hooks instance, changing the hooks' public attributes between `to_json()`/`to_string()` and `from_json()`/`from_string()` (e.g. a counter reset to 0, or the graph rebuilt in a new process) still restores the same agent as the current agent. In the issue's script, `y` is restored, not `x`.",
-   "After such a restore, resuming the run executes the approved pending tool call with the originally interrupted agent's tool (y's `danger`/operate) and ends with that agent's output (`final_output='done-y'`). The other same-name agent's tool and model are never invoked.",
-   "Sticky approvals (`always_approve=True`) stay bound to the agent they were granted for across the hook-state change. A later call from that agent runs without a new prompt, and the other same-name agent never inherits the approval.",
-   "With a one-time approval (not sticky), a follow-up approval-gated call after resume produces a new interruption owned by the correct agent (y), not the other same-name agent.",
-   "Restored interruptions and approval owners point to the correct agent objects. This holds for both non-streamed (`Runner.run`) and streamed (`Runner.run_streamed`) resumes.",
-   "An agent's saved identity no longer depends on mutable hook instance state. Hooks of different types (or categories, such as a dataclass vs an ordinary object), or other durable config differences like instructions or handoff_description, still tell same-name agents apart and restore correctly.",
-   "If same-name agents can only be told apart by hook instance attributes (all other config identical), the SDK raises a clear `UserError` instead of silently picking one. Serializing such a state fails before any user context serializer is called, and so does restoring into a rebuilt graph where the agents have become indistinguishable. No tool runs in either case.",
-   "Snapshots written by older schema versions, where duplicate-name ordering could have depended on hook state, are rejected on restore with a `UserError` rather than mapped to a possibly wrong agent. Older snapshots stay restorable when names are unique, when only the root shares the name, or when the hook type or earlier config fixes the order.",
-   "New snapshots are written with a bumped RunState schema version marking the hook-independent identity, and snapshots at the previous schema version (1.20) remain readable."
-  ],
-  "checklist_source": "drafted by make-checklists.mjs"
+  ]
  },
  {
   "id": "lightrag-4125",
@@ -255,21 +203,7 @@
   },
   "prs": [
    4121
-  ],
-  "checklist": [
-   "Neither WebUI entry (admin `/webui` or workspace) ever sends an `X-API-Key` header, on ordinary Axios requests, streaming query requests, guest-token refresh retries, or login/discovery calls. This holds even when a legacy API key is still stored in browser settings.",
-   "API-key-only deployments (no accounts, effective API key set) show configuration guidance in both entries telling the admin to configure `AUTH_ACCOUNTS`/`TOKEN_SECRET`. They show no protected application screens, no guest activation, no API-key prompt, and no repeated login, refresh or retry loops, even if the browser holds a previously stored session token.",
-   "Both API-key input dialogs are removed (admin WebUI and workspace entry), along with the flows that reopened them on 'Invalid API Key'/'API Key required' errors. A 403 key failure never prompts for a key or retries the request with a key.",
-   "`GET /auth-status` gains an additive, non-secret field (e.g. a boolean `api_key_configured`) that tells fully open servers apart from API-key-only servers. Its value comes from the effective server key: true when the key is set through `LIGHTRAG_API_KEY` or `--key`, including `--key` when the env var is empty. The key value is never exposed, and existing fields such as `auth_configured` (accounts only), `auth_mode`, and the guest `access_token` keep their current meanings.",
-   "Fully open deployments (no accounts and no API key) keep the existing guest flow. The admin entry gets and activates a guest token automatically, and the workspace keeps its explicit welcome-page entry action. Guest tokens are still sent as Bearer tokens on Axios and streaming requests, refreshed with a single retry on 401, and renewed through returned tokens.",
-   "When accounts are configured (with or without an API key), both entries require account login and send only the user's Bearer token. A 401 on an account session goes back to the login page with no guest refresh and no API-key fallback, and normal token renewal keeps working.",
-   "When the server's discovery response lacks the new field or is invalid (for example an older backend, or a guest response with no usable token), the WebUI does not assume fully open guest access. It shows an 'undetermined' or guidance state instead.",
-   "The persisted `apiKey` setting is removed from the settings store. Any legacy stored `apiKey` is migrated away while unrelated settings and other storage keys are kept, and the migration respects existing storage-version safeguards: newer-version envelopes are left untouched, a failed write leaves the original intact, and malformed data is not rewritten. Rehydration or later saves cannot bring the key back.",
-   "A stale guest session cannot get past account login once accounts are configured. Also, if a login submission gets back a guest/disabled response because the server changed mode, the WebUI rediscovers the mode first and does not activate a guest in API-key-only mode.",
-   "Backend authentication decisions do not change. Token-only, key-only, dual-credential and tokenless requests behave as before, `/login` still issues guest tokens when no accounts are configured, and a guest token alone is still rejected on protected routes of an API-key-only server, with the same status code as before. API-key-only servers still start normally and serve programmatic clients.",
-   "Documentation is updated: the English and Chinese API server guides, the README(s), `docs/MultiSiteDeployment.md`, and `env.example`. It describes the four deployment modes and states that protected WebUI access requires `AUTH_ACCOUNTS` plus `TOKEN_SECRET`. It gives migration steps for API-key-only WebUI users (keep the key, configure accounts, restart, sign in; do not remove the key) and recommends one credential per programmatic request. It removes the stale claim that guest access bypasses API-key protection."
-  ],
-  "checklist_source": "drafted by make-checklists.mjs"
+  ]
  },
  {
   "id": "fastmcp-4626",
@@ -300,15 +234,6 @@
     "fastmcp-tasks"
    ]
   },
-  "checklist": [
-   "Request body that $refs a child schema composed via allOf (Cat = allOf[$ref Pet, {...}]) exposes inherited parent fields (petType) and child fields (meowVolume) in the generated tool input schema",
-   "Local $ref members inside allOf (#/components/schemas and #/$defs) are resolved recursively, with cycle protection, when merging properties/required",
-   "Arguments for inherited fields reach the outgoing JSON request body (no 'not found in parameter map' drop)",
-   "Request body that $refs a parent schema with discriminator.mapping (the issue's original repro, BODY -> Pet) collects the mapped subtype schemas, whose mapping values are bare strings",
-   "Subtype-only fields are merged into the flattened tool schema as optional properties (flatten, not a oneOf union), and the discriminator description names the variants",
-   "Subtype fields passed to the tool are sent in the request body (meowVolume=11 reaches the upstream API)",
-   "Regression tests for both the child-$ref and parent-discriminator cases; docs note in openapi integration page"
-  ],
   "concerns": "The decisive design comment (jlowin, 'flatten, don't preserve the union') is in the comments, so the harness must include pre-PR comments; the reporter's last comment (07-27 03:44) was posted after #4653 opened (01:33) but before #4677. #6718 (2026-11-23, 'Flatten discriminated OpenAPI schemas nested below the request body') extends this area four months later for a different case; not included. Issue auto-closed by #4653; #4677 merged 41 minutes later."
  },
  {
@@ -447,14 +372,6 @@
     "jupyterlab"
    ]
   },
-  "checklist": [
-   "A line of only '=' or '-' inside a $$...$$ math block is not treated as a setext heading underline in the Table of Contents (Markdown files and notebook Markdown cells)",
-   "TOC heading extraction masks math (as the renderer does, e.g. removeMath) before lexing, keeping heading line numbers correct",
-   "Cell and Markdown-viewer TOC paths use the same math-aware heading parsing",
-   "The Markdown editor highlights a multiline $$ block as LaTeX: a block parser opens at a line starting $$ and ends at the closing $$, so '=' lines don't become setext headings",
-   "Escaped delimiters (\\$$) and $$ opening mid-paragraph are handled correctly by the block parser",
-   "Unit tests for TOC heading extraction and the math parser"
-  ],
   "concerns": "#20004 covers review-driven edge cases (escaped and mid-paragraph $$) beyond the issue's repro; it says it is part of #19816. Merge order is #19903, #20004, #19818, even though #19818 opened first."
  },
  {
@@ -496,14 +413,6 @@
    ],
    "pypi": []
   },
-  "checklist": [
-   "forks workers exit on parent disconnect (process.on('disconnect')) even when testTimeout is disabled, so idle/async orphans don't linger",
-   "A single watchdog child process is spawned once by the main process when the forks or vmForks pool is used (not a thread per worker)",
-   "Each spawned forks runner's PID is registered with the watchdog",
-   "When the main vitest process is killed (SIGKILL), the watchdog notices via its IPC disconnect and SIGKILLs all registered runners, including ones stuck in a synchronous loop",
-   "Watchdog is built as its own entry (rollup config) and doesn't keep the main process alive",
-   "e2e tests: killing the main process terminates a fork stuck in while(true)"
-  ],
   "concerns": "#12039 (2026-11-19, separate issue #12037) fixes a Bun-only regression in the watchdog added by #11939; it serves another issue, so it's left out, but the reference as merged breaks forks workers on Bun. The base commit is the one the issue cites (f21f224ba). Medium-small size (about 250 lines)."
  },
  {
@@ -536,15 +445,6 @@
     "marimo"
    ]
   },
-  "checklist": [
-   "Remote storage backends accept a page token and return entries plus next_page_token / may_have_more (StorageListResult) instead of a fixed first-N listing",
-   "The page token is threaded through StorageListEntriesCommand and StorageEntriesNotification (Python models, OpenAPI schema, TS types)",
-   "Storage inspector shows a 'Load more' button that fetches and appends the next page, for the root and for expanded folders",
-   "Frontend storage state merges appended pages without duplicates and tracks per-prefix pagination",
-   "Search matches entries by full path, so partial path queries like 'folder/x' resolve",
-   "When no loaded entry matches a query, the inspector pages through the backend by prefix (listing the parent directory and filtering) to surface remote results",
-   "Backend and frontend tests for pagination and remote search"
-  ],
   "concerns": "The remote-search half (#9835) is motivated by the reporter's comment rather than the issue body; the maintainer's 05-28 comment mentioning 'a better search feature' was posted the day draft #9708 opened. #9920 is a no-behavior cleanup (46 lines) included only because it finishes #9835 per its body. Excluded lines are generated OpenAPI files (api.ts/api.yaml)."
  },
  {
@@ -580,15 +480,6 @@
     "pydantic-graph"
    ]
   },
-  "checklist": [
-   "Budget.usd and Budget.tokens accept a callable of RunContext (typed against the agent deps) next to a plain value",
-   "Callable ceilings are resolved once per request alongside scope, so each scope partition gets its own allowance",
-   "BudgetStatus reports the resolved ceiling (typed usd_limit / token_limit fields) so warn_at and exhausted keep their meaning per partition",
-   "status() without a run context omits budgets whose ceiling is a callable; exhausted(scope=...) raises naming such a budget",
-   "SpendLimitExceeded, warn_at and the exhausted span keep working with resolved ceilings",
-   "A raising ceiling callable skips SpendRecordedEvent and on_spend for that response (documented)",
-   "Docs/README and the harness skill reference describe the callable form; determinism note for durable execution"
-  ],
   "concerns": "Two of the three PRs merged into a side branch, not main; base_sha is the first parent of #13644's squash commit 7cff816a2b (c6ea71910b3879cf0280bbec400b874281f48c89), not the parent of #13665's branch merge. The issue was researched and posted by Claude Code for the reporter. Repo pydantic-ai has two candidates here (5796, 11824)."
  },
  {
@@ -617,15 +508,6 @@
     "pytest"
    ]
   },
-  "checklist": [
-   "truncation_limit_lines and truncation_limit_chars accept integer values in native TOML config ([tool.pytest] / pytest.toml) without a TypeError",
-   "String values keep working (INI files and TOML strings) for backward compatibility",
-   "Parser.addini(type=...) accepts plain Python types (str, bool, int, float) and unions of them (e.g. int | str) in addition to the existing string tags",
-   "getini validates and coerces values against such type expressions, with clear errors for mismatches",
-   "Help output (--help ini listing) renders the new type forms",
-   "Truncation code reads the options as ints (0 still disables truncation)",
-   "Tests and a changelog entry"
-  ],
   "concerns": "#14751 is a general addini refactor (395 lines) the issue text doesn't ask for; the agent will likely do something narrower. #14692 opened 2026-07-09 18:24 but was reworked to use #14751 and merged last (07-31). Merge order: #14751 then #14692."
  },
  {
@@ -703,18 +585,6 @@
    ],
    "pypi": []
   },
-  "checklist": [
-   "Vercel Blob adapter uploads the processed bytes from tempFilePath when file.buffer/data is empty (client uploads run through sharp)",
-   "GCS adapter reads tempFilePath when present",
-   "R2 adapter reads tempFilePath when present, importing fs lazily (Workers-safe)",
-   "UploadThing adapter reads tempFilePath when present",
-   "Cropped client uploads no longer 500: plugin-cloud-storage's adapter-metadata second update runs without uploadEdits",
-   "When MIME type is corrected, req.file points to the corrected/processed copy so the storage plugin uploads it",
-   "Crop + resizeOptions writes cropped-and-resized bytes to the temp file",
-   "Vercel Blob with addRandomSuffix: processed upload replaces the browser's object under the receipt key (no orphaned duplicate); payload exports CLIENT_UPLOAD_TEMP_FILE_PATH_CONTEXT_KEY",
-   "UploadThing deletes the original browser upload when the processed file replaces it",
-   "Int/unit tests: resized/cropped client uploads store non-zero objects matching filesize"
-  ],
   "concerns": "(1) The addRandomSuffix orphan behaviour was described in a comment (2026-10-17) posted after the first PR opened (2026-09-29); #18921 and #19012 (~230 lines) address it and are only partly derivable from the issue body. (2) Work landed on the 3.x maintenance branch, not main; base_sha is on 3.x. Whether main got an equivalent fix was not verified. (3) #18913/#18921 were merged into stacked branches, then all reached 3.x together (verified by compare)."
  },
  {
@@ -749,16 +619,6 @@
     "pytest"
    ]
   },
-  "checklist": [
-   "Hooks no longer accept the legacy py.path.local arguments (HOOK_LEGACY_PATH_ARG removed; only pathlib.Path args)",
-   "Applying a mark to a fixture function is a hard error instead of a PytestRemovedIn9Warning (MARKED_FIXTURE)",
-   "Requesting an async fixture from a sync test without an async plugin is a hard error",
-   "Node constructors no longer accept the deprecated fspath argument (NODE_CTOR_FSPATH_ARG and the legacy-path compat removed)",
-   "pytest.importorskip no longer has the deprecated ImportError behaviour (default exc_type semantics finalized)",
-   "PytestRemovedIn9Warning class removed from _pytest.warning_types, pytest namespace and the warnings filter setup",
-   "doc/en/deprecations.rst moves each item to the 'Removed Features' section",
-   "Tests updated: deprecation tests become error tests or are deleted"
-  ],
   "concerns": "Issue text is terse; an agent must infer the list from code/docs. Issue author also authored all PRs, but the first PR opened 5 days after the issue (rule 4 passes). First PR merged 2025-11 (before the preferred window); the issue closed 2026-03-20 (inside it). base_sha is the first parent of #13956's merge commit (true merge, not squash)."
  },
  {
@@ -799,16 +659,6 @@
     "Scrapy"
    ]
   },
-  "checklist": [
-   "Closing the engine without a spider still closes the downloader",
-   "Scheduler is built before engine.spider is assigned, so a failing scheduler init doesn't crash close_spider_async",
-   "scrapy shell no longer starts the engine or calls ExecutionEngine private methods",
-   "ExecutionEngine is an explicit state machine (public engine.state / EngineState); invalid transitions warn or refuse",
-   "Closing the spider stops the engine; start/stop/close_spider interleavings no longer deadlock or hang",
-   "A spider close requested during open is processed at the end of open, even if open failed; CloseSpider during open_spider_async handled inside it",
-   "Scheduled requests start only while the engine is running; download_async()/crawl() refused during engine close",
-   "Download handlers are closed even if the engine never started"
-  ],
   "concerns": "(1) Open-ended robustness refactor: the scope boundary is a judgement call; #8319/#8377 (follow-ups merged 8 and 13 days after close) are included on the strength of their 'follow-up' labels. (2) The issue author authored all PRs, but 15 months after filing (rule 4 passes). (3) The issue was created in 2025-06 (before the preferred window) but closed 2026-10. (4) #8179 doesn't reference the issue; it is included as the shell part from the comment (judgement call)."
  },
  {
@@ -849,17 +699,6 @@
    ],
    "pypi": []
   },
-  "checklist": [
-   "Go: imports resolve only against the go.mod module path; third-party paths return null instead of suffix-matching in-repo dirs",
-   "PHP: imports gated by the Composer PSR-4 autoload map; vendor namespaces outside it do not resolve to in-repo files",
-   "Kotlin: imports resolve from declared package headers, not path suffixes",
-   "Ruby: gem requires guarded by dependency metadata (Gemfile/gemspec) so gem names don't hit same-named in-repo files",
-   "Swift: imports resolve from Package.swift targets; system modules don't hit same-named Sources/ dirs",
-   "COBOL: COPY of an external copybook prefers configured copybook dirs and doesn't hit vendor decoys",
-   "C/C++: angle-bracket system #include never resolves to in-repo headers (isSystem flag through parsed import)",
-   "Dart: package: imports resolve by pubspec identity",
-   "Each fixed language removed from KNOWN_GAPS in test/unit/scope-resolution/external-import-conformance.test.ts, which then passes for all of them"
-  ],
   "concerns": "(1) #3105 (Swift) also closes #2931 (SPM target segment-boundary grouping), a small bundled fix filed by the same author 3 days before (estimated <5% of the diff). (2) Eight different contributors; per-language design choices (which manifest to read) vary. (3) About 12k lines in total, a heavy case for the band. (4) The Java fix #2955 merged before base_sha, so Java is already done at base (consistent with the issue)."
  },
  {
@@ -898,15 +737,6 @@
    "npm": [],
    "pypi": []
   },
-  "checklist": [
-   "Composed ListItem primitives (ListItem.Pressable, Row, Title, Subtitle, Avatar, TextColumn, RBRIndicator, RightCaret) sharing hover/focus/selection through row context",
-   "SearchQueryListItem migrated to the composed core",
-   "SelectableListItem adapter and BaseSelectListItem; TravelDomainListItem and CardListItem migrated",
-   "CompactAvatar and multi-select rows migrated",
-   "UserListItem family decomposed with avatar resolvers",
-   "Search-result rows use a shared useListItemHighlight hook instead of copied highlight style wiring",
-   "Boolean config props removed (sweep and flag deletion, isRecommended, dead list-item props), with the 155 call sites unchanged"
-  ],
   "concerns": "(1) A refactor: grading is about structure, not behaviour; the exact primitive set is a design choice. (2) Expensify/App (about 5k stars) is a very large app, and its tests need a heavy RN/Jest setup (unverified on Linux). (3) The issue was filed by a bot from a private Slack thread, but the body is self-contained. (4) The cleanup sub-issue #102257 was added mid-way (2026-09-25)."
  },
  {
@@ -963,18 +793,6 @@
    "npm": [],
    "pypi": []
   },
-  "checklist": [
-   "ShareTab no longer uses useOptionsList",
-   "UserSelectPopup no longer uses useOptionsList (reference adds a usePersonalDetailOptions hook)",
-   "IOURequestEditReportCommon no longer uses useOptionsList",
-   "RoomInvitePage, SearchRouter, SearchAutocompleteList migrated off useOptionsList",
-   "SearchFiltersChatsSelector and SearchFiltersParticipantsSelector migrated (the latter via useSearchSelector)",
-   "MoneyRequestAccountantSelector migrated",
-   "useSearchSelector.base.ts no longer depends on useOptionsList (indirectly migrates ~10 screens incl. attendee selection)",
-   "TroubleshootPage no longer needs resetOptions from the provider",
-   "OptionListContextProvider removed from AuthScreens and deleted along with the useOptionsList hook",
-   "Option lists are computed only when a screen is mounted/enabled (no background recalculation)"
-  ],
   "concerns": "(1) PR #94784 (Attendee type) was merged then reverted by #95233 and re-landed as #95838; the set excludes the reverted pair and keeps the re-land, so check the grader is fine with that. (2) Four PRs merged in Feb 2026, before the preferred 2026-03-01 window start (allowed: they are inside the issue's open span). (3) Very large, busy repo: many concurrent refactors touch the same files, so base drift between PRs is high; replaying the 17 PRs in order onto base was not tried. (4) #95838's relevance (attendee type to match backend) is linked from sub-issue #82191 by its authors but not line-audited (unverified). (5) Expensify App builds on Linux for web/Jest, but it is a heavy repo."
  },
  {
@@ -1054,15 +872,6 @@
     "streamlit"
    ]
   },
-  "checklist": [
-   "A per-widget option makes a widget update in the browser without triggering a script rerun (shipped as on_change=\"ignore\")",
-   "The ignored value is buffered in widget state and delivered to Python on the next rerun triggered by another interaction (e.g. a button)",
-   "Frontend WidgetStateManager can write a value without scheduling a rerun (refactor #16511)",
-   "Supported on value widgets: slider, select_slider, text_input, text_area, number_input, selectbox, multiselect, radio, checkbox/toggle, date/time/datetime_input, color_picker, file_uploader, camera_input, audio_input, feedback, pills, segmented_control, pagination, data_editor",
-   "Unsupported mode strings are rejected with a clear StreamlitValueError per widget/callback parameter (#16889)",
-   "Interaction with st.form and query-param sync behaves correctly in ignore mode",
-   "Typing (overloads/type stubs) and docs updated for the new mode"
-  ],
   "concerns": [
    "Issue text is short and old (2022); exact API (on_change=\"ignore\") and which widgets count as \"relevant\" are not stated in it.",
    "Two PRs are spec-only markdown (#14787, #17258) and one is docs (#17451); #16511 is a 4.3k-line refactor (prep for this feature, no behaviour change).",
@@ -1158,17 +967,6 @@
     "home-assistant-frontend"
    ]
   },
-  "checklist": [
-   "Shared QueryParamsController and layout opt-in (sync-url) that writes search, sort/direction and group to the query string and reads them on load and navigation",
-   "URL writes replace the history entry; search writes debounced (~300ms); empty/default values omitted",
-   "URL params win over stored preferences; links show table params without storing them; params stay on their own page across reconnect/redirect",
-   "Public short group names per column (e.g. type/status/source) and shared column names (entity_domain vs domain)",
-   "Filters keep per-page keys, multi-value comma separated, order-insensitive comparison",
-   "Renames with 6-month back-compat: logs filter->search, voice_assistant->assistants",
-   "Opted-in pages: entities, helpers, devices, logs, automations/scripts/scenes (filters re-read on navigation), blueprints, labels, tags, users, dashboards/resources, backups, application credentials, hardware, voice-assistant expose, statistics",
-   "Integration panels: Bluetooth monitors, DHCP/SSDP/Zeroconf, ZHA groups, Z-Wave provisioned devices, infrared/RF devices; integrations dashboard search",
-   "Marketplace on the shared controller with grouping passed through My redirects"
-  ],
   "concerns": [
    "The issue body was edited during the work to add PR numbers and tick boxes; the agent should get the body text without PR links (edit history not checked: GraphQL was rate-limited) - unverified what the original body contained.",
    "Membership judgement calls: #55222 (multi-select category filter, ?category=a,b), #55218 (stale lookup race when links land quickly), #55225 (integrations dashboard search) and #55224 (filter written while dialog closes) reference the issue but are not checklist items; included as part of the feature.",
@@ -1329,17 +1127,6 @@
     "assistant-ui-sync-server-api"
    ]
   },
-  "checklist": [
-   "niceTicks terminates for huge magnitudes and stays inside its domain without float residue",
-   "Spec/registry lookups ignore prototype keys (constructor, __proto__) and render the inert placeholder",
-   "No crashes: DifferenceArea with shorter reference, ParallelCoordinates longer/shorter records, upperBound on huge arrays",
-   "Valid geometry: full-turn sector draws a ring (Pie/PolarArea/Sunburst), no NaN in Treemap/Bump/Scatter, Chord ribbons untwisted, Venn fits, Gauge/ProgressRing radius positive, Contour orientation",
-   "Signed/degenerate domains: negative values in Column/GroupedBar/Area/DotPlot/Waterfall, constant data centred, guides out of value domain, normalized StackedBar share axis, negative Heatmap values, formatCompact symmetry, WorldMap max 0",
-   "Zero/empty values: WinLoss zero neutral, SplitBar/Waffle/StripPlot edge cases",
-   "Interaction: correct data-i on Horizon/Streamgraph/Histogram, highlight on re-rendered marks, Zoom with consumer handlers, getSeriesColor through groups",
-   "Layout: dense labels inside frame, Histogram curve at bin centres, StackedArea label spreading, unique Heatmap keys, linear Icicle ordinals, DotMap cap, Choropleth custom tiles fit",
-   "API/data: Pictogram numeric unit, Quadrant labels, Network accent, DifferenceArea legend/crossing split, PolarArea area-proportional, Somaliland code, shadcn.css theme note"
-  ],
   "concerns": [
    "A batch of 40 small, independent bug fixes rather than one feature; PRs are 20-700 lines each.",
    "Issue author (okisdev) wrote 36 of 41 PRs, but the first PR (#9443, by svOne) opened 2 days after the issue; okisdev's first PR came 4 days after (rule 4 passes literally).",
