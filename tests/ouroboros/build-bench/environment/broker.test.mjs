@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer as httpServer, get } from "node:http";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -69,6 +69,12 @@ test("a box launches and reaches its own project's environments, and nothing els
     assert.deepEqual(readdirSync(sent.worktree).sort(), [".bench-proxy", ".git", ".gitignore", "Dockerfile", "compose.env.yaml", "new.txt"]);
     assert.match(readFileSync(join(sent.worktree, ".bench-proxy/1/Dockerfile"), "utf8"), /bench-filter/);
     assert.equal(readFileSync(join(box, "Dockerfile"), "utf8"), "FROM debian\n", "the box's own file is untouched");
+    // A second launch leaves the files that didn't change in place: envd may still be reading them for the first.
+    const layer = join(sent.worktree, ".bench-proxy/compose.yaml"), { ino, mtimeMs } = statSync(layer);
+    writeFileSync(join(box, "new.txt"), "newer\n");
+    assert.equal((await ask("env.up", { worktree: box })).ok, true);
+    assert.equal(readFileSync(join(sent.worktree, "new.txt"), "utf8"), "newer\n");
+    assert.deepEqual([statSync(layer).ino, statSync(layer).mtimeMs], [ino, mtimeMs]);
     assert.ok(asked.filter(([m]) => m === "token").every(([, t]) => t === "limited"));
 
     for (const m of ["admin.tokenMint", "secret.set", "env.forward", "verifier.run"]) assert.equal((await ask(m, { name: "x" })).error.code, "forbidden", m);

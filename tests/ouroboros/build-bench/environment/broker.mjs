@@ -111,6 +111,15 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
       unpack.stdin.end(pack);
       if (await new Promise((r) => unpack.on("close", r))) throw new Refused("invalid", `the worktree did not arrive whole: ${err.slice(0, 300)}`);
     }
+    // The filter goes in a checkout nothing launches from. The launched copy then changes only in the files that differ:
+    // envd may still be reading it for an earlier launch.
+    const stage = join(dir, `${stamp}-0`);
+    if (!existsSync(stage)) await git(store, ["worktree", "add", "-q", "-f", "--detach", stage, c.base_sha]);
+    await git(stage, ["read-tree", "--reset", "-u", head.tree]);
+    await git(stage, ["clean", "-qffdx"]);
+    await run("python3", ["-I", join(HERE, "filter.py"), stage, cfg]).catch((e) => { throw new Refused("invalid", String(e.stderr || e.message).trim()); });
+    await git(stage, ["add", "-A", "-f"]);
+    const filtered = await git(stage, ["write-tree"]);
     let copy = copies.get(head.top);
     if (!copy) {
       const n = copies.size + 1;
@@ -119,11 +128,8 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
       await git(store, ["worktree", "add", "-q", "-f", "-B", n === 1 ? project : `${project}-${n}`, copy.path, c.base_sha]);
       copies.set(head.top, copy);
     }
-    // The commit before the filter: the copy's history only grows.
-    await git(copy.path, ["read-tree", "--reset", "-u", head.tree]);
-    await git(copy.path, ["clean", "-qfdx"]);
-    await run("python3", ["-I", join(HERE, "filter.py"), copy.path, cfg]).catch((e) => { throw new Refused("invalid", String(e.stderr || e.message).trim()); });
-    await git(copy.path, ["add", "-A", "-f"]);
+    await git(copy.path, ["read-tree", "--reset", "-u", filtered]);
+    // On top of the launch before it: envd sends each launch as the difference from the last.
     await git(copy.path, ["commit", "-q", "--allow-empty", "--no-verify", "-m", "launch"]);
     return copy.path;
   }
@@ -237,7 +243,7 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
     const e = api();
     for (const x of await live(e).catch(() => [])) await e.call("env.down", { env: x.id }).then(() => log(`${x.slug} taken down`), (err) => log(`${x.slug} not taken down: ${err.message}`));
     e.close(); control.close();
-    for (const copy of copies.values()) { rmSync(copy.path, { recursive: true, force: true }); }
+    for (const path of [join(dir, `${stamp}-0`), ...[...copies.values()].map((x) => x.path)]) rmSync(path, { recursive: true, force: true });
     await git(store, ["worktree", "prune"]).catch(() => {});
   };
 }
