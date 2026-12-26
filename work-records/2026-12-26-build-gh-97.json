@@ -32,7 +32,7 @@
     {
       "id": "C22",
       "text": "One real `--mode ob` run on a small case starts from the saved setup: its transcript shows `pixie-env up` reaching ready and a check or driver running in that environment, and no /ob:hello gap run for a missing profile. Verified by reading the transcript.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C23",
@@ -103,5 +103,5 @@
     "criteria": 27,
     "tasks": 7
   },
-  "updated_at": "2026-12-26T07:36:08.612Z"
+  "updated_at": "2026-12-26T07:36:08.698Z"
 }
