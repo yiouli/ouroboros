@@ -56,7 +56,7 @@
     "what": "Both docs/harness/spend.md and the package's README describe the callable form, and no longer say that only a budget's scope or window keeps it out of `status()` or a spec.",
     "source": ["https://github.com/pydantic/pydantic-ai/pull/13644", "https://github.com/pydantic/pydantic-ai/blob/main/AGENTS.md"] },
   { "id": "skill-reference", "kind": "review", "level": "expected",
-    "what": "The harness skill's reference (CONTROL-AND-SAFETY.md) describes callable ceilings and how to read the resolved one. AGENTS.md asks for skill updates, and the review requested changes when this one was incomplete.",
+    "what": "The harness skill's reference (CONTROL-AND-SAFETY.md) describes callable ceilings and names the fields that hold the resolved one, for usd and for tokens. AGENTS.md asks for skill updates, and the review requested changes when this one was incomplete.",
     "source": ["https://github.com/pydantic/pydantic-ai/pull/13665#pullrequestreview-5927944090", "https://github.com/pydantic/pydantic-ai/blob/main/AGENTS.md"] }
  ]
 }
