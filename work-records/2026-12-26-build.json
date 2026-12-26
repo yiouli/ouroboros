@@ -4,7 +4,7 @@
   "sessions": [
     "cba96dad-6c19-4df3-9407-d29af95ebeba"
   ],
-  "stage": "delivering",
+  "stage": "delivered",
   "requirements": "Problem: build-bench grades an agent's change by a model reading its diff against a coarse checklist. No code runs, the grader decides afresh each time what the issue asked for, and thin changes score 100%, so plain and ob tie at 16 of 20 and the score may not mean what a maintainer would say.\nUser: the owner, who reads the bench to decide whether ob builds better than plain Claude Code and the other modes.\nGoal: for each of the 20 cases, study how humans reviewed, tested and proved the real change (review comments, tests, CI, proof, follow-up fixes and reverts), set that case's verification method from it, and make the bench's grading use it. Each method must pass the real change and fail the untouched base. A different but valid design must be able to pass. Then regrade the existing Opus 5.6 runs of all five modes and report how the scores change.\nFairness: what counts as asked is fixed per case, not by the grader. What only a maintainer could know is not counted. scrapy-6916's ob run was cut short and is shown as not fair to score.\nOut of scope: new agent runs, changing task texts, picking other cases. What I learn about over-defined tasks is reported for the owner to decide.\nConstraint: another build (ob profiles for each case) changes the same bench and shares the limit of 20 hosted environments, so I keep to few shared files and few environments.",
   "designs": [
     {
@@ -79,5 +79,5 @@
     "criteria": 12,
     "tasks": 5
   },
-  "updated_at": "2026-12-26T08:25:38.577Z"
+  "updated_at": "2026-12-26T08:25:52.467Z"
 }
