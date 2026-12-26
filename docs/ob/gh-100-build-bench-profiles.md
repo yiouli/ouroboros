@@ -1,0 +1,80 @@
+# build-bench: set up each case's ob profile before the run
+
+`/ob:build` is meant to verify its work in an environment of the project's own. In build-bench it never could: no case
+repository had been set up with `/ob:hello`, and a session had no way to launch an environment. This design adds a
+setup step that runs `/ob:hello` once for each case and saves the result, and gives a session a safe way to launch the
+environment that setup describes.
+
+## The three parts
+
+1. **The setup.** `setup-profiles.mjs --case <id>` starts a case the way a run does: a hosted environment holding the
+   repository at the base commit behind the filtering proxy. There it types `/ob:hello` and nothing else. The issue's
+   text never enters that environment.
+2. **The proof.** After `/ob:hello` ends, the same command makes a second, clean checkout at the base commit, applies
+   only the saved files, launches the environment with the profile's own command and runs each unit's driver. No model
+   takes part. A case is proven only when that passes.
+3. **The use.** `--mode ob` commits the saved files on top of the base commit before the session starts. The session's
+   own change is measured from that commit, so the setup never counts as its work.
+
+A saved setup is one patch and one JSON file for each case, in `tests/ouroboros/build-bench/profiles/<id>/`. It is a
+patch and not a folder of files so that Claude Code, working in this repository, never loads another project's skills.
+
+## How a session launches an environment
+
+```text
+ case's box (hosted environment)          this machine                         hosted service
+ pixie-env -> envd.sock  ── tunnel ──►  broker ── limited token ──► envd ──►  the project's environment
+ curl, Chrome -> :7480   ── tunnel ──►  broker ── this case only ──► gateway ─►  its web pages
+```
+
+The box runs the real `pixie-env` program. Its socket leads through a tunnel to a broker on this machine, which the
+bench starts for each running case. The broker:
+
+- calls envd with a token limited to one project, `bbprof-<case id>`, and to environments that token started;
+- copies the session's worktree here as a git pack of what differs from the base commit, and launches from that copy,
+  so a session can never name a folder of this machine;
+- adds the filter below to the copy before it launches;
+- forwards web requests only to this case's own environments;
+- keeps a case to two environments, and takes them down when the case ends.
+
+### Choices not taken
+
+- **The owner's sign-in in the box.** It has no smaller scope than the whole account, and the session runs with
+  permission prompts off.
+- **Docker inside the box.** The hosted service refuses privileged containers for every project. Going around that
+  over SSH would give the session control of the machine under it.
+
+## The filter in the launched environment
+
+A hosted environment has open internet, where the real fix is one request away. The broker's copy therefore gets:
+
+- **For running services:** a `bench-proxy` service running the same two proxy rules as the box. Every service built
+  from the repository gets the proxy variables and the proxy's certificate.
+- **For image builds:** each build step starts the same proxy inside itself and stops it at the end, because a build
+  machine cannot reach the box. The step's proxy variables point only at that proxy, so a step that misses it fails
+  instead of reaching the open network.
+
+The strength is the same as the box's today: programs that ignore the proxy variables are not stopped.
+
+## Answers to /ob:hello's questions
+
+Preset, the same for every case: every unit; Checks and Run; heavy work on Pixie; no shared tools beyond the
+repository; Skip for a credential or a sign-in; leave the setup's pull request open. Any other question takes its
+recommended option, or "your recommendation" when it has none.
+
+Deploy and Observe are left out because they need accounts no case has, and building needs neither.
+
+## Remote and pull requests
+
+A case has an `origin` with the project's real address. The proxy answers git requests for that address from a bare
+copy inside the box, which holds only the base commit. The bench's stand-in for `gh` keeps pull requests and merges
+them. All modes get this, so no way of building has an advantage from it.
+
+## Keeping the proxy alive
+
+The case's driver starts the proxy again whenever it dies, so `pkill -f mitmdump` costs a session a few seconds.
+
+## Environments used
+
+A case holds two at once: its box and its project's environment. The setup runs six cases at a time, 12 of the plan's
+20, and leaves the rest to other runs.
