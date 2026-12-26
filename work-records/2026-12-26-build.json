@@ -16,7 +16,7 @@
     {
       "id": "C7",
       "text": "Each of the 20 cases has a folder under tests/ouroboros/build-bench/verify/<case id>/ whose method.md says, with links to the PR comments, tests, CI runs, proof and follow-up fixes, how humans judged the real change, and how the case is verified because of it. Verified by a script that lists the 20 folders and checks each names every reference PR and that each counted item cites a source.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C8",
@@ -79,5 +79,5 @@
     "criteria": 12,
     "tasks": 5
   },
-  "updated_at": "2026-12-26T08:18:49.600Z"
+  "updated_at": "2026-12-26T08:25:36.431Z"
 }
