@@ -168,7 +168,8 @@ grading model may say that the check is at fault, for relying on something the t
 void and counts for nothing. Read those by hand, and fix the check.
 
 Checks and grader see the same change (`lib/change.mjs`): a mode's own planning files (`own_files` in `modes.json`) are left
-out, and branches that conflict are merged from the run's `repo.bundle`, with what the agent left checked out first.
+out, and when the agent's branches conflict, what it left checked out is judged (or, when that holds no work, the branches
+merged).
 
 To add a case, write its folder like the others', prove it with `verify.mjs --case <id>`, and run `check-methods.mjs`.
 `--on <environment id>` runs in an environment that is already up, one case at a time.

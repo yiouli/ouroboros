@@ -1,6 +1,6 @@
 // An agent's change as one patch when it left branches that conflict (changes.patch then holds each branch's diff in
 // turn). Merges them from the commits in its repo.bundle, so branches built on each other keep their shared history:
-// what it left checked out first, then the newest branch first, and on a conflict the earlier one's lines stay.
+// the newest branch first, and on a conflict the earlier one's lines stay.
 import { execFileSync } from "node:child_process";
 
 export function mergeTips(bundle, repoUrl, base, dir) {
@@ -11,9 +11,8 @@ export function mergeTips(bundle, repoUrl, base, dir) {
   git("config", "remote.origin.partialclonefilter", "blob:none");
   git("fetch", "-q", "--depth", "300", "--filter=blob:none", "origin", base);
   git("fetch", "-q", bundle, "refs/*:refs/agent/*");
-  const left = git("rev-parse", "refs/agent/bench/0").trim();
   const tips = git("for-each-ref", "--sort=-committerdate", "--format=%(objectname)", "refs/agent").trim().split("\n");
-  git("checkout", "-q", "--detach", left);
+  git("checkout", "-q", "--detach", tips[0]);
   for (const tip of new Set(tips)) git("merge", "-q", "-X", "ours", "--no-edit", tip);
   return git("diff", "--binary", base, "HEAD");
 }
