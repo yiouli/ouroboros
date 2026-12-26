@@ -17,7 +17,7 @@
     {
       "id": "C19",
       "text": "`node tests/ouroboros/build-bench/setup-profiles.mjs --case pytest-13893` runs /ob:hello in a Pixie environment and ends printing the case's status and its saved folder, whose setup.patch holds .ouroboros/profile.yaml, the skill templates, the rendered .claude/skills and compose.env.yaml. Verified by running it and listing the patch's files.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C20",
@@ -103,5 +103,5 @@
     "criteria": 27,
     "tasks": 7
   },
-  "updated_at": "2026-12-26T07:35:56.664Z"
+  "updated_at": "2026-12-26T07:36:08.612Z"
 }
