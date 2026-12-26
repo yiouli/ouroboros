@@ -40,6 +40,10 @@
    "Approve the plan. Build it.",
    "/review",
    "/qa"
+  ],
+  "own_files": [
+   "docs/designs/",
+   ".gstack/"
   ]
  },
  "superpowers": {

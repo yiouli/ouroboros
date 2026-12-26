@@ -3,8 +3,7 @@
 // verify.mjs packs this file, the case's folder and the changes, and hosted/run.mjs starts it from where they were
 // unpacked. For each change it resets the checkout to the base, applies the change, runs setup.sh, has a model write
 // the adapter when the case has an ADAPT.md, runs run.sh, and reads its `CHECK <item id> pass|fail <why>` lines.
-// The changes: `base` (nothing applied), `real` (the merge commit of the case's last PR) and any <name>.patch, or a
-// <name>.tips folder for an agent whose branches conflict.
+// The changes: `base` (nothing applied), `real` (the merge commit of the case's last PR) and any <name>.patch.
 // Writes out/<change>/checks.json, setup.log, run.log and adapter/.
 //   node verify-driver.mjs --case <id> [--adapter-model M]
 import { spawnSync } from "node:child_process";
@@ -45,18 +44,8 @@ const applyArgs = (name) => ["--index", "--whitespace=nowarn", ...(own_files[nam
 function apply(name) {
   git("reset", "-q", "--hard"); git("clean", "-fdq");
   git("checkout", "-qf", "--detach", name === "real" ? real_sha : c.base_sha);
-  const patch = join(CHANGES, `${name}.patch`), tips = join(CHANGES, `${name}.tips`);
-  if (existsSync(tips)) {
-    // Conflicting branches: the largest one first, and on a conflict its lines stay.
-    const shas = readdirSync(tips).sort((a, b) => statSync(join(tips, b)).size - statSync(join(tips, a)).size).map((f) => {
-      git("checkout", "-qf", "--detach", c.base_sha);
-      git("apply", ...applyArgs(name), join(tips, f));
-      git("commit", "-qnm", f);
-      return git("rev-parse", "HEAD").trim();
-    });
-    git("checkout", "-qf", "--detach", shas[0]);
-    for (const s of shas.slice(1)) git("merge", "-q", "-X", "ours", "--no-edit", s);
-  } else if (existsSync(patch) && statSync(patch).size) {
+  const patch = join(CHANGES, `${name}.patch`);
+  if (existsSync(patch) && statSync(patch).size) {
     git("apply", ...applyArgs(name), patch);
     git("commit", "-qnm", name);
   }

@@ -10,6 +10,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { mergeTips } from "./lib/merge-tips.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = join(HERE, "../../..");
 const opt = { case: [], controls: true, on: "", parallel: 8 }, runs = [];
@@ -35,8 +36,11 @@ function pack(c) {
     const patch = join(run, c.id, "changes.patch");
     if (!existsSync(patch)) continue;
     const name = basename(run);
-    if (readFileSync(patch).subarray(0, 6).toString() === "# tip ") cpSync(join(run, c.id, "tips"), join(changes, `${name}.tips`), { recursive: true });
-    else cpSync(patch, join(changes, `${name}.patch`));
+    if (readFileSync(patch).subarray(0, 6).toString() === "# tip ") {
+      const merged = join(run, c.id, "merged.patch");
+      if (!existsSync(merged)) writeFileSync(merged, mergeTips(join(run, c.id, "repo.bundle"), `https://github.com/${c.repo}.git`, c.base_sha, join(send, "merge", c.id, name)));
+      cpSync(merged, join(changes, `${name}.patch`));
+    } else cpSync(patch, join(changes, `${name}.patch`));
     own_files[name] = MODES[Object.keys(MODES).find((m) => name.startsWith(`${m}-`))]?.own_files ?? [];
     names.push(name);
   }
