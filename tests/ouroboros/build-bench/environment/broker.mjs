@@ -202,8 +202,9 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
   let child = null, connected;
   const first = new Promise((r) => (connected = r));
   async function keep() {
+    let said = false;
     while (!stopped) {
-      const inBox = `node /repo/tests/ouroboros/build-bench/environment/box.mjs ${state} ${c.base_sha}`;
+      const at = Date.now(), inBox = `node /repo/tests/ouroboros/build-bench/environment/box.mjs ${state} ${c.base_sha}`;
       child = spawn("pixie-env", ["ssh", box, "--", `exec docker exec -i "$(docker ps -q --filter label=com.docker.compose.service=ob)" ${inBox}`], { stdio: ["pipe", "pipe", "pipe"] });
       child.stderr.on("data", (d) => log(`tunnel: ${String(d).trim().slice(0, 300)}`));
       tunnel = mux(child.stdout, child.stdin, { odd: false, onOpen: (kind, s) => {
@@ -211,7 +212,8 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
       connected();
       const code = await new Promise((r) => { child.on("close", r); child.on("error", r); });
       tunnel.close(); tunnel = null;
-      if (!stopped) { log(`the tunnel ended (${code}), starting it again`); await sleep(2000); }
+      // Said once for each time it had worked, so a box that is gone doesn't fill the log.
+      if (!stopped) { const worked = Date.now() - at > 30_000; if (worked || !said) log(`the tunnel ended (${code}), starting it again`); said = !worked; await sleep(2000); }
     }
   }
   keep();

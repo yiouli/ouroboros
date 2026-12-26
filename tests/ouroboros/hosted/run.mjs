@@ -146,7 +146,8 @@ const width = opt.parallel || picked.length + attached.length;
 say(`${bench} on ${opt["env-per-case"] ? `an environment per case (${names[0]}1, ${names[0]}2, ...)` : ENVS.join(", ")}; ${picked.length} case(s)${attached.length ? ` and ${attached.length} attached` : ""}, ${width} at a time${pass.length ? `; drivers get ${pass.join(" ")}` : ""}`);
 
 const launch = (c) => {
-  inOb(c.env, `pgrep -f 'hosted/drive[r].mjs --case ${c.id}( |$)' >/dev/null || (setsid nohup node ${DRIVER} --case ${c.id} ${pass.join(" ")} > /work/${c.id}.log 2>&1 < /dev/null &)`);
+  // Tried again, it must not start a second driver. $D keeps this shell's own command line from matching.
+  inOb(c.env, `D=${dirname(DRIVER)}; pgrep -f 'hosted/drive[r].mjs --case ${c.id}( |$)' >/dev/null || (setsid nohup node $D/driver.mjs --case ${c.id} ${pass.join(" ")} > /work/${c.id}.log 2>&1 < /dev/null &)`);
   attend(c);
   say(`${c.id}: started in ${c.env}`);
 };

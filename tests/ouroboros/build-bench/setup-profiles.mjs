@@ -56,10 +56,11 @@ else {
   const picked = cases.map((c) => c.id).filter((id) => !ids.length || ids.includes(id));
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const groups = [["bbprofs", picked.filter((id) => !big.includes(id)), ["--cpus", "4", "--memory-gb", "16"]], ["bbprofb", picked.filter((id) => big.includes(id)), ["--cpus", "8", "--memory-gb", "32"]]].filter(([, l]) => l.length);
+  // The environments are named after this run: another run's of the same name would be cleaned out from under it.
   await Promise.all(groups.map(([name, list, size]) => new Promise((done) => {
     const out = join(homedir(), ".cache/ob-build-bench/runs", `${stamp}-${name}`);
     const width = Math.max(1, Math.round((parallel * list.length) / picked.length));
-    spawn(process.execPath, [join(HERE, "../hosted/run.mjs"), "build-bench", "--env-per-case", "--services", "ob", ...size, "--disk-gb", "100", "--envs", name, "--parallel", String(width),
+    spawn(process.execPath, [join(HERE, "../hosted/run.mjs"), "build-bench", "--env-per-case", "--services", "ob", ...size, "--disk-gb", "100", "--envs", `${name}-${stamp.slice(11).replaceAll("-", "")}-`, "--parallel", String(width),
       "--out", out, ...list.flatMap((id) => ["--case", id]), "--mode", "ob-setup", ...rest], { stdio: "inherit" }).on("close", () => { for (const id of list) save(out, id); done(); });
   })));
 }
