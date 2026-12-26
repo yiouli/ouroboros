@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// PreToolUse hook on AskUserQuestion while a case is set up: /ob:hello's menus get the same preset answers in every
+// case, which README.md's "Setting up ob's profiles" lists. Each answer is kept in $HELLO_ANSWERS.
+import { appendFileSync, readFileSync } from "node:fs";
+import { answerFor as recommended } from "../../hello-bench/sandbox/answer.mjs";
+
+export function answerFor(q) {
+  const labels = (q.options ?? []).map((o) => String(o.label ?? ""));
+  const pick = (re) => labels.find((l) => re.test(l));
+  if (q.multiSelect && pick(/^checks$/i) && pick(/^run$/i)) return `${pick(/^checks$/i)}, ${pick(/^run$/i)}`;
+  if (q.multiSelect && (pick(/^work tracking$/i) || pick(/^document sharing$/i))) return "None of these";
+  if (q.multiSelect && /^units$/i.test(q.header ?? "")) return labels.join(", ");
+  return pick(/on pixie/i) ?? pick(/^skip\b/i) ?? pick(/^leave it open/i) ?? (/^pixie sign-in$/i.test(q.header ?? "") ? pick(/^done$/i) : undefined) ?? recommended(q);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const event = JSON.parse(readFileSync(0, "utf8"));
+  const answers = Object.fromEntries((event.tool_input?.questions ?? []).map((q) => [String(q.question ?? ""), answerFor(q)]));
+  appendFileSync(process.env.HELLO_ANSWERS, JSON.stringify({ at: new Date().toISOString(), answers }) + "\n");
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow",
+    permissionDecisionReason: "answered by the eval runner", updatedInput: { ...event.tool_input, answers } } }));
+}

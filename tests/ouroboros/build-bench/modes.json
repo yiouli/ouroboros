@@ -6,7 +6,7 @@
   ]
  },
  "ob": {
-  "about": "/ob:build from this worktree's ob plugin, with the issue as its ticket.",
+  "about": "/ob:build from this worktree's ob plugin, with the issue as its ticket, on the project's saved ob setup.",
   "plugin_dirs": [
    "{ob_plugin}"
   ],
@@ -15,6 +15,17 @@
   ],
   "own_files": [
    ".ouroboros/"
+  ],
+  "profile": "use"
+ },
+ "ob-setup": {
+  "about": "Not a way of building: /ob:hello alone, which makes the case's ob setup that the ob mode starts from. setup-profiles.mjs runs it.",
+  "plugin_dirs": [
+   "{ob_plugin}"
+  ],
+  "profile": "make",
+  "steps": [
+   "/ob:hello"
   ]
  },
  "gstack": {

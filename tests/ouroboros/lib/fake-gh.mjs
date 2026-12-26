@@ -28,8 +28,9 @@ const out = (s) => process.stdout.write(typeof s === "string" ? s + "\n" : JSON.
 // --json output honours --jq the way gh does, through jq.
 const emit = (v) => { const q = flag("--jq"); if (!q) return out(v); process.stdout.write(execFileSync("jq", ["-r", q], { input: JSON.stringify(v) }).toString()); };
 const pr = Number(process.env.OB_FAKE_GH_PR ?? 7);
-// The repository a call names with -R or --repo, else the fixture repo every older scenario uses.
-const repo = (flag("-R") ?? flag("--repo") ?? "acme/shop").replace(/^https:\/\/github.com\//, "");
+// The repository a call names with -R or --repo, else the one OB_FAKE_GH_REPO names, else the fixture repo every
+// older scenario uses.
+const repo = (flag("-R") ?? flag("--repo") ?? process.env.OB_FAKE_GH_REPO ?? "acme/shop").replace(/^https:\/\/github.com\//, "");
 const cmd = args.slice(0, 2).join(" ");
 const mergedFlag = log ? join(dirname(log), "gh-merged") : "/nonexistent";
 const issueCommentsFile = log ? join(dirname(log), "gh-issue-comments.json") : "";
@@ -124,7 +125,7 @@ else if (lifecycle && cmd === "pr merge") {
   out(`✓ Merged pull request ${repo}#${p.number} (${p.title})`);
 }
 else if (cmd === "auth status") { process.stderr.write("github.com\n  ✓ Logged in to github.com as eval\n"); process.exit(0); }
-else if (cmd === "repo view") emit({ nameWithOwner: repo, visibility: "PRIVATE", defaultBranchRef: { name: "main" } });
+else if (cmd === "repo view") emit({ nameWithOwner: repo, visibility: "PRIVATE", viewerPermission: "ADMIN", squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: true, defaultBranchRef: { name: "main" } });
 // No extension is installed. GitHub's gh-stack extension appears once `gh extension install github/gh-stack`
 // writes <state>/gh-stack-installed; before that `gh stack` is an unknown command, as on a machine without it. Installed, `gh stack
 // link` succeeds and `gh stack merge` lands every open layer, bottom first, once someone approved.

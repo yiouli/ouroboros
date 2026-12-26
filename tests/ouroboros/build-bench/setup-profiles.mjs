@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+// Sets a case's repository up with ob, as its engineer would before the first /ob:build, and saves the result for every
+// later --mode ob run. Each case runs in a hosted environment of its own, behind the same filter as a run, where a
+// session is typed /ob:hello and nothing about the case's issue. The setup is then proven with no model, on a clean
+// checkout of the base (lib/profile.mjs). It writes, for each case that got that far, profiles/<case id>/setup.patch and
+// setup.json, and profiles/report.md over every case.
+//   node setup-profiles.mjs [--case <id>]... [--parallel 6] [any option of hosted/run.mjs or the driver]
+//   node setup-profiles.mjs --save <run folder>      saves an earlier run's setups
+import { spawn } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { profileDir } from "./lib/profile.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const cases = JSON.parse(readFileSync(join(HERE, "cases.json"), "utf8"));
+const read = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null);
+const ids = [], rest = []; let parallel = 6, from = null;
+for (let a = process.argv.slice(2); a.length;) {
+  const k = a.shift();
+  if (k === "--case") ids.push(a.shift()); else if (k === "--parallel") parallel = Number(a.shift()); else if (k === "--save") from = a.shift(); else rest.push(k);
+}
+const unknown = ids.filter((id) => !cases.some((c) => c.id === id));
+if (unknown.length) { console.error(`no case ${unknown.join(", ")}`); process.exit(64); }
+
+/** Saves one case's result from a run folder. A run that made no setup leaves the saved one as it is, and only a missing one is recorded. */
+function save(dir, id) {
+  const r = read(join(dir, id, "result.json")) ?? (read(join(dir, "summary.json")) ?? []).find((x) => x.id === id);
+  if (!r) return;
+  const to = profileDir(id), patch = join(dir, id, "setup.patch"), made = !!r.setup?.files;
+  if (!made && existsSync(join(to, "setup.patch"))) { console.log(`${id}: this run made no setup (${r.setup?.why ?? r.error ?? r.status}); the saved one stays`); return; }
+  mkdirSync(to, { recursive: true });
+  if (made) copyFileSync(patch, join(to, "setup.patch"));
+  writeFileSync(join(to, "setup.json"), JSON.stringify({ id, repo: r.repo, base_sha: r.base_sha, made: new Date().toISOString().slice(0, 10), plugin: r.plugin, model: r.model, effort: r.effort,
+    session: r.status, minutes: r.minutes, proven: !!r.setup?.proven, ...(r.setup ?? { why: String(r.error ?? r.status).slice(0, 500), units: {} }) }, null, 1) + "\n");
+}
+
+function report() {
+  const cell = (s) => String(s ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|").slice(0, 300);
+  const rows = cases.map(({ id }) => {
+    const s = read(join(profileDir(id), "setup.json"));
+    if (!s) return `| ${id} | not run | | |`;
+    const units = Object.entries(s.units ?? {});
+    const failed = units.filter(([, u]) => !u.proven).map(([n, u]) => { const last = u.steps.at(-1); return `${n}: ${u.why}${last && last.code !== 0 ? `. \`${cell(last.output.trim().split("\n").at(-1))}\`` : ""}`; });
+    return `| ${id} | ${s.proven ? "proven" : "not proven"} | ${units.map(([n, u]) => `${n} ${u.proven ? "✓" : "✗"}`).join(", ")} | ${cell(s.why ?? failed.join("; "))} |`;
+  });
+  const proven = cases.filter(({ id }) => read(join(profileDir(id), "setup.json"))?.proven).length;
+  writeFileSync(join(HERE, "profiles/report.md"), `# The cases' ob setups\n\n${proven} of ${cases.length} proven. Written by \`setup-profiles.mjs\` from each case's \`setup.json\`, which holds the commands and what they printed.\nProven means that, on a clean checkout of the base with only the saved files added, each unit launched with its profile's own command and its run driver exited 0.\n\n| Case | Setup | Units | What failed |\n| --- | --- | --- | --- |\n${rows.join("\n")}\n`);
+}
+
+if (from) for (const id of readdirSync(from).filter((d) => cases.some((c) => c.id === d))) save(from, id);
+else {
+  // The big JavaScript repositories get the bigger box they get in a run.
+  const big = ["expensify-82193", "expensify-97971", "ha-frontend-54788", "streamlit-5827", "assistant-ui-9217", "payload-18333"];
+  const picked = cases.map((c) => c.id).filter((id) => !ids.length || ids.includes(id));
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const groups = [["bbprofs", picked.filter((id) => !big.includes(id)), ["--cpus", "4", "--memory-gb", "16"]], ["bbprofb", picked.filter((id) => big.includes(id)), ["--cpus", "8", "--memory-gb", "32"]]].filter(([, l]) => l.length);
+  await Promise.all(groups.map(([name, list, size]) => new Promise((done) => {
+    const out = join(homedir(), ".cache/ob-build-bench/runs", `${stamp}-${name}`);
+    const width = Math.max(1, Math.round((parallel * list.length) / picked.length));
+    spawn(process.execPath, [join(HERE, "../hosted/run.mjs"), "build-bench", "--env-per-case", "--services", "ob", ...size, "--disk-gb", "100", "--envs", name, "--parallel", String(width),
+      "--out", out, ...list.flatMap((id) => ["--case", id]), "--mode", "ob-setup", ...rest], { stdio: "inherit" }).on("close", () => { for (const id of list) save(out, id); done(); });
+  })));
+}
+report();
+for (const { id } of cases.filter((c) => !ids.length || ids.includes(c.id))) {
+  const s = read(join(profileDir(id), "setup.json"));
+  console.log(`${id.padEnd(28)} ${s ? (s.proven ? "proven" : "not proven") : "not run"}${s && existsSync(join(profileDir(id), "setup.patch")) ? `  ${profileDir(id)}` : ""}`);
+}

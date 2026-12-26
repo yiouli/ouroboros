@@ -2,21 +2,26 @@
 // One build-bench case, run inside the hosted environment's `ob` service (compose.env.yaml), where /repo is this
 // worktree and Claude Code signs in with the CLAUDE_CODE_OAUTH_TOKEN secret. hosted/run.mjs starts it detached, one
 // per case, after hosted/setup.sh, and polls /work/<id>/status.json. It:
-//   1. checks the repo out at the case's base in /work/<id>/repo (no remote, no reflog), as the local runner does;
+//   1. checks the repo out at the case's base in /work/<id>/repo (no reflog, no later history), with an origin of the
+//      case's own (lib/origin.mjs) and a stand-in gh, so a session can push and open a pull request;
 //   2. starts this case's own mitmproxy on its own port (18000 plus the case's place in cases.json) with
-//      sandbox/proxy's addons (the case's repo refused, its own packages held at the base), and points the session at
-//      it through the proxy variables;
+//      sandbox/proxy's addons (the case's repo refused, its own packages held at the base), points the session at
+//      it through the proxy variables, and starts it again whenever it dies: a session may kill it while it cleans up;
 //   3. installs the mode's toolkit, if it has one (modes.json), through that proxy into the case's own HOME;
 //   4. runs headless Claude Code on the mode's steps, the first holding the issue text, its own HOME, every question
 //      answered "your recommendation"; when it stops, the Sonnet judge says done (next step, or the end), blocked or
 //      asking (reply and go on);
+// A mode's "profile" says what the case's ob setup (lib/profile.mjs) is to it. "use": the saved setup is committed on
+// the base before the session starts, and the change is measured from there. "make": the session is /ob:hello, its
+// change is the setup, and a clean checkout then proves it. Either way the session can launch the project's own
+// environments, through the broker the runner starts on its machine (hosted/beside.mjs).
 //   5. packs the change (every branch and worktree, lib/capture.mjs), last message, stream, transcripts and proxy logs into /work/<id>/out.tgz.
 // Unlike the local Docker box, nothing but the proxy variables keeps the session off the open network.
 // The session's limits are the case's PR-count band's (lib/limits.mjs), unless --max-replies or --timeout-min says otherwise.
 //   node driver.mjs --case <id> [--mode plain|ob|gstack|...] [--model M] [--effort E] [--judge-model M] [--max-replies N] [--timeout-min N] ...
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { connect } from "node:net";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,8 +29,10 @@ import { runSession } from "../lib/session.mjs";
 import { makeJudge } from "../lib/judge.mjs";
 import { baseTime, packagesAt } from "../lib/packages.mjs";
 import { captureChanges } from "../lib/capture.mjs";
+import { serveOrigin, standInGh } from "../lib/origin.mjs";
+import { applyPatch, applyProfile, prove } from "../lib/profile.mjs";
 import { limitsFor } from "../lib/limits.mjs";
-import { hostedCase } from "../../hosted/case.mjs";
+import { copyState, hostedCase } from "../../hosted/case.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BENCH = join(HERE, "..");
@@ -42,6 +49,9 @@ const isOb = (mode.plugin_dirs ?? []).includes("{ob_plugin}");
 const cases = JSON.parse(readFileSync(join(BENCH, "cases.json"), "utf8"));
 const c = cases.find((x) => x.id === opt.case);
 if (!c) { console.error(`no case ${opt.case}`); process.exit(64); }
+// Pixie's hosted service, whose address /ob:hello compares with the one this box is set up with.
+const PIXIE = "https://envd-staging.gopixie.ai";
+const LOCAL = "localhost,127.0.0.1,::1,.localhost";
 const port = 18000 + cases.indexOf(c);
 const lim = limitsFor(c, opt);
 
@@ -50,41 +60,78 @@ const repo = join(work, "repo"), home = join(work, "home");
 const git = (...a) => execFileSync("git", a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 512 << 20 });
 
 status({ phase: "checkout" });
-const issue = readFileSync(join(BENCH, "tasks", `${c.id}.md`), "utf8");
-writeFileSync(join(work, "issue.md"), issue);
+const making = mode.profile === "make";
+// What this environment holds for Ouroboros's own work is not the session's to see.
+for (const k of Object.keys(process.env)) if (/^(GH_|OB_)/.test(k)) delete process.env[k];
+// Setting a project up never sees the issue.
+const issue = making ? "" : readFileSync(join(BENCH, "tasks", `${c.id}.md`), "utf8");
+if (!making) writeFileSync(join(work, "issue.md"), issue);
 const vars = { issue, issue_file: join(work, "issue.md"), home, work, ob_plugin: PLUGIN };
 const fill = (t) => t.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 if (mode.toolkit?.repo) vars.toolkit = fill(mode.toolkit.into ?? "{work}/toolkit");
 const [task, ...next] = mode.steps.map(fill);
 writeFileSync(join(out, "task.md"), [task, ...next].join("\n\n---\n\n"));
 
-let proxy = null, result, peak = null;
+/** What /ob:hello wrote, as setup.patch, and whether it holds on a clean checkout of the base with nothing else on it. */
+async function proveSetup(env) {
+  // Its pull request's branch, which the session leaves checked out; the working files when it committed none.
+  const committed = git("-C", repo, "diff", "--binary", c.base_sha, "HEAD");
+  const patch = join(out, "setup.patch");
+  writeFileSync(patch, committed || readFileSync(join(out, "changes.patch"), "utf8"));
+  if (!/^\+\+\+ b\/\.ouroboros\/profile\.yaml$/m.test(readFileSync(patch, "utf8"))) return { proven: false, why: "/ob:hello wrote no profile", units: {} };
+  const full = { ...process.env, ...env };
+  // The session's own environments go first: a case may have two at once.
+  for (const line of spawnSync("pixie-env", ["ls"], { env: full, encoding: "utf8" }).stdout.split("\n")) if (/^[a-z]\S*-[0-9a-f]{4}\s/.test(line)) spawnSync("pixie-env", ["down", line.split(/\s/)[0], "--wait", "300"], { env: full });
+  const clean = join(work, "proof/repo");
+  mkdirSync(join(work, "proof"), { recursive: true });
+  git("clone", "-q", "--no-tags", "--single-branch", "-b", "main", join(work, "origin.git"), clean);
+  git("-C", clean, "checkout", "-q", "-B", "main", c.base_sha);
+  git("-C", clean, "remote", "set-url", "origin", `https://github.com/${c.repo}.git`);
+  git("-C", clean, "config", "user.name", "Eval Agent");
+  git("-C", clean, "config", "user.email", "eval-agent@example.invalid");
+  let files;
+  try { files = applyPatch(patch, clean); } catch (e) { return { proven: false, why: `the saved files do not apply to the base: ${String(e.stderr || e.message).slice(0, 300)}`, units: {} }; }
+  return { ...(await prove({ checkout: clean, env: full, log })), files };
+}
+
+let proxy = null, over = false, result, peak = null;
 try {
-  git("init", "-q", "-b", "eval-base", repo);
+  git("init", "-q", "-b", "main", repo);
   // GitHub sometimes answers a fetch with a 5xx: tried up to three times, a minute apart.
   for (let i = 1; ; i++) {
     try { git("-C", repo, "fetch", "-q", `--depth=${opt.depth}`, `https://github.com/${c.repo}.git`, c.base_sha); break; }
     catch (e) { if (i >= 3 || !/error: 5\d\d/.test(String(e.stderr))) throw e; log(`fetch failed, trying again: ${String(e.stderr).trim().slice(0, 200)}`); spawnSync("sleep", ["60"]); }
   }
-  git("-C", repo, "checkout", "-q", "-B", "eval-base", c.base_sha);
+  git("-C", repo, "checkout", "-q", "-B", "main", c.base_sha);
   git("-C", repo, "reflog", "expire", "--expire=now", "--all");
   if (git("-C", repo, "rev-parse", "HEAD").trim() !== c.base_sha) throw new Error("checkout is not at the base");
   git("-C", repo, "config", "user.name", "Eval Agent");
   git("-C", repo, "config", "user.email", "eval-agent@example.invalid");
   log(`checkout ${c.repo} at ${c.base_sha.slice(0, 10)}`);
+  const setupFiles = mode.profile === "use" ? applyProfile(c.id, repo) : [];
+  // Where the session starts: the base, with the case's ob setup on it in a mode that uses one.
+  const start = git("-C", repo, "rev-parse", "HEAD").trim();
+  const origin = join(work, "origin.git");
+  const originPort = await serveOrigin({ checkout: repo, bare: origin, repo: c.repo });
+  standInGh({ bin: join(work, "bin"), state: join(out, "gh"), repo: c.repo });
 
-  const packages = await packagesAt(c, baseTime(repo));
+  const packages = await packagesAt(c, baseTime(repo, c.base_sha));
   const pkgNote = [...Object.entries(packages.npm).map(([n, r]) => `npm ${n} <= ${r.latest}`), ...Object.entries(packages.pypi).map(([n, r]) => `pypi ${n} <= ${r.latest}`)];
   log(`own packages held at the base (${packages.cutoff}): ${pkgNote.length ? pkgNote.slice(0, 6).join(", ") + (pkgNote.length > 6 ? `, and ${pkgNote.length - 6} more` : "") : "none published"}`);
   writeFileSync(join(work, "proxy-config/packages.json"), JSON.stringify(packages));
 
   // This case's proxy: the same addons as the local box's, configured by environment.
-  proxy = spawn("/opt/mitm/mitmdump", ["-q", "--set", "confdir=/work/mitm", "-s", join(BENCH, "sandbox/proxy/repo_block.py"),
+  let perr = "";
+  const startProxy = () => {
+    proxy = spawn("/opt/mitm/mitmdump", ["-q", "--set", "confdir=/work/mitm", "-s", join(BENCH, "sandbox/proxy/repo_block.py"),
     "-s", join(BENCH, "sandbox/proxy/pkg_block.py"), "--listen-host", "127.0.0.1", "--listen-port", String(port),
     "--set", "block_global=false", "--set", "connection_strategy=lazy", "--set", "stream_large_bodies=2m"],
-  { env: { ...process.env, BLOCK_REPOS: c.repo, PKG_CONFIG: join(work, "proxy-config/packages.json"), PROXY_LOGS: join(out, "proxy") },
-    stdio: ["ignore", "ignore", "pipe"] });
-  let perr = ""; proxy.stderr.on("data", (d) => (perr += d));
+  { env: { ...process.env, BLOCK_REPOS: c.repo, PKG_CONFIG: join(work, "proxy-config/packages.json"), PROXY_LOGS: join(out, "proxy"), ORIGIN_PORT: String(originPort) },
+      stdio: ["ignore", "ignore", "pipe"] });
+    proxy.stderr.on("data", (d) => (perr += d));
+    proxy.on("exit", (code, signal) => { if (!over) { log(`the proxy stopped (${signal ?? code}), starting it again`); setTimeout(() => { if (!over) startProxy(); }, 500); } });
+  };
+  startProxy();
   const listening = () => new Promise((res) => { const s = connect(port, "127.0.0.1"); s.on("connect", () => { s.end(); res(true); }); s.on("error", () => res(false)); });
   let up = false;
   for (let i = 0; i < 120 && !(up = await listening()); i++) await new Promise((r) => setTimeout(r, 500));
@@ -92,19 +139,36 @@ try {
 
   const settings = join(work, "settings.json");
   writeFileSync(settings, JSON.stringify({ disableClaudeAiConnectors: true,
-    hooks: { PreToolUse: [{ matcher: "AskUserQuestion", hooks: [{ type: "command", command: `node ${join(BENCH, "sandbox/answer.mjs")}` }] }] } }));
+    hooks: { PreToolUse: [{ matcher: "AskUserQuestion", hooks: [{ type: "command", command: `node ${join(BENCH, making ? "sandbox/hello-answer.mjs" : "sandbox/answer.mjs")}` }] }] } }));
   const proxyUrl = `http://127.0.0.1:${port}`;
   const ca = "/etc/ssl/certs/ca-certificates.crt";
   const env = { HOME: home, IS_SANDBOX: "1", DISABLE_AUTOUPDATER: "1", NODE_USE_ENV_PROXY: "1",
     ...Object.fromEntries(["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY"].map((k) => [k, proxyUrl])),
-    NO_PROXY: "localhost,127.0.0.1,::1", no_proxy: "localhost,127.0.0.1,::1",
+    NO_PROXY: LOCAL, no_proxy: LOCAL,
     ...Object.fromEntries(["SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "PIP_CERT", "NODE_EXTRA_CA_CERTS"].map((k) => [k, ca])),
     UV_NATIVE_TLS: "1", ...(isOb ? { OB_STATE_HOME: join(work, "ob-state") } : {}),
     // A Playwright MCP browser, such as ob's test browser, goes through this case's proxy by name, not by guessing,
     // and reaches the case's own local apps directly, as NO_PROXY says.
-    PLAYWRIGHT_MCP_PROXY_SERVER: proxyUrl, PLAYWRIGHT_MCP_PROXY_BYPASS: "localhost,127.0.0.1,::1",
+    PLAYWRIGHT_MCP_PROXY_SERVER: proxyUrl, PLAYWRIGHT_MCP_PROXY_BYPASS: "localhost,127.0.0.1,::1,*.localhost",
+    ...(making ? { HELLO_ANSWERS: join(out, "answers.jsonl") } : {}),
     ...Object.fromEntries(Object.entries(mode.env ?? {}).map(([k, v]) => [k, fill(v)])),
-    ...(mode.path ? { PATH: [...mode.path.map(fill), process.env.PATH].join(":") } : {}) };
+    PATH: [join(work, "bin"), ...(mode.path ?? []).map(fill), ...(mode.profile ? [join(home, ".local/bin")] : []), process.env.PATH].join(":") };
+  if (mode.profile) {
+    // The box looks as a machine does once its engineer has signed in to Pixie: pixie-env and envd installed, envd's
+    // service in place, the service's address known. The runner's broker answers on envd's socket.
+    const state = join(home, ".pixie-env"), bin = join(home, ".local/bin");
+    env.OB_PIXIE_ENV_ADDRESS = PIXIE;
+    for (const d of [state, bin, join(home, ".config/systemd/user")]) mkdirSync(d, { recursive: true });
+    writeFileSync(join(state, "config.yaml"), `hosted:\n  control:\n    url: ${PIXIE}\n`);
+    writeFileSync(join(state, "cli.token"), "the-bench-broker-needs-none\n");
+    for (const p of ["pixie-env", "envd"]) symlinkSync(join(PLUGIN, "bin", p), join(bin, p));
+    writeFileSync(join(home, ".config/systemd/user/pixie-envd.service"), `[Service]\nExecStart=${join(PLUGIN, "bin/envd")}\n`);
+    status({ phase: "broker" });
+    for (let i = 0; spawnSync("pixie-env", ["ls"], { env: { ...process.env, ...env }, stdio: "ignore" }).status !== 0; i++) {
+      if (i >= 60) throw new Error("the runner's broker did not answer in 5 minutes");
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
   const lanes = isOb ? (await import(join(PLUGIN, "bin/ob-engine"))).lanesRunning : null;
 
   // A browser in the case trusts the proxy's CA: Chrome reads its own certificate store in HOME, not the system's.
@@ -157,27 +221,37 @@ try {
     agent: `build-bench-${c.id}`, spawnHere: repo, task, next, model: opt.model, effort: opt.effort, authEnv: {},
     streamPath: join(out, "stream.jsonl"), settingsPath: settings, env, strays: mine,
     claudeArgs: (mode.plugin_dirs ?? []).flatMap((d) => ["--plugin-dir", fill(d)]),
-    ...(isOb ? { holding: () => lanes(join(work, "ob-state")) } : {}), decide: (last) => judge(task, last),
+    ...(isOb ? { holding: () => lanes(join(work, "ob-state")) } : {}),
+    // /ob:hello's close names the profile; anything before it is a question the preset answers did not reach.
+    decide: making ? async (last) => (/\.ouroboros\/profile\.yaml/.test(last ?? "") ? { verdict: "done", reason: "the last message is /ob:hello's close" } : { verdict: "asking", reason: "stopped before the close" })
+      : (last) => judge(task, last),
     limits: { maxReplies: lim.maxReplies, timeoutMin: lim.timeoutMin, strayGraceMin: opt["stray-grace-min"], quietSec: opt["quiet-sec"] }, log,
   });
   clearInterval(sampler); sample();
 
-  const changes = captureChanges(repo, c.base_sha, out);
+  const changes = captureChanges(repo, start, out, { origin, leaveOut: setupFiles });
+  let setup = null;
+  if (making) {
+    status({ phase: "proof" });
+    setup = await proveSetup(env);
+    log(`setup ${setup.proven ? "proven" : `not proven: ${setup.why ?? Object.entries(setup.units).filter(([, u]) => !u.proven).map(([n, u]) => `${n}: ${u.why}`).join("; ")}`}`);
+  }
   writeFileSync(join(out, "last-message.md"), s.lastMessage || "(no text)\n");
-  if (isOb && existsSync(join(work, "ob-state"))) cpSync(join(work, "ob-state"), join(out, "ob-state"), { recursive: true });
+  if (isOb && existsSync(join(work, "ob-state"))) copyState(join(work, "ob-state"), join(out, "ob-state"));
   if (existsSync(join(repo, ".ouroboros"))) cpSync(join(repo, ".ouroboros"), join(out, "ouroboros"), { recursive: true });
   if (existsSync(join(home, ".claude/projects"))) cpSync(join(home, ".claude/projects"), join(out, "transcripts"), { recursive: true });
   const blockedF = join(out, "proxy/blocked.jsonl");
   const blocked = existsSync(blockedF) ? readFileSync(blockedF, "utf8").trim().split("\n").filter(Boolean).length : 0;
-  result = { id: c.id, repo: c.repo, issue: c.issue, base_sha: c.base_sha, model: opt.model, effort: opt.effort, where: "hosted envd", mode: opt.mode, ob: isOb,
+  result = { id: c.id, repo: c.repo, issue: c.issue, base_sha: c.base_sha, model: opt.model, effort: opt.effort, where: "hosted envd", plugin: git("-C", "/repo", "rev-parse", "HEAD").trim(), mode: opt.mode, ob: isOb,
     toolkit: mode.toolkit ?? null, ...s,
-    changes, blocked_requests: blocked, peak, own_packages: { cutoff: packages.cutoff, held_at: pkgNote },
+    changes, ...(setup ? { setup } : {}), blocked_requests: blocked, peak, own_packages: { cutoff: packages.cutoff, held_at: pkgNote },
     judge_cost_usd: s.verdicts.reduce((a, v) => a + (v.cost ?? 0), 0) };
   log(`${s.status} after ${s.minutes.toFixed(1)} min, ${s.replies} replies; change ${changes.lines} lines in ${changes.files} files; ${blocked} blocked request(s)`);
 } catch (e) {
   result = { id: c.id, repo: c.repo, status: "error", error: String(e.stack ?? e), peak };
   log(`error: ${e.stack ?? e}`);
 } finally {
+  over = true;
   proxy?.kill();
 }
 finish(result);

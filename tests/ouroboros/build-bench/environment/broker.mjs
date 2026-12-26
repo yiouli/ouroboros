@@ -1,7 +1,7 @@
 // Lets one case's session launch its project's environment. The box has no sign-in: its pixie-env and its web requests
 // reach this broker, on this machine, through a tunnel (box.mjs), and the broker does for it only what one project's
 // own environments need. For each running case it:
-//   - calls envd with a token limited to the case's project and to the environments that token started; the token never enters the box;
+//   - calls envd with a token limited to the case's own project, which holds nothing else; the token never enters the box;
 //   - launches from a copy it makes here of the box's worktree, with the filter put in (filter.py), so the box never
 //     names a folder of this machine and the environment never sees more of the network than the box does;
 //   - forwards web requests to the case's own environments and nowhere else;
@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { mux } from "./mux.mjs";
 import { filterCa } from "./ca.mjs";
+import { baseTime, packagesAt } from "../lib/packages.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MAX_ENVS = 2;
@@ -52,12 +53,12 @@ function envd(sock, token) {
 
 /**
  * Starts the broker of one case. c: the case (id, repo, base_sha). box: the hosted environment its box runs in.
- * state: envd's state folder in the box. packages: the case's own packages at the base (lib/packages.mjs).
+ * state: envd's state folder in the box.
  * Resolves with stop(), which takes the case's environments down.
  */
-export async function startBroker({ c, box, state, packages, log, cache = join(homedir(), ".cache/ob-build-bench"), envdHome = join(homedir(), ".pixie-env"), gateway = 7480 }) {
+export async function startBroker({ c, box, state, log, cache = join(homedir(), ".cache/ob-build-bench"), envdHome = join(homedir(), ".pixie-env"), gateway = 7480 }) {
   const project = `bbprof-${c.id}`;
-  const token = JSON.parse((await run("pixie-env", ["token", "mint", "--principal", project, "--project", project, "--envs", "own", "--verbs", "agent", "--ttl", "24"])).stdout).token;
+  const token = JSON.parse((await run("pixie-env", ["token", "mint", "--principal", project, "--project", project, "--envs", "all", "--verbs", "agent", "--ttl", "24"])).stdout).token;
   const api = () => envd(join(envdHome, "envd.sock"), token);
 
   // The case's files on this machine: one git store for the case, kept between runs because envd sends each launch as
@@ -69,10 +70,11 @@ export async function startBroker({ c, box, state, packages, log, cache = join(h
   if (!existsSync(store)) { execFileSync("git", ["init", "-q", "--bare", store], { env: gitEnv }); await git(store, ["config", "gc.auto", "0"]); }
   await git(store, ["cat-file", "-e", `${c.base_sha}^{commit}`]).catch(() => git(store, ["fetch", "-q", "--depth=1", `https://github.com/${c.repo}.git`, c.base_sha]));
   const cfg = join(dir, "filter.json");
-  writeFileSync(cfg, JSON.stringify({ project, repo: c.repo, packages, ca_dir: filterCa(cache) }));
+  writeFileSync(cfg, JSON.stringify({ project, repo: c.repo, packages: await packagesAt(c, baseTime(store, c.base_sha)), ca_dir: filterCa(cache) }));
 
   const copies = new Map(); // the box's worktree -> its copy here
   const toBox = (v) => { let t = JSON.stringify(v); for (const [there, here] of copies) t = t.replaceAll(here.path, there); return JSON.parse(t); };
+  const locks = new Map(); // pixie-env lock's turns, which only this case's own runs take: a turn not asked for again in a minute is over
   let tunnel = null, stopped = false, queue = Promise.resolve();
 
   /** Brings the copy of a box's worktree up to date, with the filter in it. */
@@ -153,6 +155,12 @@ export async function startBroker({ c, box, state, packages, log, cache = join(h
   async function answer(e, method, p, progress) {
     if (method === "env.up") return up(e, p, progress);
     if (method === "secret.list") return { project, names: [] };
+    if (method === "lock.ask") {
+      const held = locks.get(p.name), free = !held || held.holder === p.holder || Date.now() - held.at > 60_000;
+      if (free) locks.set(p.name, { holder: p.holder, machine: p.machine, since: held?.holder === p.holder ? held.since : Date.now(), at: Date.now() });
+      return { project, held: free, holder: free ? null : { machine: held.machine, since: held.since }, ahead: free ? 0 : 1 };
+    }
+    if (method === "lock.release") { if (locks.get(p.name)?.holder === p.holder) locks.delete(p.name); return { project }; }
     if (method === "env.status" && !p.env) {
       const copy = [...copies].find(([there]) => `${p.worktree}/`.startsWith(`${there}/`))?.[1];
       if (!copy) throw new Refused("not_found", "no env for this worktree; run env_up");

@@ -17,6 +17,8 @@
 // --cpus, --memory-gb and --disk-gb size the environments this run brings up, and only those: the runner brings them
 // up from a copy of this worktree (~/.cache/ob-<eval>/sized/<time>-<pid>) whose compose.env.yaml claims that size,
 // removed at the end.
+// An eval with a hosted/beside.mjs gets it run on this machine beside each case: beside(case, { env, pass, say }) starts
+// what the case needs here and resolves with the function that stops it.
 // --services ob starts only the services the eval uses, such as ob, and what they depend on.
 //
 //   node run.mjs <eval> [--case <id>]... [--envs a,b] [--services ob] [--parallel N] [--env-per-case] [--cpus N] [--memory-gb N]
@@ -77,6 +79,10 @@ function sizedRoot() {
   return dir;
 }
 const ENV_ROOT = sizedRoot();
+const BESIDE = join(ROOT, `tests/ouroboros/${bench}/hosted/beside.mjs`);
+const { beside } = existsSync(BESIDE) ? await import(BESIDE) : {};
+/** Starts what a case needs on this machine; a case whose driver waits for it in vain says so itself. */
+const attend = (c) => { c.beside = beside?.(c, { env: c.env, pass, say }).catch((e) => { say(`${c.id}: nothing runs beside it: ${String(e.stderr || e.message).slice(0, 300)}`); return null; }); };
 
 // The hosted service limits each member's request rate ("busy: too many requests"), which several runners at once
 // can reach: such a call waits and is tried again, up to about 10 minutes.
@@ -139,11 +145,13 @@ say(`${bench} on ${opt["env-per-case"] ? `an environment per case (${names[0]}1,
 
 const launch = (c) => {
   inOb(c.env, `setsid nohup node ${DRIVER} --case ${c.id} ${pass.join(" ")} > /work/${c.id}.log 2>&1 < /dev/null &`);
+  attend(c);
   say(`${c.id}: started in ${c.env}`);
 };
 /** Takes down a case's own environment; one left up is named, never fatal. */
 const downs = [];
 const takeDown = (c) => {
+  if (c?.beside) downs.push(c.beside.then((stop) => stop?.()).catch((e) => say(`${c.id}: ${e.message}`)));
   if (opt["env-per-case"] && c?.env) downs.push(peAsync("down", c.env).then(() => say(`${c.id}: ${c.env} taken down`), (e) => say(`${c.id}: ${c.env} not taken down: ${String(e.stderr || e.message).trim().slice(0, 200)}`)));
 };
 
@@ -165,6 +173,7 @@ function fetchOut(c) {
   return JSON.parse(readFileSync(join(dir, "result.json"), "utf8"));
 }
 
+attached.forEach(attend);
 const queue = [...picked], running = new Map(attached.map((c) => [c.id, c])), starting = new Set(), summary = [];
 let made = 0, holdUntil = 0, probing = false;
 // The service puts an environment to sleep after 15 idle minutes, and an exec stuck behind the service's rate limit
