@@ -66,3 +66,9 @@ A method counts as proven when the real change passes every check and the base f
   other work landed between them.
 - **The model that grades stays Opus 5.5**, as in the earlier grades, so a changed score comes from the method.
 - **A failed install or a run cut short is shown as such**, never as a failed item.
+- **Later fixes set the standard.** Where the merged change was itself fixed later, the checks follow the fix and the
+  "real change" a method is proven on is the repaired one, so an agent isn't marked down for avoiding the fault.
+- **One branch is judged when an agent's branches conflict:** what it left checked out, or else the largest. The agents
+  that did this described the branches as alternatives or as work put off, and merging them broke their code.
+- **A mode's own planning files are left out** (`own_files` in `modes.json`), so a project's lint doesn't fail a change
+  for the notes the mode writes. The checks and the grader read the same change (`lib/change.mjs`).
