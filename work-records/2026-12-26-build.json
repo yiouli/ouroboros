@@ -41,7 +41,7 @@
     {
       "id": "C12",
       "text": "The owner gets one report page with the old and new scores per mode and per case, the cases where the verdict changed and why, what is still not proven, and what the study shows about tasks being too well defined, with no task text changed. Verified by opening the page and by git showing no change under tasks/.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -79,5 +79,5 @@
     "criteria": 12,
     "tasks": 5
   },
-  "updated_at": "2026-12-26T08:25:37.002Z"
+  "updated_at": "2026-12-26T08:25:37.334Z"
 }
