@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { mergeTips } from "./lib/merge-tips.mjs";
+import { changeOf } from "./lib/change.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = join(HERE, "../../..");
 const opt = { case: [], controls: true, on: "", parallel: 8 }, runs = [];
@@ -20,7 +20,6 @@ for (let i = 0; i < argv.length; i++) {
   else if (argv[i] === "--on") opt.on = argv[++i]; else if (argv[i] === "--parallel") opt.parallel = +argv[++i]; else runs.push(resolve(argv[i]));
 }
 const cases = JSON.parse(readFileSync(join(HERE, "cases.json"), "utf8")).filter((c) => (opt.case.length ? opt.case.includes(c.id) : existsSync(join(HERE, "verify", c.id, "items.json"))));
-const MODES = JSON.parse(readFileSync(join(HERE, "modes.json"), "utf8"));
 const CACHE = join(homedir(), ".cache/ob-build-bench/verify"), stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + `-${process.pid}`;
 const send = join(CACHE, "send", stamp), outRoot = join(CACHE, "runs", stamp);
 const items = (id) => JSON.parse(readFileSync(join(HERE, "verify", id, "items.json"), "utf8"));
@@ -31,20 +30,14 @@ function pack(c) {
   mkdirSync(changes, { recursive: true });
   const copy = (f) => cpSync(join(ROOT, f), join(dir, f), { recursive: true });
   for (const f of ["tests/ouroboros/hosted/case.mjs", ...["hosted/verify-driver.mjs", "cases.json", `tasks/${c.id}.md`, `verify/${c.id}`].map((f) => `tests/ouroboros/build-bench/${f}`)]) copy(f);
-  const names = opt.controls ? ["base", "real"] : [], own_files = {};
+  const names = opt.controls ? ["base", "real"] : [];
   for (const run of runs) {
-    const patch = join(run, c.id, "changes.patch");
-    if (!existsSync(patch)) continue;
+    if (!existsSync(join(run, c.id, "changes.patch"))) continue;
     const name = basename(run);
-    if (readFileSync(patch).subarray(0, 6).toString() === "# tip ") {
-      const merged = join(run, c.id, "merged.patch");
-      if (!existsSync(merged)) writeFileSync(merged, mergeTips(join(run, c.id, "repo.bundle"), `https://github.com/${c.repo}.git`, c.base_sha, join(send, "merge", c.id, name)));
-      cpSync(merged, join(changes, `${name}.patch`));
-    } else cpSync(patch, join(changes, `${name}.patch`));
-    own_files[name] = MODES[Object.keys(MODES).find((m) => name.startsWith(`${m}-`))]?.own_files ?? [];
+    writeFileSync(join(changes, `${name}.patch`), changeOf(run, c), "latin1");
     names.push(name);
   }
-  writeFileSync(join(changes, "changes.json"), JSON.stringify({ names, real_sha: items(c.id).real_sha, own_files }));
+  writeFileSync(join(changes, "changes.json"), JSON.stringify({ names, real_sha: items(c.id).real_sha }));
   execFileSync("tar", ["-czf", `${dir}.tgz`, "-C", dir, "."]);
   rmSync(dir, { recursive: true });
   return names;

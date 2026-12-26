@@ -2,12 +2,9 @@
 // turn). Merges them from the commits in its repo.bundle, so branches built on each other keep their shared history:
 // what it left checked out first, then the newest branch first, and on a conflict the earlier one's lines stay.
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
 
 export function mergeTips(bundle, repoUrl, base, dir) {
-  mkdirSync(dir, { recursive: true });
-  const git = (...a) => execFileSync("git", ["-C", dir, "-c", "user.name=build-bench", "-c", "user.email=build-bench@invalid", ...a], { encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
+  const git = (...a) => execFileSync("git", ["-C", dir, "-c", "user.name=build-bench", "-c", "user.email=build-bench@invalid", ...a], { encoding: "latin1", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
   git("init", "-q");
   git("remote", "add", "origin", repoUrl);
   git("config", "remote.origin.promisor", "true");

@@ -20,7 +20,7 @@ const c = JSON.parse(readFileSync(join(BENCH, "cases.json"), "utf8")).find((x) =
 const VERIFY = join(BENCH, "verify", c.id), CHANGES = join(BENCH, "changes");
 const spec = JSON.parse(readFileSync(join(VERIFY, "items.json"), "utf8"));
 const wanted = spec.items.filter((it) => it.kind === "check").map((it) => it.id);
-const { real_sha, own_files } = JSON.parse(readFileSync(join(CHANGES, "changes.json"), "utf8"));
+const { real_sha } = JSON.parse(readFileSync(join(CHANGES, "changes.json"), "utf8"));
 
 const { out, status, log, finish } = hostedCase(c.id);
 // The checkout stays between runs in one environment, with what setup.sh installed.
@@ -37,16 +37,13 @@ const run = (cmd, args, logFile, minutes, env) => {
   return spawnSync("timeout", ["-k", "30", `${minutes}m`, cmd, ...args], { cwd: repo, env: { ...process.env, ...env }, stdio: ["ignore", fd, fd] }).status;
 };
 
-/** A mode's own planning files (own_files in modes.json) are not part of its change. */
-const applyArgs = (name) => ["--index", "--whitespace=nowarn", ...(own_files[name] ?? []).map((p) => `--exclude=${p}*`)];
-
 /** Commits the change on the base, so anything written later shows as uncommitted. */
 function apply(name) {
   git("reset", "-q", "--hard"); git("clean", "-fdq");
   git("checkout", "-qf", "--detach", name === "real" ? real_sha : c.base_sha);
   const patch = join(CHANGES, `${name}.patch`);
   if (existsSync(patch) && statSync(patch).size) {
-    git("apply", ...applyArgs(name), patch);
+    git("apply", "--index", "--whitespace=nowarn", patch);
     git("commit", "-qnm", name);
   }
 }

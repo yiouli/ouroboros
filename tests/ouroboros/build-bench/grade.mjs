@@ -9,6 +9,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, wri
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { changeOf } from "./lib/change.mjs";
 import { askOverFiles } from "./lib/claude-files.mjs";
 import { pct, scoreOf } from "./lib/score.mjs";
 
@@ -64,7 +65,7 @@ for (const id of dirs) {
       cpSync(join(HERE, "refs", id, "reference.diff"), join(tmp, "reference.diff"));
       cpSync(method, tmp, { recursive: true });
       cpSync(join(dir, "verify"), tmp, { recursive: true });
-      cpSync(join(dir, "changes.patch"), join(tmp, "agent.patch"));
+      writeFileSync(join(tmp, "agent.patch"), changeOf(runDir, c), "latin1");
       const said = await askOverFiles({ dir: tmp, prompt: PROMPT, schema: SCHEMA, model: opt.model });
       const items = spec.items.map((it) => {
         const row = { id: it.id, level: it.level, ...(it.core ? { core: true } : {}), kind: it.kind };

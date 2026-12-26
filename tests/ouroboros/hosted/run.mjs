@@ -149,7 +149,7 @@ say(`${bench} on ${opt["env-per-case"] ? `an environment per case (${names[0]}1,
 /** Copies <send>/<case id>.tgz into the service in chunks one message to the service holds, and unpacks it. */
 function sendIn(c) {
   const to = `/work/send/${c.id}`, tgz = readFileSync(join(opt.send, `${c.id}.tgz`)), CHUNK = 36000;
-  inOb(c.env, `rm -rf ${to} && mkdir -p ${to}`);
+  inOb(c.env, `rm -rf ${to} ${to}.tgz.part && mkdir -p ${to}`);
   for (let off = 0; off < tgz.length; off += CHUNK) inOb(c.env, `echo ${tgz.subarray(off, off + CHUNK).toString("base64")} | base64 -d >> ${to}.tgz.part`);
   inOb(c.env, `echo '${createHash("sha256").update(tgz).digest("hex")}  ${to}.tgz.part' | sha256sum -c - && tar -xzf ${to}.tgz.part -C ${to} && rm ${to}.tgz.part`);
 }
