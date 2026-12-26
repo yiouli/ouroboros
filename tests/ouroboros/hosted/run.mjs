@@ -86,11 +86,13 @@ const attend = (c) => { c.beside = beside?.(c, { env: c.env, pass, say }).catch(
 
 // The hosted service limits each member's request rate ("busy: too many requests"), which several runners at once
 // can reach: such a call waits and is tried again, up to about 10 minutes.
-const busy = (e) => /busy|too many requests/i.test(String(e.stderr));
+// A reply can also get lost on the way, which leaves the call waiting for good: it is stopped and tried again too.
+const busy = (e) => /busy|too many requests/i.test(String(e.stderr)) || e.code === "ETIMEDOUT" || e.killed === true;
+const patience = (a) => (a[0] === "exec" ? { timeout: 10 * 60000 } : {});
 const backoff = (i) => Math.min(60, 5 * 2 ** Math.min(i, 4)) * 1000 * (0.5 + Math.random());
 const pe = (...a) => {
   for (let i = 0; ; i++) {
-    try { return execFileSync("pixie-env", a, { cwd: ENV_ROOT, encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "pipe"] }); } catch (e) {
+    try { return execFileSync("pixie-env", a, { cwd: ENV_ROOT, encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "pipe"], timeout: 2 * 60000 }); } catch (e) {
       if (!busy(e) || i >= 20) throw e;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, backoff(i));
     }
@@ -99,7 +101,7 @@ const pe = (...a) => {
 const run = promisify(execFile);
 const peAsync = async (...a) => {
   for (let i = 0; ; i++) {
-    try { return (await run("pixie-env", a, { cwd: ENV_ROOT, encoding: "utf8", maxBuffer: 64 << 20 })).stdout; } catch (e) {
+    try { return (await run("pixie-env", a, { cwd: ENV_ROOT, encoding: "utf8", maxBuffer: 64 << 20, ...patience(a) })).stdout; } catch (e) {
       if (!busy(e) || i >= 20) throw e;
       await new Promise((r) => setTimeout(r, backoff(i)));
     }
@@ -144,7 +146,7 @@ const width = opt.parallel || picked.length + attached.length;
 say(`${bench} on ${opt["env-per-case"] ? `an environment per case (${names[0]}1, ${names[0]}2, ...)` : ENVS.join(", ")}; ${picked.length} case(s)${attached.length ? ` and ${attached.length} attached` : ""}, ${width} at a time${pass.length ? `; drivers get ${pass.join(" ")}` : ""}`);
 
 const launch = (c) => {
-  inOb(c.env, `setsid nohup node ${DRIVER} --case ${c.id} ${pass.join(" ")} > /work/${c.id}.log 2>&1 < /dev/null &`);
+  inOb(c.env, `pgrep -f 'hosted/drive[r].mjs --case ${c.id}( |$)' >/dev/null || (setsid nohup node ${DRIVER} --case ${c.id} ${pass.join(" ")} > /work/${c.id}.log 2>&1 < /dev/null &)`);
   attend(c);
   say(`${c.id}: started in ${c.env}`);
 };
