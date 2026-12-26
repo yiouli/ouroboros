@@ -28,9 +28,9 @@ patch and not a folder of files so that Claude Code, working in this repository,
 ```
 
 The box runs the real `pixie-env` program. Its socket leads through a tunnel to a broker on this machine, which the
-bench starts for each running case. The broker:
+bench starts as a process of its own for each running case. The broker:
 
-- calls envd with a token limited to one project, `bbprof-<case id>`, and to environments that token started;
+- calls envd with a token limited to the case's own project, `bbprof-<case id>`, which holds nothing else;
 - copies the session's worktree here as a git pack of what differs from the base commit, and launches from that copy,
   so a session can never name a folder of this machine;
 - adds the filter below to the copy before it launches;
@@ -46,13 +46,16 @@ bench starts for each running case. The broker:
 
 ## The filter in the launched environment
 
-A hosted environment has open internet, where the real fix is one request away. The broker's copy therefore gets:
+A hosted environment has open internet, where the real fix is one request away. The broker's copy therefore gets
+everything below in one folder of its own, `.bench-proxy/`, and the project's own Dockerfiles stay as they were:
 
 - **For running services:** a `bench-proxy` service running the same two proxy rules as the box. Every service built
   from the repository gets the proxy variables and the proxy's certificate.
 - **For image builds:** each build step starts the same proxy inside itself and stops it at the end, because a build
   machine cannot reach the box. The step's proxy variables point only at that proxy, so a step that misses it fails
   instead of reaching the open network.
+
+An image of the project itself, a remote build context or an inline Dockerfile is refused, with the reason.
 
 The strength is the same as the box's today: programs that ignore the proxy variables are not stopped.
 
