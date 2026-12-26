@@ -220,7 +220,9 @@ try {
   const s = await runSession({
     agent: `build-bench-${c.id}`, spawnHere: repo, task, next, model: opt.model, effort: opt.effort, authEnv: {},
     streamPath: join(out, "stream.jsonl"), settingsPath: settings, env, strays: mine,
-    claudeArgs: (mode.plugin_dirs ?? []).flatMap((d) => ["--plugin-dir", fill(d)]),
+    claudeArgs: [...(mode.plugin_dirs ?? []).flatMap((d) => ["--plugin-dir", fill(d)]),
+      // A headless session has the menu tool only with this; the answers come from the hook above.
+      ...(making ? ["--permission-prompt-tool", "stdio"] : [])],
     ...(isOb ? { holding: () => lanes(join(work, "ob-state")) } : {}),
     // /ob:hello's close names the profile; anything before it is a question the preset answers did not reach.
     decide: making ? async (last) => (/\.ouroboros\/profile\.yaml/.test(last ?? "") ? { verdict: "done", reason: "the last message is /ob:hello's close" } : { verdict: "asking", reason: "stopped before the close" })

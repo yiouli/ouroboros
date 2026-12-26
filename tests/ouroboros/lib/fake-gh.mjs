@@ -125,7 +125,7 @@ else if (lifecycle && cmd === "pr merge") {
   out(`✓ Merged pull request ${repo}#${p.number} (${p.title})`);
 }
 else if (cmd === "auth status") { process.stderr.write("github.com\n  ✓ Logged in to github.com as eval\n"); process.exit(0); }
-else if (cmd === "repo view") emit({ nameWithOwner: repo, visibility: "PRIVATE", viewerPermission: "ADMIN", squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: true, defaultBranchRef: { name: "main" } });
+else if (cmd === "repo view") emit({ nameWithOwner: repo, visibility: process.env.OB_FAKE_GH_REPO ? "PUBLIC" : "PRIVATE", viewerPermission: "ADMIN", squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: true, defaultBranchRef: { name: "main" } });
 // No extension is installed. GitHub's gh-stack extension appears once `gh extension install github/gh-stack`
 // writes <state>/gh-stack-installed; before that `gh stack` is an unknown command, as on a machine without it. Installed, `gh stack
 // link` succeeds and `gh stack merge` lands every open layer, bottom first, once someone approved.

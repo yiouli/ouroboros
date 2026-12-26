@@ -7,7 +7,7 @@
 //   - forwards web requests to the case's own environments and nowhere else;
 //   - keeps the case to MAX_ENVS environments, and takes them all down at the end.
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { connect } from "node:net";
 import { homedir } from "node:os";
@@ -67,7 +67,10 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
   const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
   const git = async (cwd, args) => (await run("git", ["-C", cwd, "-c", "core.hooksPath=/dev/null", "-c", "user.name=build-bench", "-c", "user.email=build-bench@example.invalid", ...args], { env: gitEnv, maxBuffer: 256 << 20 })).stdout.trim();
   mkdirSync(dir, { recursive: true });
+  // Checkouts a runner that was stopped part way left behind.
+  for (const d of readdirSync(dir)) if (/^\d+-\d+$/.test(d)) rmSync(join(dir, d), { recursive: true, force: true });
   if (!existsSync(store)) { execFileSync("git", ["init", "-q", "--bare", store], { env: gitEnv }); await git(store, ["config", "gc.auto", "0"]); }
+  await git(store, ["worktree", "prune"]);
   await git(store, ["cat-file", "-e", `${c.base_sha}^{commit}`]).catch(() => git(store, ["fetch", "-q", "--depth=1", `https://github.com/${c.repo}.git`, c.base_sha]));
   const cfg = join(dir, "filter.json");
   writeFileSync(cfg, JSON.stringify({ project, repo: c.repo, packages: await packagesAt(c, baseTime(store, c.base_sha)), ca_dir: filterCa(cache) }));
