@@ -57,7 +57,7 @@
     {
       "id": "C27",
       "text": "In the same real --mode ob run, the push and `gh pr create` succeed and the run does not end blocked on a missing remote. Verified in its transcript and result.json.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -103,5 +103,5 @@
     "criteria": 27,
     "tasks": 7
   },
-  "updated_at": "2026-12-26T07:36:08.959Z"
+  "updated_at": "2026-12-26T07:36:09.128Z"
 }
