@@ -5,6 +5,7 @@
 // checkout of the base (lib/profile.mjs). It writes, for each case that got that far, profiles/<case id>/setup.patch and
 // setup.json, and profiles/report.md over every case.
 //   node setup-profiles.mjs [--case <id>]... [--parallel 6] [any option of hosted/run.mjs or the driver]
+//   node setup-profiles.mjs --prove [--case <id>]...  proves saved setups again, with no session
 //   node setup-profiles.mjs --save <run folder>      saves an earlier run's setups
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -19,7 +20,7 @@ const read = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null)
 const ids = [], rest = []; let parallel = 6, from = null;
 for (let a = process.argv.slice(2); a.length;) {
   const k = a.shift();
-  if (k === "--case") ids.push(a.shift()); else if (k === "--parallel") parallel = Number(a.shift()); else if (k === "--save") from = a.shift(); else rest.push(k);
+  if (k === "--case") ids.push(a.shift()); else if (k === "--parallel") parallel = Number(a.shift()); else if (k === "--save") from = a.shift(); else if (k === "--prove") rest.push("--prove", "yes"); else rest.push(k);
 }
 const unknown = ids.filter((id) => !cases.some((c) => c.id === id));
 if (unknown.length) { console.error(`no case ${unknown.join(", ")}`); process.exit(64); }
@@ -32,8 +33,9 @@ function save(dir, id) {
   if (!made && existsSync(join(to, "setup.patch"))) { console.log(`${id}: this run made no setup (${r.setup?.why ?? r.error ?? r.status}); the saved one stays`); return; }
   mkdirSync(to, { recursive: true });
   if (made) copyFileSync(patch, join(to, "setup.patch"));
-  writeFileSync(join(to, "setup.json"), JSON.stringify({ id, repo: r.repo, base_sha: r.base_sha, made: new Date().toISOString().slice(0, 10), plugin: r.plugin, model: r.model, effort: r.effort,
-    session: r.status, minutes: r.minutes, proven: !!r.setup?.proven, ...(r.setup ?? { why: String(r.error ?? r.status).slice(0, 500), units: {} }) }, null, 1) + "\n");
+  // A setup proven again keeps how it was made.
+  const { made: day, plugin, model, effort, session, minutes } = r.status === "proved" ? read(join(to, "setup.json")) : { ...r, made: new Date().toISOString().slice(0, 10), session: r.status };
+  writeFileSync(join(to, "setup.json"), JSON.stringify({ id, repo: r.repo, base_sha: r.base_sha, made: day, plugin, model, effort, session, minutes, proven: !!r.setup?.proven, ...(r.setup ?? { why: String(r.error ?? r.status).slice(0, 500), units: {} }) }, null, 1) + "\n");
 }
 
 function report() {

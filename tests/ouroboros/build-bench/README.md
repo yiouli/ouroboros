@@ -124,6 +124,7 @@ case's repository is set up once beforehand, and every `--mode ob` run starts fr
 ```sh
 node setup-profiles.mjs --case pytest-13893     # one case
 node setup-profiles.mjs                         # all 20, six at a time
+node setup-profiles.mjs --prove --case <id>     # proves a saved setup again, with no session
 ```
 
 For each case it starts a hosted environment as a run does, behind the same proxy, at the same base. The session is

@@ -13,7 +13,7 @@
 //      asking (reply and go on);
 // A mode's "profile" says what the case's ob setup (lib/profile.mjs) is to it. "use": the saved setup is committed on
 // the base before the session starts, and the change is measured from there. "make": the session is /ob:hello, its
-// change is the setup, and a clean checkout then proves it. Either way the session can launch the project's own
+// change is the setup, and a clean checkout then proves it (--prove yes: the saved setup is proven again, with no session). Either way the session can launch the project's own
 // environments, through the broker the runner starts on its machine (hosted/beside.mjs).
 //   5. packs the change (every branch and worktree, lib/capture.mjs), last message, stream, transcripts and proxy logs into /work/<id>/out.tgz.
 // Unlike the local Docker box, nothing but the proxy variables keeps the session off the open network.
@@ -30,14 +30,14 @@ import { makeJudge } from "../lib/judge.mjs";
 import { baseTime, packagesAt } from "../lib/packages.mjs";
 import { captureChanges } from "../lib/capture.mjs";
 import { serveOrigin, standInGh } from "../lib/origin.mjs";
-import { applyPatch, applyProfile, prove } from "../lib/profile.mjs";
+import { applyPatch, applyProfile, profileDir, prove } from "../lib/profile.mjs";
 import { limitsFor } from "../lib/limits.mjs";
 import { copyState, hostedCase } from "../../hosted/case.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BENCH = join(HERE, "..");
 const opt = { case: null, model: "claude-opus-5-6", effort: "medium", "judge-model": "claude-sonnet-5-5",
-  "max-replies": null, "timeout-min": null, "stray-grace-min": 10, "quiet-sec": 20, depth: 200, mode: "plain" };
+  "max-replies": null, "timeout-min": null, "stray-grace-min": 10, "quiet-sec": 20, depth: 200, mode: "plain", prove: false };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) { const k = argv[i].replace(/^--/, ""); opt[k] = typeof opt[k] === "number" || k === "max-replies" || k === "timeout-min" ? Number(argv[++i]) : argv[++i]; }
 // The way the session builds: its steps, and the toolkit it installs and loads (modes.json).
@@ -80,7 +80,7 @@ async function proveSetup(env) {
   // Its pull request's branch, which the session leaves checked out; the working files when it committed none.
   const committed = git("-C", repo, "diff", "--binary", c.base_sha, "HEAD");
   const patch = join(out, "setup.patch");
-  writeFileSync(patch, committed || readFileSync(join(out, "changes.patch"), "utf8"));
+  writeFileSync(patch, opt.prove ? readFileSync(join(profileDir(c.id), "setup.patch"), "utf8") : committed || readFileSync(join(out, "changes.patch"), "utf8"));
   if (!/^\+\+\+ b\/\.ouroboros\/profile\.yaml$/m.test(readFileSync(patch, "utf8"))) return { proven: false, why: "/ob:hello wrote no profile", units: {} };
   const full = { ...process.env, ...env };
   // The session's own environments go first: a case may have two at once.
@@ -220,7 +220,7 @@ try {
   const judge = makeJudge({ model: opt["judge-model"] });
   status({ phase: "session" });
   log(`session: mode ${opt.mode}, ${opt.model}, effort ${opt.effort}; band ${c.band}: ${lim.timeoutMin} min, ${lim.maxReplies} replies`);
-  const s = await runSession({
+  const s = opt.prove ? { status: "proved", minutes: 0, replies: 0, verdicts: [] } : await runSession({
     agent: `build-bench-${c.id}`, spawnHere: repo, task, next, model: opt.model, effort: opt.effort, authEnv: {},
     streamPath: join(out, "stream.jsonl"), settingsPath: settings, env, strays: mine,
     claudeArgs: [...(mode.plugin_dirs ?? []).flatMap((d) => ["--plugin-dir", fill(d)]),

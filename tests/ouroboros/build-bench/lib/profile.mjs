@@ -56,7 +56,9 @@ export async function prove({ checkout, env, log }) {
     // The launch comes first: on Pixie, setup and build may run inside the environment.
     for (const [k, minutes] of [["run.launch", 60], ["run.ready.check", 5], ["run.setup", 60], ["run.build", 40], ["run.driver.command", 40]]) {
       if (!value(k)) continue;
-      const r = await sh(value(k), { cwd: checkout, env, minutes });
+      let r = await sh(value(k), { cwd: checkout, env, minutes });
+      // A build the service itself broke off says nothing about the setup.
+      for (let i = 1; r.code !== 0 && /ended infrastructure\//.test(r.output) && i < 4; i++) { log(`proof of ${name}: ${k} failed on Pixie's side, trying again`); r = await sh(value(k), { cwd: checkout, env, minutes }); }
       steps.push({ step: k, ...r });
       log(`proof of ${name}: ${k} ${r.code === 0 ? "passed" : `failed (${r.code})`} after ${r.minutes} min`);
       if (r.code !== 0) { unit.why = `${k} failed (${r.code})`; break; }
