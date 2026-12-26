@@ -26,7 +26,7 @@
     {
       "id": "C9",
       "text": "node grade.mjs <run folder> scores a run from the executed checks plus the case's review criteria, and which items the issue asked for comes from the case's files, not from the grader. Verified by grading one run twice and seeing the same item list and the same asked marks, and by a check that fails in the environment showing as failed in grade.json.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C10",
@@ -79,5 +79,5 @@
     "criteria": 12,
     "tasks": 5
   },
-  "updated_at": "2026-12-26T08:25:36.556Z"
+  "updated_at": "2026-12-26T08:25:36.749Z"
 }
