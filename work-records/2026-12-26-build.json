@@ -21,7 +21,7 @@
     {
       "id": "C8",
       "text": "For each of the 20 cases, running its method on the real change, with the later fixes to it that the method names, passes every counted check, and running it on the untouched base fails every check marked as the core of the issue. Verified by running both in hosted environments and printing one table with 20 rows.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C9",
@@ -79,5 +79,5 @@
     "criteria": 12,
     "tasks": 5
   },
-  "updated_at": "2026-12-26T08:25:36.431Z"
+  "updated_at": "2026-12-26T08:25:36.556Z"
 }
