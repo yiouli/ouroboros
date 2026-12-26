@@ -5,7 +5,7 @@
     "31c7fdf8-4502-4e8b-b0fd-184a4e600794"
   ],
   "ticket": "GH-100",
-  "stage": "understanding",
+  "stage": "setting_criteria",
   "requirements": "Problem: build-bench measures /ob:build on repositories that never had /ob:hello, so /ob:build spends its run on setup or skips verification, and no session has ever launched an environment of the project's own. The comparison is not apple to apple.\n\nUsers: the owner, who reads the comparison, and whoever runs the bench.\n\nGoals:\n1. A utility generates one case's ob profile by running the real /ob:hello inside a Pixie environment, on the case's base commit, and saves everything it writes (profile, skills with drivers, environment spec and its files).\n2. It is run for all 20 cases, with a report per case: proven or not, and what failed. Proven means the saved profile, put on a clean checkout, launches and its run driver passes.\n3. The bench's ob mode starts from the saved profile and can launch that environment from inside the case's box, without holding the owner's sign-in.\n4. Setup and the launched environments are filtered as a run is: no case repository online, no later releases of its packages, nothing about the issue.\n5. /ob:hello's questions are answered by preset answers; heavy work goes to Pixie.\n6. A session can't take the bench's proxy down.\n7. /ob:build can push and open its pull request against a stand-in, so it neither ends blocked nor loops on that.\n\nLimits: at most 20 hosted environments at once, shared with other runs; each case can use two (its box and its project's environment).\n\nOut of scope: running ob with and without the environment, grading with the real fix's tests, a fresh full comparison run.",
   "designs": [],
   "criteria": [],
@@ -16,5 +16,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-26T00:56:49.024Z"
+  "updated_at": "2026-12-26T00:56:49.116Z"
 }
