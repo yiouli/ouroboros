@@ -136,6 +136,18 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
     return copy.path;
   }
 
+  // A failed start's reason is only in a file on the environment's own machine, where a signed-in person reads it over
+  // ssh and the box can't: it is put in place of the words that say where it is.
+  const STAYS = "its output stays on the env's host: read it with env_logs";
+  async function explain(v) {
+    if (Array.isArray(v)) return Promise.all(v.map(explain));
+    const text = JSON.stringify(v ?? null);
+    if (!v?.slug || !text.includes(STAYS)) return v;
+    const read = `f=$(ls -t ~/pixie/*/compiled/boot/*.log | head -1); tail -c 200000 "$f" | grep -vE ' (Extracting|Downloading|Pulling|Waiting|Verifying Checksum|Download complete|Pull complete)' | tail -n 15`;
+    const out = await run("pixie-env", ["ssh", v.slug, "--", read], { timeout: 60_000 }).then((r) => r.stdout.trim().slice(-3000), () => "");
+    return out ? JSON.parse(text.replaceAll(STAYS, () => JSON.stringify(`its output ends: ${out}`).slice(1, -1))) : v;
+  }
+
   const live = async (e) => (await e.call("env.list", {})).filter((x) => !/^destroy/.test(x.phase));
   async function up(e, p, progress) {
     // One at a time: two launches of one worktree would share its copy.
@@ -169,7 +181,7 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
         if (m.type === "hello") { say({ type: "hello_ok", principal: project }); continue; }
         if (m.type !== "req") continue;
         const p = m.params ?? {}, progress = (x) => say({ type: "progress", id: m.id, phase: x.phase, message: toBox(x.message ?? "") });
-        answer(e, m.method, p, progress).then(
+        answer(e, m.method, p, progress).then(explain).then(
           (result) => { if (/^env\.(up|down|rebuild)$/.test(m.method)) log(`${m.method} ok`); say({ type: "res", id: m.id, ok: true, result: toBox(result ?? null) }); },
           (err) => { log(`${m.method} refused: ${err.message.slice(0, 300)}`); say({ type: "res", id: m.id, ok: false, error: { code: err.code ?? "internal", message: toBox(err.message) } }); });
       }
@@ -188,6 +200,11 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
       const copy = [...copies].find(([there]) => `${p.worktree}/`.startsWith(`${there}/`))?.[1];
       if (!copy) throw new Refused("not_found", "no env for this worktree; run env_up");
       return e.call(method, { worktree: copy.path });
+    }
+    if (method === "admin.retry") {
+      const x = (await live(e)).find((y) => y.id === p.env || y.slug === p.env);
+      if (!x) throw new Refused("not_found", `no env ${p.env}`);
+      return e.call("env.up", { worktree: x.worktree, project, ...(x.name ? { name: x.name } : {}) }, progress);
     }
     if (!Object.hasOwn(ALLOWED, method)) throw new Refused("forbidden", `this token may not call ${method}`);
     // The service limits its member's request rate, which the bench's cases reach together.

@@ -39,7 +39,7 @@ test("a box launches and reaches its own project's environments, and nothing els
 
     // pixie-env: `token mint` answers a token, `ssh` starts the box's end of the tunnel here.
     mkdirSync(join(dir, "bin"));
-    writeFileSync(join(dir, "bin/pixie-env"), `#!/bin/sh\n[ "$1" = token ] && { echo '{"token":"limited"}'; echo "$@" > ${dir}/minted; exit; }\nexec node ${HERE}/box.mjs ${state} ${base} ${port}\n`);
+    writeFileSync(join(dir, "bin/pixie-env"), `#!/bin/sh\n[ "$1" = token ] && { echo '{"token":"limited"}'; echo "$@" > ${dir}/minted; exit; }\ncase "$*" in "ssh mine-0 "*boot*) echo 'no space left on "device"'; exit;; esac\nexec node ${HERE}/box.mjs ${state} ${base} ${port}\n`);
     chmodSync(join(dir, "bin/pixie-env"), 0o755);
     process.env.PATH = `${dir}/bin:${PATH}`;
     // envd: keeps what it was asked.
@@ -53,7 +53,8 @@ test("a box launches and reaches its own project's environments, and nothing els
       if (m.method === "env.wait" && busy++ === 0) { s.write(JSON.stringify({ type: "res", id: m.id, ok: false, error: { code: "busy", message: "too many requests from this member; slow down" } }) + "\n"); continue; }
       if (m.method === "env.up" && !envs.some((e) => e.worktree === m.params.worktree)) envs.push({ id: `e${envs.length}`, slug: `mine-${envs.length}`, name: null, phase: "ready", worktree: m.params.worktree });
       if (m.method === "env.down") envs.splice(envs.findIndex((e) => e.id === m.params.env), 1);
-      const result = m.method === "env.list" ? envs : m.method === "env.up" ? envs.find((e) => e.worktree === m.params.worktree) : {};
+      const result = m.method === "env.list" ? envs : m.method === "env.up" ? envs.find((e) => e.worktree === m.params.worktree)
+        : m.method === "env.status" ? { slug: "mine-0", error: "compose up exited 1; its output stays on the env's host: read it with env_logs" } : {};
       s.write(JSON.stringify({ type: "res", id: m.id, ok: true, result }) + "\n");
     } }); }).listen(join(home, "envd.sock"));
     web = httpServer((q, r) => r.end(`page of ${q.headers.host}`)).listen(0, "127.0.0.1");
@@ -85,6 +86,13 @@ test("a box launches and reaches its own project's environments, and nothing els
     assert.equal(readFileSync(join(sent.worktree, "new.txt"), "utf8"), "newer\n");
     assert.deepEqual([statSync(layer).ino, statSync(layer).mtimeMs], [ino, mtimeMs]);
     assert.ok(asked.filter(([m]) => m === "token").every(([, t]) => t === "limited"));
+
+    // What a signed-in person would read over ssh, or do with `pixie-env retry`.
+    assert.equal((await ask("env.status", { env: "e0" })).result.error, 'compose up exited 1; its output ends: no space left on "device"');
+    const before = asked.filter(([m]) => m === "env.up").length;
+    assert.equal((await ask("admin.retry", { env: "mine-0" })).ok, true);
+    assert.deepEqual(asked.filter(([m]) => m === "env.up").slice(before).map(([, p]) => p), [{ worktree: sent.worktree, project: "bbprof-c1" }]);
+    assert.equal((await ask("admin.retry", { env: "other-1234" })).ok, false);
 
     for (const m of ["admin.tokenMint", "secret.set", "env.forward", "verifier.run"]) assert.equal((await ask(m, { name: "x" })).error.code, "forbidden", m);
     assert.equal((await ask("env.wait", { env: "e0" })).ok, true, "a call the service had no room for is made again");
