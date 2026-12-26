@@ -5,13 +5,14 @@ A hosted environment has open internet, where the case's real fix is one request
 environment see what the case's box sees (sandbox/proxy): not the case's repository, and its own packages as they
 stood at the base commit.
 
-  - Running services: bench.compose.yaml, layered over the spec, adds the service bench-proxy and gives every service
+  - Running services: .bench-proxy/compose.yaml, layered over the spec, adds the service bench-proxy and gives every service
     the proxy variables and the proxy's certificate.
-  - Image builds: every build stage gets the proxy, and every RUN step runs under step.sh, which starts it. The step's
+  - Image builds: each service builds from a filtered copy of its Dockerfile, where every build stage gets the proxy, and every RUN step runs under step.sh, which starts it. The step's
     proxy variables name only that proxy, so a step that starts without it (the exec form, RUN ["..."]) fails instead
     of reaching the open network.
 
-It also names the environment's project, which the broker's token is limited to. What the filter can't cover (a remote
+All it adds is in .bench-proxy/, which the builds leave out of their images; of the project's own files it changes only
+the spec's x-env block. It also names the environment's project, which the broker's token is limited to. What the filter can't cover (a remote
 build context, an ADD of a page naming the repository) is refused, with a message the session reads.
 
   filter.py <copy> <config.json>    config: {"project", "repo", "packages", "ca_dir"}
@@ -238,7 +239,7 @@ def main(root, cfg):
     if "bench-proxy" in services:
         raise Refused("bench-proxy is this bench's own service name")
     stage = proxy_stage(cfg)
-    done = set()
+    done, builds = {}, {}
     for name, s in services.items():
         for image in s["images"]:
             refuse_own_image(image, cfg["repo"])
@@ -252,12 +253,18 @@ def main(root, cfg):
         if b.get("dockerfile_inline"):
             raise Refused(f"service {name} has an inline Dockerfile: put it in a file")
         path = inside(root, context, str(b.get("dockerfile", "Dockerfile")))
-        if path in done or not os.path.isfile(path):
+        if not os.path.isfile(path):
             continue
-        done.add(path)
-        with open(path) as f:
-            text = f.read()
-        write(root, os.path.relpath(path, root), filter_dockerfile(text, stage, cfg["repo"]))
+        top = inside(root, context)
+        if (path, top) not in done:
+            mine = done[path, top] = f".bench-proxy/{len(done) + 1}"
+            with open(path) as f:
+                write(root, f"{mine}/Dockerfile", filter_dockerfile(f.read(), stage, cfg["repo"]))
+            ignore = next((p for p in (path + ".dockerignore", os.path.join(top, ".dockerignore")) if os.path.isfile(p)), None)
+            kept = open(inside(root, os.path.relpath(ignore, root))).read().rstrip("\n") + "\n" if ignore else ""
+            write(root, f"{mine}/Dockerfile.dockerignore", kept + ".bench-proxy\n")
+        builds[name] = done[path, top]
+        s["dockerfile"] = os.path.relpath(os.path.join(root, builds[name], "Dockerfile"), top)
 
     direct = ",".join(["localhost", "127.0.0.1", "::1", ".localhost", "bench-proxy", *services])
     env = {**{k: SERVICE_PROXY for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY")}, "NO_PROXY": direct, "no_proxy": direct,
@@ -265,19 +272,22 @@ def main(root, cfg):
            "NODE_USE_ENV_PROXY": "1", "UV_NATIVE_TLS": "1"}
     layer = {"services": {
         name: {"environment": env, "volumes": [f"./.bench-proxy/ca.pem:{CA}:ro"], "depends_on": {"bench-proxy": {"condition": "service_healthy"}},
-               **({"build": {"args": {k: STEP_PROXY for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY")}}} if s["build"] else {})}
+               **({"build": {**({"dockerfile": s["dockerfile"]} if "dockerfile" in s else {}), "args": {k: STEP_PROXY for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY")}}} if s["build"] else {})}
         for name, s in services.items()}}
     layer["services"]["bench-proxy"] = {
         "build": {"context": "./.bench-proxy"}, "init": True, "restart": "unless-stopped",
         "healthcheck": {"test": ["CMD-SHELL", "test -e /tmp/ready"], "interval": "2s", "retries": 60}}
-    write(root, "bench.compose.yaml", json.dumps(layer, indent=1) + "\n")
+    write(root, ".bench-proxy/compose.yaml", json.dumps(layer, indent=1) + "\n")
     write(root, ".bench-proxy/Dockerfile", stage + 'FROM debian:bookworm-slim\nCOPY --from=bench-filter /bench /bench\nENV PROXY_READY=/tmp/ready\nCMD ["/bench/proxy", "3128", "0.0.0.0"]\n')
     write(root, ".bench-proxy/ca.pem", open(os.path.join(cfg["ca_dir"], "bundle.pem")).read())
 
     x = doc["x-env"]
     x["project"] = cfg["project"]
-    x["compose"] = {**(x.get("compose") or {}), "files": [*((x.get("compose") or {}).get("files") or []), "bench.compose.yaml"]}
-    x["build"] = {**(x.get("build") or {}), "bench-proxy": {"paths": [".bench-proxy/**"]}}
+    x["compose"] = {**(x.get("compose") or {}), "files": [*((x.get("compose") or {}).get("files") or []), ".bench-proxy/compose.yaml"]}
+    for name, mine in builds.items():
+        if ((x.get("build") or {}).get(name) or {}).get("paths"):
+            x["build"][name]["paths"].append(f"{mine}/**")
+    x["build"] = {**(x.get("build") or {}), "bench-proxy": {"paths": [".bench-proxy/Dockerfile"]}}
     with open(inside(root, rel)) as f:
         text = f.read()
     # Only the x-env block is written again, as JSON, which is YAML: everything else keeps its text and its tags.

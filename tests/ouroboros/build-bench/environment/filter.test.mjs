@@ -32,12 +32,12 @@ const IN = 'COPY --from=bench-filter /bench /bench\nSHELL ["/bench/step", "/bin/
 test("a Dockerfile gets the proxy after each outside image, and nothing else changes", () => {
   const r = run({ "compose.env.yaml": SPEC, Dockerfile: "# syntax=docker/dockerfile:1\nARG V=3\nFROM debian:$V AS base\nRUN a \\\n  # note\n  FROM b\nRUN <<E\nFROM nothing\nE\nFROM base\nFROM scratch AS s\nFROM alpine" });
   assert.equal(r.code, 0, r.err);
-  assert.equal(r.read("Dockerfile"), `# syntax=docker/dockerfile:1\nARG V=3\n<proxy stage>\nFROM debian:$V AS base\n${IN}RUN a \\\n  # note\n  FROM b\nRUN <<E\nFROM nothing\nE\nFROM base\nFROM scratch AS s\nFROM alpine\n${IN}`);
+  assert.equal(r.read(".bench-proxy/1/Dockerfile"), `# syntax=docker/dockerfile:1\nARG V=3\n<proxy stage>\nFROM debian:$V AS base\n${IN}RUN a \\\n  # note\n  FROM b\nRUN <<E\nFROM nothing\nE\nFROM base\nFROM scratch AS s\nFROM alpine\n${IN}`);
 });
 
 test("a SHELL of the project's own keeps running under the proxy", () => {
   const r = run({ "compose.env.yaml": SPEC, Dockerfile: 'FROM debian\nSHELL ["/bin/bash", \\\n  "-c"]\n' });
-  assert.match(r.read("Dockerfile"), /\nSHELL \["\/bench\/step", "\/bin\/bash", "-c"\]\n$/);
+  assert.match(r.read(".bench-proxy/1/Dockerfile"), /\nSHELL \["\/bench\/step", "\/bin\/bash", "-c"\]\n$/);
 });
 
 test("the spec keeps its services' text, and gains the project's name and the proxy's layer", () => {
@@ -46,22 +46,25 @@ test("the spec keeps its services' text, and gains the project's name and the pr
   assert.ok(text.startsWith("services:\n  app:\n    build: .\n    environment: { AT: 22:22, ON: on }\n"), text);
   const x = JSON.parse(text.match(/^x-env: (.*)$/m)[1]);
   assert.equal(x.project, "bbprof-x");
-  assert.deepEqual(x.compose.files, ["bench.compose.yaml"]);
+  assert.deepEqual(x.compose.files, [".bench-proxy/compose.yaml"]);
   assert.deepEqual(x.expose, { app: { service: "app", port: 80 } });
 });
 
 test("every service, those of layered files included, goes through the proxy", () => {
   const r = run({ "compose.env.yaml": SPEC.replace("  version: 1\n", "  version: 1\n  compose: { files: [more.yaml] }\n").replace("services:", "include: [inc.yaml]\nservices:"), Dockerfile: "FROM debian\n",
-    "inc.yaml": "services:\n  db: { image: postgres }\n", "more.yaml": "services:\n  web: { build: { context: web } }\n", "web/Dockerfile": "FROM node\n" });
+    "inc.yaml": "services:\n  db: { image: postgres }\n", "more.yaml": "services:\n  web: { build: { context: web } }\n", "web/Dockerfile": "FROM node\n", "web/.dockerignore": "x" });
   assert.equal(r.code, 0, r.err);
-  const layer = JSON.parse(r.read("bench.compose.yaml")).services;
+  const layer = JSON.parse(r.read(".bench-proxy/compose.yaml")).services;
   assert.deepEqual(Object.keys(layer).sort(), ["app", "bench-proxy", "db", "web"]);
   for (const s of ["app", "db", "web"]) {
     assert.equal(layer[s].environment.HTTPS_PROXY, "http://bench-proxy:3128");
     assert.ok(layer[s].environment.NO_PROXY.split(",").includes("db"));
   }
   assert.equal(layer.web.build.args.HTTPS_PROXY, "http://127.0.0.1:3128");
-  assert.ok(r.read("web/Dockerfile").includes(IN));
+  assert.equal(layer.web.build.dockerfile, "../.bench-proxy/2/Dockerfile");
+  assert.ok(r.read(".bench-proxy/2/Dockerfile").includes(IN));
+  assert.equal(r.read(".bench-proxy/2/Dockerfile.dockerignore"), "x\n.bench-proxy\n");
+  assert.equal(r.read("web/Dockerfile"), "FROM node\n", "the project's own file is left as it is");
 });
 
 test("refused, with the reason: every way to the project's later work that the proxy would not see", () => {

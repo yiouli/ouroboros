@@ -66,8 +66,8 @@ test("a box launches and reaches its own project's environments, and nothing els
     const [, sent] = asked.find(([m]) => m === "env.up");
     assert.deepEqual(Object.keys(sent).sort(), ["project", "worktree"]);
     assert.equal(sent.project, "bbprof-c1");
-    assert.deepEqual(readdirSync(sent.worktree).sort(), [".bench-proxy", ".git", ".gitignore", "Dockerfile", "bench.compose.yaml", "compose.env.yaml", "new.txt"]);
-    assert.match(readFileSync(join(sent.worktree, "Dockerfile"), "utf8"), /bench-filter/);
+    assert.deepEqual(readdirSync(sent.worktree).sort(), [".bench-proxy", ".git", ".gitignore", "Dockerfile", "compose.env.yaml", "new.txt"]);
+    assert.match(readFileSync(join(sent.worktree, ".bench-proxy/1/Dockerfile"), "utf8"), /bench-filter/);
     assert.equal(readFileSync(join(box, "Dockerfile"), "utf8"), "FROM debian\n", "the box's own file is untouched");
     assert.ok(asked.filter(([m]) => m === "token").every(([, t]) => t === "limited"));
 
