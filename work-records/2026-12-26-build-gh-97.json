@@ -42,7 +42,7 @@
     {
       "id": "C24",
       "text": "The case's own repository and its later releases are refused, and an unrelated package allowed, in the box, in a launched environment's running service and in its image builds. Verified by each request's printed answer in all three places.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C25",
@@ -103,5 +103,5 @@
     "criteria": 27,
     "tasks": 7
   },
-  "updated_at": "2026-12-26T07:36:09.128Z"
+  "updated_at": "2026-12-26T07:42:26.387Z"
 }
