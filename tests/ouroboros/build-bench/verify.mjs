@@ -34,7 +34,7 @@ function pack(c) {
   for (const run of runs) {
     if (!existsSync(join(run, c.id, "changes.patch"))) continue;
     const name = basename(run);
-    writeFileSync(join(changes, `${name}.patch`), changeOf(run, c), "latin1");
+    writeFileSync(join(changes, `${name}.patch`), changeOf(run, c.id), "latin1");
     names.push(name);
   }
   writeFileSync(join(changes, "changes.json"), JSON.stringify({ names, real_sha: items(c.id).real_sha }));

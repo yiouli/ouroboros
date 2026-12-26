@@ -65,7 +65,7 @@ for (const id of dirs) {
       cpSync(join(HERE, "refs", id, "reference.diff"), join(tmp, "reference.diff"));
       cpSync(method, tmp, { recursive: true });
       cpSync(join(dir, "verify"), tmp, { recursive: true });
-      writeFileSync(join(tmp, "agent.patch"), changeOf(runDir, c), "latin1");
+      writeFileSync(join(tmp, "agent.patch"), changeOf(runDir, id), "latin1");
       const said = await askOverFiles({ dir: tmp, prompt: PROMPT, schema: SCHEMA, model: opt.model });
       const items = spec.items.map((it) => {
         const row = { id: it.id, level: it.level, ...(it.core ? { core: true } : {}), kind: it.kind };

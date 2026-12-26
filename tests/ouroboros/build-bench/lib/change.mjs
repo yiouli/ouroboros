@@ -1,25 +1,20 @@
-// The change an agent left for one case, as the checks and the grader judge it. When its branches conflict, that is what
-// it left checked out, or the branches merged when the checkout holds no work. The mode's own planning files (own_files in
-// modes.json) are left out.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+// The change an agent left for one case, as the checks and the grader judge it. Branches that conflict are versions of one
+// answer or work it put off, so one is judged: what it left checked out, or else the largest. The mode's own planning files
+// (own_files in modes.json) are left out.
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { mergeTips } from "./merge-tips.mjs";
 
 const MODES = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../modes.json"), "utf8"));
 
-/** The patch (bytes as latin1) of case `c` in a run folder named <mode>-...; the merge is kept as merged.patch. */
-export function changeOf(run, c) {
-  const dir = join(run, c.id), checkout = join(dir, "tips/checkout.patch"), merged = join(dir, "merged.patch"), name = basename(resolve(run));
+/** The patch (bytes as latin1) of one case in a run folder named <mode>-... */
+export function changeOf(run, id) {
+  const dir = join(run, id), tips = join(dir, "tips"), checkout = join(tips, "checkout.patch");
   let patch = readFileSync(join(dir, "changes.patch"), "latin1");
   if (patch.startsWith("# tip ")) {
-    if (!existsSync(checkout) && !existsSync(merged)) {
-      const tmp = mkdtempSync(join(tmpdir(), "bb-merge-"));
-      try { writeFileSync(merged, mergeTips(join(dir, "repo.bundle"), `https://github.com/${c.repo}.git`, c.base_sha, tmp)); } finally { rmSync(tmp, { recursive: true, force: true }); }
-    }
-    patch = readFileSync(existsSync(checkout) ? checkout : merged, "latin1");
+    const largest = () => readdirSync(tips).map((f) => join(tips, f)).sort((a, b) => statSync(b).size - statSync(a).size)[0];
+    patch = readFileSync(existsSync(checkout) ? checkout : largest(), "latin1");
   }
-  const own = MODES[Object.keys(MODES).find((m) => name.startsWith(`${m}-`))]?.own_files ?? [];
+  const own = MODES[Object.keys(MODES).find((m) => basename(resolve(run)).startsWith(`${m}-`))]?.own_files ?? [];
   return patch.split(/^(?=diff --git )/m).filter((part) => !own.some((p) => part.startsWith(`diff --git a/${p}`))).join("");
 }
