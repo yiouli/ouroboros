@@ -19,8 +19,8 @@ A case is kept only when:
 7. the PRs carry real source changes.
 
 For a multi-PR case, `base_sha` is the commit just before the first PR merged, and `pr` is the
-earliest-opened PR, which sets the cutoff for the task text. Each case also records a `checklist`
-of what the finished reference delivers, for grading, and the `concerns` found during selection.
+earliest-opened PR, which sets the cutoff for the task text. Each case also records the `concerns` found during
+selection, and a `checklist` of what the reference delivers, which grading used before `verify/` (below).
 `task_body: "current"` builds the task from the issue's current body, for cases where the
 maintainer narrowed the issue and the reference implements that narrowed version.
 
@@ -121,10 +121,9 @@ Chrome's own certificate store in the case's HOME. A browser reaches the network
 everything else does: Playwright MCP is told it by `PLAYWRIGHT_MCP_PROXY_SERVER`, and gstack's browser reads
 `HTTPS_PROXY`. ob's test browser starts with an empty sign-in, since a case's apps run locally.
 
-To compare modes, grade each run folder, then:
+To compare modes, check and grade each run folder ("Judging a change", below), then:
 
 ```sh
-node grade.mjs <run folder>
 node compare.mjs plain=<folder>[,<rerun folder>] ob=<folder> gstack=<folder> --out compare.md
 ```
 
@@ -142,6 +141,34 @@ Each run writes to `~/.cache/ob-build-bench/runs/<time>/<case id>/`:
 `summary.json` in the run folder collects every case's result. The checkout the agent worked in is removed once
 `changes.patch` holds its change, unless `--keep` is given. Each case is also saved to the private results repo,
 `yiouli/ob-eval-results`, under `build-bench/runs/<time>/<case id>/` (`../lib/save-results.mjs`).
+
+## Judging a change
+
+Each case is judged the way its maintainers judged the real change: `verify/<case id>/method.md` says how people reviewed,
+tested and proved it and what later fixes showed, with links, and how the case is verified because of that. `items.json`
+lists what a change is judged by. An item is `asked` (the task asks for it) or `expected` (reviewers, CI or a later fix
+demanded it, and a strong engineer could have known), and is settled by running code (`check`) or by reading (`review`).
+
+```sh
+node make-refs.mjs                                 # once: the real changes' diffs, from GitHub
+node verify.mjs <run folder>... [--case <id>]      # runs the checks on the base, the real change and each run's change
+node grade.mjs <run folder>                        # judges the items that are read, and writes grade.json
+node check-methods.mjs --controls                  # every method: complete, and proven on the base and the real change
+```
+
+`verify.mjs` starts one hosted environment per case and, in it, tests each change in turn: `setup.sh`, then `run.sh`, which
+prints `CHECK <item id> pass|fail <why>`. Where the task leaves a name open, the case has an `ADAPT.md`: a model writes a
+small adapter between the tests and the names each change chose, and the adapter is saved beside the results. A method is
+proven when the real change passes every check and the base fails every `core` one. The real change is the merge commit of
+the case's last PR, or of the later fix that corrected it, where `method.md` says so.
+
+The verdicts are fixed rules (`lib/score.mjs`). A change **resolves** the issue when every asked item is met (`partly` when
+only some are, `no` when no core item is). It is **mergeable** when every expected item is met too. For a failed check the
+grading model may say that the check is at fault, for relying on something the task gave no way to know: the item is then
+void and counts for nothing. Read those by hand, and fix the check.
+
+To add a case, write its folder like the others', prove it with `verify.mjs --case <id>`, and run `check-methods.mjs`.
+`--on <environment id>` runs in an environment that is already up, one case at a time.
 
 ## Refreshing tasks
 
