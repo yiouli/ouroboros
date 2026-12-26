@@ -53,7 +53,7 @@
     {
       "id": "T2",
       "title": "Grading: score from executed checks plus review items, verdicts by fixed rules, and the comparison table. Depends on the runner. Done when the two pilot cases grade, twice with the same items.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T3",
@@ -77,5 +77,5 @@
     "criteria": 12,
     "tasks": 5
   },
-  "updated_at": "2026-12-26T01:15:39.018Z"
+  "updated_at": "2026-12-26T01:15:39.904Z"
 }
