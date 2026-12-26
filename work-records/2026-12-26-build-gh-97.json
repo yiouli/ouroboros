@@ -69,7 +69,7 @@
     {
       "id": "T9",
       "title": "Broker and tunnel: the box's pixie-env and web requests reach only this case's environments through this machine. Done when, from a box, `pixie-env up`, `exec`, `status` and a web page work, and another project's environment is refused. Needs the filter.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T10",
@@ -103,5 +103,5 @@
     "criteria": 27,
     "tasks": 14
   },
-  "updated_at": "2026-12-26T09:14:08.753Z"
+  "updated_at": "2026-12-26T09:14:08.862Z"
 }
