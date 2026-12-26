@@ -48,7 +48,7 @@
     {
       "id": "T1",
       "title": "Runner: run a case's checks on the base, the real change and any agent changes in one hosted environment. Done when pytest-14675 and ai-23760 print check results for all three kinds.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -77,5 +77,5 @@
     "criteria": 12,
     "tasks": 5
   },
-  "updated_at": "2026-12-26T01:05:48.269Z"
+  "updated_at": "2026-12-26T01:15:39.018Z"
 }
