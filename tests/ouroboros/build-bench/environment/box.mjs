@@ -49,6 +49,10 @@ const hand = (kind) => createServer({ allowHalfOpen: true }, (c) => {
 mkdirSync(state, { recursive: true });
 const sock = join(state, "envd.sock");
 rmSync(sock, { force: true });
-hand("api").listen(sock);
+hand("api").listen(sock, () => {
+  // A session that starts an envd of its own takes the socket: this ends, and the broker starts it again.
+  const { ino } = statSync(sock);
+  setInterval(() => { if (!existsSync(sock) || statSync(sock).ino !== ino) process.exit(1); }, 2000);
+});
 hand("web").listen(Number(port), "127.0.0.1");
 hand("web").on("error", () => {}).listen(Number(port), "::1");

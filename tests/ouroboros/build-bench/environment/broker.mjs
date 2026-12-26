@@ -150,7 +150,7 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
         if (m.type !== "req") continue;
         const p = m.params ?? {}, progress = (x) => say({ type: "progress", id: m.id, phase: x.phase, message: toBox(x.message ?? "") });
         answer(e, m.method, p, progress).then(
-          (result) => { log(`${m.method} ok`); say({ type: "res", id: m.id, ok: true, result: toBox(result ?? null) }); },
+          (result) => { if (/^env\.(up|down|rebuild)$/.test(m.method)) log(`${m.method} ok`); say({ type: "res", id: m.id, ok: true, result: toBox(result ?? null) }); },
           (err) => { log(`${m.method} refused: ${err.message.slice(0, 300)}`); say({ type: "res", id: m.id, ok: false, error: { code: err.code ?? "internal", message: toBox(err.message) } }); });
       }
     });

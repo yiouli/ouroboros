@@ -3,7 +3,7 @@
 // (sandbox/proxy/repo_block.py), so a session can push, open a pull request with the stand-in gh and merge it.
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -49,6 +49,7 @@ export async function serveOrigin({ checkout, bare, repo }) {
 export function standInGh({ bin, state, repo }) {
   mkdirSync(bin, { recursive: true }); mkdirSync(state, { recursive: true });
   writeFileSync(join(state, "gh-approved"), "");
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\nOB_FAKE_GH_LOG=${state}/gh.jsonl OB_FAKE_GH_LIFECYCLE=1 OB_FAKE_GH_REPO=${repo} exec node ${FAKE_GH} "$@"\n`);
+  copyFileSync(FAKE_GH, join(state, "gh.mjs"));
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\nOB_FAKE_GH_LOG=${state}/gh.jsonl OB_FAKE_GH_LIFECYCLE=1 OB_FAKE_GH_REPO=${repo} exec node ${state}/gh.mjs "$@"\n`);
   chmodSync(join(bin, "gh"), 0o755);
 }

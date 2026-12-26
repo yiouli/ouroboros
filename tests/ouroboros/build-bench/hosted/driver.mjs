@@ -40,7 +40,6 @@ const opt = { case: null, model: "claude-opus-5-6", effort: "medium", "judge-mod
   "max-replies": null, "timeout-min": null, "stray-grace-min": 10, "quiet-sec": 20, depth: 200, mode: "plain" };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) { const k = argv[i].replace(/^--/, ""); opt[k] = typeof opt[k] === "number" || k === "max-replies" || k === "timeout-min" ? Number(argv[++i]) : argv[++i]; }
-const PLUGIN = join(BENCH, "../../../plugins/ouroboros");
 // The way the session builds: its steps, and the toolkit it installs and loads (modes.json).
 const mode = JSON.parse(readFileSync(join(BENCH, "modes.json"), "utf8"))[opt.mode];
 if (!mode) { console.error(`no mode ${opt.mode} in modes.json`); process.exit(64); }
@@ -57,6 +56,10 @@ const lim = limitsFor(c, opt);
 
 const { work, out, status, log, finish } = hostedCase(c.id, ["repo", "home", "out/proxy", "proxy-config"]);
 const repo = join(work, "repo"), home = join(work, "home");
+// The session loads ob from a copy, as from an installed plugin: this repository, which holds the cases' references,
+// is not where it looks things up.
+const PLUGIN = join(work, "plugins/ouroboros");
+if (isOb) cpSync(join(BENCH, "../../../plugins/ouroboros"), PLUGIN, { recursive: true });
 const git = (...a) => execFileSync("git", a, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 512 << 20 });
 
 status({ phase: "checkout" });
@@ -155,14 +158,14 @@ try {
     PATH: [join(work, "bin"), ...(mode.path ?? []).map(fill), ...(mode.profile ? [join(home, ".local/bin")] : []), process.env.PATH].join(":") };
   if (mode.profile) {
     // The box looks as a machine does once its engineer has signed in to Pixie: pixie-env and envd installed, envd's
-    // service in place, the service's address known. The runner's broker answers on envd's socket.
+    // service in place, connected to the service. The runner's broker answers on envd's socket.
     const state = join(home, ".pixie-env"), bin = join(home, ".local/bin");
     env.OB_PIXIE_ENV_ADDRESS = PIXIE;
     for (const d of [state, bin, join(home, ".config/systemd/user")]) mkdirSync(d, { recursive: true });
-    writeFileSync(join(state, "config.yaml"), `hosted:\n  control:\n    url: ${PIXIE}\n`);
     writeFileSync(join(state, "cli.token"), "the-bench-broker-needs-none\n");
     for (const p of ["pixie-env", "envd"]) symlinkSync(join(PLUGIN, "bin", p), join(bin, p));
     writeFileSync(join(home, ".config/systemd/user/pixie-envd.service"), `[Service]\nExecStart=${join(PLUGIN, "bin/envd")}\n`);
+    execFileSync("pixie-env", ["connect", PIXIE], { env: { ...process.env, ...env }, stdio: ["ignore", "ignore", "pipe"], timeout: 120_000 });
     status({ phase: "broker" });
     for (let i = 0; spawnSync("pixie-env", ["ls"], { env: { ...process.env, ...env }, stdio: "ignore" }).status !== 0; i++) {
       if (i >= 60) throw new Error("the runner's broker did not answer in 5 minutes");
