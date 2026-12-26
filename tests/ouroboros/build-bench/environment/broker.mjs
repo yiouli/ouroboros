@@ -69,9 +69,21 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
   mkdirSync(dir, { recursive: true });
   // Checkouts a runner that was stopped part way left behind.
   for (const d of readdirSync(dir)) if (/^\d+-\d+$/.test(d)) rmSync(join(dir, d), { recursive: true, force: true });
-  if (!existsSync(store)) { execFileSync("git", ["init", "-q", "--bare", store], { env: gitEnv }); await git(store, ["config", "gc.auto", "0"]); }
-  await git(store, ["worktree", "prune"]);
-  await git(store, ["cat-file", "-e", `${c.base_sha}^{commit}`]).catch(() => git(store, ["fetch", "-q", "--depth=1", `https://github.com/${c.repo}.git`, c.base_sha]));
+  // A damaged store is made again: envd would send the damage on, and every launch would be refused.
+  for (let i = 1; ; i++) {
+    if (!existsSync(store)) { execFileSync("git", ["init", "-q", "--bare", store], { env: gitEnv }); await git(store, ["config", "gc.auto", "0"]); }
+    await git(store, ["worktree", "prune"]);
+    try {
+      await git(store, ["cat-file", "-e", `${c.base_sha}^{commit}`]).catch(() => git(store, ["fetch", "-q", "--depth=1", `https://github.com/${c.repo}.git`, c.base_sha]));
+      const packs = join(store, "objects/pack");
+      for (const f of readdirSync(packs)) if (f.endsWith(".idx")) await git(store, ["verify-pack", join(packs, f)]);
+      break;
+    } catch (e) {
+      if (i >= 3) throw e;
+      log(`this machine's copy of ${c.repo} is not whole, getting it again: ${String(e.stderr || e.message).trim().slice(0, 200)}`);
+      rmSync(store, { recursive: true, force: true });
+    }
+  }
   const cfg = join(dir, "filter.json");
   writeFileSync(cfg, JSON.stringify({ project, repo: c.repo, packages: await packagesAt(c, baseTime(store, c.base_sha)), ca_dir: filterCa(cache) }));
 
