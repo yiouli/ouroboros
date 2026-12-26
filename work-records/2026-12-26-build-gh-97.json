@@ -15,48 +15,48 @@
   ],
   "criteria": [
     {
-      "id": "C1",
-      "text": "One command sets up one case: `node tests/ouroboros/build-bench/setup-profiles.mjs --case pytest-13893` runs /ob:hello in a Pixie environment and ends by printing the case's status and the folder it saved. Verified by running it and listing that folder: it holds .ouroboros/profile.yaml, the skill templates, the rendered .claude/skills and compose.env.yaml.",
+      "id": "C10",
+      "text": "`node tests/ouroboros/build-bench/setup-profiles.mjs --case pytest-13893` runs /ob:hello in a Pixie environment and ends printing the case's status and its saved folder, whose setup.patch holds .ouroboros/profile.yaml, the skill templates, the rendered .claude/skills and compose.env.yaml. Verified by running it and listing the patch's files.",
       "status": "pending"
     },
     {
-      "id": "C2",
-      "text": "All 20 cases in cases.json have been through that command. Verified by a report table with 20 rows, each saying proven or not proven, and for each one not proven the step that failed with the error it printed.",
+      "id": "C11",
+      "text": "All 20 cases in cases.json went through that command, and profiles/report.md has one row for each, saying proven or not proven and, for the latter, the step that failed and its error. Verified by reading the report beside the run folders.",
       "status": "pending"
     },
     {
-      "id": "C3",
-      "text": "A case is called proven only when its saved profile, applied to a fresh checkout of the base commit, brings its environment up with the profile's own launch command and its run driver exits 0 there. A library with nothing to run is proven by its recorded test check running in the environment. Verified by that second run's log for each proven case.",
+      "id": "C12",
+      "text": "A case is called proven only when its saved files, on a fresh checkout of the base with nothing else added, launch with the profile's own command and every unit's run driver exits 0. Verified by that second run's log, kept in each setup.json.",
       "status": "pending"
     },
     {
-      "id": "C4",
-      "text": "In the bench, `--mode ob` starts from the case's saved profile and the session can launch its environment. Verified by one real ob run on a small case: its transcript shows `pixie-env up` reaching ready and a check or driver running in that environment, and no /ob:hello gap run for a missing profile.",
+      "id": "C13",
+      "text": "One real `--mode ob` run on a small case starts from the saved setup: its transcript shows `pixie-env up` reaching ready and a check or driver running in that environment, and no /ob:hello gap run for a missing profile. Verified by reading the transcript.",
       "status": "pending"
     },
     {
-      "id": "C5",
-      "text": "The session never holds the owner's sign-in to the hosted service. Verified by searching the box's files and process environment during a run for the owner's session, refresh and relay keys (absent), and by calling another project's environment and `pixie-env secret list` from the box (both refused).",
+      "id": "C14",
+      "text": "A session never holds the owner's Pixie sign-in: no session, refresh or relay key in its files or process environment. From the box, another project's environment is refused and `pixie-env secret list` names nothing. Verified by running both from a box and searching its files.",
       "status": "pending"
     },
     {
-      "id": "C6",
-      "text": "The case's repository and its later releases are refused in the box, in the launched environment's running services, and in its image builds. Verified by the self-test's output for each of the three places: the repository's GitHub page refused, a release later than the base refused, an unrelated package allowed.",
+      "id": "C15",
+      "text": "The case's own repository and its later releases are refused, and an unrelated package allowed, in the box, in a launched environment's running service and in its image builds. Verified by each request's printed answer in all three places.",
       "status": "pending"
     },
     {
-      "id": "C7",
-      "text": "The setup session is told nothing about the issue. Verified on every case: the session's first message is only /ob:hello, and the issue's title appears nowhere in its transcript.",
+      "id": "C16",
+      "text": "Each setup session's first message is only /ob:hello, and the issue's title appears nowhere in its transcript. Verified by searching all 20 transcripts.",
       "status": "pending"
     },
     {
-      "id": "C8",
-      "text": "Killing the proxy from a session doesn't end the run. Verified by running `pkill -9 -f mitmdump` in the box and then fetching a package page through the proxy: it succeeds within 30 seconds, and the case's repository is still refused.",
+      "id": "C17",
+      "text": "After `pkill -9 -f mitmdump` in a box, a package page loads through the proxy within 30 seconds and the case's repository is still refused. Verified by running it in a box.",
       "status": "pending"
     },
     {
-      "id": "C9",
-      "text": "/ob:build can push its branch and open its pull request against the bench's stand-in. Verified on the same real ob run: the push and `gh pr create` succeed, and the run ends done, not blocked on a missing remote.",
+      "id": "C18",
+      "text": "In the same real --mode ob run, the push and `gh pr create` succeed and the run does not end blocked on a missing remote. Verified in its transcript and result.json.",
       "status": "pending"
     }
   ],
@@ -100,8 +100,8 @@
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 9,
+    "criteria": 18,
     "tasks": 7
   },
-  "updated_at": "2026-12-26T02:02:35.079Z"
+  "updated_at": "2026-12-26T02:02:35.365Z"
 }
