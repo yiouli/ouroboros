@@ -19,6 +19,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (argv[i] === "--on") opt.on = argv[++i]; else if (argv[i] === "--parallel") opt.parallel = +argv[++i]; else runs.push(resolve(argv[i]));
 }
 const cases = JSON.parse(readFileSync(join(HERE, "cases.json"), "utf8")).filter((c) => (opt.case.length ? opt.case.includes(c.id) : existsSync(join(HERE, "verify", c.id, "items.json"))));
+const MODES = JSON.parse(readFileSync(join(HERE, "modes.json"), "utf8"));
 const CACHE = join(homedir(), ".cache/ob-build-bench/verify"), stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + `-${process.pid}`;
 const send = join(CACHE, "send", stamp), outRoot = join(CACHE, "runs", stamp);
 const items = (id) => JSON.parse(readFileSync(join(HERE, "verify", id, "items.json"), "utf8"));
@@ -29,16 +30,17 @@ function pack(c) {
   mkdirSync(changes, { recursive: true });
   const copy = (f) => cpSync(join(ROOT, f), join(dir, f), { recursive: true });
   for (const f of ["tests/ouroboros/hosted/case.mjs", ...["hosted/verify-driver.mjs", "cases.json", `tasks/${c.id}.md`, `verify/${c.id}`].map((f) => `tests/ouroboros/build-bench/${f}`)]) copy(f);
-  const names = opt.controls ? ["base", "real"] : [];
+  const names = opt.controls ? ["base", "real"] : [], own_files = {};
   for (const run of runs) {
     const patch = join(run, c.id, "changes.patch");
     if (!existsSync(patch)) continue;
     const name = basename(run);
     if (readFileSync(patch).subarray(0, 6).toString() === "# tip ") cpSync(join(run, c.id, "tips"), join(changes, `${name}.tips`), { recursive: true });
     else cpSync(patch, join(changes, `${name}.patch`));
+    own_files[name] = MODES[Object.keys(MODES).find((m) => name.startsWith(`${m}-`))]?.own_files ?? [];
     names.push(name);
   }
-  writeFileSync(join(changes, "changes.json"), JSON.stringify({ names, real_sha: items(c.id).real_sha }));
+  writeFileSync(join(changes, "changes.json"), JSON.stringify({ names, real_sha: items(c.id).real_sha, own_files }));
   execFileSync("tar", ["-czf", `${dir}.tgz`, "-C", dir, "."]);
   rmSync(dir, { recursive: true });
   return names;

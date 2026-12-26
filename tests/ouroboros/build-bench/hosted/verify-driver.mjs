@@ -21,7 +21,7 @@ const c = JSON.parse(readFileSync(join(BENCH, "cases.json"), "utf8")).find((x) =
 const VERIFY = join(BENCH, "verify", c.id), CHANGES = join(BENCH, "changes");
 const spec = JSON.parse(readFileSync(join(VERIFY, "items.json"), "utf8"));
 const wanted = spec.items.filter((it) => it.kind === "check").map((it) => it.id);
-const { real_sha } = JSON.parse(readFileSync(join(CHANGES, "changes.json"), "utf8"));
+const { real_sha, own_files } = JSON.parse(readFileSync(join(CHANGES, "changes.json"), "utf8"));
 
 const { out, status, log, finish } = hostedCase(c.id);
 // The checkout stays between runs in one environment, with what setup.sh installed.
@@ -38,6 +38,9 @@ const run = (cmd, args, logFile, minutes, env) => {
   return spawnSync("timeout", ["-k", "30", `${minutes}m`, cmd, ...args], { cwd: repo, env: { ...process.env, ...env }, stdio: ["ignore", fd, fd] }).status;
 };
 
+/** A mode's own planning files (own_files in modes.json) are not part of its change. */
+const applyArgs = (name) => ["--index", "--whitespace=nowarn", ...(own_files[name] ?? []).map((p) => `--exclude=${p}*`)];
+
 /** Commits the change on the base, so anything written later shows as uncommitted. */
 function apply(name) {
   git("reset", "-q", "--hard"); git("clean", "-fdq");
@@ -47,14 +50,14 @@ function apply(name) {
     // Conflicting branches: the largest one first, and on a conflict its lines stay.
     const shas = readdirSync(tips).sort((a, b) => statSync(join(tips, b)).size - statSync(join(tips, a)).size).map((f) => {
       git("checkout", "-qf", "--detach", c.base_sha);
-      git("apply", "--index", "--whitespace=nowarn", join(tips, f));
+      git("apply", ...applyArgs(name), join(tips, f));
       git("commit", "-qnm", f);
       return git("rev-parse", "HEAD").trim();
     });
     git("checkout", "-qf", "--detach", shas[0]);
     for (const s of shas.slice(1)) git("merge", "-q", "-X", "ours", "--no-edit", s);
   } else if (existsSync(patch) && statSync(patch).size) {
-    git("apply", "--index", "--whitespace=nowarn", patch);
+    git("apply", ...applyArgs(name), patch);
     git("commit", "-qnm", name);
   }
 }

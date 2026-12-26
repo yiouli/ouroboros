@@ -49,6 +49,8 @@ The project's own tests run as they were at the base, with packages of September
 
 The real change runs its own versions of the same files, since its branch holds other work too.
 
+Holding the engine's stage in one state counts as expected and not as asked: the issue only says a state machine "can help".
+
 ## Left out
 
 - `EngineState`, `engine.state` and the names of the states: the maintainers' choice.
