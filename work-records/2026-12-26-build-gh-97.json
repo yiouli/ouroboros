@@ -37,7 +37,7 @@
     {
       "id": "C23",
       "text": "A session never holds the owner's Pixie sign-in: no session, refresh or relay key in its files or process environment. From the box, another project's environment is refused and `pixie-env secret list` names nothing. Verified by running both from a box and searching its files.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C24",
@@ -103,5 +103,5 @@
     "criteria": 27,
     "tasks": 7
   },
-  "updated_at": "2026-12-26T07:36:08.698Z"
+  "updated_at": "2026-12-26T07:36:08.827Z"
 }
