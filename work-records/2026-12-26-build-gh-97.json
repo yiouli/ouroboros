@@ -1,0 +1,20 @@
+{
+  "id": "2026-12-26-build-gh-97",
+  "machine": "magicbox",
+  "sessions": [
+    "31c7fdf8-4502-4e8b-b0fd-184a4e600794"
+  ],
+  "ticket": "GH-97",
+  "stage": "understanding",
+  "requirements": "",
+  "designs": [],
+  "criteria": [],
+  "tasks": [],
+  "prs": [],
+  "blockers": [],
+  "issued": {
+    "criteria": 0,
+    "tasks": 0
+  },
+  "updated_at": "2026-12-26T00:51:21.616Z"
+}
