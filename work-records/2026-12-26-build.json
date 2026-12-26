@@ -14,32 +14,32 @@
   ],
   "criteria": [
     {
-      "id": "C1",
+      "id": "C7",
       "text": "Each of the 20 cases has a folder under tests/ouroboros/build-bench/verify/<case id>/ whose method.md says, with links to the PR comments, tests, CI runs, proof and follow-up fixes, how humans judged the real change, and how the case is verified because of it. Verified by a script that lists the 20 folders and checks each names every reference PR and that each counted item cites a source.",
       "status": "pending"
     },
     {
-      "id": "C2",
-      "text": "For each of the 20 cases, running its method on the real change passes every counted check and running it on the untouched base fails every check marked as the core of the issue. Verified by running both in hosted environments and printing one table with 20 rows.",
+      "id": "C8",
+      "text": "For each of the 20 cases, running its method on the real change, with the later fixes to it that the method names, passes every counted check, and running it on the untouched base fails every check marked as the core of the issue. Verified by running both in hosted environments and printing one table with 20 rows.",
       "status": "pending"
     },
     {
-      "id": "C3",
+      "id": "C9",
       "text": "node grade.mjs <run folder> scores a run from the executed checks plus the case's review criteria, and which items the issue asked for comes from the case's files, not from the grader. Verified by grading one run twice and seeing the same item list and the same asked marks, and by a check that fails in the environment showing as failed in grade.json.",
       "status": "pending"
     },
     {
-      "id": "C4",
-      "text": "ob's ai-23760 change, whose own tests passed on a wrong wire format, fails an executed check for that wire format, and the real change passes the same check. Verified by the two runs' output.",
+      "id": "C10",
+      "text": "ai-23760 is judged by the wire format Vertex really sends, which vercel/ai's later fix #25808 recorded from live output ($.x{} ends an object): ob's change passes the empty-object check and a change that only handles a bare $.x fails it. Verified by the runs' output. This replaces the earlier belief that ob's format was the wrong one.",
       "status": "pending"
     },
     {
-      "id": "C5",
+      "id": "C11",
       "text": "All 100 existing Opus 5.6 runs (20 cases in 5 modes) are regraded by the new method, or named with the reason they could not be. Verified by the comparison table printing 20 of 20 per mode, with old and new scores side by side and scrapy-6916's ob run marked as cut short.",
       "status": "pending"
     },
     {
-      "id": "C6",
+      "id": "C12",
       "text": "The owner gets one report page with the old and new scores per mode and per case, the cases where the verdict changed and why, what is still not proven, and what the study shows about tasks being too well defined, with no task text changed. Verified by opening the page and by git showing no change under tasks/.",
       "status": "pending"
     }
@@ -74,8 +74,8 @@
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 6,
+    "criteria": 12,
     "tasks": 5
   },
-  "updated_at": "2026-12-26T01:03:03.707Z"
+  "updated_at": "2026-12-26T01:05:48.269Z"
 }
