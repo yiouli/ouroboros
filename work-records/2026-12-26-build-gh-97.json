@@ -60,12 +60,48 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Filter for launched environments: rewrite a copied spec and its container builds so both go through the bench's proxy. Done when a real hosted environment refuses the case's repository and later releases in a build step and in a running service, and allows an unrelated package.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Broker and tunnel: the box's pixie-env and web requests reach only this case's environments through this machine. Done when, from a box, `pixie-env up`, `exec`, `status` and a web page work, and another project's environment is refused. Needs the filter.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "Box changes: proxy that restarts, an origin the proxy answers from a bare copy, and gh's pull request lifecycle. Done when a killed proxy is back within 30 seconds, and a push and `gh pr create` succeed in a box.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "Setup mode and proof: /ob:hello with preset answers, saving the profile, then the proof on a clean checkout, behind setup-profiles.mjs. Done when pytest-13893 is saved and its proof has run. Needs the three before.",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "ob mode starts from the saved profile. Done when one real ob run on a small case launches its environment and ends done.",
+      "state": "pending"
+    },
+    {
+      "id": "T6",
+      "title": "Run the setup for all 20 cases, six at a time, fix what the bench itself gets wrong, and write the report. Needs the setup mode.",
+      "state": "pending"
+    },
+    {
+      "id": "T7",
+      "title": "Documentation, tests, review, pull request and merge.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 9,
-    "tasks": 0
+    "tasks": 7
   },
-  "updated_at": "2026-12-26T01:03:07.712Z"
+  "updated_at": "2026-12-26T01:03:11.802Z"
 }
