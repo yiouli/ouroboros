@@ -156,8 +156,8 @@ broker on the machine that runs the bench (`environment/broker.mjs`), started an
 
 `environment/filter.py` keeps those environments behind the box's rules. Running services get the proxy as a service,
 `bench-proxy`. Every build step runs the same proxy inside itself. As in the box, a program that ignores the proxy
-variables is not stopped. An image of the project itself, a remote build context or an inline Dockerfile is refused,
-with the reason.
+variables is not stopped. An image of the project itself, a build step that fetches its repository, a remote build
+context or an inline Dockerfile is refused, with the reason.
 
 Count two to three of the plan's environments for each running case.
 
