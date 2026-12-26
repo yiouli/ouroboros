@@ -58,7 +58,7 @@
     {
       "id": "T3",
       "title": "Verification methods for the other 18 cases, each studied from its PRs and proven on the real change and the base. Depends on the two pilots.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T4",
@@ -77,5 +77,5 @@
     "criteria": 12,
     "tasks": 5
   },
-  "updated_at": "2026-12-26T01:15:39.904Z"
+  "updated_at": "2026-12-26T01:15:40.632Z"
 }
