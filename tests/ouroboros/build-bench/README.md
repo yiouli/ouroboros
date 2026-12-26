@@ -165,6 +165,11 @@ context or an inline Dockerfile is refused, with the reason.
 
 Count two to three of the plan's environments for each running case.
 
+An envd without yiouli/ouroboros#101 loses every hosted environment of the machine once it has reached about 70 of them,
+with "the stream names no grant of this session", then "the stream's grant has expired". A full run gets there. envd
+recovers by itself after ten minutes in which nothing on the machine calls an environment: pause the runners and
+their brokers (`kill -STOP`), stop the brokers' `pixie-env ssh`, and let them go on (`kill -CONT`) afterwards.
+
 ### Modes
 
 `--mode` picks a way of building from `modes.json`: `plain` (the default), `ob`, `gstack`, `superpowers` or
