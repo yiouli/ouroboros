@@ -158,17 +158,18 @@ const takeDown = (c) => {
   if (opt["env-per-case"] && c?.env) downs.push(peAsync("down", c.env).then(() => say(`${c.id}: ${c.env} taken down`), (e) => say(`${c.id}: ${c.env} not taken down: ${String(e.stderr || e.message).trim().slice(0, 200)}`)));
 };
 
-/** Copies /work/<id>/out.tgz out of the service in hex chunks under the exec output cap, checked by its sha256. */
-function fetchOut(c) {
+/** Copies /work/<id>/out.tgz out of the service in hex chunks under the exec output cap, six at a time, checked by its sha256. */
+async function fetchOut(c) {
   const dir = join(outRoot, c.id);
   mkdirSync(dir, { recursive: true });
   const f = `/work/${c.id}/out.tgz`;
-  const [size, sum] = inOb(c.env, `stat -c %s ${f} && sha256sum ${f} | cut -d' ' -f1`).trim().split("\n");
+  const sh = (script) => peAsync("exec", c.env, "ob", "--", "sh", "-c", script);
+  const [size, sum] = (await sh(`stat -c %s ${f} && sha256sum ${f} | cut -d' ' -f1`)).trim().split("\n");
   const CHUNK = 30000, parts = [];
-  for (let off = 0; off < +size; off += CHUNK) {
-    const hex = inOb(c.env, `tail -c +${off + 1} ${f} | head -c ${CHUNK} | od -An -tx1 -v | tr -d ' \\n'`).trim();
-    parts.push(Buffer.from(hex, "hex"));
-  }
+  let next = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let i; (i = next++) * CHUNK < +size;) parts[i] = Buffer.from((await sh(`tail -c +${i * CHUNK + 1} ${f} | head -c ${CHUNK} | od -An -tx1 -v | tr -d ' \\n'`)).trim(), "hex");
+  }));
   const buf = Buffer.concat(parts);
   if (createHash("sha256").update(buf).digest("hex") !== sum) throw new Error(`${c.id}: out.tgz did not copy intact`);
   writeFileSync(join(dir, "out.tgz"), buf);
@@ -177,7 +178,7 @@ function fetchOut(c) {
 }
 
 attached.forEach(attend);
-const queue = [...picked], running = new Map(attached.map((c) => [c.id, c])), starting = new Set(), summary = [];
+const queue = [...picked], running = new Map(attached.map((c) => [c.id, c])), starting = new Set(), collecting = new Map(), summary = [];
 let made = 0, holdUntil = 0, probing = false;
 // The service puts an environment to sleep after 15 idle minutes, and an exec stuck behind the service's rate limit
 // counts as none: each running case's environment is held for two hours ahead, renewed every 10 minutes.
@@ -205,10 +206,19 @@ const begin = (c) => {
       })
     .finally(() => starting.delete(c.id));
 };
-while (queue.length || running.size || starting.size) {
-  while (queue.length && running.size + starting.size < width && Date.now() >= holdUntil && !(probing && starting.size)) begin(queue.shift());
+/** Records a finished case and copies its results out, while the others go on. */
+async function collect(c) {
+  try {
+    const r = await fetchOut(c); record(r); say(`${c.id}: ${r.status}${r.minutes != null ? ` after ${r.minutes.toFixed(1)} min` : ` ${r.error ?? ""}`.slice(0, 300)}`); saveResults(join(outRoot, c.id), resultsPath(bench, join(outRoot, c.id)), { say: (m) => say(`${c.id}: ${m}`) });
+    // Past the account's usage limit every new case would stop at once too: the queued ones wait for a later run.
+    if (r.status === "usage-limit" && queue.length) { say(`usage limit reached: ${queue.length} queued case(s) not started`); for (const q of queue.splice(0)) record({ id: q.id, status: "not-started", error: "the account reached its Claude usage limit" }); }
+  } catch (e) { record({ id: c.id, status: "fetch-failed", error: String(e.message) }); say(`${c.id}: results not copied: ${e.message}`); }
+}
+while (queue.length || running.size || starting.size || collecting.size) {
+  while (queue.length && running.size + starting.size + collecting.size < width && Date.now() >= holdUntil && !(probing && starting.size)) begin(queue.shift());
   await new Promise((r) => setTimeout(r, opt["poll-sec"] * 1000));
   const statuses = [];
+  if (opt["env-per-case"]) for (const c of collecting.values()) keepUp(c.env);
   for (const env of new Set([...running.values()].map((c) => c.env))) {
     const ids = [...running.values()].filter((c) => c.env === env).map((c) => c.id);
     keepUp(env);
@@ -218,17 +228,12 @@ while (queue.length || running.size || starting.size) {
         .split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l)));
     } catch (e) { say(`poll of ${env} failed: ${String(e.message).slice(0, 200)}`); }
   }
-  say([...statuses.map((s) => `${s.id} ${s.phase}${s.status ? `:${s.status}` : ""} ${s.minutes.toFixed(0)}m`), ...[...starting].map((id) => `${id} env`)].join(" | "));
+  say([...statuses.map((s) => `${s.id} ${s.phase}${s.status ? `:${s.status}` : ""} ${s.minutes.toFixed(0)}m`), ...[...starting].map((id) => `${id} env`), ...[...collecting.keys()].map((id) => `${id} copying`)].join(" | "));
   for (const s of statuses.filter((x) => x.phase === "lost")) { const c = running.get(s.id); running.delete(s.id); record({ id: s.id, status: "lost", error: "the driver stopped without finishing" }); say(`${s.id}: lost`); takeDown(c); }
   for (const s of statuses.filter((x) => x.phase === "finished")) {
     const c = running.get(s.id); running.delete(s.id);
-    try {
-      const r = fetchOut(c); record(r); say(`${c.id}: ${r.status}${r.minutes != null ? ` after ${r.minutes.toFixed(1)} min` : ` ${r.error ?? ""}`.slice(0, 300)}`); saveResults(join(outRoot, c.id), resultsPath(bench, join(outRoot, c.id)), { say: (m) => say(`${c.id}: ${m}`) });
-      // Past the account's usage limit every new case would stop at once too: the queued ones wait for a later run.
-      if (r.status === "usage-limit" && queue.length) { say(`usage limit reached: ${queue.length} queued case(s) not started`); for (const q of queue.splice(0)) record({ id: q.id, status: "not-started", error: "the account reached its Claude usage limit" }); }
-    }
-    catch (e) { record({ id: c.id, status: "fetch-failed", error: String(e.message) }); say(`${c.id}: results not copied: ${e.message}`); }
-    takeDown(c);
+    collecting.set(c.id, c);
+    collect(c).finally(() => { collecting.delete(c.id); takeDown(c); });
   }
 }
 await Promise.all(downs);
