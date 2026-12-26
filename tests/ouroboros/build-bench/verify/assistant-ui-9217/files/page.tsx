@@ -680,13 +680,8 @@ export const CHECKS: Record<string, () => void | Promise<void>> = {
       ok(gap < 16, `the label ${label} is ${n1(gap)} px from its point`);
     }
   },
-  "network-accent"() {
-    const accent = nodes(draw(<C.Network graph={{ nodes: [{ id: "a" }, { id: "b" }, { id: "c" }], links: [{ source: "a", target: "b" }, { source: "a", target: "c" }] }} />)).center.fill;
-    for (const links of [[{ source: "second", target: "first" }], []]) {
-      const { center, rest } = nodes(draw(<C.Network graph={{ nodes: [{ id: "first" }, { id: "second" }], links }} />));
-      ok(center.fill === accent && rest.every((r) => r.fill !== accent), `with ${links.length} links the centred node ${center.id} is ${center.fill === accent ? "not the only accented one" : "not accented"}`);
-    }
-  },
+  "network-accent"() { accentedCentre([{ source: "second", target: "first" }]); },
+  "network-accent-no-links"() { accentedCentre([]); },
   "difference-area-legend"() {
     const chart = (props: any) => draw(<C.DifferenceArea actual={{ name: "act", data: [1, 5] }} reference={{ name: "ref", data: [4, 2] }} {...props} />);
     ok(chart({}).querySelector('[data-part="legend"]'), "the legend is gone by default");
@@ -797,6 +792,11 @@ function slope() {
   return { host, els, run: Number(line.getAttribute("x2")) - Number(line.getAttribute("x1")) };
 }
 /** Between two crossing series, each side of the crossing has one band, and no band leaves the gap. */
+function accentedCentre(links: { source: string; target: string }[]) {
+  const accent = nodes(draw(<C.Network graph={{ nodes: [{ id: "a" }, { id: "b" }, { id: "c" }], links: [{ source: "a", target: "b" }, { source: "a", target: "c" }] }} />)).center.fill;
+  const { center, rest } = nodes(draw(<C.Network graph={{ nodes: [{ id: "first" }, { id: "second" }], links }} />));
+  ok(center.fill === accent && rest.every((r) => r.fill !== accent), `the centred node ${center.id} is ${center.fill === accent ? "not the only accented one" : "not accented"}`);
+}
 function crossing(a: number[], b: number[], slack: number) {
   const host = draw(<C.DifferenceArea actual={{ name: "act", data: a }} reference={{ name: "ref", data: b }} />);
   const [act, ref] = ["act", "ref"].map((n) => polyline(host.querySelector(`path[data-series="${n}"]`)!, 1500)) as [DOMPoint[], DOMPoint[]];
