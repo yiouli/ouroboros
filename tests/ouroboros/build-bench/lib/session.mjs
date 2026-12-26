@@ -2,8 +2,8 @@
 // has stopped working: the last turn has ended (a result after the last assistant event), Claude
 // Code's own background-task list is empty (no background subagent, shell or monitor), the caller's
 // hold check is clear, no process the agent started is still running in the box, and nothing has
-// arrived for a quiet spell. Then the caller's decide(lastMessage) says where it stands: "done" or
-// "blocked" ends the run, anything else (a question, a proposal, a stop part-way) gets the reply
+// arrived for a quiet spell. A background task, a process or a hold that outlasts its grace no longer
+// counts. Then the caller's decide(lastMessage) says where it stands: "done" or "blocked" ends the run, anything else (a question, a proposal, a stop part-way) gets the reply
 // "your recommendation" and the loop goes on. build-bench decides with a Sonnet judge; hello-bench
 // decides by reading the last message itself.
 import { spawn } from "node:child_process";
@@ -95,7 +95,7 @@ export function runSession({ agent, task, next = [], model, effort, authEnv, str
     const tick = setInterval(async () => {
       if (st.ended || st.judging) return;
       if (Date.now() - started > limits.timeoutMin * 60000) { log("wall-clock limit reached"); return finish("timeout"); }
-      if (st.busy || holding()) return;
+      if (st.busy) return;
       if (Date.now() - st.lastEventAt < limits.quietSec * 1000) return;
       // Stopped by the stream's account; anything the agent left running (its own background tasks, or other
       // processes in the box) still counts as work, up to a grace period: a dev server it started in the
@@ -103,10 +103,13 @@ export function runSession({ agent, task, next = [], model, effort, authEnv, str
       const strays = listStrays ? listStrays() : strayProcesses(agent, ignoreProcs);
       st.idleSince ??= Date.now();
       // A background task gets longer than a stray process: it may be a test suite the agent is waiting on.
-      const grace = st.bg.length ? Math.max(limits.strayGraceMin, limits.bgGraceMin ?? 30) : limits.strayGraceMin;
-      if ((strays.length || st.bg.length) && Date.now() - st.idleSince < grace * 60000) return;
+      // The caller's hold gets the longest: ob's lanes wait on whole builds. But its note may never be cleared.
+      const held = holding();
+      const grace = held ? limits.holdGraceMin ?? 90 : st.bg.length ? Math.max(limits.strayGraceMin, limits.bgGraceMin ?? 30) : limits.strayGraceMin;
+      if ((strays.length || st.bg.length || held) && Date.now() - st.idleSince < grace * 60000) return;
       st.strays = strays;
       if (st.bg.length) log(`judging with ${st.bg.length} background task(s) still running: ${st.bg.map((t) => t.description ?? t.task_id).join(" | ").slice(0, 200)}`);
+      if (held) log("judging although the caller still holds the session");
       if (strays.length) log(`judging with ${strays.length} process(es) still running: ${strays.map((p) => p.args).join(" | ").slice(0, 200)}`);
 
       st.judging = true;
@@ -120,7 +123,7 @@ export function runSession({ agent, task, next = [], model, effort, authEnv, str
       }
       st.judging = false;
       if (st.ended) return;
-      if (st.busy || holding() || Date.now() - st.lastEventAt < limits.quietSec * 1000) return; // it woke up meanwhile
+      if (st.busy || Date.now() - st.lastEventAt < limits.quietSec * 1000) return; // it woke up meanwhile
       st.verdicts.push({ at: new Date().toISOString(), ...v });
       stream.write(JSON.stringify({ runner: "verdict", ...v }) + "\n");
       log(`verdict: ${v.verdict} (${v.reason.slice(0, 140)})`);
