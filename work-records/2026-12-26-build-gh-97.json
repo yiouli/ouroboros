@@ -79,7 +79,7 @@
     {
       "id": "T4",
       "title": "Setup mode and proof: /ob:hello with preset answers, saving the profile, then the proof on a clean checkout, behind setup-profiles.mjs. Done when pytest-13893 is saved and its proof has run. Needs the three before.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T5",
@@ -103,5 +103,5 @@
     "criteria": 18,
     "tasks": 7
   },
-  "updated_at": "2026-12-26T07:18:35.059Z"
+  "updated_at": "2026-12-26T07:18:35.211Z"
 }
