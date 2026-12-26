@@ -150,7 +150,7 @@ A session in the `ob` mode, and a setup, can launch the project's environment on
 `pixie-env`. The box holds no sign-in. Its `pixie-env` and its requests to `*.localhost:7480` go through a tunnel to a
 broker on the machine that runs the bench (`environment/broker.mjs`), started and stopped with the case. The broker:
 
-- uses a token limited to the case's own project, `bbprof-<case id>`, which holds nothing else;
+- uses a token limited to the case's own project, `bbprof-<case id>` cut to 31 characters, which holds nothing else;
 - launches from its own copy of the box's worktree, with the filter below in it;
 - allows two environments at once for a case, and takes them down when it ends. At the plan's limit, a launch waits.
 

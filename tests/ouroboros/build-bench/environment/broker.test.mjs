@@ -12,6 +12,13 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
+test("every case has a project name of its own that envd takes", async () => {
+  const { projectOf } = await import("./broker.mjs");
+  const names = JSON.parse(readFileSync(join(HERE, "../cases.json"), "utf8")).map((c) => projectOf(c.id));
+  for (const n of names) assert.match(n, /^[a-z][a-z0-9-]{0,30}$/);
+  assert.equal(new Set(names).size, names.length);
+});
+
 test("a box launches and reaches its own project's environments, and nothing else", async () => {
   const dir = mkdtempSync(join(tmpdir(), "bench-broker-")), PATH = process.env.PATH;
   const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, "-c", "user.name=x", "-c", "user.email=x@example.invalid", ...a], { encoding: "utf8" }).trim();
@@ -36,12 +43,14 @@ test("a box launches and reaches its own project's environments, and nothing els
     chmodSync(join(dir, "bin/pixie-env"), 0o755);
     process.env.PATH = `${dir}/bin:${PATH}`;
     // envd: keeps what it was asked.
+    let busy = 0;
     const asked = [], envs = [], home = join(dir, "envd");
     mkdirSync(home);
     envd = createServer((s) => { let buf = ""; s.on("error", () => {}); s.on("data", (d) => { buf += d; for (let i; (i = buf.indexOf("\n")) >= 0;) {
       const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
       if (m.type === "hello") { asked.push(["token", m.token]); s.write('{"type":"hello_ok","principal":"p"}\n'); continue; }
       asked.push([m.method, m.params]);
+      if (m.method === "env.wait" && busy++ === 0) { s.write(JSON.stringify({ type: "res", id: m.id, ok: false, error: { code: "busy", message: "too many requests from this member; slow down" } }) + "\n"); continue; }
       if (m.method === "env.up" && !envs.some((e) => e.worktree === m.params.worktree)) envs.push({ id: `e${envs.length}`, slug: `mine-${envs.length}`, name: null, phase: "ready", worktree: m.params.worktree });
       if (m.method === "env.down") envs.splice(envs.findIndex((e) => e.id === m.params.env), 1);
       const result = m.method === "env.list" ? envs : m.method === "env.up" ? envs.find((e) => e.worktree === m.params.worktree) : {};
@@ -78,6 +87,7 @@ test("a box launches and reaches its own project's environments, and nothing els
     assert.ok(asked.filter(([m]) => m === "token").every(([, t]) => t === "limited"));
 
     for (const m of ["admin.tokenMint", "secret.set", "env.forward", "verifier.run"]) assert.equal((await ask(m, { name: "x" })).error.code, "forbidden", m);
+    assert.equal((await ask("env.wait", { env: "e0" })).ok, true, "a call the service had no room for is made again");
     assert.deepEqual((await ask("secret.list")).result.names, []);
     assert.equal((await ask("env.up", { worktree: "/etc" })).ok, false);
 

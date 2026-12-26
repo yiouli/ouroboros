@@ -29,6 +29,8 @@ const ALLOWED = {
 };
 const run = promisify(execFile);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** A case's project on Pixie: a name of at most 31 characters. */
+export const projectOf = (id) => `bbprof-${id}`.slice(0, 31);
 class Refused extends Error { constructor(code, message) { super(message); this.code = code; } }
 
 /** envd's socket, one request at a time or many: call(method, params, onProgress). */
@@ -57,7 +59,7 @@ function envd(sock, token) {
  * Resolves with stop(), which takes the case's environments down.
  */
 export async function startBroker({ c, box, state, log, cache = join(homedir(), ".cache/ob-build-bench"), envdHome = join(homedir(), ".pixie-env"), gateway = 7480 }) {
-  const project = `bbprof-${c.id}`;
+  const project = projectOf(c.id);
   const token = JSON.parse((await run("pixie-env", ["token", "mint", "--principal", project, "--project", project, "--envs", "all", "--verbs", "agent", "--ttl", "24"])).stdout).token;
   const api = () => envd(join(envdHome, "envd.sock"), token);
 
@@ -188,7 +190,13 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
       return e.call(method, { worktree: copy.path });
     }
     if (!Object.hasOwn(ALLOWED, method)) throw new Refused("forbidden", `this token may not call ${method}`);
-    return e.call(method, Object.fromEntries(ALLOWED[method].filter((k) => p[k] !== undefined).map((k) => [k, p[k]])), progress);
+    // The service limits its member's request rate, which the bench's cases reach together.
+    for (let i = 0; ; i++) {
+      try { return await e.call(method, Object.fromEntries(ALLOWED[method].filter((k) => p[k] !== undefined).map((k) => [k, p[k]])), progress); } catch (err) {
+        if (i >= 10 || stopped || !/too many requests/.test(err.message)) throw err;
+        await sleep(3000 * (1 + Math.random()));
+      }
+    }
   }
 
   // The web pages of the case's environments, by the Host header of each request.
