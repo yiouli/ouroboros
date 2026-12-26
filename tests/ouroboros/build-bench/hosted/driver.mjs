@@ -11,11 +11,12 @@
 //   4. runs headless Claude Code on the mode's steps, the first holding the issue text, its own HOME, every question
 //      answered "your recommendation"; when it stops, the Sonnet judge says done (next step, or the end), blocked or
 //      asking (reply and go on);
+//   5. packs the change (every branch and worktree, lib/capture.mjs), last message, stream, transcripts and proxy logs into /work/<id>/out.tgz.
 // A mode's "profile" says what the case's ob setup (lib/profile.mjs) is to it. "use": the saved setup is committed on
 // the base before the session starts, and the change is measured from there. "make": the session is /ob:hello, its
-// change is the setup, and a clean checkout then proves it (--prove yes: the saved setup is proven again, with no session). Either way the session can launch the project's own
-// environments, through the broker the runner starts on its machine (hosted/beside.mjs).
-//   5. packs the change (every branch and worktree, lib/capture.mjs), last message, stream, transcripts and proxy logs into /work/<id>/out.tgz.
+// change is the setup, and a clean checkout then proves it (--prove yes: the saved setup is proven again, with no
+// session). Either way the session can launch the project's own environments, through the broker the runner starts on
+// its machine (hosted/beside.mjs).
 // Unlike the local Docker box, nothing but the proxy variables keeps the session off the open network.
 // The session's limits are the case's PR-count band's (lib/limits.mjs), unless --max-replies or --timeout-min says otherwise.
 //   node driver.mjs --case <id> [--mode plain|ob|gstack|...] [--model M] [--effort E] [--judge-model M] [--max-replies N] [--timeout-min N] ...
