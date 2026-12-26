@@ -63,7 +63,7 @@
     {
       "id": "T4",
       "title": "Regrade the 100 existing runs, read every failure the grader blamed on a check, and fix wrong checks. Depends on all methods.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T5",
@@ -79,5 +79,5 @@
     "criteria": 12,
     "tasks": 5
   },
-  "updated_at": "2026-12-26T08:25:37.828Z"
+  "updated_at": "2026-12-26T08:25:38.116Z"
 }
