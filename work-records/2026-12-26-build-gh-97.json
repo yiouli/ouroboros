@@ -52,7 +52,7 @@
     {
       "id": "C26",
       "text": "After `pkill -9 -f mitmdump` in a box, a package page loads through the proxy within 30 seconds and the case's repository is still refused. Verified by running it in a box.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C27",
@@ -103,5 +103,5 @@
     "criteria": 27,
     "tasks": 7
   },
-  "updated_at": "2026-12-26T07:36:08.827Z"
+  "updated_at": "2026-12-26T07:36:08.959Z"
 }
