@@ -34,6 +34,7 @@ validate() { # every strict finding fails, except the missing version
 }
 step "plugin validate" validate
 step "save-results" node --test "$HERE/save-results.test.mjs"
+step "build-bench filter" node --test "$HERE/build-bench/environment/filter.test.mjs"
 for suite in $(find "$HERE/skills" "$HERE/writing" "$HERE/verify" -name run.sh -not -path '*/evals/*' | sort); do
   rel="${suite#$HERE/}"
   if [ $# -gt 0 ]; then match=0; for f in "$@"; do [[ "$rel" == *"$f"* ]] && match=1; done; [ $match -eq 1 ] || continue; fi
