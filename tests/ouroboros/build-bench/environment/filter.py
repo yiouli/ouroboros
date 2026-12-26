@@ -13,7 +13,7 @@ stood at the base commit.
 
 All it adds is in .bench-proxy/, which the builds leave out of their images; of the project's own files it changes only
 the spec's x-env block. It also names the environment's project, which the broker's token is limited to. What the filter can't cover (a remote
-build context, an ADD of a page naming the repository) is refused, with a message the session reads.
+build context, an ADD or a RUN that fetches the repository) is refused, with a message the session reads.
 
   filter.py <copy> <config.json>    config: {"project", "repo", "packages", "ca_dir"}
 """
@@ -143,6 +143,7 @@ def names(repo):
     return re.compile(r"(^|[^a-z0-9_.-])" + re.escape(repo.lower()) + r"($|[^a-z0-9_-])")
 
 
+URL = re.compile(r"(?:(?:https?|git|ssh)://|git@)[^\s\"';|&)]+")
 INSTRUCTION = re.compile(r"^\s*([A-Za-z]+)\s+(.*)$", re.S)
 HEREDOC = re.compile(r"<<-?\s*([\"']?)([A-Za-z_][A-Za-z0-9_]*)\1")
 
@@ -196,8 +197,9 @@ def filter_dockerfile(text, stage, repo):
             piece = f"SHELL {json.dumps(['/bench/step', *shell])}\n"
         for image in re.findall(r"(?:--from=|\bfrom=)([^\s,]+)", piece) if word in ("COPY", "RUN") else []:
             refuse_own_image(image, repo)
-        if word == "ADD" and re.search(r"(https?|git)://|git@", piece) and named.search(piece.lower()):
-            raise Refused("an ADD fetches the project's own repository: copy from the build context instead")
+        own = next((u for u in URL.findall(piece.lower()) if named.search(u)), None) if word in ("ADD", "RUN") else None
+        if own:
+            raise Refused(f"{'an ADD' if word == 'ADD' else 'a RUN'} fetches the project's own repository ({own}), which this environment can't reach: copy from the build context instead")
         elif word is None and re.match(r"^#\s*syntax\s*=", piece) and not re.match(r"^#\s*syntax\s*=\s*(docker\.io/)?docker/dockerfile[:@\s]", piece):
             raise Refused("a custom Dockerfile syntax can't be filtered: use docker/dockerfile:1")
         out.append(piece)

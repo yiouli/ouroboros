@@ -71,6 +71,8 @@ test("refused, with the reason: every way to the project's later work that the p
   const d = (Dockerfile) => ({ "compose.env.yaml": SPEC, Dockerfile });
   refused(d("FROM ghcr.io/acme/shop:latest\n"), /image of the project itself/);
   refused(d("FROM debian\nADD https://github.com/acme/shop.git /x\n"), /fetches the project's own repository/);
+  refused(d("FROM debian\nRUN apt-get install git \\\n && git clone https://github.com/Acme/shop.git /x\n"), /a RUN fetches the project's own repository \(https:\/\/github.com\/acme\/shop.git\)/);
+  assert.equal(run(d("FROM debian\nRUN curl https://github.com/acme/shop-tools/x && ls /acme/shop\n")).code, 0, "another repository, or a path");
   refused(d("# syntax=evil/frontend\nFROM debian\n"), /custom Dockerfile syntax/);
   refused({ "compose.env.yaml": SPEC.replace("build: .", "build: https://github.com/a/b.git") }, /remote context/);
   refused({ "compose.env.yaml": SPEC.replace("build: .", "image: acme/shop:9") }, /image of the project itself/);
