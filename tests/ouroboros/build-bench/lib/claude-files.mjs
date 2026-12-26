@@ -1,5 +1,5 @@
 // Runs one headless Claude Code call over a folder of files, with only read tools, and returns
-// its structured output. Used by the checklist maker and the grader, whose inputs (diffs of up to
+// its structured output. Used by the grader, whose inputs (diffs of up to
 // tens of thousands of lines) are too large to paste into a prompt.
 import { spawn } from "node:child_process";
 
