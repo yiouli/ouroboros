@@ -12,7 +12,9 @@ environment that setup describes.
    text never enters that environment.
 2. **The proof.** After `/ob:hello` ends, the same command makes a second, clean checkout at the base commit, applies
    only the saved files, launches the environment with the profile's own command and runs each unit's driver. No model
-   takes part. A case is proven only when that passes.
+   takes part. A case is proven only when that passes. A unit `/ob:hello` offers no Run for, such as a library, has
+   nothing to run and doesn't count. What Pixie itself breaks off is tried again, and `--prove` proves a saved setup
+   again without a session.
 3. **The use.** `--mode ob` commits the saved files on top of the base commit before the session starts. The session's
    own change is measured from that commit, so the setup never counts as its work.
 
@@ -55,17 +57,24 @@ everything below in one folder of its own, `.bench-proxy/`, and the project's ow
   machine cannot reach the box. The step's proxy variables point only at that proxy, so a step that misses it fails
   instead of reaching the open network.
 
-An image of the project itself, a remote build context or an inline Dockerfile is refused, with the reason.
+An image of the project itself, a build step that fetches its repository, a remote build context or an inline
+Dockerfile is refused, with the reason.
 
 The strength is the same as the box's today: programs that ignore the proxy variables are not stopped.
 
 ## Answers to /ob:hello's questions
 
 Preset, the same for every case: every unit; Checks and Run; heavy work on Pixie; no shared tools beyond the
-repository; Skip for a credential or a sign-in; leave the setup's pull request open. Any other question takes its
-recommended option, or "your recommendation" when it has none.
+repository; leave the setup's pull request open; Skip for a credential, for anything a person would have to do, such as
+a sign-in or an install, and for a fix to the project's own code. What the session offers to do itself, it does. Any
+other question takes its recommended option, or "your recommendation" when it has none.
 
 Deploy and Observe are left out because they need accounts no case has, and building needs neither.
+
+## What a failed launch shows
+
+Pixie leaves a failed start's output on the environment's machine, where a signed-in person reads it over ssh. The box
+has no sign-in, so the broker reads it there and puts it in the answer. A failed image build shows no log to anyone.
 
 ## Remote and pull requests
 
