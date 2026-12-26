@@ -84,7 +84,7 @@
     {
       "id": "T12",
       "title": "ob mode starts from the saved profile. Done when a real ob run on a small case, with no /ob:hello, checks its change in the environment it launched and opens its pull request. How the run ends is reported, not required: the first three all ended blocked, on Windows and macOS results, on an outage of this machine's Pixie connection, and on seeing that gh is a stand-in.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T13",
@@ -103,5 +103,5 @@
     "criteria": 27,
     "tasks": 14
   },
-  "updated_at": "2026-12-26T09:14:09.207Z"
+  "updated_at": "2026-12-26T09:14:09.468Z"
 }
