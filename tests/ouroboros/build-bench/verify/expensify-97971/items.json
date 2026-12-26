@@ -143,7 +143,7 @@
   {
    "id": "right-side-prop-removed",
    "kind": "check",
-   "level": "asked",
+   "level": "expected",
    "what": "No list or row takes a rightHandSideComponent any more.",
    "source": [
     "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
