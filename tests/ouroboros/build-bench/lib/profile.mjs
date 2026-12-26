@@ -53,8 +53,8 @@ export async function prove({ checkout, env, log }) {
     const settings = paths.map((g) => ob("part", "checks", g.replace(/\*+/g, "x"), "--json")).find((r) => r.part === name)?.settings ?? {};
     const value = (k) => settings[k];
     if (!value("run.launch") || !value("run.driver.command")) { unit.why = "the setup recorded no launch and driver for it"; continue; }
-    // The launch often repeats the setup step, which a second run answers at once.
-    for (const [k, minutes] of [["run.setup", 60], ["run.build", 40], ["run.launch", 60], ["run.ready.check", 5], ["run.driver.command", 40]]) {
+    // The launch comes first: on Pixie, setup and build may run inside the environment.
+    for (const [k, minutes] of [["run.launch", 60], ["run.ready.check", 5], ["run.setup", 60], ["run.build", 40], ["run.driver.command", 40]]) {
       if (!value(k)) continue;
       const r = await sh(value(k), { cwd: checkout, env, minutes });
       steps.push({ step: k, ...r });
