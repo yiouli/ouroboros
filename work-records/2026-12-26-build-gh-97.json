@@ -84,7 +84,7 @@
     {
       "id": "T5",
       "title": "ob mode starts from the saved profile. Done when one real ob run on a small case launches its environment and ends done.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T6",
@@ -103,5 +103,5 @@
     "criteria": 18,
     "tasks": 7
   },
-  "updated_at": "2026-12-26T05:53:57.028Z"
+  "updated_at": "2026-12-26T05:53:57.283Z"
 }
