@@ -74,7 +74,7 @@
     {
       "id": "T3",
       "title": "Box changes: proxy that restarts, an origin the proxy answers from a bare copy, and gh's pull request lifecycle. Done when a killed proxy is back within 30 seconds, and a push and `gh pr create` succeed in a box.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T4",
@@ -103,5 +103,5 @@
     "criteria": 18,
     "tasks": 7
   },
-  "updated_at": "2026-12-26T02:47:35.549Z"
+  "updated_at": "2026-12-26T02:47:35.732Z"
 }
