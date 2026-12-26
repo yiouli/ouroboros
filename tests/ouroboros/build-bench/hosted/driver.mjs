@@ -227,8 +227,10 @@ try {
       // A headless session has the menu tool only with this; the answers come from the hook above.
       ...(making ? ["--permission-prompt-tool", "stdio"] : [])],
     ...(isOb ? { holding: () => lanes(join(work, "ob-state")) } : {}),
-    // /ob:hello's close names the profile; anything before it is a question the preset answers did not reach.
-    decide: making ? async (last) => (/\.ouroboros\/profile\.yaml/.test(last ?? "") ? { verdict: "done", reason: "the last message is /ob:hello's close" } : { verdict: "asking", reason: "stopped before the close" })
+    // /ob:hello commits the profile only at its close, and closes with "Try it out"; anything before is a question the
+    // preset answers did not reach. A reply after the close would start other work on top of the setup.
+    decide: making ? async (last) => (spawnSync("git", ["-C", repo, "cat-file", "-e", "HEAD:.ouroboros/profile.yaml"]).status === 0 || /\bTry it out\b/.test(last ?? "")
+      ? { verdict: "done", reason: "/ob:hello has closed" } : { verdict: "asking", reason: "stopped before the close" })
       : (last) => judge(task, last),
     limits: { maxReplies: lim.maxReplies, timeoutMin: lim.timeoutMin, strayGraceMin: opt["stray-grace-min"], quietSec: opt["quiet-sec"] }, log,
   });
