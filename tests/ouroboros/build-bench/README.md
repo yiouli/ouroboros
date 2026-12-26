@@ -130,8 +130,8 @@ For each case it starts a hosted environment as a run does, behind the same prox
 typed `/ob:hello` and nothing else, and the issue's text is never put in that environment. The one trace of the issue
 is its number, in the case's folder name. Its menus get the same answers in every case (`sandbox/hello-answer.mjs`):
 every unit; Checks and Run; heavy work on Pixie; none of the shared tools; leave the setup's pull
-request open; no credential; then the recommended option, or Skip where none is recommended, as for a sign-in or an
-install.
+request open; Skip for a credential, for anything a person would have to do, such as a sign-in or an install, and for a
+fix to the project's own code. What the session offers to do itself, it does, with its recommended option.
 
 The setup is then **proven** with no model (`lib/profile.mjs`): on a clean checkout of the base with only the saved
 files added, each unit is launched with its profile's own commands, and its run driver must exit 0. Each case keeps:

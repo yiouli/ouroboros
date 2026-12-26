@@ -20,3 +20,12 @@ test("a lane's own question takes its recommended option, else the typed answer"
   assert.equal(answerFor({ options: [{ label: "Replace it (Recommended)" }, { label: "Skip" }] }), "Replace it (Recommended)");
   assert.equal(answerFor({ options: [{ label: "A" }, { label: "B" }] }), "your recommendation");
 });
+
+test("Skip is only for what a person would have to do", () => {
+  const answer = (...labels) => answerFor({ options: labels.map((label) => ({ label })) });
+  assert.equal(answer("Done", "Skip"), "Skip");
+  assert.equal(answer("Fix it now", "Skip"), "Skip");
+  assert.equal(answer("Try Pixie once more", "Skip"), "Try Pixie once more");
+  assert.equal(answer("Launch with more memory (Recommended)", "Launch at the same size", "Skip"), "Launch with more memory (Recommended)");
+  assert.equal(answer("Sign in, so I can read the error (Recommended)", "Try a larger disk", "Skip"), "Try a larger disk");
+});

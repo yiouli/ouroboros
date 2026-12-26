@@ -11,9 +11,14 @@ export function answerFor(q) {
   if (q.multiSelect && (pick(/^work tracking$/i) || pick(/^document sharing$/i))) return "None of these";
   if (q.multiSelect && /^units$/i.test(q.header ?? "")) return labels.join(", ");
   const preset = pick(/on pixie/i) ?? pick(/^leave it open/i) ?? (/^pixie sign-in$/i.test(q.header ?? "") ? pick(/^done$/i) : undefined);
-  // A case gives out no credential, not even one the session found. Any other recommendation is taken before a Skip.
+  if (preset) return preset;
+  // Skip is for what a person would have to do (Done), for a credential and for a change to the project's own code. What
+  // the session offers to do itself, it does.
   const skip = pick(/^skip\b/i);
-  return preset ?? (skip && (pick(/^use the one in/i) || !pick(/\(recommended\)\s*$/i)) ? skip : recommended(q));
+  if (!skip) return recommended(q);
+  if (pick(/^(done$|use the one in|fix it now)/i)) return skip;
+  const own = labels.filter((l) => l !== skip && !/^sign in\b/i.test(l));
+  return own.find((l) => /\(recommended\)\s*$/i.test(l)) ?? own[0] ?? skip;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
