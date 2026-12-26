@@ -7,7 +7,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { scoreOf } from "./lib/score.mjs";
+import { pct } from "./lib/score.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -31,16 +31,16 @@ const modes = argv.map((a) => {
 
 const median = (xs) => { const s = xs.filter((x) => x != null).sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
 const sum = (xs) => xs.reduce((a, x) => a + (x ?? 0), 0);
+const mean = (xs) => { const s = xs.filter((x) => x != null); return pct(s.length ? sum(s) / s.length : null); };
 const n0 = (x) => (x == null ? "–" : Math.round(x).toString());
-const pct = (x) => (x == null ? "–" : `${Math.round(x * 100)}%`);
 
-const summary = ["| Mode | Graded | Resolves: yes / partly / no | Asked-item coverage (mean) | Minutes (median / total) | Lines changed, less planning files (median) | Replies (total) | Not done |",
-  "|---|---|---|---|---|---|---|---|",
+const summary = ["| Mode | Graded | Resolves: yes / partly / no | Mergeable | Asked items met (mean) | Expected items met (mean) | Minutes (median / total) | Lines changed, less planning files (median) | Replies (total) | Not done |",
+  "|---|---|---|---|---|---|---|---|---|---|",
   ...modes.map(({ name, runs }) => {
     const rs = [...runs.values()], graded = rs.filter((x) => x.g);
-    const count = (v) => graded.filter((x) => x.g.resolves_issue === v).length;
+    const count = (v) => graded.filter((x) => x.g.resolves === v).length;
     const notDone = rs.filter((x) => x.r && x.r.status !== "done").map((x) => `${x.r.id} ${x.r.status}`);
-    return `| ${name} | ${graded.length} of ${cases.length} | ${count("yes")} / ${count("partly")} / ${count("no")} | ${pct(graded.length ? sum(graded.map((x) => scoreOf(x.g).score)) / graded.length : null)} | ${n0(median(rs.map((x) => x.r?.minutes)))} / ${n0(sum(rs.map((x) => x.r?.minutes)))} | ${n0(median(rs.map((x) => x.lines)))} | ${sum(rs.map((x) => x.r?.replies))} | ${notDone.join(", ") || "none"} |`;
+    return `| ${name} | ${graded.length} of ${cases.length} | ${count("yes")} / ${count("partly")} / ${count("no")} | ${graded.filter((x) => x.g.mergeable).length} | ${mean(graded.map((x) => x.g.asked))} | ${mean(graded.map((x) => x.g.expected))} | ${n0(median(rs.map((x) => x.r?.minutes)))} / ${n0(sum(rs.map((x) => x.r?.minutes)))} | ${n0(median(rs.map((x) => x.lines)))} | ${sum(rs.map((x) => x.r?.replies))} | ${notDone.join(", ") || "none"} |`;
   })];
 
 const perCase = [`| Case | Band | ${modes.map((m) => m.name).join(" | ")} |`, `|---|---|${modes.map(() => "---").join("|")}|`,
@@ -48,7 +48,7 @@ const perCase = [`| Case | Band | ${modes.map((m) => m.name).join(" | ")} |`, `|
     const x = runs.get(c.id);
     if (!x) return "–";
     if (!x.g) return `${x.r?.status ?? "?"}, ungraded`;
-    return `${x.g.resolves_issue}, ${pct(scoreOf(x.g).score)}, ${n0(x.r?.minutes)} min, ${x.lines ?? "?"} lines`;
+    return `${x.g.resolves}, ${x.g.mergeable ? "mergeable, " : ""}${pct(x.g.asked)} / ${pct(x.g.expected)}, ${n0(x.r?.minutes)} min, ${x.lines ?? "?"} lines`;
   }).join(" | ")} |`)];
 
 // Each case's peak use of its environment, from result.json's peak (runs from 2026-12-23 on record it).
@@ -58,7 +58,7 @@ const peaks = [`| Case | ${modes.map((m) => m.name).join(" | ")} |`, `|---|${mod
     return p ? `${p.load1} on ${p.cpus} vCPUs, ${p.mem_used_gb} of ${p.mem_total_gb} GB` : "–";
   }).join(" | ")} |`)];
 
-const md = [...summary, "", "Each case: resolves the issue, asked-item coverage, minutes, lines changed.", "", ...perCase, "",
+const md = [...summary, "", "Each case: resolves the issue, whether it is mergeable, share of asked / expected items met, minutes, lines changed.", "", ...perCase, "",
   "Each case's peak use: highest 1-minute load average, and memory in use.", "", ...peaks].join("\n") + "\n";
 if (out) writeFileSync(out, md);
 console.log(md);
