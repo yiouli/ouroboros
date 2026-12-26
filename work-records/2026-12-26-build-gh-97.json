@@ -64,7 +64,7 @@
     {
       "id": "T1",
       "title": "Filter for launched environments: rewrite a copied spec and its container builds so both go through the bench's proxy. Done when a real hosted environment refuses the case's repository and later releases in a build step and in a running service, and allows an unrelated package.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -103,5 +103,5 @@
     "criteria": 9,
     "tasks": 7
   },
-  "updated_at": "2026-12-26T01:03:14.825Z"
+  "updated_at": "2026-12-26T01:46:03.613Z"
 }
