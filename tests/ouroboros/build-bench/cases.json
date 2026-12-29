@@ -1247,7 +1247,7 @@
   "repo": "getopenscreen/openscreen",
   "issue": 1473,
   "pr": 1495,
-  "base_sha": "1c1556903355213185b12df33ff8720cdc3697c3",
+  "base_sha": "b29a54350ecb38dd734342cad70ea4f667ee2a4c",
   "merge_sha": "dcf8062ebce296b245123a181663a79555d0573e",
   "stack": "TypeScript Electron app (React)",
   "kind": "feature",

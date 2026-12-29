@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Saves each case's reference: the combined diff of its PRs, for grading an agent's change against.
 // Each PR contributes its merge commit's diff against that commit's first parent, so commits other
-// people landed on main in between are left out. A PR merged into another PR's branch (not the
+// people landed on main in between are left out. A case's only PR contributes everything from the case's base, since some
+// projects land a PR as several commits. A PR merged into another PR's branch (not the
 // project's branch) is skipped, because that branch's own merge already carries it. Lockfiles,
 // translation catalogs and snapshots are left out and listed in stats.json.
 // Writes refs/<id>/reference.diff, refs/<id>/pr-<n>.diff and refs/<id>/stats.json. Needs a logged-in `gh`.
@@ -36,7 +37,7 @@ for (const c of cases) {
   let combined = "";
   for (const p of prs) {
     if (heads.has(p.base.ref)) { stats.skipped.push({ number: p.number, why: `merged into ${p.base.ref}, carried by that branch's merge` }); continue; }
-    const fs = files(ghDiff(`repos/${c.repo}/commits/${p.merge_commit_sha}`));
+    const fs = files(ghDiff(`repos/${c.repo}/${prs.length === 1 ? `compare/${c.base_sha}...` : "commits/"}${p.merge_commit_sha}`));
     const kept = fs.filter((f) => !NOISE.test(f.path));
     stats.excluded.push(...fs.filter((f) => NOISE.test(f.path)).map((f) => `#${p.number} ${f.path}`));
     const text = kept.map((f) => f.text).join("");
