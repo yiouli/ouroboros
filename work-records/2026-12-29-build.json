@@ -26,7 +26,7 @@
     {
       "id": "C3",
       "text": "When a session on a vague case asks something the project really decided, the reply gives that decision and nothing else, and when it asks anything else the reply is 'your recommendation'. The first 20 cases still get 'your recommendation' every time. Verified by an eval that puts at least three covered and two uncovered questions for each of the ten cases, with every reply read, and by a test for the first 20.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -87,5 +87,5 @@
     "criteria": 6,
     "tasks": 7
   },
-  "updated_at": "2026-12-29T23:55:58.714Z"
+  "updated_at": "2026-12-29T23:55:58.872Z"
 }
