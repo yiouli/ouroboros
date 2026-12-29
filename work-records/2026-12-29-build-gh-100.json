@@ -54,7 +54,7 @@
     {
       "id": "T1",
       "title": "Test envd with PR 101 past 100 hosted environments. Done when the counts are printed.",
-      "state": "pending"
+      "state": "verifying"
     },
     {
       "id": "T2",
@@ -95,5 +95,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-29T22:08:45.426Z"
+  "updated_at": "2026-12-29T22:08:49.535Z"
 }
