@@ -6,8 +6,9 @@ import type { LoadedSpec } from "./load.js";
 import { formatVars, hostAliases, publicHost, routeHost, routeUrl, tokenVars } from "./tokens.js";
 import type { BuildInput, CompileContext, CompiledEnv, CompiledRoute, CompiledSecret, CompiledSummary } from "./types.js";
 
-/** The edge proxy image, pinned by digest (design §9.2): the multi-arch index of caddy:2.8.4-alpine. */
-export const EDGE_IMAGE = "caddy:2.8.4-alpine@sha256:af32e97399febea808609119bb21544d0265c58a02836576e32a2d082c262c17";
+/** The edge proxy image, pinned by digest (design §9.2): the multi-arch index of caddy:2.8.4-alpine. From Amazon's copy of the official
+ * images, because Docker Hub gives all of the hosted service 100 signed-out downloads an hour, and every new environment takes one. */
+export const EDGE_IMAGE = "public.ecr.aws/docker/library/caddy:2.8.4-alpine@sha256:af32e97399febea808609119bb21544d0265c58a02836576e32a2d082c262c17";
 export const EDGE_SERVICE = "pixie-edge";
 /** The gateway's default port. The edge listens on the gateway's port, so a URL works unchanged inside the env. */
 export const EDGE_PORT = 7480;
