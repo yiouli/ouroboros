@@ -1,4 +1,4 @@
-import type { WorkCard } from "@pixie/command-center-relay";
+import type { ChatLogin, WorkCard } from "@pixie/command-center-relay";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ConverseOptions } from "../runner/SessionRunner.ts";
@@ -26,6 +26,7 @@ export type AgentToolsDeps = {
     | "postDashboard"
     | "postCard"
     | "offerDive"
+    | "thread"
     | "watch"
     | "watchesOf"
     | "cancelWatch"
@@ -34,6 +35,8 @@ export type AgentToolsDeps = {
   /** A build's status card, as its status message shows it. */
   card: (key: WorkKey) => Promise<WorkCard | null>;
   updates: Updates;
+  /** The chat tool's own sign-in on this machine, when it has one (GH-88). */
+  chatLogin?: Pick<ChatLogin, "ticket" | "code">;
 };
 
 /** The command center plugin's agent definition every supervisor agent session runs as. */
@@ -73,6 +76,8 @@ type Tool = {
   description: string;
   args: z.ZodObject;
   run: (deps: AgentToolsDeps, root: string, args: Record<string, unknown>) => Promise<Result>;
+  /** Whether the tool is offered; always when absent. */
+  offered?: (deps: AgentToolsDeps) => boolean;
 };
 
 const WORK = z
@@ -99,12 +104,12 @@ const TOOLS: Tool[] = [
   {
     name: "reply",
     description:
-      "Post a message to the owner in this conversation's thread, in Slack mrkdwn. Your final text is not posted: everything the owner reads goes through this tool.",
+      "Post a message to the owner in this conversation's thread, in Markdown. Your final text is not posted: everything the owner reads goes through this tool.",
     args: z.object({ text: z.string() }),
     run: async (deps, root, a) =>
       (await deps.owner.reply(String(a["text"]), root))
         ? ok("posted")
-        : refused("Slack refused the post"),
+        : refused("The chat refused the post"),
   },
   {
     name: "list_work",
@@ -166,8 +171,15 @@ const TOOLS: Tool[] = [
       const options = z.array(z.string()).parse(a["options"]);
       return (await deps.owner.ask(String(a["question"]), options, root))
         ? ok("asked; wait for the owner's pick")
-        : refused("Slack refused the post");
+        : refused("The chat refused the post");
     },
+  },
+  {
+    name: "read_thread",
+    description:
+      "Read this whole thread as the chat holds it, the root first: every post by the owner and by the supervisor, including what the command center posted here without telling you, such as a build's answer. Read it before writing a build's brief.",
+    args: z.object({}),
+    run: async (deps, root) => ok(await deps.owner.thread(root)),
   },
   {
     name: "start_session",
@@ -178,7 +190,11 @@ const TOOLS: Tool[] = [
       kind: z
         .enum(["build", "session"])
         .describe("build for work that changes a project's files; session for other work"),
-      task: z.string().describe("The work to do: the owner's task, in their words"),
+      task: z
+        .string()
+        .describe(
+          "The session's brief, standing alone, written from the whole thread: the goal; the owner's request quoted in their words; what was found or proposed; each question the owner answered with the answer beside it; what was decided and what is open; every ticket, name, file and link mentioned. Never the owner's last message alone.",
+        ),
     }),
     run: async (deps, root, a) => {
       const project = String(a["project"]);
@@ -293,6 +309,28 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "chat_login",
+    description:
+      "Renew the chat tool's own sign-in on this machine, which the command center needs to update the chat app's settings, such as its status command. Without code it starts a new sign-in and posts what the owner does for it in this thread: use it when the owner asks for a ticket, a chat login or a new link, or says one expired. With code, the code the chat tool showed the owner, it signs in, pushes the app's settings when they wait, and posts the outcome in this thread.",
+    args: z.object({ code: z.string().optional() }),
+    offered: (deps) => deps.chatLogin !== undefined,
+    run: async (deps, root, a) => {
+      const login = deps.chatLogin;
+      if (login === undefined)
+        return refused("This command center's chat tool has no sign-in to renew.");
+      const code = a["code"];
+      let text: string;
+      try {
+        text = typeof code === "string" ? await login.code(code) : await login.ticket();
+      } catch (err) {
+        return refused(`The sign-in failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      return (await deps.owner.reply(text, root))
+        ? ok(`Posted in the thread, so the owner has it. Post nothing more about it: ${text}`)
+        : refused("The chat refused the post");
+    },
+  },
+  {
     name: "watch",
     description:
       "Tell the owner later, when a build reaches a point, such as its design ready. When it does, even hours later, you get a message from the command center's supervisor in this conversation, and you tell the owner then. A watch tells once.",
@@ -365,14 +403,16 @@ const answer = async (
       return done({});
     case "tools/list":
       return done({
-        tools: TOOLS.map((t) => ({
+        tools: TOOLS.filter((t) => t.offered?.(deps) ?? true).map((t) => ({
           name: t.name,
           description: t.description,
           inputSchema: z.toJSONSchema(t.args),
         })),
       });
     case "tools/call": {
-      const tool = TOOLS.find((t) => t.name === msg.params?.["name"]);
+      const tool = TOOLS.find(
+        (t) => t.name === msg.params?.["name"] && (t.offered?.(deps) ?? true),
+      );
       if (tool === undefined)
         return {
           jsonrpc: "2.0",

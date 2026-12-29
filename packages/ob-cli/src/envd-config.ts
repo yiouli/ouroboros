@@ -1,8 +1,8 @@
 /**
  * `ob envd project` and `ob envd restart` (docs/ob-hello, "envd's config"): writes or updates one project entry of
  * envd's machine config, `~/.pixie-env/config.yaml` (`$PIXIE_ENV_HOME/config.yaml` when set, as envd reads it),
- * keeping every other line and comment, then restarts envd in the same turn of the heavy-run queue, since envd reads its
- * config when it starts.
+ * keeping every other line and comment, then restarts envd, all under a lock on the config file, since envd reads its
+ * config when it starts and two writers would lose each other's entry.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -10,18 +10,18 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isSeq, parseDocument, type Document } from "yaml";
 import { answering as answersOn, restartBackground, sleep, userSystemd } from "./envd-background.js";
-import { withLockSync } from "./queue.js";
+import { withFileLock } from "./lock.js";
 
 export const ENVD_USAGE = `ob envd project <name> --repo <checkout> --spec <file> [--runtime local-compose]
                 [--runtimes-from <project>]
                               write or update one project entry of envd's config (~/.pixie-env/config.yaml, or
-                              $PIXIE_ENV_HOME/config.yaml) in a turn of the heavy-run queue, keeping every other line, then restart
-                              envd in the same turn; a relative --spec is read from the checkout;
+                              $PIXIE_ENV_HOME/config.yaml) under a lock on that file, keeping every other line, then restart
+                              envd under the same lock; a relative --spec is read from the checkout;
                               --runtime adds that runtime to the entry's runtimes.allowed and makes it the default;
                               --runtimes-from copies that project's runtimes; with neither, an existing entry keeps its own;
                               exit 0 written and envd answering, 1 refused, 3 written but no user service to restart
 ob envd restart               restart envd's user service (on Linux with no user systemd, envd
-                              in the background) in a turn of the heavy-run queue and wait up to 30 s for its socket;
+                              in the background) under the lock on envd's config and wait up to 30 s for its socket;
                               exit 0 answering, 1 not answering, 3 no user service installed`;
 
 /** The engineer's home: $HOME as this process holds it, which a scratch HOME replaces, else the OS's. */
@@ -70,7 +70,7 @@ function waitForIdle(io: Io): void {
   }
 }
 
-/** Restarts envd's user service and waits for its socket; the caller holds a turn of the heavy-run queue. 0 answering, 1 not, 3 no service. */
+/** Restarts envd's user service and waits for its socket; the caller holds the lock on envd's config. 0 answering, 1 not, 3 no service. */
 function restartService(io: Io): 0 | 1 | 3 {
   if (!existsSync(unitFile())) { io.err(`ob: envd has no user service on this machine (${unitFile()}); run pixie-env install-service to install it`); return 3; }
   if (process.platform !== "darwin" && !userSystemd()) {
@@ -90,12 +90,18 @@ function restartService(io: Io): 0 | 1 | 3 {
   return 0;
 }
 
+/** Runs `fn` holding this machine's lock on envd's config, so two writes or restarts never overlap. */
+const withConfigLock = <T>(fn: () => T): T => {
+  mkdirSync(dirname(envdConfigPath()), { recursive: true });
+  return withFileLock(`${envdConfigPath()}.lock`, 120_000, "envd's config", fn);
+};
+
 /** `ob envd project ...` and `ob envd restart`; returns the exit code: 0 done, 1 refused or not answering, 3 no user service, 64 usage. */
-export function envdCommand(cmd: string | undefined, rest: string[], io: Io, repo: string): number {
+export function envdCommand(cmd: string | undefined, rest: string[], io: Io): number {
   const usage = () => { io.err(ENVD_USAGE); return 64; };
   if (cmd === "restart") {
     if (rest.length) return usage();
-    return withLockSync({ label: "envd restart", repo, say: io.err }, () => {
+    return withConfigLock(() => {
       const code = restartService(io);
       if (code === 0) io.out("envd restarted and answering");
       return code;
@@ -119,7 +125,7 @@ export function envdCommand(cmd: string | undefined, rest: string[], io: Io, rep
   const spec = resolve(checkout, flags.spec);
   if (!existsSync(spec)) { io.err(`ob: the spec ${spec} does not exist`); return 1; }
   const file = envdConfigPath();
-  return withLockSync({ label: `envd project ${name}`, repo, say: io.err }, () => {
+  return withConfigLock(() => {
     const doc = parseDocument(existsSync(file) ? readFileSync(file, "utf8") : "");
     if (doc.errors.length) { io.err(`ob: ${file} is not valid YAML: ${doc.errors[0]!.message}`); return 1; }
     // That shape makes the whole machine a hosted client; connect rewrites it with a hosted block, beside which local projects sit.

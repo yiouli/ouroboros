@@ -18,7 +18,12 @@ export interface InitOptions {
   team?: string;
   manual?: boolean;
   force?: boolean;
+  /** A Discord command center: its server, and the channel to talk in, by default `cc-<machine>`. */
+  discord?: { guild: string; channel?: string };
 }
+
+/** Discord's ids: a user's, a server's. */
+const DISCORD_ID = /^\d{15,21}$/;
 
 /**
  * `command-center setup init`: writes the machine's settings, without projects (`setup project` adds those
@@ -27,8 +32,9 @@ export interface InitOptions {
  * ones are replaced only with `--force`.
  */
 export async function init(ctx: SetupContext, opts: InitOptions) {
-  if (new Set(opts.owners).size !== 1) throw new SetupFailure("invalid_input", "exactly one --owner <U…> is required");
-  for (const o of opts.owners) if (!/^[UW][A-Z0-9]+$/.test(o)) throw new SetupFailure("invalid_input", `--owner ${o}: expected a Slack user id (U…)`);
+  if (new Set(opts.owners).size !== 1) throw new SetupFailure("invalid_input", "exactly one --owner <id> is required");
+  const [owner, id] = opts.discord ? [DISCORD_ID, "a Discord user id (digits)"] : [/^[UW][A-Z0-9]+$/, "a Slack user id (U…)"];
+  for (const o of opts.owners) if (!owner.test(o)) throw new SetupFailure("invalid_input", `--owner ${o}: expected ${id}`);
   if (opts.name !== undefined && (opts.name === "" || opts.name.length > MAX_APP_NAME)) {
     throw new SetupFailure("invalid_input", `--name must be 1 to ${MAX_APP_NAME} characters`);
   }
@@ -37,7 +43,7 @@ export async function init(ctx: SetupContext, opts: InitOptions) {
   if (!existsSync(ctx.viewerMain)) {
     throw new SetupFailure("invalid_input", `${ctx.viewerMain} does not exist: build the command center first`);
   }
-  const team = opts.team ?? (await findTeam(ctx, !!opts.manual));
+  const team = opts.discord ? await findGuild(ctx, opts.discord.guild) : (opts.team ?? (await findTeam(ctx, !!opts.manual)));
 
   // Keys of earlier releases leave an existing file first, so the comparison below sees only the settings.
   migrateSettings(ctx.configPath);
@@ -73,8 +79,21 @@ export async function init(ctx: SetupContext, opts: InitOptions) {
     mkdirSync(dirname(ctx.configPath), { recursive: true, mode: 0o700 });
     writeFileSync(ctx.configPath, "# Written by `command-center setup init`. Every field: docs/command-center/config-reference.md\n" + stringify(raw), { mode: 0o600 });
   }
-  const appProject = opts.manual ? null : renderAppProject(ctx.stateDir);
-  return { config_path: ctx.configPath, app_project: appProject, team_id: team, port, changed };
+  // A Discord command center has no Slack app, so the service starts it directly, as after a manual setup.
+  const appProject = opts.manual || opts.discord ? null : renderAppProject(ctx.stateDir);
+  return { config_path: ctx.configPath, app_project: appProject, ...(opts.discord ? { guild_id: team } : { team_id: team }), port, changed };
+}
+
+/** The Discord server, once the bot token in the env file reaches it: `setup tokens --discord` comes first. */
+async function findGuild(ctx: SetupContext, guild: string): Promise<string> {
+  if (!DISCORD_ID.test(guild)) throw new SetupFailure("invalid_input", `--guild ${guild}: expected a Discord server id (digits)`);
+  loadEnvFile(join(ctx.stateDir, "env"));
+  const bot = process.env.DISCORD_BOT_TOKEN;
+  if (!bot) throw new SetupFailure("invalid_input", "no Discord bot token: run `command-center setup tokens --discord` first");
+  const found = await ctx.discordBotTest(bot, guild).catch(() => null);
+  if (found === null) throw new SetupFailure("not_authorized", "Discord rejected the bot token: run `command-center setup tokens --discord` with a new one");
+  if (found.guild_name === null) throw new SetupFailure("not_authorized", `the bot is not in server ${guild}: add it with the OAuth2 URL Generator (scopes bot and applications.commands) first`);
+  return guild;
 }
 
 /** The team: the Slack CLI's login, or, for a manual setup, the tokens in the env file. */
@@ -96,8 +115,9 @@ async function findTeam(ctx: SetupContext, manual: boolean): Promise<string> {
 function buildSettings(o: Omit<InitOptions, "port"> & { team: string; port: number }): Record<string, unknown> {
   const slack: Record<string, string> = { app_token: "env:SLACK_APP_TOKEN", bot_token: "env:SLACK_BOT_TOKEN", team_id: o.team };
   if (o.name) slack.app_name = o.name;
+  const discord = o.discord && { bot_token: "env:DISCORD_BOT_TOKEN", guild_id: o.team, ...(o.discord.channel ? { channel_name: o.discord.channel } : {}) };
   return {
-    slack,
+    ...(discord ? { discord } : { slack }),
     owners: [...new Set(o.owners)],
     ...(o.machine ? { machine: o.machine } : {}),
     web: { port: o.port },

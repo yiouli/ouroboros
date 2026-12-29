@@ -1,0 +1,2 @@
+testing/test_subtests.py::test_serialization
+testing/test_cacheprovider.py::test_cachedir_tag

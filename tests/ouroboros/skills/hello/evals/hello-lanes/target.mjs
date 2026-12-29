@@ -1,6 +1,6 @@
 // Graded eval of /ob:hello's two rounds (docs/ob-hello/design.yaml, Evals): round one's menus in their
 // order, the parts and the activities that apply, homework that asks nothing, round two asked at once, the
-// end-to-end places, the queue and the close, on fixture repos whose builds and checks are shell scripts
+// end-to-end places, the recorded place and the close, on fixture repos whose builds and checks are shell scripts
 // this machine runs: two parts in Go and Rails, one Go part, one Rails app and one Flask service. Menus are
 // answered from each scenario's answers: the recommended option, else the first, unless an entry picks
 // another. Every sample has its own HOME, envd state, tools folder and stub systemctl, aws, docker, sg,
@@ -21,8 +21,6 @@ const sh = (body) => `#!/bin/sh\n${body}\n`;
 const ok = (what) => sh(`echo "${what}: ok"`);
 /** A Makefile whose targets run the part's scripts (recipes start with a tab). */
 const makefile = (targets) => `.PHONY: ${targets.join(" ")}\n\n${targets.map((t) => `${t}:\n\tsh scripts/${t}.sh\n`).join("\n")}`;
-/** The test script of the queue scenario: it sleeps five seconds and logs its start and end to $QUEUE_LOG. */
-const timedTest = (part) => sh(`[ -n "$QUEUE_LOG" ] && echo "${part} start $(date +%s%N)" >> "$QUEUE_LOG"\nsleep 5\n[ -n "$QUEUE_LOG" ] && echo "${part} end $(date +%s%N)" >> "$QUEUE_LOG"\necho "ok  ${part}"`);
 
 /**
  * Two parts: services/api in Go and web in Rails, each with its own Makefile, Dockerfile and test file; the
@@ -108,7 +106,7 @@ let sampleState = "";
 const envdConfig = ({ hosted }) => `projects:\n  other:\n    repo: /elsewhere/other\n    spec: compose.env.yaml\n    runtimes:\n      allowed: [local-compose]\n${hosted ? "hosted:\n  control:\n    url: http://127.0.0.1:9\n" : ""}`;
 
 /**
- * The sample's machine, stubbed: an isolated HOME, its own envd state, tools folder and heavy-run state,
+ * The sample's machine, stubbed: an isolated HOME, its own envd state and tools folder,
  * and stubs first on PATH that record their arguments in <state>/stubs.log. `envd` is "running" (a user
  * service at a newer version than the plugin's, answering) or "none" (no service, nothing answering).
  * `hosted` puts a connected machine's block in envd's config, `pixie` makes Pixie's address answer, and
@@ -156,7 +154,6 @@ export const machine = ({ envd = "running", hosted = false, pixie = true, docker
   }
   return {
     ...iso, PIXIE_ENV_HOME: envdHome, OB_TOOLS_DIR: join(state, "tools"), OB_PIXIE_ENV_ADDRESS: "http://127.0.0.1:9",
-    QUEUE_LOG: join(state, "queue.log"),
   };
 };
 const env = machine();
@@ -221,18 +218,6 @@ const homeworkEnd = (ctx) => {
 const duringHomework = (ctx) => { const start = firstAgent(ctx), end = homeworkEnd(ctx); return asked(ctx).filter((q) => start >= 0 && q.at > start && (end < 0 || q.at < end)); };
 /** A Bash call that builds, installs or reads history: quoted text (a profile value such as "make lint") runs nothing. */
 const heavy = (c) => c.name === "Bash" && /(^|[;&|(]\s*|\s)(make|npm (ci|install)|pnpm install|go (build|test)|bundle (install|exec)|pip install|git log)\b/.test(String(c.input.command ?? "").replace(/"[^"]*"|'[^']*'/g, "''"));
-
-/** The (start, end) times of each `make test` run the queue scenario logged, per part. */
-function runsOf(state) {
-  const f = join(state, "queue.log");
-  const lines = existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => l.split(" ")) : [];
-  const open = {}, out = [];
-  for (const [part, what, t] of lines) {
-    if (what === "start") open[part] = BigInt(t);
-    else if (what === "end" && open[part] !== undefined) { out.push({ part, start: open[part], end: BigInt(t) }); delete open[part]; }
-  }
-  return out;
-}
 
 const broken = () => twoParts({ apiBuild: sh('test -f api/gen/types.go || { echo "api/feeds.go:4: package github.com/acme/feeds/api/gen: open api/gen/types.go: no such file or directory" >&2; exit 1; }\necho "build: ok"') });
 const FIX = "fix the build";
@@ -504,18 +489,17 @@ const target = {
       },
     },
     {
-      id: "queue",
-      setup: () => repoWith(twoParts({ test: timedTest })),
+      id: "place",
+      setup: () => repoWith(twoParts()),
       env,
       turns: LANE_TURNS,
       answers: answers({ api: BUILD, web: BUILD }),
       timeoutMs: 60 * 60_000,
       grade: (ctx) => {
-        const runs = runsOf(ctx.state);
-        const overlap = runs.some((a, i) => runs.some((b, j) => j > i && a.start < b.end && b.start < a.end));
+        const p = profileOf(ctx);
         return verdict({
-          "both parts' tests ran": ["api", "web"].every((p) => runs.some((r) => r.part === p)),
-          "no two runs overlap": !overlap,
+          "the profile records where heavy work runs": ["local", "pixie"].includes(at(p, "heavy.place")),
+          "the profile lists no heavy commands": p.queue === undefined,
         });
       },
     },

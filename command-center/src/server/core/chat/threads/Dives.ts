@@ -25,7 +25,7 @@ export type DivesDeps = {
 };
 
 /**
- * Dives (GH-1111): a session's live conversation in a Slack modal, one per session, which ends when
+ * Dives (GH-1111): a session's live conversation in the chat (Slack: a modal; Discord: a private thread), one per session, which ends when
  * the owner closes it or after 30 idle minutes, leaving nothing in the direct messages. A dive is a
  * chat_threads row whose root is the modal, so the mirror, status line, approvals and notices post
  * in it as in any thread; a session is followed exactly while it has one.

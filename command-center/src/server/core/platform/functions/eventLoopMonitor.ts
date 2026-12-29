@@ -16,7 +16,7 @@ const logReport = (level: "info" | "warning", message: string) =>
 
 /**
  * Logs the event loop's delay every minute, or every `CC_EVENT_LOOP_REPORT_MS` milliseconds, and
- * warns when its longest delay passes 100 ms: one loop held that long can drop the relay's Slack
+ * warns when its longest delay passes 100 ms: one loop held that long can drop the relay's chat
  * connection. Returns the stop function.
  */
 export const startEventLoopMonitor = (

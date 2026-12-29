@@ -1,0 +1,727 @@
+{
+ "single": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "radio",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "pictures": [],
+  "dots": false,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "single, selected": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "radio",
+    "checked": true,
+    "disabled": false
+   }
+  ],
+  "pictures": [
+   14
+  ],
+  "dots": false,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": true,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "single, disabled": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#AFBBB0"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "radio",
+    "checked": false,
+    "disabled": true
+   }
+  ],
+  "pictures": [],
+  "dots": false,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": true,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "single, button on the left": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "radio",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "pictures": [],
+  "dots": false,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "single, no button": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [],
+  "pictures": [],
+  "dots": false,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "single, with elements": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "radio",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "pictures": [],
+  "dots": false,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": false,
+  "elements": [
+   "left",
+   "right"
+  ],
+  "pressed": [
+   "k"
+  ]
+ },
+ "single with avatar": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "radio",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "pictures": [
+   40
+  ],
+  "dots": false,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "multi": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "checkbox",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "pictures": [],
+  "dots": false,
+  "role": "checkbox",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "checked": false,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "multi, selected, avatar": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "checkbox",
+    "checked": true,
+    "disabled": false
+   }
+  ],
+  "pictures": [
+   24,
+   14
+  ],
+  "dots": false,
+  "role": "checkbox",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "checked": true,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "user": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "radio",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "pictures": [
+   40
+  ],
+  "dots": false,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "user, many": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "checkbox",
+    "checked": true,
+    "disabled": false
+   }
+  ],
+  "pictures": [
+   40,
+   14
+  ],
+  "dots": false,
+  "role": "button",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": true,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "user, dot": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "radio",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "pictures": [
+   40,
+   20
+  ],
+  "dots": true,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "user, dot, selected": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "radio",
+    "checked": true,
+    "disabled": false
+   }
+  ],
+  "pictures": [
+   40,
+   14
+  ],
+  "dots": false,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": true,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "user, plain title": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "400",
+    "color": "#AFBBB0"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "radio",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "pictures": [
+   40
+  ],
+  "dots": false,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "user, second login": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   },
+   {
+    "text": "Added by secondary login second@corp.example.",
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "radio",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "pictures": [
+   40
+  ],
+  "dots": false,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "bare": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [],
+  "pictures": [
+   40
+  ],
+  "dots": false,
+  "role": "option",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": false,
+  "elements": [
+   "right"
+  ],
+  "pressed": [
+   "k"
+  ]
+ },
+ "invite": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "checkbox",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "pictures": [
+   40
+  ],
+  "dots": false,
+  "role": "button",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "invite, member already": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [],
+  "pictures": [
+   40
+  ],
+  "dots": false,
+  "role": "button",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": true,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "user filter": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "@alice@corp.example",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "checkbox",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "pictures": [
+   24
+  ],
+  "dots": false,
+  "role": "button",
+  "label": "Alice Archer, alice@corp.example",
+  "selected": false,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ },
+ "card": {
+  "texts": [
+   {
+    "text": "Alice Archer",
+    "lines": 1,
+    "size": 21,
+    "weight": "700",
+    "color": "#E7ECE9"
+   },
+   {
+    "text": "1234 • Travel card • Virtual",
+    "lines": 1,
+    "size": 19,
+    "weight": "400",
+    "color": "#AFBBB0"
+   }
+  ],
+  "buttons": [
+   {
+    "role": "checkbox",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "pictures": [],
+  "dots": false,
+  "role": "button",
+  "label": "Alice Archer",
+  "selected": false,
+  "disabled": false,
+  "elements": [],
+  "pressed": [
+   "k"
+  ]
+ }
+}

@@ -5,7 +5,7 @@ const ERRORS = ["uncaughtException", "unhandledRejection"] as const;
 /**
  * Runs `stop` once, on the first signal or uncaught error, and exits when it finishes. A later
  * signal waits for the same stop instead of ending the process: under systemd the service gets
- * systemd's SIGTERM, then the launcher forwards that one and the Slack CLI's SIGINT, all within a
+ * systemd's SIGTERM, then the launcher forwards that one and the chat tool's own SIGINT, all within a
  * moment, and a stop cut short leaves every status line saying active (the command center design, §12).
  */
 const report = (error: unknown) => {

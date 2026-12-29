@@ -205,7 +205,7 @@ describe("the launcher marks status lines disconnected when the command center e
     const during: { SIGINT: number; SIGTERM: number }[] = [];
     await runViewer([process.execPath, "-e", "process.exit(0)"], {
       stateDir,
-      update: async () => {
+      markStopped: async () => {
         during.push({ SIGINT: process.listenerCount("SIGINT"), SIGTERM: process.listenerCount("SIGTERM") });
       },
     });
@@ -225,16 +225,15 @@ describe("the launcher marks status lines disconnected when the command center e
     thread.run("s1", "D1", "1.5");
     thread.run("s2", "D2", null); // no status line posted yet
     db.close();
-    const updates: { channel: string; ts: string; text: string }[] = [];
+    const updates: { channel: string; id: string }[] = [];
     await runViewer([process.execPath, "-e", "process.kill(process.pid, 'SIGKILL')"], {
       stateDir,
-      update: async (a) => {
+      markStopped: async (a) => {
         updates.push(a);
       },
     });
     expect(updates).toHaveLength(1);
-    expect(updates[0]).toMatchObject({ channel: "D1", ts: "1.5" });
-    expect(updates[0]?.text).toContain("Disconnected");
+    expect(updates[0]).toEqual({ channel: "D1", id: "1.5" });
   });
 
   it("starts no second service for a state folder whose lock a running launcher holds, and marks nothing stopped", async () => {
@@ -249,7 +248,7 @@ describe("the launcher marks status lines disconnected when the command center e
     const updates: unknown[] = [];
     const code = await runViewer([process.execPath, "-e", `require("fs").writeFileSync(${JSON.stringify(ran)}, "")`], {
       stateDir,
-      update: async (a) => {
+      markStopped: async (a) => {
         updates.push(a);
       },
     });
@@ -262,7 +261,7 @@ describe("the launcher marks status lines disconnected when the command center e
   it("takes a lock left by a launcher that died, and gives it up when its service exits", async () => {
     const stateDir = mkdtempSync(join(tmpdir(), "cc-launch-"));
     writeFileSync(join(stateDir, "service.lock"), "2147483646");
-    const code = await runViewer([process.execPath, "-e", "process.exit(0)"], { stateDir, update: async () => {} });
+    const code = await runViewer([process.execPath, "-e", "process.exit(0)"], { stateDir, markStopped: async () => {} });
     expect(code).toBe(0);
     expect(existsSync(join(stateDir, "service.lock"))).toBe(false);
   });
@@ -274,7 +273,7 @@ describe("the launcher marks status lines disconnected when the command center e
     db.exec(ROW);
     db.close();
     const started = Date.now();
-    const code = await runViewer([process.execPath, "-e", "process.exit(3)"], { stateDir, update: () => new Promise(() => {}), limitMs: 200 });
+    const code = await runViewer([process.execPath, "-e", "process.exit(3)"], { stateDir, markStopped: () => new Promise(() => {}), limitMs: 200 });
     expect(code).toBe(3);
     expect(Date.now() - started).toBeLessThan(5000);
   });

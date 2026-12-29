@@ -40,7 +40,7 @@ export type SendOutcome = "sent" | "queued" | { held_elsewhere: HeldElsewhere };
 export type RunnerRequest =
   | { kind: "permission"; tool: string; input: unknown }
   | { kind: "question"; questions: Question[] };
-/** `clarify`: the owner picked Chat about this in Slack, which answers none of the questions. */
+/** `clarify`: the owner picked Chat about this in the chat, which answers none of the questions. */
 export type RunnerAnswer =
   | { allow: boolean }
   | { answers: Record<string, string> }
@@ -73,7 +73,7 @@ export type RunnerEvent =
   | { type: "message_taken"; sessionId: string; queued: boolean }
   /** A `rename` command's result: the process is idle again, and no turn ran (design §13.2). */
   | { type: "command_ended"; sessionId: string }
-  /** The session's settings changed: from the web app or Slack, or a mode the process reported. */
+  /** The session's settings changed: from the web app or the chat, or a mode the process reported. */
   | { type: "settings_changed"; sessionId: string; settings: SessionSettings }
   | {
       type: "exited";
@@ -121,7 +121,7 @@ export type RunningAgent = {
 
 /**
  * A session's mode and effort level when nothing names its own (GH-449): nobody watches each tool
- * call of a session started from Slack or the web app, so auto mode's classifier settles routine
+ * call of a session started from the chat or the web app, so auto mode's classifier settles routine
  * calls instead of an owner, and no machine has to be set up for it.
  */
 const NEW_SESSION_MODE = "auto";
@@ -146,6 +146,8 @@ export type RunnerConfig = {
   signal?: ((pid: number, signal: "SIGTERM" | "SIGKILL") => void) | undefined;
   /** How often a take-over asks `claude agents` again, when it sends SIGKILL, and when it gives up. */
   takeOverTimings?: { pollMs: number; killAfterMs: number; giveUpAfterMs: number } | undefined;
+  /** How long an open request may go unpolled before it counts as given up on. */
+  abandonAfterMs?: number | undefined;
   folderExists: (dir: string) => boolean;
   /** The working folder a session's transcript last recorded, for a resume. */
   cwdOf: (sessionId: string) => string | null;
@@ -170,7 +172,7 @@ export type SessionOptions = {
   converse?: ConverseOptions | undefined;
   permissionMode?: string | undefined;
   flags?: SessionFlags | undefined;
-  /** Added to the session's environment, after the Slack tokens are removed. */
+  /** Added to the session's environment, after the chat tokens are removed. */
   env?: Record<string, string> | undefined;
 };
 
@@ -180,6 +182,11 @@ const RECHECK_IDLE_MS = 10_000;
 const TAKE_OVER_TIMINGS = { pollMs: 500, killAfterMs: 10_000, giveUpAfterMs: 15_000 };
 /** How long a `/rename` may take; Claude Code answers one in well under a second (design A.14). */
 const COMMAND_TIMEOUT_MS = 60_000;
+/**
+ * The plugin's hook polls its request again the moment each poll answers, so a request nobody has
+ * polled for this long was given up on, as when Claude Code ends the hook at its time limit (GH-1149).
+ */
+const ABANDON_AFTER_MS = 10_000;
 
 type Entry = {
   sessionId: string;
@@ -221,6 +228,8 @@ type Pending = {
   answer: RunnerAnswer | null;
   gone: boolean;
   waiters: (() => void)[];
+  /** Closes the request when nobody polls it, cleared while a poll waits on it. */
+  unpolled?: NodeJS.Timeout;
 };
 
 /** A call waiting for a free process because every process is mid-turn. */
@@ -778,6 +787,7 @@ export class SessionRunner {
       waiters: [],
     });
     this.emit({ type: "request", sessionId, requestId, request });
+    this.awaitPoll(requestId);
     return requestId;
   }
 
@@ -792,6 +802,7 @@ export class SessionRunner {
   ): Promise<RunnerAnswer | "pending" | "gone" | "unknown"> {
     const pending = this.pending.get(requestId);
     if (pending === undefined || pending.token !== token) return "unknown";
+    clearTimeout(pending.unpolled);
     if (pending.answer === null && !pending.gone) {
       await new Promise<void>((resolve) => {
         const done = () => {
@@ -806,9 +817,23 @@ export class SessionRunner {
       this.pending.delete(requestId);
       return "gone";
     }
-    if (pending.answer === null) return "pending";
+    if (pending.answer === null) {
+      this.awaitPoll(requestId);
+      return "pending";
+    }
     this.pending.delete(requestId);
     return pending.answer;
+  }
+
+  /** Closes the request, with no answer, unless its hook polls it again in time. */
+  private awaitPoll(requestId: string): void {
+    const pending = this.pending.get(requestId);
+    if (pending === undefined) return;
+    pending.unpolled = setTimeout(() => {
+      this.pending.delete(requestId);
+      this.closeRequest(requestId, pending, null);
+    }, this.config.abandonAfterMs ?? ABANDON_AFTER_MS);
+    pending.unpolled.unref?.();
   }
 
   /** The session's requests still waiting for an answer, oldest first (design §13.2). */
@@ -823,8 +848,7 @@ export class SessionRunner {
     const pending = this.pending.get(requestId);
     if (pending === undefined || pending.answer !== null || pending.gone) return false;
     pending.answer = answer;
-    for (const wake of pending.waiters.splice(0)) wake();
-    this.emit({ type: "request_closed", sessionId: pending.sessionId, requestId, answer });
+    this.closeRequest(requestId, pending, answer);
     return true;
   }
 
@@ -833,9 +857,15 @@ export class SessionRunner {
       if (pending.sessionId !== sessionId || pending.answer !== null) continue;
       // Kept until the plugin's poll reads it as gone.
       pending.gone = true;
-      for (const wake of pending.waiters.splice(0)) wake();
-      this.emit({ type: "request_closed", sessionId, requestId, answer: null });
+      this.closeRequest(requestId, pending, null);
     }
+  }
+
+  /** Wakes the request's polls and tells the request closed. */
+  private closeRequest(requestId: string, pending: Pending, answer: RunnerAnswer | null): void {
+    clearTimeout(pending.unpolled);
+    for (const wake of pending.waiters.splice(0)) wake();
+    this.emit({ type: "request_closed", sessionId: pending.sessionId, requestId, answer });
   }
 
   /** The processes `maxRunning` counts: every one but the supervisor agents'. */

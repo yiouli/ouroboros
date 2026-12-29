@@ -11,7 +11,7 @@
  * changed record is unproven again.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { withLockSync } from "./queue.js";
+import { withFileLock } from "./lock.js";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -191,19 +191,10 @@ export interface ProveInput {
   /** Candidate values, from `--try`, that stand in for the profile's without being written. */
   tries?: Record<string, unknown>;
   now?: Date;
-  /**
-   * Set by the ob command: the build and environment proofs then wait for the machine's heavy-run
-   * lock and hold it while they run, saying each holder they wait for. Unit tests leave it unset.
-   */
-  queue?: { say: (s: string) => void };
   /** The unit whose record to prove; a project name ignores it. */
   part?: string;
 }
 
-/** The proofs heavy enough to wait for the heavy-run queue. Every headless session waits for it too. */
-const HEAVY: ReadonlySet<AccessName> = new Set(["build", "environment"]);
-/** The label of a proof's turn in the heavy-run queue: `access <name> <unit>`. */
-const lockLabel = (names: string, unit?: string) => `access ${names}${unit ? ` ${unit}` : ""}`;
 export interface ProveOutcome { name: AccessName; /** 0 proven, 1 failed, 2 nothing to prove. */ code: 0 | 1 | 2; ok: boolean; ms: number; detail: string }
 
 const PROOF_TIMEOUT_MS = 60_000;
@@ -225,19 +216,6 @@ const ENVIRONMENT_TIMEOUT_MS = 3_600_000;
  */
 export function inEnvironment(cmd: string): boolean {
   return /^\s*(?:node\s+)?(?:\S*\/)?pixie-env(?:\.js)?\s/.test(cmd);
-}
-
-/** Whether a command only waits on the source-control provider's CI, such as `gh run watch`. */
-const onCi = (cmd: string) => /^\s*gh\s+run\s/.test(cmd);
-
-/**
- * Whether every command a build proof runs leaves this machine, in the environment or on CI.
- * Such a proof doesn't wait for the heavy-run queue, so lanes prove their builds in parallel.
- */
-function offDevbox(name: AccessName, s: Scope): boolean {
-  if (name !== "build") return false;
-  const cmds = recordSettings(name, s.unit).map((k) => text(get(s.values, k))).filter((c): c is string => !!c);
-  return cmds.length > 0 && cmds.every((c) => inEnvironment(c) || onCi(c));
 }
 
 /** Where a command runs, and its time limit there. */
@@ -279,6 +257,8 @@ const nap = (ms: number) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(
 
 /** How long the unit may take to come up: a full stack's first bring-up can take many minutes. */
 const READY_WAIT_S = 1800;
+/** The lock that makes proofs of one unit's launch on this machine take turns. */
+const launchLock = (stateDir: string, unit: string) => { mkdirSync(join(stateDir, "access"), { recursive: true }); return join(stateDir, "access", `launch-${unit}.lock`); };
 const HTTP_TIMEOUT_MS = 30_000;
 const READY_POLL_MS = 1_000;
 
@@ -430,9 +410,7 @@ type Scope = ReturnType<typeof scopeOf>;
  * setup survives a failed attempt to change it.
  */
 export function proveAccess(name: AccessName, input: ProveInput): ProveOutcome {
-  const s = scopeOf(name, input);
-  if (!input.queue || !HEAVY.has(name) || offDevbox(name, s)) return proveDesk(name, input, s);
-  return withLockSync({ label: lockLabel(name, s.unit), repo: input.root, say: input.queue.say }, () => proveDesk(name, input, s));
+  return proveDesk(name, input, scopeOf(name, input));
 }
 
 function proveDesk(name: AccessName, input: ProveInput, s: Scope): ProveOutcome {
@@ -443,7 +421,8 @@ function proveDesk(name: AccessName, input: ProveInput, s: Scope): ProveOutcome 
   if (!setUp(name, values, unconfirmed, unit)) return nothing("no record to prove");
   let r: Omit<ProveOutcome, "name" | "code">;
   if (name === "build") r = proveBuild(values, unit!, input.root, input.stateDir);
-  else if (name === "environment") r = proveEnvironment(values, unit!, input.root);
+  // Two launches of one unit on this machine would clash on its port, so its proofs take turns.
+  else if (name === "environment") r = withFileLock(launchLock(input.stateDir, unit!), (READY_WAIT_S + 60) * 1000, `${unit}'s launch`, () => proveEnvironment(values, unit!, input.root));
   else {
     const c = callOf(name, values, unit);
     if (typeof c === "string") return nothing(c);
@@ -451,7 +430,7 @@ function proveDesk(name: AccessName, input: ProveInput, s: Scope): ProveOutcome 
       // Code can call a tool only through a session, so the one headless run stands for the desk too.
       const plan = toolPlan(name, c);
       if (typeof plan === "string") r = { ok: false, ms: 0, detail: plan };
-      else return recordResult(name, input, s, runSession([plan], input, lockLabel(name, unit))[name]!, true);
+      else return recordResult(name, input, s, runSession([plan], input.root, input.stateDir)[name]!, true);
     } else r = proveCommand(c, input.root);
   }
   return recordResult(name, input, s, { ...r, at: now.toISOString() }, false);
@@ -595,16 +574,8 @@ function obCommand(): string {
   return /\s/.test(ob) ? `'${ob}'` : ob;
 }
 
-/**
- * Runs one headless session for every plan and returns each name's result. The ob command's
- * session waits for a turn in the heavy-run queue and holds it while it runs.
- */
-function runSession(plans: Plan[], input: ProveInput, label: string): Partial<Record<AccessName, Result>> {
-  if (!input.queue) return runSessionNow(plans, input.root, input.stateDir);
-  return withLockSync({ label, repo: input.root, say: input.queue.say }, () => runSessionNow(plans, input.root, input.stateDir));
-}
-
-function runSessionNow(plans: Plan[], root: string, stateDir: string): Partial<Record<AccessName, Result>> {
+/** Runs one headless session for every plan and returns each name's result. */
+function runSession(plans: Plan[], root: string, stateDir: string): Partial<Record<AccessName, Result>> {
   const ob = obCommand();
   const innerFile = join(stateDir, "access", `.inner-${createHash("sha256").update(`${process.pid}${Date.now()}${Math.random()}`).digest("hex").slice(0, 12)}.json`);
   const inner = plans.filter((p) => p.inner);
@@ -663,7 +634,7 @@ export function proveHeadless(names: AccessName[], input: ProveInput): ProveOutc
     if (typeof plan === "string") outcomes.set(name, recordResult(name, input, s, { at: (input.now ?? new Date()).toISOString(), ok: false, ms: 0, detail: plan }, true));
     else plans.push(plan);
   }
-  const results = plans.length ? runSession(plans, input, lockLabel(plans.map((p) => p.name).join(" "), input.part)) : {};
+  const results = plans.length ? runSession(plans, input.root, input.stateDir) : {};
   for (const p of plans) {
     const r = results[p.name]!;
     const s = scopes.get(p.name)!;

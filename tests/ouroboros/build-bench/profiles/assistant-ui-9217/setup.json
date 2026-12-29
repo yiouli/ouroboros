@@ -1,0 +1,217 @@
+{
+ "id": "assistant-ui-9217",
+ "repo": "assistant-ui/assistant-ui",
+ "base_sha": "a690c95408c65f7f867098b3725bef53484f7ca0",
+ "made": "2026-12-26",
+ "plugin": "78d0846e95b550b1af39e6a8719cee13a9daddb9",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "session": "done",
+ "minutes": 78.2844,
+ "closing_message": "I left the setup's [pull request](https://github.com/assistant-ui/assistant-ui/pull/7) open for you to merge. It already has an approval, and its CI check passed. This checkout stays on its branch, `ob/setup-581b200c`, so the setup keeps working here. The Pixie environment is shut down, and I removed the temporary working copy.\n\nob can now check all seven parts of the repo, and run the four that are programs: docs, checkout-worker, cli and mcp-docs-server. Docs chat and sign-in, a real `assistant-ui agent` session and project memory still wait on the steps listed above.\n\n**Try it out** with a small real task. It would also be the first test of relaunching the environment after an edit:\n\n`/ob:build remove the unused ReasoningRootProps import in packages/ui/src/components/react-native/assistant-ui/elements/reasoning.aui.tsx`",
+ "proven": true,
+ "units": {
+  "docs": {
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 15.9,
+     "output": "bbprof-assistant-ui-784a  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  docs     http://docs.bbprof-assistant-ui-784a.localhost:7480\n  checkout-worker http://checkout-worker.bbprof-assistant-ui-784a.localhost:7480\n  · bench-proxy running (healthy)\n  · checkout-worker running (healthy)\n  · docs running (healthy)\n  · python-stream running\n  · redis running (healthy)\n  · workspace running (healthy)\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "curl -fsS -o /dev/null \"$(pixie-env status | awk '$1==\"docs\" && $2 ~ /^http/{print $2}')/robots.txt\"",
+     "code": 0,
+     "minutes": 0,
+     "output": ""
+    },
+    {
+     "step": "run.build",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" workspace -- pnpm turbo generate:type-docs --filter=@assistant-ui/docs",
+     "code": 0,
+     "minutes": 0.1,
+     "output": "...ive-ui:build: ℹ dist/convert/takeRun.js.map                      1.00 kB │ gzip:  0.54 kB\n@assistant-ui/generative-ui:build: ℹ dist/vocabulary/definitions/form.js.map          0.96 kB │ gzip:  0.56 kB\n@assistant-ui/generative-ui:build: ℹ dist/a2ui/pointer.js.map                         0.92 kB │ gzip:  0.46 kB\n@assistant-ui/generative-ui:build: ℹ dist/vocabulary/imageStyle.js.map                0.75 kB │ gzip:  0.43 kB\n@assistant-ui/generative-ui:build: ℹ dist/vue/vocabulary/textChildren.js.map          0.56 kB │ gzip:  0.36 kB\n@assistant-ui/generative-ui:build: ℹ dist/vocabulary/listItemValues.js.map            0.45 kB │ gzip:  0.29 kB\n@assistant-ui/generative-ui:build: ℹ dist/convert/isElement.js.map                    0.43 kB │ gzip:  0.28 kB\n@assistant-ui/generative-ui:build: ℹ dist/vocabulary/toTextContent.js.map             0.39 kB │ gzip:  0.26 kB\n@assistant-ui/generative-ui:build: ℹ dist/vocabulary/carouselValues.js.map            0.18 kB │ gzip:  0.16 kB\n@assistant-ui/generative-ui:build: ℹ 231 files, total: 1.45 MB\n@assistant-ui/generative-ui:build: ✔ Build complete in 365ms\n@assistant-ui/shadcn-registry:build: cache hit, replaying logs cefc9fd9fdfa5df3\n@assistant-ui/shadcn-registry:build: $ tsx ./scripts/build-registry.ts\n@assistant-ui/docs:generate:type-docs: cache hit, replaying logs 5ac81f4df1c0e37d\n@assistant-ui/docs:generate:type-docs: $ tsx ./scripts/generate-type-docs.mts\n@assistant-ui/docs:generate:type-docs: Discovering assistant-ui API exports...\n@assistant-ui/docs:generate:type-docs: Warning: unresolved JSDoc link \"Derived\" in AuiProvider (packages/store/src/AuiProvider.tsx)\n@assistant-ui/docs:generate:type-docs: Warning: unresolved JSDoc link \"RESERVED_INPUT_ID\" in toAdaptiveCard (packages/generative-ui/src/teams/toAdaptiveCard.ts)\n@assistant-ui/docs:generate:type-docs: Warning: unresolved JSDoc link \"ThreadListItemMorePrimitiveRoot.Props.sharedFocusGroup\" in ThreadListItemMorePrimitiveRoot primitive\n@assistant-ui/docs:generate:type-docs: Warning: unresolved JSDoc link \"ReadableSpan\" in node_modules/.pnpm/@opentelemetry+sdk-trace@2.12.0_@opentelemetry+api@1.9.1/node_modules/@opentelemetry/sdk-trace/build/src/export/SpanExporter.d.ts\n@assistant-ui/docs:generate:type-docs: Warning: unresolved JSDoc link \"TraceFlags\" in traceFlags (node_modules/.pnpm/@opentelemetry+api@1.9.1/node_modules/@opentelemetry/api/build/src/trace/span_context.d.ts)\n@assistant-ui/docs:generate:type-docs: Warning: unresolved JSDoc link \"Resource\" in node_modules/.pnpm/@opentelemetry+resources@2.12.0_@opentelemetry+api@1.9.1/node_modules/@opentelemetry/resources/build/src/Resource.d.ts\n@assistant-ui/docs:generate:type-docs: Generated type docs for 607 exports\n@assistant-ui/docs:generate:type-docs: Generating primitive docs...\n@assistant-ui/docs:generate:type-docs: Generated docs for 17 primitives with 109 parts → /repo/apps/docs/generated/primitiveDocs.ts\n\n Tasks:    33 successful, 33 total\nCached:    33 cached, 33 total\n  Time:    468ms >>> FULL TURBO\n\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-docs/drive.sh",
+     "code": 0,
+     "minutes": 1.9,
+     "output": "ok: /docs/installation.md serves the page as markdown\nok: an unknown page answers 404\nok: /docs/installation answers 200\nok: search finds useLocalRuntime\nok: /elements answers 200\nok: /playground answers 200\nok: / answers 200\nNOT TRIED: the demo chat, which needs OPENAI_API_KEY and NEXT_PUBLIC_ASSISTANT_BASE_URL in Pixie's store\nrun-docs: driven; screenshots in /tmp/run-docs-shots\n"
+    }
+   ]
+  },
+  "registry": {
+   "nothing_to_run": true,
+   "proven": false,
+   "steps": []
+  },
+  "checkout-worker": {
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 0,
+     "output": "bbprof-assistant-ui-784a  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  docs     http://docs.bbprof-assistant-ui-784a.localhost:7480\n  checkout-worker http://checkout-worker.bbprof-assistant-ui-784a.localhost:7480\n  · bench-proxy running (healthy)\n  · checkout-worker running (healthy)\n  · docs running (healthy)\n  · python-stream running\n  · redis running (healthy)\n  · workspace running (healthy)\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "test \"$(curl -s -m 10 -o /dev/null -w '%{http_code}' \"$(pixie-env status | awk '$1==\"checkout-worker\"{print $2}')/ready\")\" = 426",
+     "code": 0,
+     "minutes": 0,
+     "output": ""
+    },
+    {
+     "step": "run.build",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" workspace -- pnpm turbo build --filter='checkout-worker^...'",
+     "code": 0,
+     "minutes": 0,
+     "output": "...kB\n@assistant-ui/tap:build: ℹ dist/react-shim/useReactEffectEvent.js.map          0.99 kB │ gzip: 0.54 kB\n@assistant-ui/tap:build: ℹ dist/index.js.map                                   0.98 kB │ gzip: 0.41 kB\n@assistant-ui/tap:build: ℹ dist/react-shim/compiler-runtime.js.map             0.95 kB │ gzip: 0.53 kB\n@assistant-ui/tap:build: ℹ dist/core/withKey.js.map                            0.92 kB │ gzip: 0.46 kB\n@assistant-ui/tap:build: ℹ dist/standalone-shim/jsx-runtime.js.map             0.82 kB │ gzip: 0.46 kB\n@assistant-ui/tap:build: ℹ dist/react-hooks/use.js.map                         0.78 kB │ gzip: 0.45 kB\n@assistant-ui/tap:build: ℹ dist/core/helpers/throwAggregated.js.map            0.59 kB │ gzip: 0.35 kB\n@assistant-ui/tap:build: ℹ dist/react-hooks/utils/hookErrors.js.map            0.58 kB │ gzip: 0.35 kB\n@assistant-ui/tap:build: ℹ dist/react-hooks/useInsertionEffect.js.map          0.58 kB │ gzip: 0.34 kB\n@assistant-ui/tap:build: ℹ dist/react-hooks/useCallback.js.map                 0.49 kB │ gzip: 0.35 kB\n@assistant-ui/tap:build: ℹ dist/react-hooks/useId.js.map                       0.44 kB │ gzip: 0.30 kB\n@assistant-ui/tap:build: ℹ dist/core/resource.js.map                           0.43 kB │ gzip: 0.30 kB\n@assistant-ui/tap:build: ℹ dist/core/helpers/env.js.map                        0.35 kB │ gzip: 0.25 kB\n@assistant-ui/tap:build: ℹ dist/standalone-shim/jsx-dev-runtime.js.map         0.29 kB │ gzip: 0.21 kB\n@assistant-ui/tap:build: ℹ dist/react-hooks/useDebugValue.js.map               0.29 kB │ gzip: 0.23 kB\n@assistant-ui/tap:build: ℹ 97 files, total: 222.09 kB\n@assistant-ui/tap:build: ✔ Build complete in 265ms\nsetup-agent:build: cache hit, replaying logs 72691b2977167f4b\nsetup-agent:build: $ aui-build\nsetup-agent:build: ℹ config file: /repo/packages/setup-agent/package.json \nsetup-agent:build: ℹ entry: src/cli.ts, src/client.ts, src/host.ts, src/index.ts, src/presets.ts, src/protocol.ts\nsetup-agent:build: ℹ target: node20.0.0\nsetup-agent:build: ℹ tsconfig: tsconfig.json\nsetup-agent:build: ℹ Build start\nsetup-agent:build: ℹ dist/cli.js           33.87 kB │ gzip: 10.88 kB\nsetup-agent:build: ℹ dist/host.js          12.55 kB │ gzip:  3.56 kB\nsetup-agent:build: ℹ dist/protocol.js       7.94 kB │ gzip:  2.75 kB\nsetup-agent:build: ℹ dist/presets.js        4.72 kB │ gzip:  1.74 kB\nsetup-agent:build: ℹ dist/index.js          1.02 kB │ gzip:  0.35 kB\nsetup-agent:build: ℹ dist/client.js         0.98 kB │ gzip:  0.49 kB\nsetup-agent:build: ℹ dist/cli.js.map       54.75 kB │ gzip: 15.85 kB\nsetup-agent:build: ℹ dist/host.js.map      23.75 kB │ gzip:  6.18 kB\nsetup-agent:build: ℹ dist/protocol.js.map  22.38 kB │ gzip:  6.57 kB\nsetup-agent:build: ℹ dist/presets.js.map    8.56 kB │ gzip:  2.74 kB\nsetup-agent:build: ℹ dist/client.js.map     1.93 kB │ gzip:  0.83 kB\nsetup-agent:build: ℹ 11 files, total: 172.46 kB\nsetup-agent:build: ✔ Build complete in 126ms\n\n Tasks:    2 successful, 2 total\nCached:    2 cached, 2 total\n  Time:    94ms >>> FULL TURBO\n\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-checkout-worker/drive.sh",
+     "code": 0,
+     "minutes": 0.1,
+     "output": "ok route: the worker's Durable Object answers\nok route: CORS preflight\nok cli: instructions and a waiting setup\nok cli: a step before approval is refused\nok planning starts on the browser's click\nok a question is answered\nok a deposited key reaches the env file once\nok a plan is approved\nok the setup finishes\nrun-checkout-worker: driven\n"
+    }
+   ]
+  },
+  "cli": {
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 0,
+     "output": "bbprof-assistant-ui-784a  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  docs     http://docs.bbprof-assistant-ui-784a.localhost:7480\n  checkout-worker http://checkout-worker.bbprof-assistant-ui-784a.localhost:7480\n  · bench-proxy running (healthy)\n  · checkout-worker running (healthy)\n  · docs running (healthy)\n  · python-stream running\n  · redis running (healthy)\n  · workspace running (healthy)\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "test -n \"$(pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" workspace -- node packages/cli/bin/assistant-ui.js --help)\"",
+     "code": 0,
+     "minutes": 0,
+     "output": ""
+    },
+    {
+     "step": "run.setup",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" workspace -- pnpm install --frozen-lockfile",
+     "code": 0,
+     "minutes": 0,
+     "output": "Scope: all 122 workspace projects\n✓ Lockfile passes supply-chain policies (verified 1h ago)\nLockfile is up to date, resolution step is skipped\nDone in 185ms using pnpm v12.4.2\n"
+    },
+    {
+     "step": "run.build",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" workspace -- pnpm turbo build --filter=assistant-ui --filter=create-assistant-ui --filter=@assistant-ui/agent-launcher",
+     "code": 0,
+     "minutes": 0,
+     "output": "...                    3.36 kB │ gzip: 1.17 kB\nassistant-ui:build: ℹ dist/codemods/v0-12/event-names-to-camelcase.js.map           2.69 kB │ gzip: 1.02 kB\nassistant-ui:build: ℹ dist/lib/utils/download.js.map                                2.61 kB │ gzip: 1.18 kB\nassistant-ui:build: ℹ dist/lib/utils/config.js.map                                  2.38 kB │ gzip: 1.03 kB\nassistant-ui:build: ℹ dist/lib/utils/file-scanner.js.map                            2.02 kB │ gzip: 0.91 kB\nassistant-ui:build: ℹ dist/commands/agent.js.map                                    1.65 kB │ gzip: 0.81 kB\nassistant-ui:build: ℹ dist/lib/utils/workspace.js.map                               1.56 kB │ gzip: 0.75 kB\nassistant-ui:build: ℹ dist/lib/install-ai-sdk-lib.js.map                            1.56 kB │ gzip: 0.59 kB\nassistant-ui:build: ℹ dist/lib/utils/package-installer.js.map                       1.41 kB │ gzip: 0.64 kB\nassistant-ui:build: ℹ dist/program.js.map                                           1.39 kB │ gzip: 0.50 kB\nassistant-ui:build: ℹ dist/codemods/utils/createTransformer.js.map                  1.33 kB │ gzip: 0.62 kB\nassistant-ui:build: ℹ dist/lib/install-edge-lib.js.map                              1.09 kB │ gzip: 0.59 kB\nassistant-ui:build: ℹ dist/lib/utils/logger.js.map                                  1.03 kB │ gzip: 0.42 kB\nassistant-ui:build: ℹ dist/lib/cloud-url.js.map                                     0.90 kB │ gzip: 0.53 kB\nassistant-ui:build: ℹ dist/lib/handle-cli-error.js.map                              0.83 kB │ gzip: 0.45 kB\nassistant-ui:build: ℹ dist/lib/cloud-abort.js.map                                   0.77 kB │ gzip: 0.42 kB\nassistant-ui:build: ℹ dist/lib/utils/package-json.js.map                            0.61 kB │ gzip: 0.38 kB\nassistant-ui:build: ℹ dist/index.js.map                                             0.30 kB │ gzip: 0.22 kB\nassistant-ui:build: ℹ dist/run.js.map                                               0.30 kB │ gzip: 0.24 kB\nassistant-ui:build: ℹ 91 files, total: 504.35 kB\nassistant-ui:build: ✔ Build complete in 421ms\ncreate-assistant-ui:build: cache hit, replaying logs f5da5e1270fa5cff\ncreate-assistant-ui:build: $ aui-build\ncreate-assistant-ui:build: ℹ config file: /repo/packages/create-assistant-ui/package.json \ncreate-assistant-ui:build: ℹ entry: src/index.ts, src/run.ts\ncreate-assistant-ui:build: ℹ tsconfig: tsconfig.json\ncreate-assistant-ui:build: ℹ Build start\ncreate-assistant-ui:build: ℹ Granting execute permission to dist/index.js\ncreate-assistant-ui:build: ℹ dist/run.js        2.96 kB │ gzip: 1.10 kB\ncreate-assistant-ui:build: ℹ dist/index.js      0.13 kB │ gzip: 0.13 kB\ncreate-assistant-ui:build: ℹ dist/run.js.map    5.50 kB │ gzip: 1.93 kB\ncreate-assistant-ui:build: ℹ dist/index.js.map  0.19 kB │ gzip: 0.17 kB\ncreate-assistant-ui:build: ℹ 4 files, total: 8.78 kB\ncreate-assistant-ui:build: ✔ Build complete in 48ms\n\n Tasks:    3 successful, 3 total\nCached:    3 cached, 3 total\n  Time:    94ms >>> FULL TURBO\n\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-cli/drive.sh --no-agent",
+     "code": 0,
+     "minutes": 0.9,
+     "output": "ok help lists the commands\nok create-assistant-ui passes on the CLI's refusal of an unknown template\nok create-assistant-ui scaffolds and installs an app\nok info reports the app's packages\nok doctor finds no duplicates\nok update --dry prints the package manager command\nok add fetches a component from the hosted registry\nok mcp writes Cursor's config\nok the scaffolded app builds\nok the scaffolded app serves its page\nok codemod runs\nok codemod rewrote the file\nok cloud login prints a sign-in code and waits\nok agent --dry prints the claude command\nrun-cli: driven, without the Claude Code session\n"
+    }
+   ]
+  },
+  "mcp-docs-server": {
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 0,
+     "output": "bbprof-assistant-ui-784a  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  docs     http://docs.bbprof-assistant-ui-784a.localhost:7480\n  checkout-worker http://checkout-worker.bbprof-assistant-ui-784a.localhost:7480\n  · bench-proxy running (healthy)\n  · checkout-worker running (healthy)\n  · docs running (healthy)\n  · python-stream running\n  · redis running (healthy)\n  · workspace running (healthy)\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" workspace -- test -x packages/mcp-docs-server/dist/stdio.js",
+     "code": 0,
+     "minutes": 0,
+     "output": ""
+    },
+    {
+     "step": "run.build",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" workspace -- pnpm turbo build --filter=@assistant-ui/mcp-docs-server",
+     "code": 0,
+     "minutes": 0,
+     "output": "\n   • Packages in scope: @assistant-ui/mcp-docs-server\n   • Running build in 1 package\n   • Remote caching disabled\n\n@assistant-ui/mcp-docs-server:build: cache hit, replaying logs 4d5d83df989fd3c8\n@assistant-ui/mcp-docs-server:build: $ aui-build\n@assistant-ui/mcp-docs-server:build: ℹ config file: /repo/packages/mcp-docs-server/package.json \n@assistant-ui/mcp-docs-server:build: ℹ entry: src/index.ts, src/proxy.ts, src/stdio.ts\n@assistant-ui/mcp-docs-server:build: ℹ tsconfig: tsconfig.json\n@assistant-ui/mcp-docs-server:build: ℹ Build start\n@assistant-ui/mcp-docs-server:build: ℹ Granting execute permission to dist/stdio.js\n@assistant-ui/mcp-docs-server:build: ℹ dist/proxy.js      2.92 kB │ gzip: 1.06 kB\n@assistant-ui/mcp-docs-server:build: ℹ dist/index.js      0.35 kB │ gzip: 0.25 kB\n@assistant-ui/mcp-docs-server:build: ℹ dist/stdio.js      0.23 kB │ gzip: 0.19 kB\n@assistant-ui/mcp-docs-server:build: ℹ dist/proxy.js.map  5.48 kB │ gzip: 1.95 kB\n@assistant-ui/mcp-docs-server:build: ℹ dist/index.js.map  0.59 kB │ gzip: 0.38 kB\n@assistant-ui/mcp-docs-server:build: ℹ dist/stdio.js.map  0.38 kB │ gzip: 0.28 kB\n@assistant-ui/mcp-docs-server:build: ℹ 6 files, total: 9.95 kB\n@assistant-ui/mcp-docs-server:build: ✔ Build complete in 79ms\n\n Tasks:    1 successful, 1 total\nCached:    1 cached, 1 total\n  Time:    93ms >>> FULL TURBO\n\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-mcp-docs-server/drive.sh",
+     "code": 0,
+     "minutes": 0.2,
+     "output": "ok hosted endpoint: 7 tools, 20 search hits, read \"Installation\", clean exit\nok this worktree's docs: 7 tools, 20 search hits, read \"Installation\", clean exit\nok unreachable endpoint: JSON-RPC error -32603, clean exit\nrun-mcp-docs-server: driven\n"
+    }
+   ]
+  },
+  "python-stream": {
+   "nothing_to_run": true,
+   "proven": false,
+   "steps": []
+  },
+  "packages": {
+   "nothing_to_run": true,
+   "proven": false,
+   "steps": []
+  }
+ },
+ "files": [
+  ".claude/skills/check-checkout-worker/SKILL.md",
+  ".claude/skills/check-cli/SKILL.md",
+  ".claude/skills/check-docs/SKILL.md",
+  ".claude/skills/check-docs/on-pixie.sh",
+  ".claude/skills/check-mcp-docs-server/SKILL.md",
+  ".claude/skills/check-packages/SKILL.md",
+  ".claude/skills/check-packages/in-env.sh",
+  ".claude/skills/check-packages/with-base.sh",
+  ".claude/skills/check-python-stream/SKILL.md",
+  ".claude/skills/check-registry/SKILL.md",
+  ".claude/skills/run-checkout-worker/SKILL.md",
+  ".claude/skills/run-checkout-worker/drive.mjs",
+  ".claude/skills/run-checkout-worker/drive.sh",
+  ".claude/skills/run-cli/SKILL.md",
+  ".claude/skills/run-cli/drive.sh",
+  ".claude/skills/run-cli/steps.sh",
+  ".claude/skills/run-docs/SKILL.md",
+  ".claude/skills/run-docs/drive.mjs",
+  ".claude/skills/run-docs/drive.sh",
+  ".claude/skills/run-mcp-docs-server/SKILL.md",
+  ".claude/skills/run-mcp-docs-server/drive.mjs",
+  ".claude/skills/run-mcp-docs-server/drive.sh",
+  ".claude/skills/run-packages/SKILL.md",
+  ".claude/skills/run-python-stream/SKILL.md",
+  ".claude/skills/run-registry/SKILL.md",
+  ".claude/skills/source-control/SKILL.md",
+  ".gitignore",
+  ".ouroboros/profile.yaml",
+  ".ouroboros/skills/check-checkout-worker/SKILL.md",
+  ".ouroboros/skills/check-cli/SKILL.md",
+  ".ouroboros/skills/check-docs/SKILL.md",
+  ".ouroboros/skills/check-mcp-docs-server/SKILL.md",
+  ".ouroboros/skills/check-packages/SKILL.md",
+  ".ouroboros/skills/check-python-stream/SKILL.md",
+  ".ouroboros/skills/check-registry/SKILL.md",
+  ".ouroboros/skills/run-checkout-worker/SKILL.md",
+  ".ouroboros/skills/run-cli/SKILL.md",
+  ".ouroboros/skills/run-docs/SKILL.md",
+  ".ouroboros/skills/run-mcp-docs-server/SKILL.md",
+  ".ouroboros/skills/run-packages/SKILL.md",
+  ".ouroboros/skills/run-python-stream/SKILL.md",
+  ".ouroboros/skills/run-registry/SKILL.md",
+  ".ouroboros/skills/source-control/SKILL.md",
+  "compose.env.yaml",
+  "env/Dockerfile",
+  "env/python-stream.Dockerfile"
+ ]
+}

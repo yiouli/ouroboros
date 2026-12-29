@@ -5,8 +5,7 @@ import {
   type CardAction,
   type ChatMessage,
   type DiveTarget,
-  escapeMrkdwn,
-  markdownToMrkdwn,
+  escapeMarkdown,
   type Messenger,
   MessengerError,
   type Overview,
@@ -37,6 +36,7 @@ import {
   type Piece,
   pieces,
   sessionOf,
+  type Stop,
   stopsOf,
   type SupervisorEvent,
   workMovedAt,
@@ -56,7 +56,7 @@ import {
   type WorkFacts,
   type WorkKey,
 } from "./Snapshot.ts";
-import type { SupervisorDb } from "./SupervisorDb.ts";
+import type { SentRow, SupervisorDb } from "./SupervisorDb.ts";
 
 export { BATCH_MS } from "./common.ts";
 /** The most of the session's last message the writer gets. */
@@ -77,7 +77,7 @@ export type ReportsDeps = {
   now?: () => number;
   /** The `ob` the supervisor runs, named in the notice that work records can't be read. */
   obCommand?: () => string;
-  /** The owner's Slack id, mentioned in each reply under a root so Slack notifies them; null for none. */
+  /** The owner's id in the chat, mentioned in each reply under a root so the chat notifies them; null for none. */
   owner?: () => string | null;
   /** This machine's name, where the owner resumes a session the supervisor couldn't get going. */
   machine?: string;
@@ -90,7 +90,7 @@ export type ReportsDeps = {
 
 /** The most of a blocker's first line an action's title on the status message takes. */
 const ACTION_TITLE_CHARS = 150;
-/** The most rows the overview shows; Slack caps a message's blocks. */
+/** The most rows the overview shows; a chat tool caps a message's size. */
 const OVERVIEW_ROWS = 20;
 
 /** The stages a build's progress counts; its tasks stand for building once it has them (status-card design). */
@@ -239,7 +239,7 @@ const sentSpecSchema = z.object({
   cause: z.string().optional(),
 });
 type SentSpec = z.infer<typeof sentSpecSchema>;
-/** A message the writer already wrote that Slack refused, kept so a retry only posts it again. */
+/** A message the writer already wrote that the chat refused, kept so a retry only posts it again. */
 /** `thread`: the build's root it replies under, absent at the top level. */
 const writtenRowSchema = z.object({
   text: z.string(),
@@ -309,10 +309,10 @@ export const workOf = (piece: Piece, session?: SessionFacts): WriterWork => {
 
 /** A nudge that reached no session, told to the owner as stuck work with what gets it going (SV-R54). */
 export const checkFailedText = (work: WriterWork): string => {
-  // Direct messages are posted as Slack mrkdwn, so the name is escaped. What it should do, never
+  // Direct messages are posted as Markdown, so the name is escaped. What it should do, never
   // why the nudge failed, which is the supervisor's own business (SV-R54).
-  const name = escapeMrkdwn(work.ticket === null ? work.title : `${work.ticket} · ${work.title}`);
-  return `*${name}* looks stuck, and the supervisor's nudge didn't reach it. Dive in from its status message and send "continue" to get it going.`;
+  const name = escapeMarkdown(work.ticket === null ? work.title : `${work.ticket} · ${work.title}`);
+  return `**${name}** looks stuck, and the supervisor's nudge didn't reach it. Dive in from its status message and send "continue" to get it going.`;
 };
 
 const textOf = (out: WriterOutput | null): string | null =>
@@ -426,9 +426,9 @@ const activityOf = (
 
 /**
  * What the supervisor tells the owner (quiet-slack design): each build's status message at the top
- * level, edited in place as the build moves, and one reply under it each time the build stops on
- * blockers; what else the build does is kept for its Activity dialog, and milestones for the
- * morning summary. A blocker is kept in `sent` with no Slack message, for the summary and the rules.
+ * level, edited in place as the build moves, and under it one reply for each blocker, once, and one
+ * each time the build stops on a session's request; what else the build does is kept for its Activity
+ * dialog, and milestones for the morning summary. A blocker is kept in `sent` with no chat message, for the summary and the rules.
  */
 export class Reports {
   private readonly deps: ReportsDeps;
@@ -477,19 +477,24 @@ export class Reports {
     await this.refreshReplies(all, key);
   }
 
-  /** Edits each halted build's open blockers reply, or only `only`'s, when what it lists changed. */
+  /** Edits each open reply about a blocker or a request, or only `only`'s, when what it lists changed. */
   private async refreshReplies(all: Map<WorkKey, Piece>, only?: WorkKey): Promise<void> {
     const { db } = this.deps;
-    for (const row of db.openSent("action")) {
-      if (!isHaltCause(row.cause) || (only !== undefined && row.work_key !== only)) continue;
+    for (const row of [...db.openSent("action"), ...db.openSent("blocker")]) {
+      if (row.kind === "action" && !isHaltCause(row.cause)) continue;
+      if (only !== undefined && row.work_key !== only) continue;
       const key = row.work_key;
       if (!isWorkKey(key)) continue;
       const piece = all.get(key);
       const shown = row.text === null ? null : parseRow(row.text, blockersMessageSchema);
       if (piece === undefined || shown === null) continue;
-      const blockers = (await this.actionsOf(key, piece)).map((a) => a.item);
-      if (blockers.length === 0) continue;
-      const message: ChatMessage = { ...shown, blockers };
+      const stops = stopsOf(piece).filter((stop) =>
+        row.kind === "blocker"
+          ? stop.kind !== "request" && stop.blocker.opened_at === row.cause
+          : stop.kind === "request",
+      );
+      if (stops.length === 0) continue;
+      const message: ChatMessage = { ...shown, blockers: await this.itemsOf(key, piece, stops) };
       const json = JSON.stringify(message);
       if (json === row.text) continue;
       try {
@@ -507,8 +512,8 @@ export class Reports {
 
   /**
    * The owner's direct-message thread of the build a session works on, while the build is stopped
-   * on blockers and its reply is posted: where the session's requests get a copy, right under the
-   * reply. Null otherwise, and for a session no work record lists.
+   * on a session's request and its reply is posted: where the session's requests get a copy, right
+   * under the reply. Null otherwise, and for a session no work record lists.
    */
   buildThreadOf(sessionId: string): { channel: string; root: string } | null {
     const all = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
@@ -744,7 +749,10 @@ export class Reports {
     if (morning)
       db.addOutbox("summary_sdlc", JSON.stringify({ input: await this.summary(all, now) }), now);
     await this.sendRoots(all, now);
+    await this.settleBlockers(all);
+    await this.tellBlockers(all, now);
     for (const h of halts) await this.halt(h.key, h.at, all, now);
+    await this.sendLaterRequests(all, now);
     await this.refreshCards(all, now);
     await this.refreshReplies(all);
     await this.sendWritten(all, now);
@@ -844,7 +852,8 @@ export class Reports {
 
   /**
    * Each blocker code sees is kept open for the morning summary and the rules, with no message of
-   * its own: a build stopped on it gets its blockers reply instead (quiet-slack design).
+   * its own: a build's recorded blocker and a session's request each get a reply instead (quiet-slack
+   * design).
    */
   private recordAsks(all: Map<WorkKey, Piece>, now: number): void {
     const { db } = this.deps;
@@ -920,7 +929,7 @@ export class Reports {
 
   /**
    * After each snapshot, edits every build's status message whose card changed. A root of a build
-   * that ended before status messages came is left as it was; a root Slack says is gone is
+   * that ended before status messages came is left as it was; a root the chat says is gone is
    * forgotten, and a build in progress gets a new one.
    */
   private async refreshCards(all: Map<WorkKey, Piece>, now: number): Promise<void> {
@@ -947,7 +956,7 @@ export class Reports {
           continue;
         }
         db.forgetRoot(row.ts);
-        this.deps.log(`[Supervisor] a build's root is gone in Slack; posting a new one`);
+        this.deps.log(`[Supervisor] a build's root is gone in the chat; posting a new one`);
         if (inProgress(w)) await this.threadOf(row.work_key, all, now);
       }
     }
@@ -955,7 +964,7 @@ export class Reports {
 
   /**
    * The root a message about `key` replies under: undefined for a session no work record lists,
-   * whose messages go at the top level. A build without a root gets it posted first; null when Slack
+   * whose messages go at the top level. A build without a root gets it posted first; null when the chat
    * refuses it, so the message waits.
    */
   private async threadOf(
@@ -1018,135 +1027,218 @@ export class Reports {
     }
   }
 
-  /** What each thing stopping a build asks of the owner, for its status message and its blockers reply. */
-  private async actionsOf(key: WorkKey, piece: Piece): Promise<CardAction[]> {
-    const actions: CardAction[] = [];
-    const push = (kind: CardAction["kind"], title: string, item: BlockerItem, openedAt?: string) =>
-      actions.push({ kind, title, item, ...(openedAt === undefined ? {} : { openedAt }) });
-    for (const stop of stopsOf(piece)) {
-      if (stop.kind === "need") {
-        const b = stop.blocker;
-        const answer = this.deps.db.answerOf(key, b.opened_at);
-        const first = (b.question?.text ?? b.needs).split("\n").find((l) => l.trim() !== "") ?? "";
-        push(
-          "need",
-          markdownToMrkdwn(first.trim().slice(0, ACTION_TITLE_CHARS)),
-          {
-            actions: markdownToMrkdwn(b.needs),
-            why: b.why === undefined ? null : markdownToMrkdwn(b.why),
-            question:
-              b.question === undefined
-                ? null
-                : {
-                    text: markdownToMrkdwn(b.question.text),
-                    // The value names the blocker, so a click finds it among the reply's others.
-                    options: (answer === null ? b.question.options : []).map((label, i) => ({
-                      action: `answer_${i}`,
-                      label,
-                      value: `${key} ${b.opened_at}`,
-                      ...(i === 0 ? { style: "primary" as const } : {}),
-                    })),
-                  },
-            ...(answer === null
-              ? {}
-              : { answered: { words: answer.words, delivered: answer.state === "delivered" } }),
-          },
-          b.opened_at,
-        );
-      } else if (stop.kind === "request") {
-        const name = escapeMrkdwn(stop.session.title);
-        const limited = stop.session.status === "usage_limit";
-        push(
-          "request",
-          limited
-            ? `${name} reached its usage limit`
-            : `Answer the permission prompt or question of ${name}`,
-          {
-            actions: limited
-              ? `The session ${name} stopped at the account's usage limit. Dive in and send "continue" once it resets.`
-              : `Answer the permission prompt or question of the session ${name}, posted below.`,
-            why: null,
-            question: null,
-          },
-        );
-      } else {
-        const from = sessionOf(piece);
-        const last = from === undefined ? null : ((await this.deps.lastReply?.(from.id)) ?? null);
-        const machine = this.deps.machine ?? "this machine";
-        const resume = from === undefined ? null : `claude --resume ${from.id}`;
-        const folder = from?.folder ?? null;
-        push(
-          "cannot_resume",
-          resume === null ? "Get the stuck session going" : `Run \`${resume}\` on ${machine}`,
-          {
-            actions:
-              resume === null
-                ? `${BLOCKER_ASKS.cannot_resume}.`
-                : `${BLOCKER_ASKS.cannot_resume}. To resume it yourself, run \`${resume}\`${folder === null ? "" : ` in \`${folder}\``} on ${machine}.`,
-            why:
-              last === null
-                ? null
-                : `Its last message: ${markdownToMrkdwn(last.slice(0, LAST_MESSAGE_CHARS))}`,
-            question: {
-              text: "Resume it, or abandon the build?",
-              options: [
-                { action: "resume", label: "Resume", value: key, style: "primary" },
-                { action: "abandon", label: "Abandon", value: key, style: "danger" },
-              ],
-            },
-          },
-        );
-      }
+  /** What each thing stopping a build asks of the owner, for its status message. */
+  private actionsOf(key: WorkKey, piece: Piece): Promise<CardAction[]> {
+    return Promise.all(stopsOf(piece).map((stop) => this.actionOf(key, piece, stop)));
+  }
+
+  /** What `stops` ask of the owner, for a reply under the build's status message. */
+  private async itemsOf(
+    key: WorkKey,
+    piece: Piece,
+    stops: readonly Stop[],
+  ): Promise<BlockerItem[]> {
+    return (await Promise.all(stops.map((stop) => this.actionOf(key, piece, stop)))).map(
+      (a) => a.item,
+    );
+  }
+
+  private async actionOf(key: WorkKey, piece: Piece, stop: Stop): Promise<CardAction> {
+    if (stop.kind === "need") {
+      const b = stop.blocker;
+      const answer = this.deps.db.answerOf(key, b.opened_at);
+      const first = (b.question?.text ?? b.needs).split("\n").find((l) => l.trim() !== "") ?? "";
+      return {
+        kind: "need",
+        title: first.trim().slice(0, ACTION_TITLE_CHARS),
+        item: {
+          actions: b.needs,
+          why: b.why ?? null,
+          question:
+            b.question === undefined
+              ? null
+              : {
+                  text: b.question.text,
+                  // The value names the blocker, so a click finds it.
+                  options: (answer === null ? b.question.options : []).map((label, i) => ({
+                    action: `answer_${i}`,
+                    label,
+                    value: `${key} ${b.opened_at}`,
+                    ...(i === 0 ? { style: "primary" as const } : {}),
+                  })),
+                },
+          ...(answer === null
+            ? {}
+            : { answered: { words: answer.words, delivered: answer.state === "delivered" } }),
+        },
+        openedAt: b.opened_at,
+      };
     }
-    return actions;
+    if (stop.kind === "request") {
+      const name = escapeMarkdown(stop.session.title);
+      const limited = stop.session.status === "usage_limit";
+      return {
+        kind: "request",
+        title: limited
+          ? `${name} reached its usage limit`
+          : `Answer the permission prompt or question of ${name}`,
+        item: {
+          actions: limited
+            ? `The session ${name} stopped at the account's usage limit. Dive in and send "continue" once it resets.`
+            : `Answer the permission prompt or question of the session ${name}, posted below.`,
+          why: null,
+          question: null,
+        },
+      };
+    }
+    const from = sessionOf(piece);
+    const last = from === undefined ? null : ((await this.deps.lastReply?.(from.id)) ?? null);
+    const machine = this.deps.machine ?? "this machine";
+    const resume = from === undefined ? null : `claude --resume ${from.id}`;
+    const folder = from?.folder ?? null;
+    return {
+      kind: "cannot_resume",
+      title: resume === null ? "Get the stuck session going" : `Run \`${resume}\` on ${machine}`,
+      item: {
+        actions:
+          resume === null
+            ? `${BLOCKER_ASKS.cannot_resume}.`
+            : `${BLOCKER_ASKS.cannot_resume}. To resume it yourself, run \`${resume}\`${folder === null ? "" : ` in \`${folder}\``} on ${machine}.`,
+        why: last === null ? null : `Its last message: ${last.slice(0, LAST_MESSAGE_CHARS)}`,
+        question: {
+          text: "Resume it, or abandon the build?",
+          options: [
+            { action: "resume", label: "Resume", value: key, style: "primary" },
+            { action: "abandon", label: "Abandon", value: key, style: "danger" },
+          ],
+        },
+      },
+    };
   }
 
   /**
-   * A build stopped on blockers: one reply under its status message mentions the owner and lists
-   * everything that stops it. When Slack refuses it, no stop is recorded, so the next snapshot
-   * raises it again.
+   * Each blocker a build in progress records gets one reply under its status message, the first time
+   * a snapshot holds it, whatever the build's sessions do (GH-98). It is never sent again; one the
+   * chat refuses is tried at the next snapshot.
    */
-  private async halt(key: WorkKey, at: number, all: Map<WorkKey, Piece>, now: number) {
+  private async tellBlockers(all: Map<WorkKey, Piece>, now: number): Promise<void> {
     const { db } = this.deps;
-    const piece = all.get(key);
-    if (piece?.work === null || piece === undefined) return;
+    const sent = db.sentRows();
+    const told = new Set(
+      sent.filter((r) => r.kind === "blocker").map((r) => `${r.work_key} ${r.cause}`),
+    );
+    for (const [key, piece] of all) {
+      if (piece.work === null || !inProgress(piece.work)) continue;
+      for (const stop of stopsOf(piece)) {
+        if (stop.kind === "request") continue;
+        const openedAt = stop.blocker.opened_at;
+        if (told.has(`${key} ${openedAt}`)) continue;
+        const blockers = await this.itemsOf(key, piece, [stop]);
+        // An earlier release listed the blocker in the reply of a stop.
+        const listed = sent.some(
+          (r) =>
+            r.work_key === key &&
+            isHaltCause(r.cause) &&
+            r.sent_at >= ms(openedAt) &&
+            r.text !== null &&
+            parseRow(r.text, blockersMessageSchema)?.blockers.some(
+              (b) => b.actions === blockers[0]?.actions,
+            ) === true,
+        );
+        if (listed) continue;
+        const posted = await this.reply(key, piece, blockers, all, now);
+        if (posted === null) continue;
+        db.addSent({ ...posted, workKey: key, kind: "blocker", cause: openedAt, sentAt: now });
+      }
+    }
+  }
+
+  /** Closes the reply of each blocker that is no longer open, its buttons gone. */
+  private async settleBlockers(all: Map<WorkKey, Piece>): Promise<void> {
+    const { db } = this.deps;
+    for (const row of db.openSent("blocker")) {
+      const work = pieceAt(all, row.work_key)?.work ?? null;
+      if (openBlockers(work).some((b) => b.opened_at === row.cause)) continue;
+      db.closeSent(row.id);
+      await this.closeReply(row);
+    }
+  }
+
+  /** Posts a reply under the build's status message that mentions the owner and lists `blockers`; null when the chat refuses it. */
+  private async reply(
+    key: WorkKey,
+    piece: Piece,
+    blockers: BlockerItem[],
+    all: Map<WorkKey, Piece>,
+    now: number,
+  ): Promise<{ channel: string; ts: string; threadTs: string; text: string } | null> {
     const root = await this.threadOf(key, all, now);
-    if (typeof root !== "string") return;
+    if (typeof root !== "string") return null;
     const { name, title } = namesOf(piece);
     const message: ChatMessage = {
       kind: "blockers",
       mention: this.deps.owner?.() ?? "",
       name: title === null ? name : `${name} · ${title}`,
-      blockers: (await this.actionsOf(key, piece)).map((a) => a.item),
+      blockers,
     };
     const posted = await this.send(message, root);
-    if (posted === null) return;
-    db.addSent({
-      workKey: key,
-      kind: "action",
-      channel: posted.channel,
-      ts: posted.id,
-      threadTs: root,
-      cause: `halted:${at}`,
-      sentAt: now,
-      text: JSON.stringify(message),
-    });
+    return posted === null
+      ? null
+      : {
+          channel: posted.channel,
+          ts: posted.id,
+          threadTs: root,
+          text: JSON.stringify(message),
+        };
   }
 
-  /** The build works again or nothing stops it: its blockers reply closes, its buttons gone. */
+  /**
+   * A build stopped: when a session's request or usage limit stops it, one reply lists them; its
+   * recorded blockers have replies of their own, so without a request the stop is kept with no
+   * message. When the chat refuses the reply, no stop is recorded, so the next snapshot raises it again.
+   */
+  private async halt(key: WorkKey, at: number, all: Map<WorkKey, Piece>, now: number) {
+    const { db } = this.deps;
+    const piece = all.get(key);
+    if (piece?.work === null || piece === undefined) return;
+    const requests = stopsOf(piece).filter((stop) => stop.kind === "request");
+    const kept = { workKey: key, kind: "action" as const, cause: `halted:${at}`, sentAt: now };
+    if (requests.length === 0) {
+      db.addSent({ ...kept, channel: "", ts: "" });
+      return;
+    }
+    const posted = await this.reply(key, piece, await this.itemsOf(key, piece, requests), all, now);
+    if (posted !== null) db.addSent({ ...kept, ...posted });
+  }
+
+  /** Posts the reply of a stop kept with no message once a session's request joins what stops the build. */
+  private async sendLaterRequests(all: Map<WorkKey, Piece>, now: number): Promise<void> {
+    const { db } = this.deps;
+    for (const row of db.openSent("action")) {
+      if (!isHaltCause(row.cause) || row.ts !== "" || !isWorkKey(row.work_key)) continue;
+      const piece = all.get(row.work_key);
+      if (piece === undefined || !stopsOf(piece).some((stop) => stop.kind === "request")) continue;
+      // Without its row, the stop is raised again at the next snapshot if the chat refuses the reply.
+      db.closeSent(row.id);
+      await this.halt(row.work_key, now, all, now);
+    }
+  }
+
+  /** The build works again or nothing stops it: the stop's reply closes, its buttons gone. */
   private async unhalt(key: WorkKey, cause: string): Promise<void> {
     const { db } = this.deps;
     const row = db.openSent("action").find((r) => r.work_key === key && r.cause === cause);
     db.closeCause(key, cause);
-    const message =
-      row?.text === undefined || row.text === null
-        ? null
-        : parseRow(row.text, blockersMessageSchema);
-    if (row === undefined || message === null) return;
+    if (row !== undefined) await this.closeReply(row);
+  }
+
+  private async closeReply(row: SentRow): Promise<void> {
+    const message = row.text === null ? null : parseRow(row.text, blockersMessageSchema);
+    if (message === null) return;
     try {
       await this.deps.messenger.update(
         { channel: row.channel, id: row.ts },
-        { ...message, closed: `Settled: ${message.name} no longer waits on you.` },
+        { ...message, closed: "Settled: this no longer waits on you." },
       );
     } catch (error) {
       this.deps.log(`[Supervisor] couldn't close a blockers reply: ${errorText(error)}`);
@@ -1170,7 +1262,7 @@ export class Reports {
   }
 
   /**
-   * Posts what was written and records it in `sent`, removing its outbox rows. When Slack refuses
+   * Posts what was written and records it in `sent`, removing its outbox rows. When the chat refuses
    * it, the rows become one written message, so the next try posts it without the writer.
    */
   private async deliver(
@@ -1214,7 +1306,7 @@ export class Reports {
     }
   }
 
-  /** Messages written earlier that Slack refused, posted as written; an earlier release's action is dropped. */
+  /** Messages written earlier that the chat refused, posted as written; an earlier release's action is dropped. */
   private async sendWritten(all: Map<WorkKey, Piece>, now: number): Promise<void> {
     const { db } = this.deps;
     for (const row of db.outbox("written_sdlc")) {
@@ -1265,7 +1357,13 @@ export class Reports {
   private post(text: string, thread?: string): Promise<{ channel: string; id: string } | null> {
     const owner = thread === undefined ? null : (this.deps.owner?.() ?? null);
     return this.posting(
-      () => this.deps.messenger.postDm(owner === null ? text : `<@${owner}> ${text}`, thread),
+      () =>
+        this.deps.messenger.postDm(
+          text,
+          thread,
+          undefined,
+          owner === null ? undefined : { id: owner },
+        ),
       thread,
     );
   }
@@ -1295,7 +1393,7 @@ export class Reports {
       if (thread !== undefined && error instanceof MessengerError && error.kind === "gone") {
         this.deps.db.forgetRoot(thread);
         this.deps.log(
-          `[Supervisor] a build's root is gone in Slack; the next message posts a new one`,
+          `[Supervisor] a build's root is gone in the chat; the next message posts a new one`,
         );
         return null;
       }

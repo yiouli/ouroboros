@@ -1,0 +1,1 @@
+ALTER TABLE `sessions` ADD `background_tasks_json` text;

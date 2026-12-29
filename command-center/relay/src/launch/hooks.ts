@@ -3,9 +3,11 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { constants } from "node:os";
 import { WebClient } from "@slack/web-api";
 import { join } from "node:path";
-import { defaultStateDir, loadEnvFile, loadSettings, migrateSettings, defaultConfigPath, resolveSecret, statePaths } from "../config.js";
+import { defaultStateDir, loadEnvFile, loadSettings, migrateSettings, defaultConfigPath, resolveSecret, slackSettings, statePaths } from "../config.js";
 import { PACKAGE_ROOT, readAppId } from "./app-project.js";
-import { markAllStopped, type UpdateMessage } from "../slack/markStopped.js";
+import { markAllStopped, type MarkStopped } from "../chat/stopped.js";
+import { slackMarkStopped, type UpdateMessage } from "../slack/markStopped.js";
+import { discordEditMessage, discordMarkStopped } from "../discord/markStopped.js";
 import { killRunnerPids } from "./runnerPids.js";
 import { clearLaunchFailure, launchFailed } from "./launchFailure.js";
 import { manifestText } from "./manifest.js";
@@ -24,7 +26,7 @@ export async function runHook(name: string | undefined, out: (s: string) => void
     case "get-manifest": {
       // The CLI passes `--source <project dir>`; the manifest comes from the installed command center instead.
       const { config } = loadSettings();
-      out(manifestText(config.slack.app_name));
+      out(manifestText(slackSettings(config).app_name));
       return 0;
     }
     case "start": {
@@ -36,10 +38,16 @@ export async function runHook(name: string | undefined, out: (s: string) => void
       const { config } = loadSettings();
       const stateDir = defaultStateDir();
       loadEnvFile(statePaths(stateDir).envFile);
-      const botToken = resolveSecret(config.slack.bot_token);
+      if (config.discord !== undefined) {
+        // A Discord command center has no Slack CLI and no app settings to push: the service starts at once.
+        clearLaunchFailure(stateDir);
+        return await runViewer(serviceCommand(config.web.port), { stateDir, markStopped: discordMarkStopped(discordEditMessage(resolveSecret(config.discord.bot_token))) });
+      }
+      const slack = slackSettings(config);
+      const botToken = resolveSecret(slack.bot_token);
       if (args.includes("--direct")) {
         // Started without the Slack CLI: a token Slack no longer takes sends the next launch through the CLI (GH-481).
-        const appToken = resolveSecret(config.slack.app_token);
+        const appToken = resolveSecret(slack.app_token);
         const check = await checkKeptTokens({ appToken, botToken }, slackTokenApi());
         if (!check.ok) {
           if (check.rejected) {
@@ -54,19 +62,19 @@ export async function runHook(name: string | undefined, out: (s: string) => void
       // The env file keeps the bot token now; an earlier release's copy goes (GH-481).
       rmSync(join(stateDir, "bot.token"), { force: true });
       // A later launch starts from these without the CLI, whose login lapses while the machine is off.
-      if (fromCli) saveLaunchTokens(stateDir, { appToken: resolveSecret(config.slack.app_token), botToken }, manifestText(config.slack.app_name));
+      if (fromCli) saveLaunchTokens(stateDir, { appToken: resolveSecret(slack.app_token), botToken }, manifestText(slack.app_name));
       clearLaunchFailure(stateDir);
       const client = new WebClient(botToken, { retryConfig: { retries: 1 } });
       return await runViewer(serviceCommand(config.web.port), {
         stateDir,
-        update: async (a) => {
+        markStopped: slackMarkStopped(async (a) => {
           await client.chat.update(a as any);
-        },
+        }),
       });
     }
     case "mode": {
       const { config } = loadSettings();
-      const { mode, reason } = launchMode(defaultStateDir(), manifestText(config.slack.app_name), credentialsFile());
+      const { mode, reason } = launchMode(defaultStateDir(), manifestText(slackSettings(config).app_name), credentialsFile());
       process.stderr.write(`command-center: launch ${mode} (${reason})\n`);
       out(`${mode} ${reason}\n`);
       return 0;
@@ -90,7 +98,7 @@ export async function runHook(name: string | undefined, out: (s: string) => void
       // A settings file that doesn't load leaves no manifest, and so no wait for settings to record.
       const manifest = (() => {
         try {
-          return manifestText(loadSettings().config.slack.app_name);
+          return manifestText(slackSettings(loadSettings().config).app_name);
         } catch {
           return undefined;
         }
@@ -111,7 +119,7 @@ export async function runHook(name: string | undefined, out: (s: string) => void
  * is marked disconnected (again, after a clean stop), so a crash or a kill shows in Slack before the
  * user service restarts it (the command center design, §12).
  */
-export async function runViewer(command: string[], after?: { stateDir: string; update: UpdateMessage; limitMs?: number }): Promise<number> {
+export async function runViewer(command: string[], after?: { stateDir: string; markStopped: MarkStopped; limitMs?: number }): Promise<number> {
   // One service per state folder: a second launcher neither starts one nor marks the first's status lines.
   const lock = after ? takeLock(statePaths(after.stateDir).lock) : { held: true as const, release: () => {} };
   if (!lock.held) {
@@ -128,7 +136,7 @@ export async function runViewer(command: string[], after?: { stateDir: string; u
     const code = await runChild(command);
     // A session process runs in a group of its own; none outlives the service that started it.
     if (after) await killRunnerPids(statePaths(after.stateDir).runnerPids).catch(() => 0);
-    if (after) await markAllStopped(after.stateDir, after.update, after.limitMs).catch(() => 0);
+    if (after) await markAllStopped(after.stateDir, after.markStopped, after.limitMs).catch(() => 0);
     return code;
   } finally {
     process.off("SIGINT", hold);
@@ -212,7 +220,7 @@ export function stripDuplicateTokens(env: NodeJS.ProcessEnv = process.env): void
  * so restarts never create a second one, or the team on the first launch.
  */
 export function launchTarget(configPath?: string): string[] {
-  const { config } = loadSettings(configPath);
-  const app = readAppId(defaultStateDir(), config.slack.team_id);
-  return app ? ["--app", app] : ["--team", config.slack.team_id];
+  const slack = slackSettings(loadSettings(configPath).config);
+  const app = readAppId(defaultStateDir(), slack.team_id);
+  return app ? ["--app", app] : ["--team", slack.team_id];
 }

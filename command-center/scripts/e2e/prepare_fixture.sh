@@ -108,6 +108,14 @@ projects:
   - dir: $fixture_root/plain
     channel: C0PLAIN
 YAML
+# The same copy on Discord, which `bash env/cc-discord on` serves: the test Discord user owns it, and it talks in the
+# channel cc-e2e of the test server.
+if [ -n "${DISCORD_TEST_GUILD_ID:-}" ] && [ -n "${DISCORD_TEST_USER_ID:-}" ]; then
+  sed -n '/^owners:/,$p' "$fixture_root/home/.pixie-relay/config.yaml" |
+    sed "s/^owners: .*/owners: [\"$DISCORD_TEST_USER_ID\"]/" |
+    cat <(printf 'discord:\n  bot_token: env:DISCORD_BOT_TOKEN\n  guild_id: "%s"\n  channel_name: cc-e2e\n' "$DISCORD_TEST_GUILD_ID") - \
+    > "$fixture_root/home/.pixie-relay/config-discord.yaml"
+fi
 # The supervisor's waits in minutes, not hours, so a check sees a stall and an unanswered question while it runs.
 cat > "$fixture_root/home/.pixie-relay/supervisor.yaml" <<'YAML'
 stall_hours: 0.05

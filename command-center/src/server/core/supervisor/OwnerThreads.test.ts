@@ -254,7 +254,7 @@ const click = async (
 };
 
 const replies = (messenger: FakeMessenger) =>
-  messenger.posts.map((p) => [p.thread.root, p.message.kind === "mrkdwn" ? p.message.text : ""]);
+  messenger.posts.map((p) => [p.thread.root, p.message.kind === "markdown" ? p.message.text : ""]);
 
 const REPORT = "*GH-717 · Supervisor* needs you. Answer in this thread.";
 
@@ -388,7 +388,7 @@ describe("OwnerThreads: each thread's supervisor agent (GH-1099)", () => {
     await w.owner.message(m);
     expect(await w.owner.ask("Which project?", ["pixie-swe", "ouroboros"], m.at.id)).toBe(true);
     const asked = w.messenger.posts.at(-1);
-    expect(asked?.message.kind === "mrkdwn" ? asked.message.buttons : []).toEqual([
+    expect(asked?.message.kind === "markdown" ? asked.message.buttons : []).toEqual([
       { action: "agent_choice", label: "pixie-swe", value: "pixie-swe" },
       { action: "agent_choice", label: "ouroboros", value: "ouroboros" },
     ]);
@@ -531,7 +531,7 @@ describe("OwnerThreads: a supervisor agent whose definition didn't load", () => 
 });
 
 describe("OwnerThreads: the session's answer to the owner's words", () => {
-  it("quotes the session's Markdown answer as Slack mrkdwn in the owner's thread", async () => {
+  it("quotes the session's Markdown answer in the owner's thread", async () => {
     const w = setup();
     const root = await reportThread(w);
     await passOn(w, "Use the staging database instead.", root);
@@ -545,7 +545,7 @@ describe("OwnerThreads: the session's answer to the owner's words", () => {
     await w.owner.handle([], [{ kind: "answered", checkId: check?.id ?? 0 }]);
     expect(replies(w.messenger).at(-1)).toEqual([
       root,
-      "The session working on GH-717 answered:\n> Use *SQLite*, see <https://x.test/n|notes> &amp; &lt;done&gt;",
+      "The session working on GH-717 answered:\n> Use **SQLite**, see [notes](https://x.test/n) & <done>",
     ]);
   });
 
@@ -955,14 +955,14 @@ describe("OwnerThreads: catch-up at a reconnect", () => {
     await w.owner.reconnected();
     const read = w.messenger.calls.filter((c) => c.method === "dmHistory");
     expect(read).toHaveLength(1);
-    expect(read[0]?.args[0]).toBe(`${Math.floor((now - DAY) / 1000)}.000000`);
+    expect(read[0]?.args[0]).toBe(now - DAY);
     expect(read[0]?.args[1]).toHaveLength(2);
     expect(read[0]?.args[1]).toEqual(
       expect.arrayContaining([tsAt(now - 3 * DAY), tsAt(now - 2 * DAY)]),
     );
     expect(ownerWords(w)).toEqual(["while you were away", "about this one", "what's stuck?"]);
     expect(ownerWords(w)).not.toContain(old.text);
-    expect(w.db.newestHandled()).toBe(inOther.at.id);
+    expect(w.db.newestHandled()).toBe(inOther.sentAt);
   });
 
   it("at a later reconnect, reads from the newest handled message and its answer's thread, handing on only what it hasn't handled", async () => {
@@ -978,7 +978,7 @@ describe("OwnerThreads: catch-up at a reconnect", () => {
     });
     await w.owner.reconnected();
     const read = w.messenger.calls.find((c) => c.method === "dmHistory");
-    expect(read?.args[0]).toBe(first.at.id);
+    expect(read?.args[0]).toBe(first.sentAt);
     // The first message's thread is the one root.
     expect(read?.args[1]).toEqual([first.at.id]);
     expect(ownerWords(w)).toEqual(["first", "second"]);
@@ -1252,8 +1252,8 @@ describe("OwnerThreads: starting a session for the agent (quiet-slack design)", 
     const answer = w.messenger.posts.at(-1);
     expect(answer?.thread.root).toBe(m.at.id);
     expect(answer?.message).toEqual({
-      kind: "mrkdwn",
-      text: "I started a build in *pixie-swe* with:\n> Fix the flaky Reports test.",
+      kind: "markdown",
+      text: "I started a build in **pixie-swe** with:\n> Fix the flaky Reports test.",
       buttons: [{ action: "dive", label: "Dive in", value: "new-session", dive: true }],
     });
   });
@@ -1268,8 +1268,8 @@ describe("OwnerThreads: starting a session for the agent (quiet-slack design)", 
       { dir: "/work/pixie-swe", firstMessage: "Find why the nightly job is slow." },
     ]);
     expect(w.messenger.posts.at(-1)?.message).toEqual({
-      kind: "mrkdwn",
-      text: "I started a session in *pixie-swe* with:\n> Find why the nightly job is slow.",
+      kind: "markdown",
+      text: "I started a session in **pixie-swe** with:\n> Find why the nightly job is slow.",
       buttons: [{ action: "dive", label: "Dive in", value: "new-session", dive: true }],
     });
   });

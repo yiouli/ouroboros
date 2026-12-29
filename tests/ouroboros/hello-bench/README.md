@@ -18,7 +18,7 @@ and the `CLAUDE_CODE_OAUTH_TOKEN` secret. For each case, `hosted/driver.mjs` run
 
 1. checks the repo out at its pinned commit (`sha`) in `/work/<id>/repo`, as a fresh clone would look: `origin`
    is the repo on GitHub, and the default branch, `origin/<default>` and `origin/HEAD` all sit at the commit;
-2. runs plain headless Claude Code (`claude-opus-5-5`, effort `medium`) with the plugin from
+2. runs plain headless Claude Code (`claude-opus-5-6`, effort `medium`) with the plugin from
    `/repo/plugins/ouroboros`, its own config and ob state folders, and claude.ai connectors off, and types
    `/ob:hello`;
 3. answers every menu with its recommended option (every recommended option on a multi-select menu), or with

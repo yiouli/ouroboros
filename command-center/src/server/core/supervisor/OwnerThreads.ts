@@ -1,8 +1,7 @@
 import {
   type DmButton,
-  escapeMrkdwn,
+  escapeMarkdown,
   type IncomingMessage,
-  markdownToMrkdwn,
   type Messenger,
   type ThreadRef,
   type WorkCard,
@@ -116,19 +115,23 @@ const routeBuild = (key: WorkKey, piece: Piece): RouteInput["builds"][number] =>
   })),
 });
 
-/** A Slack ts for a time in milliseconds. */
-const tsOf = (ms: number): string => `${Math.floor(ms / 1000)}.000000`;
-
 /** The work as the owner's messages name it: its ticket, else its title. */
 const nameOf = (piece: Piece): string => piece.work?.ticket ?? workOf(piece).title;
 
-/** The work's name for a direct message, which is posted as Slack mrkdwn. */
-const dmNameOf = (piece: Piece): string => escapeMrkdwn(nameOf(piece));
+/** The work's name for a direct message, which is posted as Markdown. */
+const dmNameOf = (piece: Piece): string => escapeMarkdown(nameOf(piece));
 
 export type OwnerThreadsDeps = {
   messenger: Pick<
     Messenger,
-    "postDm" | "post" | "delete" | "ownerDm" | "setThreadStatus" | "dmHistory" | "markReceived"
+    | "postDm"
+    | "post"
+    | "delete"
+    | "ownerDm"
+    | "setThreadStatus"
+    | "dmHistory"
+    | "markReceived"
+    | "replies"
   >;
   db: SupervisorDb;
   machine: string;
@@ -284,7 +287,7 @@ export class OwnerThreads {
   async message(m: IncomingMessage): Promise<void> {
     const { db, agent } = this.deps;
     const root = m.thread.root ?? m.at.id;
-    if (!db.markHandled(m.at.id, m.thread.root ?? null, this.now())) return;
+    if (!db.markHandled(m.at.id, m.thread.root ?? null, this.now(), m.sentAt)) return;
     if (await this.answeredRequest(m, root)) return;
     const routed = await this.routed(m, root);
     if (routed === "session") return;
@@ -631,7 +634,7 @@ export class OwnerThreads {
     const project = projects.find((p) => p.name === picked || p.dir === picked);
     if (project === undefined) {
       await this.post(
-        `Which project should it work in: ${projects.map((p) => escapeMrkdwn(p.name)).join(", ")}?`,
+        `Which project should it work in: ${projects.map((p) => escapeMarkdown(p.name)).join(", ")}?`,
         root,
       );
       return null;
@@ -644,16 +647,26 @@ export class OwnerThreads {
       await this.post(`I couldn't start the ${kind}: ${errorText(error)}.`, root);
       return null;
     }
-    const quoted = escapeMrkdwn(task)
+    const quoted = escapeMarkdown(task)
       .split("\n")
       .map((l) => `> ${l}`)
       .join("\n");
     await this.post(
-      `I started a ${kind} in *${escapeMrkdwn(project.name)}* with:\n${quoted}`,
+      `I started a ${kind} in **${escapeMarkdown(project.name)}** with:\n${quoted}`,
       root,
       [{ action: "dive", label: "Dive in", value: sessionId, dive: true }],
     );
     return sessionId;
+  }
+
+  /**
+   * Every post in the thread `root` as the chat holds it, the root first: the owner's and the
+   * supervisor's, including what the command center posted there without telling the agent.
+   */
+  async thread(root: string): Promise<{ from: "owner" | "supervisor"; text: string }[]> {
+    const channel = (await this.deps.messenger.ownerDm()).id;
+    const messages = await this.deps.messenger.replies({ channel, root });
+    return messages.map((m) => ({ from: m.byBot ? "supervisor" : "owner", text: m.text }));
   }
 
   /** Posts under `root` a Dive in button that opens the live conversation of the session working on `piece`. */
@@ -786,7 +799,7 @@ export class OwnerThreads {
     const sessionId = root === null ? null : this.deps.db.agentSessionOf(root);
     if (row === undefined || sessionId === null || this.deps.agent === undefined) return null;
     await this.deps.agent.send(sessionId, `The owner picked: ${option}.`, false);
-    return `_You picked ${escapeMrkdwn(option)}._`;
+    return `_You picked ${escapeMarkdown(option)}._`;
   }
 
   /**
@@ -836,7 +849,7 @@ export class OwnerThreads {
       takeOver: true,
       answers: { key, blocker },
     });
-    return delivered ? `_You picked ${escapeMrkdwn(option)}._` : null;
+    return delivered ? `_You picked ${escapeMarkdown(option)}._` : null;
   }
 
   /**
@@ -1016,13 +1029,12 @@ export class OwnerThreads {
         piece,
         piece.sessions.find((s) => s.id === check.session_id),
       );
-      // The session writes GitHub Markdown; direct messages are posted as Slack mrkdwn.
-      const quoted = markdownToMrkdwn(check.answer)
+      const quoted = check.answer
         .split("\n")
         .map((l) => `> ${l}`)
         .join("\n");
       await this.answer(
-        `The session working on ${escapeMrkdwn(work.ticket ?? work.title)} answered:\n${quoted}`,
+        `The session working on ${escapeMarkdown(work.ticket ?? work.title)} answered:\n${quoted}`,
         check.thread,
         key,
       );
@@ -1131,7 +1143,7 @@ export class OwnerThreads {
    */
   async reconnected(): Promise<void> {
     const now = this.now();
-    const since = this.deps.db.newestHandled() ?? tsOf(now - FIRST_LOOK_BACK_MS);
+    const since = this.deps.db.newestHandled() ?? now - FIRST_LOOK_BACK_MS;
     let missed: IncomingMessage[];
     try {
       missed = await this.deps.messenger.dmHistory(since, this.deps.db.recentRoots(now - ROOTS_MS));

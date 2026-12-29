@@ -11,6 +11,8 @@ export type CheckReason =
   | "no_movement"
   | "stale_record"
   | "stopped"
+  | "background_stuck"
+  | "background_open"
   | "no_record"
   | "owner_question"
   | "owner_decision";
@@ -32,7 +34,8 @@ export type CheckRow = {
 
 /**
  * `root`: a build's root, the top-level message its thread replies under; `action`: a message the
- * owner can act on; `milestone`: a milestone an earlier release batched; `check`: a nudge the runner
+ * owner can act on; `blocker`: the one message about a recorded blocker, its cause when it opened,
+ * open until it clears; `milestone`: a milestone an earlier release batched; `check`: a nudge the runner
  * couldn't deliver; `signin`: the message that Claude Code is signed out on this machine, open
  * until it works again. Milestones are kept in their own table (`addMilestone`). An
  * earlier release's `needs_you`, `moved` and `overview` rows are read but closed at start.
@@ -40,6 +43,7 @@ export type CheckRow = {
 export type SentKind =
   | "root"
   | "action"
+  | "blocker"
   | "milestone"
   | "summary"
   | "answer"
@@ -61,7 +65,7 @@ export type ActivityRow = {
 
 /**
  * A message the supervisor sent the owner; `open` is 1 while its cause stands. A blocker kept only
- * for the morning summary has no Slack message: its `channel` and `ts` are empty.
+ * for the morning summary has no chat message: its `channel` and `ts` are empty.
  */
 export type SentRow = {
   id: number;
@@ -121,7 +125,7 @@ CREATE TABLE IF NOT EXISTS checks (id INTEGER PRIMARY KEY, session_id TEXT NOT N
   text TEXT NOT NULL, due_at INTEGER NOT NULL, sent_at INTEGER, outcome TEXT, answer TEXT, answered_at INTEGER, thread TEXT);
 CREATE TABLE IF NOT EXISTS sent (id INTEGER PRIMARY KEY, work_key TEXT NOT NULL, kind TEXT NOT NULL,
   channel TEXT NOT NULL, ts TEXT NOT NULL, thread_ts TEXT, cause TEXT, sent_at INTEGER NOT NULL, open INTEGER NOT NULL DEFAULT 1);
-CREATE TABLE IF NOT EXISTS handled (ts TEXT PRIMARY KEY, thread_ts TEXT, handled_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS handled (ts TEXT PRIMARY KEY, thread_ts TEXT, handled_at INTEGER NOT NULL, sent_at INTEGER);
 CREATE TABLE IF NOT EXISTS assistant_threads (thread_ts TEXT PRIMARY KEY, started_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS outbox (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, json TEXT NOT NULL, due_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sync_points (session_id TEXT PRIMARY KEY, last_uuid TEXT NOT NULL);
@@ -141,6 +145,8 @@ const REASONS: readonly CheckReason[] = [
   "no_movement",
   "stale_record",
   "stopped",
+  "background_stuck",
+  "background_open",
   "no_record",
   "owner_question",
   "owner_decision",
@@ -193,6 +199,17 @@ export class SupervisorDb {
     const columns = db.prepare("PRAGMA table_info(sent)").all();
     if (!columns.some((c) => c["name"] === "text"))
       db.exec("ALTER TABLE sent ADD COLUMN text TEXT");
+    // `handled.sent_at` came with Discord, whose message ids aren't times. A database from before holds only Slack's
+    // ids, which are times in seconds, so the column is filled from them.
+    if (
+      !db
+        .prepare("PRAGMA table_info(handled)")
+        .all()
+        .some((c) => c["name"] === "sent_at")
+    )
+      db.exec(
+        "ALTER TABLE handled ADD COLUMN sent_at INTEGER; UPDATE handled SET sent_at = CAST(CAST(ts AS REAL) * 1000 AS INTEGER)",
+      );
     retireEarlierRows(db);
     return new SupervisorDb(db);
   }
@@ -373,7 +390,7 @@ export class SupervisorDb {
     return row === undefined ? null : toSent(row);
   }
 
-  /** Keeps a milestone for the morning summary; no Slack message carries it. */
+  /** Keeps a milestone for the morning summary; no chat message carries it. */
   addMilestone(workKey: string, cause: string, at: number): void {
     this.db
       .prepare("INSERT INTO milestones (work_key, cause, at) VALUES (?, ?, ?)")
@@ -393,7 +410,7 @@ export class SupervisorDb {
       }));
   }
 
-  /** Keeps something the build did for its Activity dialog; no Slack message carries it. */
+  /** Keeps something the build did for its Activity dialog; no chat message carries it. */
   addActivity(a: ActivityRow): void {
     this.db
       .prepare("INSERT INTO activity (work_key, at, kind, text, link) VALUES (?, ?, ?, ?, ?)")
@@ -439,12 +456,12 @@ export class SupervisorDb {
     this.db.prepare("UPDATE sent SET text = ? WHERE id = ?").run(text, id);
   }
 
-  /** Forgets a root Slack says is gone, so the build's next message posts a new one. */
+  /** Forgets a root the chat says is gone, so the build's next message posts a new one. */
   forgetRoot(ts: string): void {
     this.db.prepare("DELETE FROM sent WHERE kind = 'root' AND ts = ?").run(ts);
   }
 
-  /** Forgets a sent message, deleted or gone in Slack. */
+  /** Forgets a sent message, deleted or gone in the chat. */
   forgetSent(id: number): void {
     this.db.prepare("DELETE FROM sent WHERE id = ?").run(id);
   }
@@ -538,23 +555,20 @@ export class SupervisorDb {
     for (const id of ids) remove.run(id);
   }
 
-  /** Records an owner's direct message as taken; false when it already was. */
-  markHandled(ts: string, threadTs: string | null, at: number): boolean {
+  /** Records an owner's direct message, sent at `sentAt`, as taken at `at`; false when it already was. */
+  markHandled(ts: string, threadTs: string | null, at: number, sentAt: number): boolean {
     const result = this.db
-      .prepare("INSERT OR IGNORE INTO handled (ts, thread_ts, handled_at) VALUES (?, ?, ?)")
-      .run(ts, threadTs, at);
+      .prepare(
+        "INSERT OR IGNORE INTO handled (ts, thread_ts, handled_at, sent_at) VALUES (?, ?, ?, ?)",
+      )
+      .run(ts, threadTs, at, sentAt);
     return Number(result.changes) > 0;
   }
 
-  /** The ts of the newest direct message taken, or null before the first. */
-  newestHandled(): string | null {
-    // Slack ts compare as seconds, then the digits after the point.
-    const row = this.db
-      .prepare(
-        "SELECT ts FROM handled ORDER BY CAST(substr(ts, 1, instr(ts || '.', '.') - 1) AS INTEGER) DESC, ts DESC LIMIT 1",
-      )
-      .get();
-    return row === undefined ? null : String(row["ts"]);
+  /** When the newest direct message taken was sent, or null before the first; a row from before `sent_at` counts its handling time. */
+  newestHandled(): number | null {
+    const row = this.db.prepare("SELECT MAX(sent_at) AS at FROM handled").get();
+    return row === undefined || row["at"] === null ? null : Number(row["at"]);
   }
 
   /**

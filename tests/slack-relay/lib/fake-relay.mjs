@@ -1,6 +1,7 @@
 // A fake `command-center` CLI for the command center evals: answers `command-center setup <step> --json` and
 // `command-center doctor --json` the way the real one does, from a world file, and logs every call.
-//   FAKE_RELAY_WORLD  the world: { loggedIn, viewerNode, active, configured, projects, partOf, version, supervisor }
+//   FAKE_RELAY_WORLD  the world: { loggedIn, viewerNode, active, configured, discord, projects, partOf, version, supervisor }
+//                     (`discord`: set up for Discord, by `init --discord`)
 //                     (`version`: { state, reason?, from, to } for `setup version`; "current" when absent)
 //                     (rewritten as steps run)
 //   FAKE_RELAY_LOG    one JSON line per call: { argv, bin }, `bin` the CLI file that ran (an install's or a checkout's)
@@ -26,8 +27,12 @@ if (a === "doctor") {
   const checks = [
     { name: "config", ok: !!world.configured, detail: world.configured ? "~/.pixie-relay/config.yaml" : "no config: run command-center setup" },
     { name: "service", ok: !!world.active, detail: world.active ? "running" : "not running: `command-center setup service install` starts it" },
-    { name: "slack_cli_login", ok: !!world.loggedIn, detail: world.loggedIn ? "logged in" : "Slack CLI login expired or missing: repeat the login stage of setup (`command-center setup login`)" },
-    { name: "slack", ok: !!world.active, detail: world.active ? "connected as @pixie (UBOT)" : "not answering" },
+    ...(world.discord
+      ? [{ name: "discord_bot", ok: true, detail: "@ob-bot is in evalserver" }, { name: "discord", ok: !!world.active, detail: world.active ? "connected as @ob-bot (900)" : "not answering" }]
+      : [
+          { name: "slack_cli_login", ok: !!world.loggedIn, detail: world.loggedIn ? "logged in" : "Slack CLI login expired or missing: repeat the login stage of setup (`command-center setup login`)" },
+          { name: "slack", ok: !!world.active, detail: world.active ? "connected as @pixie (UBOT)" : "not answering" },
+        ]),
     ...(world.configured ? [{ name: "viewer", ok: !!world.active, detail: world.active ? `answering at ${URL}` : `not answering at ${URL}` }] : []),
   ];
   const healthy = checks.every((x) => x.ok);
@@ -57,6 +62,15 @@ if (b === "login") {
   if (world.loggedIn) ok({ already_authorized: true, team_id: TEAM, team_name: "evalworkspace", user_id: OWNER, teams: [{ team_id: TEAM, team_name: "evalworkspace", user_id: OWNER }] });
   ok({ ticket: "TICKET1", slash_command: "/slackauthticket TICKET1" });
 }
+if (b === "init" && argv.includes("--discord")) {
+  // As the real step: no Slack login; the token `setup tokens --discord` stored, and Discord ids for the owner and the server.
+  const DISCORD_ID = /^\d{15,21}$/;
+  if (!DISCORD_ID.test(flag("owner") ?? "")) fail("invalid_input", "--owner must be the owner's Discord user id");
+  if (!DISCORD_ID.test(flag("guild") ?? "")) fail("invalid_input", "--discord needs --guild <server id>");
+  if (!existsSync(viewerMain)) fail("invalid_input", `${viewerMain} does not exist: build the command center first`);
+  world.configured = true; world.discord = true; save();
+  ok({ config_path: `${process.env.HOME}/.pixie-relay/config.yaml`, app_project: null, guild_id: flag("guild"), changed: true });
+}
 if (b === "init") {
   if (!world.loggedIn) fail("not_authorized", "the Slack CLI is not logged in: run command-center setup login");
   if (!flag("owner")) fail("invalid_input", "--owner is required");
@@ -76,6 +90,7 @@ if (b === "verify") {
   if (!world.active) fail("service_failed", "the command center's service is not running", { state: "failed", log_tail: [] });
   // `starting`: how many more verify calls see the service up but not yet connected to Slack.
   if (world.starting > 0) { world.starting--; save(); ok({ state: "starting" }); }
+  if (world.discord) ok({ state: "connected", bot_user_id: "900", bot_handle: "ob-bot", ...(world.configured ? { viewer: { url: URL, ok: true } } : {}) });
   ok({ state: "connected", bot_user_id: "UBOT", bot_handle: "pixie", app_id: "A0APP", ...(world.configured ? { viewer: { url: URL, ok: true } } : {}) });
 }
 if (b === "install") {

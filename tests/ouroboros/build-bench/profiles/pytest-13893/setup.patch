@@ -1,0 +1,654 @@
+diff --git a/.claude/skills/check-pytest/SKILL.md b/.claude/skills/check-pytest/SKILL.md
+new file mode 100644
+index 0000000..7babafa
+--- /dev/null
++++ b/.claude/skills/check-pytest/SKILL.md
+@@ -0,0 +1,81 @@
++---
++name: check-pytest
++description: Lint, format, type-check and test pytest, build its docs and check its package, as a whole or for one file. Use when asked to lint, format, typecheck, test or check pytest, or before pushing a change to it.
++---
++
++## Where the checks run
++
++The linters and type checkers run on this machine with `uvx`. The test suites, the docs build and the
++package check run in this checkout's environment on Pixie, which the run-pytest skill launches. Run them all
++from the repo root.
++
++Launch the environment before a Pixie check, and again after each edit, so it has your change:
++
++```bash
++pixie-env up --wait 1800     # 3.5 min the first time, 1.5 min after an edit, 2 s when nothing changed
++```
++
++`tox.sh` below is `.claude/skills/check-pytest/tox.sh`. It runs one tox env there and exits with tox's code.
++
++## The checks
++
++Pick the ones that suit your change. Each was set up and run on its own.
++
++| Check | Catches | Runs | Whole | One file | Cost |
++| --- | --- | --- | --- | --- | --- |
++| lint | Style, formatting, spelling, workflow security, changelog names | This machine | `SKIP=mypy uvx pre-commit run --all-files --show-diff-on-failure` | `SKIP=mypy uvx pre-commit run --files <path>` | Light: 3 s, and 30 s the first time to install the hooks. It rewrites files it can fix |
++| types | Wrong types in `src/`, `testing/` and `scripts/` | This machine | `uvx pre-commit run mypy --all-files` | `uvx pre-commit run mypy --files <path>` | Light: 6 s |
++| tests, quickest | Broken behaviour, on Python 3.10 | Pixie | `tox.sh py310-xdist` | `tox.sh py313-xdist -- testing/test_stash.py` | Heavy: 3 min on 2 cores. One file: 16 s |
++| tests, one Python | Broken behaviour on that Python | Pixie | `tox.sh py311`, `tox.sh py312`, `tox.sh py314` | `tox.sh py312 -- <path>` | Heavy: 5 to 6 min each |
++| tests with pexpect | The debugger tests, on Python 3.13 | Pixie | `tox.sh py313-pexpect` | `tox.sh py313-pexpect -- testing/test_debugging.py` | Heavy: 6 min |
++| tests with lsof, numpy and pexpect | Leaked files, `approx` on numpy arrays | Pixie | `tox.sh py310-lsof-numpy-pexpect` | `tox.sh py310-lsof-numpy-pexpect -- testing/python/approx.py` | Heavy: 6 min |
++| unittest support | Breaks with twisted and asynctest | Pixie | `tox.sh py310-twisted24`, `tox.sh py310-twisted25`, `tox.sh py310-asynctest` | They run `testing/test_unittest.py` alone | 15 to 21 s each |
++| plugins | Breaks in 12 popular plugins | Pixie | `tox.sh plugins` | None | 40 s |
++| doc examples | Broken examples in the docs and in docstrings | Pixie | `tox.sh doctesting` | `tox.sh doctesting -- doc/en/example/fixtures/test_fixtures_order_scope.py` | 18 s |
++| frozen program | pytest inside a PyInstaller program | Pixie | `tox.sh py310-freeze` | None | 28 s |
++| docs | Sphinx warnings and broken references | Pixie | `tox.sh docs` | None | 1 min |
++| doc links | Links in the docs that no longer work | Pixie | `tox.sh docs-checklinks` | None | More than 4 min, most of it waiting on websites. CI runs it weekly |
++| package | A wheel or source archive that can't be published | Pixie | The command below | None | 10 s |
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" pytest -- bash -c 'set -e; o=$(mktemp -d); uvx --from build pyproject-build --installer uv --outdir $o .; uvx check-wheel-contents $o/*.whl; uvx twine check --strict $o/*'
++```
++
++## Which to run
++
++- After each edit: `lint` and `types` on the file, and the one-file tests for what you touched.
++- Before a push: `lint` and `types` whole, then `tox.sh py310-xdist`. Add `plugins` for a change to hooks,
++  fixtures or plugin loading, the unittest suites for `src/_pytest/unittest.py`, and `docs` and
++  `doc examples` for a change under `doc/`.
++- CI runs every suite here on Linux before a merge except `docs` and `doc links`, and some on Windows and macOS too. Read the
++  Docs builds the docs, and pre-commit.ci runs the linters.
++- Run at most two suites at a time. The environment has 2 cores.
++
++## What fails on main today
++
++- **lint**: the `rst` hook stops with `unrecognized arguments: --encoding`. The current `rst-lint` dropped
++  that option, and `.pre-commit-config.yaml` pins no version. Every other hook passes.
++- **docs**: two references have no target, `RewriteHook` and `pluggy._compat.DistFacade`. Warnings fail the
++  build.
++- **doc links**: about 60 links fail. 23 are sites that answer 403, which may only refuse automated visitors, and
++  13 are pages that no longer exist (404).
++- **`tox.sh py310-pluggymain-pylib-xdist`**: it can't install, because the development version of `pluggy`
++  needs Python 3.11. CI allows this one to fail.
++- **`tox.sh pypy3-xdist`**: it can't install, because the newest `hypothesis` can't be built for PyPy 3.10.
++- **`uvx pre-commit run pyright --hook-stage manual --all-files`**: 117 errors. The repo runs it by hand
++  only, as a work in progress.
++
++A failure in the code names a test, a file and a line. A failure that stops while tox installs packages, or
++says `no environment`, is about the setup.
++
++## Gotchas
++
++- **A launch replaces the running container when anything changed**, which ends every check in it. Let the
++  checks finish first.
++- **One `pixie-env exec` is cut off after two minutes.** `tox.sh` runs tox in the background there and waits,
++  so use it for anything long. Stopping `tox.sh` leaves tox running there.
++- **`tox.sh doctesting -- <path>` fails with exit 5** on a page with no examples to run.
++
++## Not checks
++
++- `python bench/bench.py` profiles a pytest run. It starts pytest, so it goes with the run-pytest skill.
+diff --git a/.claude/skills/check-pytest/tox.sh b/.claude/skills/check-pytest/tox.sh
+new file mode 100755
+index 0000000..431a617
+--- /dev/null
++++ b/.claude/skills/check-pytest/tox.sh
+@@ -0,0 +1,40 @@
++#!/usr/bin/env bash
++# Runs one tox env in this checkout's environment on Pixie, prints its output, and exits with its code.
++#   tox.sh <tox env> [-- <pytest arguments>]
++# One `pixie-env exec` call is cut off after two minutes, so tox runs in the background there and this
++# script waits for it in short calls.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++if [ $# = 0 ]; then
++  echo "usage: tox.sh <tox env> [-- <pytest arguments>]" >&2
++  exit 64
++fi
++env_name="$(pixie-env status | awk 'NR==1{print $1}')"
++if [ -z "$env_name" ]; then
++  echo "check-pytest: no environment for this checkout; run pixie-env up --wait 1800 first" >&2
++  exit 1
++fi
++
++# tox hides the certificate git needs behind a proxy, so pass it on.
++run="$(pixie-env exec "$env_name" pytest -- bash -c '
++  run="$(mktemp -d /tmp/check-pytest.XXXXXX)"
++  setsid nohup bash -c '\''
++    run="$1"; shift
++    tox run -x testenv.pass_env+=GIT_SSL_CAINFO -e "$@" >"$run/log" 2>&1 </dev/null
++    echo $? >"$run/code.tmp"; mv "$run/code.tmp" "$run/code"
++  '\'' _ "$run" "$@" >/dev/null 2>&1 &
++  echo "$run"' _ "$@")"
++
++while :; do
++  code="$(pixie-env exec "$env_name" pytest -- sh -c '
++    [ -d "$1" ] || { echo gone; exit 0; }
++    n=0; while [ ! -f "$1/code" ] && [ $n -lt 60 ]; do sleep 1; n=$((n + 1)); done
++    cat "$1/code" 2>/dev/null || echo running' _ "$run")"
++  case "$code" in
++    running) ;;
++    gone) echo "check-pytest: the environment was replaced while tox ran; run it again" >&2; exit 1 ;;
++    *) break ;;
++  esac
++done
++pixie-env exec "$env_name" pytest -- sh -c 'cat "$1/log"; rm -rf "$1"' _ "$run"
++exit "$code"
+diff --git a/.claude/skills/run-pytest/SKILL.md b/.claude/skills/run-pytest/SKILL.md
+new file mode 100644
+index 0000000..3536f7b
+--- /dev/null
++++ b/.claude/skills/run-pytest/SKILL.md
+@@ -0,0 +1,47 @@
++---
++name: run-pytest
++description: Launch and drive the pytest command built from this checkout, on a sample project or on arguments of your own. Use when asked to run, start, try or drive pytest, to reproduce a bug by hand, or to confirm a change works in the real command and not only in the tests.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.pytest.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" pytest -- uv build --out-dir /tmp/pytest-dist` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" pytest -- pytest --version` |
++| Surface | `cli` |
++| Driver | `bash .claude/skills/run-pytest/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++pytest runs in this checkout's own environment on Pixie, installed from the checkout's source on
++Python 3.13. From the repo root:
++
++```bash
++pixie-env up --wait 1800                      # 3.5 min the first time, 1.5 min after an edit
++bash .claude/skills/run-pytest/drive.sh       # 5 s; ends "run-pytest: driven", exit 0
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++After you edit the source, run the launch again before the driver: it sends the change to the environment.
++
++The driver makes a small project in a temporary folder and runs `pytest` on it 15 ways. It checks the exit
++codes 0, 1, 2, 4 and 5, how a failed assertion is explained, a `conftest.py` hook, `-k`, `-m`, `--lf`,
++`--collect-only`, the JUnit report and `-n 2`. It prints one `ok` or `FAIL` line for each.
++
++To try one call of your own, on files in the repo:
++
++```bash
++bash .claude/skills/run-pytest/drive.sh -- testing/test_stash.py -v
++```
++
++To cover a change the driver doesn't, add a `step` line to `.claude/skills/run-pytest/scenario.sh`.
++
++## Gotchas
++
++- **The version is fixed at 9.1.0.dev0 in the environment.** It has no git history to compute one from, so
++  `.ouroboros/pixie/Dockerfile` sets it.
++- **The environment has no `.git` folder.** Run anything that needs git history, and the linters, on your
++  own machine.
++- **A folder named `env/` is ignored by this repo's `.gitignore`**, so the container build is in
++  `.ouroboros/pixie/`.
++- **The environment outlives the launch.** Take it down yourself, and check with `pixie-env ls`.
+diff --git a/.claude/skills/run-pytest/drive.sh b/.claude/skills/run-pytest/drive.sh
+new file mode 100755
+index 0000000..a74e157
+--- /dev/null
++++ b/.claude/skills/run-pytest/drive.sh
+@@ -0,0 +1,21 @@
++#!/usr/bin/env bash
++# Drives the pytest command built from this checkout, in this checkout's environment on Pixie.
++# Exits 0 only when every step passed. Arguments, if any, replace the scenario with one pytest call:
++#   drive.sh -- testing/example_scripts/marks/marks_considered_keywords -v
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++here=.claude/skills/run-pytest
++
++env_name="$(pixie-env status | awk 'NR==1{print $1}')"
++if [ -z "$env_name" ]; then
++  echo "run-pytest: no environment for this checkout; run the launch command first" >&2
++  exit 1
++fi
++
++if [ "${1:-}" = "--" ]; then
++  shift
++  exec pixie-env exec "$env_name" pytest -- /opt/venv/bin/pytest "$@"
++fi
++
++pixie-env exec "$env_name" pytest -- bash -c "$(cat "$here/scenario.sh")"
++echo "run-pytest: driven"
+diff --git a/.claude/skills/run-pytest/scenario.sh b/.claude/skills/run-pytest/scenario.sh
+new file mode 100644
+index 0000000..c4665de
+--- /dev/null
++++ b/.claude/skills/run-pytest/scenario.sh
+@@ -0,0 +1,83 @@
++# Runs inside the environment's `pytest` service. drive.sh passes it to bash.
++# Each run works in a folder of its own, so runs can overlap.
++set -u
++work="$(mktemp -d)"
++trap 'rm -rf "$work"' EXIT
++cd "$work"
++failures=0
++
++# step <name> <expected exit code> <text the output must hold> <command...>
++step() {
++  local name="$1" want="$2" text="$3" out code
++  shift 3
++  out="$("$@" 2>&1)" && code=0 || code=$?
++  if [ "$code" = "$want" ] && grep -qF -- "$text" <<<"$out"; then
++    echo "ok    $name (exit $code)"
++  else
++    echo "FAIL  $name: exit $code, wanted $want and the text: $text"
++    printf '%s\n' "$out" | tail -40
++    failures=$((failures + 1))
++  fi
++}
++
++mkdir suite broken empty
++cat > suite/pytest.ini <<'INI'
++[pytest]
++markers =
++    slow: a slow test
++INI
++cat > suite/conftest.py <<'PY'
++import pytest
++
++
++@pytest.fixture
++def basket():
++    yield ["apple"]
++    print("basket emptied")
++
++
++def pytest_report_header(config):
++    return "header from conftest"
++PY
++cat > suite/test_shop.py <<'PY'
++import pytest
++
++
++def test_fixture(basket):
++    assert basket == ["apple"]
++
++
++@pytest.mark.parametrize("n", [1, 2, 3])
++def test_param(n):
++    assert n > 0
++
++
++@pytest.mark.slow
++def test_wrong_sum():
++    assert 1 + 1 == 3
++
++
++@pytest.mark.skip(reason="not today")
++def test_skipped():
++    raise AssertionError
++PY
++echo "import module_that_does_not_exist" > broken/test_broken.py
++
++step "runs the checkout's source"  0 "/src/src/pytest/__init__.py" python -c "import pytest; print(pytest.__file__)"
++step "version"                     0 "pytest 9"                    pytest --version
++step "failing suite"               1 "1 failed, 4 passed, 1 skipped" pytest suite
++step "assertion explained"         1 "assert (1 + 1) == 3"         pytest suite
++step "conftest hook"               1 "header from conftest"        pytest suite
++step "last failed only"            1 "1 failed"                    pytest suite --lf
++step "select by keyword"           0 "3 passed, 3 deselected"      pytest suite -k param
++step "select by marker"            0 "4 passed, 1 skipped, 1 deselected" pytest suite -m "not slow"
++step "collect only"                0 "6 tests collected"           pytest suite --collect-only -q
++step "junit report"                1 "generated xml file"          pytest suite --junitxml=report.xml
++step "junit report holds counts"   0 'failures="1"'                cat report.xml
++step "parallel with xdist"         1 "1 failed, 4 passed, 1 skipped" pytest suite -n 2
++step "collection error"            2 "module_that_does_not_exist"  pytest broken
++step "usage error"                 4 "unrecognized arguments"      pytest --no-such-option
++step "no tests"                    5 "no tests ran"                pytest empty
++
++echo "$failures step(s) failed"
++[ "$failures" = 0 ]
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..0a70894
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,43 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow pytest's commit, changelog, pull request and merge conventions. Use when asked to commit, push, open or review a pull request, write a changelog entry, backport, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view pytest-dev/pytest --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++- **Branch** from main, and target it with the pull request. `CONTRIBUTING.rst`
++  asks for a descriptive name, such as `your-bugfix-branch-name`, and contributors work from a fork.
++- **Commit subject**: a plain sentence, such as "Fix internal error when source is modified (#13884)", or an
++  area and a colon, such as "config: add a type annotation". There are no `feat:` or `fix:` types and no
++  commit-message check. Of the last 300 subjects the longest is 113 characters.
++- **Changelog**: a change users can notice adds `changelog/<issue>.<type>.rst`, in full sentences in the past
++  or present tense, written for users. The types are `feature`, `improvement`, `bugfix`, `doc`, `deprecation`,
++  `breaking`, `vendor`, `packaging`, `contrib` and `misc` (`changelog/README.rst`). With no issue, use the
++  pull request's number.
++- **Authors**: a contributor's first change that isn't trivial adds their name to `AUTHORS`, alphabetically.
++- **Pull request body**: say what changed, and `closes #<issue>` when it fixes one
++  (`.github/PULL_REQUEST_TEMPLATE.md`).
++- **Merge method**: squash messy commits, or several commits on one topic. Merge unchanged when each commit
++  stands on its own. Always squash a backport. Nobody merges their own pull request before someone approves it.
++- **Backport**: fix main first, then add the label `backport <major>.<minor>.x`
++  to its pull request. A bot opens the backport.
++
++## Format before you commit
++
++```bash
++uvx pre-commit run ruff-check --files <changed files>
++uvx pre-commit run ruff-format --files <changed files>
++```
++
++Both rewrite the files in place. `.pre-commit-config.yaml` holds every hook, and the check-pytest skill
++says which to run.
++
++## Which part of the repo a path belongs to
++
++The repo ships one package, `pytest`. Its code is in `src/_pytest/`, its public names in `src/pytest/`,
++its tests in `testing/` and its documentation in `doc/en/`.
+diff --git a/.gitignore b/.gitignore
+index c4557b3..a8cd2e8 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -57,3 +57,4 @@ pip-wheel-metadata/
+ 
+ # pytest debug logs generated via --debug
+ pytestdebug.log
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/pixie/Dockerfile b/.ouroboros/pixie/Dockerfile
+new file mode 100644
+index 0000000..b967fa8
+--- /dev/null
++++ b/.ouroboros/pixie/Dockerfile
+@@ -0,0 +1,37 @@
++# Everything pytest's checks and a hand-driven pytest need, on one Linux image.
++FROM debian:bookworm-slim
++
++# lsof: the tests behind the `lsof` tox factor. binutils (in build-essential): PyInstaller in the freeze env.
++RUN apt-get update \
++    && apt-get install -y --no-install-recommends \
++        bash build-essential ca-certificates curl git lsof procps \
++    && rm -rf /var/lib/apt/lists/*
++
++COPY --from=ghcr.io/astral-sh/uv:0.9.18 /uv /uvx /usr/local/bin/
++
++# CI runs the tests as an ordinary user, and some tests expect that.
++RUN useradd --create-home --shell /bin/bash runner \
++    && mkdir -p /src /opt/venv \
++    && chown runner:runner /src /opt/venv
++USER runner
++ENV LANG=C.UTF-8 \
++    PATH=/home/runner/.local/bin:/opt/venv/bin:/usr/local/bin:/usr/bin:/bin \
++    SETUPTOOLS_SCM_PRETEND_VERSION_FOR_PYTEST=9.1.0.dev0
++WORKDIR /src
++
++# The interpreters of CI's Linux jobs. uv links python3.10 to PyPy when both are installed, so link CPython.
++RUN uv python install 3.10 3.11 3.12 3.13 3.14 pypy3.10 \
++    && ln -sf "$(uv python find pypy3.10)" /home/runner/.local/bin/pypy3 \
++    && ln -sf "$(uv python find cpython-3.10)" /home/runner/.local/bin/python3.10 \
++    && uv tool install --python 3.13 tox
++
++# Dependencies first, so a change to the source alone reuses these layers.
++COPY --chown=runner:runner pyproject.toml tox.ini README.rst LICENSE ./
++RUN uv venv --python 3.13 /opt/venv \
++    && uv pip install --python /opt/venv/bin/python -r pyproject.toml --extra dev \
++        "setuptools>=77" "setuptools-scm[toml]>=6.2.3" pytest-xdist
++
++COPY --chown=runner:runner . .
++RUN uv pip install --python /opt/venv/bin/python --no-deps -e .
++
++CMD ["sleep", "infinity"]
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..32dc4e8
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,37 @@
++schema_version: 9
++project:
++  name: pytest
++  repo: pytest-dev/pytest
++source_control:
++  trunk: main
++  check:
++    call: gh repo view pytest-dev/pytest --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++heavy:
++  place: pixie
++units:
++  pytest:
++    paths:
++      - "**"
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 16
++      builder:
++        memory_gb: 3
++        disk_gb: 14
++    run:
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" pytest -- uv
++        build --out-dir /tmp/pytest-dist
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" pytest --
++          pytest --version
++      driver:
++        surface: cli
++        command: bash .claude/skills/run-pytest/drive.sh
+diff --git a/.ouroboros/skills/check-pytest/SKILL.md b/.ouroboros/skills/check-pytest/SKILL.md
+new file mode 100644
+index 0000000..210ce73
+--- /dev/null
++++ b/.ouroboros/skills/check-pytest/SKILL.md
+@@ -0,0 +1,81 @@
++---
++name: check-pytest
++description: Lint, format, type-check and test pytest, build its docs and check its package, as a whole or for one file. Use when asked to lint, format, typecheck, test or check pytest, or before pushing a change to it.
++---
++
++## Where the checks run
++
++The linters and type checkers run on this machine with `uvx`. The test suites, the docs build and the
++package check run in this checkout's environment on Pixie, which the run-pytest skill launches. Run them all
++from the repo root.
++
++Launch the environment before a Pixie check, and again after each edit, so it has your change:
++
++```bash
++pixie-env up --wait 1800     # 3.5 min the first time, 1.5 min after an edit, 2 s when nothing changed
++```
++
++`tox.sh` below is `.claude/skills/check-pytest/tox.sh`. It runs one tox env there and exits with tox's code.
++
++## The checks
++
++Pick the ones that suit your change. Each was set up and run on its own.
++
++| Check | Catches | Runs | Whole | One file | Cost |
++| --- | --- | --- | --- | --- | --- |
++| lint | Style, formatting, spelling, workflow security, changelog names | This machine | `SKIP=mypy uvx pre-commit run --all-files --show-diff-on-failure` | `SKIP=mypy uvx pre-commit run --files <path>` | Light: 3 s, and 30 s the first time to install the hooks. It rewrites files it can fix |
++| types | Wrong types in `src/`, `testing/` and `scripts/` | This machine | `uvx pre-commit run mypy --all-files` | `uvx pre-commit run mypy --files <path>` | Light: 6 s |
++| tests, quickest | Broken behaviour, on Python 3.10 | Pixie | `tox.sh py310-xdist` | `tox.sh py313-xdist -- testing/test_stash.py` | Heavy: 3 min on 2 cores. One file: 16 s |
++| tests, one Python | Broken behaviour on that Python | Pixie | `tox.sh py311`, `tox.sh py312`, `tox.sh py314` | `tox.sh py312 -- <path>` | Heavy: 5 to 6 min each |
++| tests with pexpect | The debugger tests, on Python 3.13 | Pixie | `tox.sh py313-pexpect` | `tox.sh py313-pexpect -- testing/test_debugging.py` | Heavy: 6 min |
++| tests with lsof, numpy and pexpect | Leaked files, `approx` on numpy arrays | Pixie | `tox.sh py310-lsof-numpy-pexpect` | `tox.sh py310-lsof-numpy-pexpect -- testing/python/approx.py` | Heavy: 6 min |
++| unittest support | Breaks with twisted and asynctest | Pixie | `tox.sh py310-twisted24`, `tox.sh py310-twisted25`, `tox.sh py310-asynctest` | They run `testing/test_unittest.py` alone | 15 to 21 s each |
++| plugins | Breaks in 12 popular plugins | Pixie | `tox.sh plugins` | None | 40 s |
++| doc examples | Broken examples in the docs and in docstrings | Pixie | `tox.sh doctesting` | `tox.sh doctesting -- doc/en/example/fixtures/test_fixtures_order_scope.py` | 18 s |
++| frozen program | pytest inside a PyInstaller program | Pixie | `tox.sh py310-freeze` | None | 28 s |
++| docs | Sphinx warnings and broken references | Pixie | `tox.sh docs` | None | 1 min |
++| doc links | Links in the docs that no longer work | Pixie | `tox.sh docs-checklinks` | None | More than 4 min, most of it waiting on websites. CI runs it weekly |
++| package | A wheel or source archive that can't be published | Pixie | The command below | None | 10 s |
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" pytest -- bash -c 'set -e; o=$(mktemp -d); uvx --from build pyproject-build --installer uv --outdir $o .; uvx check-wheel-contents $o/*.whl; uvx twine check --strict $o/*'
++```
++
++## Which to run
++
++- After each edit: `lint` and `types` on the file, and the one-file tests for what you touched.
++- Before a push: `lint` and `types` whole, then `tox.sh py310-xdist`. Add `plugins` for a change to hooks,
++  fixtures or plugin loading, the unittest suites for `src/_pytest/unittest.py`, and `docs` and
++  `doc examples` for a change under `doc/`.
++- CI runs every suite here on Linux before a merge except `docs` and `doc links`, and some on Windows and macOS too. Read the
++  Docs builds the docs, and pre-commit.ci runs the linters.
++- Run at most two suites at a time. The environment has 2 cores.
++
++## What fails on {{profile:source_control.trunk}} today
++
++- **lint**: the `rst` hook stops with `unrecognized arguments: --encoding`. The current `rst-lint` dropped
++  that option, and `.pre-commit-config.yaml` pins no version. Every other hook passes.
++- **docs**: two references have no target, `RewriteHook` and `pluggy._compat.DistFacade`. Warnings fail the
++  build.
++- **doc links**: about 60 links fail. 23 are sites that answer 403, which may only refuse automated visitors, and
++  13 are pages that no longer exist (404).
++- **`tox.sh py310-pluggymain-pylib-xdist`**: it can't install, because the development version of `pluggy`
++  needs Python 3.11. CI allows this one to fail.
++- **`tox.sh pypy3-xdist`**: it can't install, because the newest `hypothesis` can't be built for PyPy 3.10.
++- **`uvx pre-commit run pyright --hook-stage manual --all-files`**: 117 errors. The repo runs it by hand
++  only, as a work in progress.
++
++A failure in the code names a test, a file and a line. A failure that stops while tox installs packages, or
++says `no environment`, is about the setup.
++
++## Gotchas
++
++- **A launch replaces the running container when anything changed**, which ends every check in it. Let the
++  checks finish first.
++- **One `pixie-env exec` is cut off after two minutes.** `tox.sh` runs tox in the background there and waits,
++  so use it for anything long. Stopping `tox.sh` leaves tox running there.
++- **`tox.sh doctesting -- <path>` fails with exit 5** on a page with no examples to run.
++
++## Not checks
++
++- `python bench/bench.py` profiles a pytest run. It starts pytest, so it goes with the run-pytest skill.
+diff --git a/.ouroboros/skills/run-pytest/SKILL.md b/.ouroboros/skills/run-pytest/SKILL.md
+new file mode 100644
+index 0000000..d48ce95
+--- /dev/null
++++ b/.ouroboros/skills/run-pytest/SKILL.md
+@@ -0,0 +1,39 @@
++---
++name: run-pytest
++description: Launch and drive the pytest command built from this checkout, on a sample project or on arguments of your own. Use when asked to run, start, try or drive pytest, to reproduce a bug by hand, or to confirm a change works in the real command and not only in the tests.
++---
++
++## Run (agent path)
++
++pytest runs in this checkout's own environment on Pixie, installed from the checkout's source on
++Python 3.13. From the repo root:
++
++```bash
++pixie-env up --wait 1800                      # 3.5 min the first time, 1.5 min after an edit
++bash .claude/skills/run-pytest/drive.sh       # 5 s; ends "run-pytest: driven", exit 0
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++After you edit the source, run the launch again before the driver: it sends the change to the environment.
++
++The driver makes a small project in a temporary folder and runs `pytest` on it 15 ways. It checks the exit
++codes 0, 1, 2, 4 and 5, how a failed assertion is explained, a `conftest.py` hook, `-k`, `-m`, `--lf`,
++`--collect-only`, the JUnit report and `-n 2`. It prints one `ok` or `FAIL` line for each.
++
++To try one call of your own, on files in the repo:
++
++```bash
++bash .claude/skills/run-pytest/drive.sh -- testing/test_stash.py -v
++```
++
++To cover a change the driver doesn't, add a `step` line to `.claude/skills/run-pytest/scenario.sh`.
++
++## Gotchas
++
++- **The version is fixed at 9.1.0.dev0 in the environment.** It has no git history to compute one from, so
++  `.ouroboros/pixie/Dockerfile` sets it.
++- **The environment has no `.git` folder.** Run anything that needs git history, and the linters, on your
++  own machine.
++- **A folder named `env/` is ignored by this repo's `.gitignore`**, so the container build is in
++  `.ouroboros/pixie/`.
++- **The environment outlives the launch.** Take it down yourself, and check with `pixie-env ls`.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..9168421
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,38 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow pytest's commit, changelog, pull request and merge conventions. Use when asked to commit, push, open or review a pull request, write a changelog entry, backport, merge, or check repo access.
++---
++
++## Work with the repository
++
++- **Branch** from {{profile:source_control.trunk}}, and target it with the pull request. `CONTRIBUTING.rst`
++  asks for a descriptive name, such as `your-bugfix-branch-name`, and contributors work from a fork.
++- **Commit subject**: a plain sentence, such as "Fix internal error when source is modified (#13884)", or an
++  area and a colon, such as "config: add a type annotation". There are no `feat:` or `fix:` types and no
++  commit-message check. Of the last 300 subjects the longest is 113 characters.
++- **Changelog**: a change users can notice adds `changelog/<issue>.<type>.rst`, in full sentences in the past
++  or present tense, written for users. The types are `feature`, `improvement`, `bugfix`, `doc`, `deprecation`,
++  `breaking`, `vendor`, `packaging`, `contrib` and `misc` (`changelog/README.rst`). With no issue, use the
++  pull request's number.
++- **Authors**: a contributor's first change that isn't trivial adds their name to `AUTHORS`, alphabetically.
++- **Pull request body**: say what changed, and `closes #<issue>` when it fixes one
++  (`.github/PULL_REQUEST_TEMPLATE.md`).
++- **Merge method**: squash messy commits, or several commits on one topic. Merge unchanged when each commit
++  stands on its own. Always squash a backport. Nobody merges their own pull request before someone approves it.
++- **Backport**: fix {{profile:source_control.trunk}} first, then add the label `backport <major>.<minor>.x`
++  to its pull request. A bot opens the backport.
++
++## Format before you commit
++
++```bash
++uvx pre-commit run ruff-check --files <changed files>
++uvx pre-commit run ruff-format --files <changed files>
++```
++
++Both rewrite the files in place. `.pre-commit-config.yaml` holds every hook, and the check-pytest skill
++says which to run.
++
++## Which part of the repo a path belongs to
++
++The repo ships one package, `pytest`. Its code is in `src/_pytest/`, its public names in `src/pytest/`,
++its tests in `testing/` and its documentation in `doc/en/`.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..af67896
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,26 @@
++# The environment pytest's checks and the run-pytest skill use on Pixie.
++x-env:
++  version: 1
++  project: pytest
++  runtime:
++    resources: { memory_gb: 3, disk_gb: 16 }
++  build:
++    pytest:
++      paths:
++        - "**"
++      resources: { memory_gb: 3, disk_gb: 14 }
++  ready:
++    healthy:
++      - pytest
++
++services:
++  pytest:
++    build:
++      context: .
++      dockerfile: .ouroboros/pixie/Dockerfile
++    init: true
++    healthcheck:
++      test: ["CMD", "/opt/venv/bin/pytest", "--version"]
++      interval: 5s
++      timeout: 10s
++      retries: 12

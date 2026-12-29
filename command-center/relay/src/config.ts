@@ -41,15 +41,29 @@ export interface ProjectEntry {
 }
 
 /** The command center's settings file, with defaults filled in (docs/command-center/config-reference.md). */
+/** A Slack command center's app and tokens. */
+export interface SlackSettings {
+  app_token: string;
+  bot_token: string;
+  team_id: string;
+  /** The app's and bot's display name in the manifest. */
+  app_name: string;
+}
+
+/** A Discord command center's bot and server (docs/discord-chat/design.md). */
+export interface DiscordSettings {
+  bot_token: string;
+  /** The server the bot talks to its owner in. */
+  guild_id: string;
+  /** The private channel the owner and the bot talk in. */
+  channel_name: string;
+}
+
 export interface Settings {
-  slack: {
-    app_token: string;
-    bot_token: string;
-    team_id: string;
-    /** The app's and bot's display name in the manifest. */
-    app_name: string;
-  };
-  /** The only people who can chat with sessions and answer their approvals. */
+  /** Exactly one of `slack` and `discord` is set: the chat app the command center uses. */
+  slack?: SlackSettings;
+  discord?: DiscordSettings;
+  /** The only people who can chat with sessions and answer their approvals: Slack member ids, or Discord user ids. */
   owners: string[];
   machine: string;
   web: { port: number };
@@ -82,13 +96,11 @@ export function parseSettings(raw: unknown): ParsedSettings {
   for (const k of LEGACY_KEYS) if (r[k] !== undefined) warnings.push(`legacy key ${k}: no longer read by the command center; remove it`);
   const legacyProjects = r.projects !== undefined && !Array.isArray(r.projects);
   if (legacyProjects) warnings.push("legacy key projects: a mapping is the earlier relay's project channels; the command center reads a list");
-  known(r, "", ["slack", "owners", "sessions", "updates", "projects", "machine", "web", ...LEGACY_KEYS]);
+  known(r, "", ["slack", "discord", "owners", "sessions", "updates", "projects", "machine", "web", ...LEGACY_KEYS]);
 
   const machine = r.machine === undefined ? hostname().split(".")[0]! : str(r.machine, "machine");
-  const slack = obj(r.slack, "slack");
-  known(slack, "slack.", ["app_token", "bot_token", "team_id", "app_name"]);
-  const appName = slack.app_name === undefined ? defaultAppName(machine) : str(slack.app_name, "slack.app_name");
-  if (appName.length > MAX_APP_NAME) throw new ConfigError("slack.app_name", `expected at most ${MAX_APP_NAME} characters`);
+  if ((r.slack === undefined) === (r.discord === undefined)) throw new ConfigError("(root)", "expected exactly one of slack and discord");
+  const chat = r.slack === undefined ? { discord: parseDiscord(r.discord, machine) } : { slack: parseSlack(r.slack, machine) };
   const owners = list(r.owners, "owners").map((v, i) => str(v, `owners[${i}]`));
   if (owners.length !== 1) throw new ConfigError("owners", "exactly one owner is required");
 
@@ -128,7 +140,7 @@ export function parseSettings(raw: unknown): ParsedSettings {
 
   return {
     config: {
-      slack: { app_token: str(slack.app_token, "slack.app_token"), bot_token: str(slack.bot_token, "slack.bot_token"), team_id: str(slack.team_id, "slack.team_id"), app_name: appName },
+      ...chat,
       owners,
       machine,
       web: { port },
@@ -143,6 +155,35 @@ export function parseSettings(raw: unknown): ParsedSettings {
     },
     warnings,
   };
+}
+
+function parseSlack(raw: unknown, machine: string): SlackSettings {
+  const slack = obj(raw, "slack");
+  known(slack, "slack.", ["app_token", "bot_token", "team_id", "app_name"]);
+  const appName = slack.app_name === undefined ? defaultAppName(machine) : str(slack.app_name, "slack.app_name");
+  if (appName.length > MAX_APP_NAME) throw new ConfigError("slack.app_name", `expected at most ${MAX_APP_NAME} characters`);
+  return { app_token: str(slack.app_token, "slack.app_token"), bot_token: str(slack.bot_token, "slack.bot_token"), team_id: str(slack.team_id, "slack.team_id"), app_name: appName };
+}
+
+/** The channel a Discord command center talks in when the settings name none: `cc-` and the machine's name. */
+export function defaultChannelName(machine: string): string {
+  return `cc-${machine.toLowerCase().replace(/[^a-z0-9_-]+/g, "-")}`;
+}
+
+function parseDiscord(raw: unknown, machine: string): DiscordSettings {
+  const discord = obj(raw, "discord");
+  known(discord, "discord.", ["bot_token", "guild_id", "channel_name"]);
+  return {
+    bot_token: str(discord.bot_token, "discord.bot_token"),
+    guild_id: str(discord.guild_id, "discord.guild_id"),
+    channel_name: discord.channel_name === undefined ? defaultChannelName(machine) : str(discord.channel_name, "discord.channel_name"),
+  };
+}
+
+/** The Slack settings, for Slack's own setup and launch steps; throws for a Discord command center. */
+export function slackSettings(config: Settings): SlackSettings {
+  if (config.slack === undefined) throw new ConfigError("slack", "this command center uses Discord, and this step is Slack's");
+  return config.slack;
 }
 
 export function loadSettings(path = defaultConfigPath()): ParsedSettings {
@@ -250,7 +291,7 @@ export function resolveSecret(ref: string): string {
   return v;
 }
 
-/** Loads KEY=VALUE lines into process.env. On Linux and macOS the file must be mode 0600 (it holds Slack tokens). */
+/** Loads KEY=VALUE lines into process.env. On Linux and macOS the file must be mode 0600 (it holds the chat tokens). */
 export function loadEnvFile(path: string): void {
   for (const [key, value] of Object.entries(readEnvFile(path))) process.env[key] ??= value;
 }
@@ -258,7 +299,7 @@ export function loadEnvFile(path: string): void {
 /** The KEY=VALUE lines of an env file, quotes removed and comments skipped; an absent file has none. */
 export function readEnvFile(path: string): Record<string, string> {
   if (!existsSync(path)) return {};
-  if (process.platform !== "win32" && (statSync(path).mode & 0o077) !== 0) throw new Error(`${path} must be mode 0600 (it holds Slack tokens)`);
+  if (process.platform !== "win32" && (statSync(path).mode & 0o077) !== 0) throw new Error(`${path} must be mode 0600 (it holds the chat tokens)`);
   const vars: Record<string, string> = {};
   for (const line of readFileSync(path, "utf8").split("\n")) {
     const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);

@@ -104,6 +104,43 @@ describe("app settings that wait on the Slack CLI's login", () => {
     expect(w.posts[0]!.text).toContain("`/slackauthticket TICKET1`");
     expect(w.posts[0]!.text).toContain("`/ob-status-magicbox`");
     expect(w.posts[0]!.text).toContain("reply in this thread with the code");
+    expect(w.posts[0]!.text).toContain("within about 10 minutes");
+  });
+
+  it("answers any reply in the login thread that isn't an accepted code, such as an expired ticket's, with a new ticket there", async () => {
+    const w = world();
+    await w.login.check();
+    await w.make().reply("the link expired");
+    expect(w.posts).toHaveLength(2);
+    expect(w.posts[1]!.thread).toBe("ts1");
+    expect(w.posts[1]!.text).toContain("`/slackauthticket TICKET2`");
+    await w.make().reply("GOODCODE");
+    expect(w.posts.at(-1)!.text).toBe("Signed in. Pushed the app settings: `/ob-status-magicbox` works in Slack now.");
+  });
+
+  it("gives the supervisor a new ticket whenever the owner asks, and finishes the login and the push from its code", async () => {
+    const w = world();
+    await w.login.check();
+    const asked = await w.make().ticket();
+    expect(asked).toBe("Send `/slackauthticket TICKET2` in any Slack message box within about 10 minutes and confirm it, then reply with the code Slack shows you.");
+    expect(await w.make().code("GOODCODE")).toBe("Signed in. Pushed the app settings: `/ob-status-magicbox` works in Slack now.");
+    expect(w.kept()).toBe(manifestHash(manifestText(APP_NAME)));
+  });
+
+  it("renews the login from the supervisor's tool when no settings wait, and keeps its ticket across a reconnect", async () => {
+    const w = world({ applied: true });
+    await w.login.ticket();
+    await w.login.check();
+    expect(w.state.pushes).toBe(0);
+    expect(await w.make().code("GOODCODE")).toBe("Signed in. The Slack app's settings are up to date: `/ob-status-magicbox` works in Slack.");
+    expect(w.state.loggedIn).toBe(true);
+  });
+
+  it("tells the supervisor's tool a code needs a ticket first, and answers a rejected code with a new ticket", async () => {
+    const w = world({ applied: true });
+    expect(await w.login.code("GOODCODE")).toBe("No Slack CLI login waits for a code: ask for a new ticket first.");
+    await w.login.ticket();
+    expect(await w.login.code("000000")).toContain("That code wasn't accepted, or its ticket expired. Send `/slackauthticket TICKET2`");
   });
 
   it("posts nothing more on retries and restarts for the same manifest", async () => {

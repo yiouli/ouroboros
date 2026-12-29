@@ -219,13 +219,13 @@ describe("the v1 to v2 migration", () => {
   it("reads the v1 fixture as the current version, and ob profile migrate writes it as the v3 fixture at that version", () => {
     const dir = profileDirWith({ "profile.yaml": fixture("profiles/v1/profile.yaml") });
     const p = loadProfile({ dir });
-    expect(p.notices).toEqual([expect.stringMatching(/profile.yaml is at schema v1; ob reads it as v8, and ob profile migrate writes it$/)]);
+    expect(p.notices).toEqual([expect.stringMatching(/profile.yaml is at schema v1; ob reads it as v9, and ob profile migrate writes it$/)]);
     expect(p.values["source_control.trunk"]).toBe("main");
     expect(p.values["communication.glossary"]).toBeUndefined();
     expect(read(dir, "profile.yaml")).toBe(fixture("profiles/v1/profile.yaml"));
-    expect(migrateProfile({ dir })).toEqual([expect.stringMatching(/migrated .*profile.yaml from schema v1 to v8$/)]);
+    expect(migrateProfile({ dir })).toEqual([expect.stringMatching(/migrated .*profile.yaml from schema v1 to v9$/)]);
     const v3 = parse(fixture("profiles/v3/profile.yaml")) as Tree;
-    expect(parse(read(dir, "profile.yaml"))).toEqual({ ...[3, 4, 5, 6, 7].reduce((t, v) => MIGRATIONS[v]!(t, "shared"), v3), schema_version: 8 });
+    expect(parse(read(dir, "profile.yaml"))).toEqual({ ...[3, 4, 5, 6, 7, 8].reduce((t, v) => MIGRATIONS[v]!(t, "shared"), v3), schema_version: 9 });
   });
 
   it("migrates a local file that holds a core section and a personal skill setting, recording its own version", () => {
@@ -240,7 +240,7 @@ describe("the v1 to v2 migration", () => {
     expect(getNotes(six)).toContain('deploy.preview.aws_profile was "acme-dev".');
     expect(loadProfile({ dir }).values["project.notes"]).toBeUndefined();
     migrateProfile({ dir });
-    expect(parse(read(dir, "profile.local.yaml"))).toEqual({ schema_version: 8 });
+    expect(parse(read(dir, "profile.local.yaml"))).toEqual({ schema_version: 9 });
   });
 
   it("writes an upgraded profile through a temporary file, leaving only the profile behind", () => {
@@ -311,8 +311,8 @@ describe("the v3 to v4 migration", () => {
     expect(getNotes([3, 4, 5].reduce((t, v) => MIGRATIONS[v]!(t), parse(read(dir, "profile.yaml")) as Tree))).toContain('environments.provider was "runbook".');
     expect(loadProfile({ dir }).values["project.notes"]).toBeUndefined();
     expect(read(dir, "profile.yaml")).toBe("schema_version: 3\nenvironments:\n  provider: runbook\n");
-    expect(migrateProfile({ dir })).toEqual([expect.stringMatching(/from schema v3 to v8$/)]);
-    expect(parse(read(dir, "profile.yaml"))).toEqual({ schema_version: 8 });
+    expect(migrateProfile({ dir })).toEqual([expect.stringMatching(/from schema v3 to v9$/)]);
+    expect(parse(read(dir, "profile.yaml"))).toEqual({ schema_version: 9 });
     expect(() => loadProfile({ dir, currentVersion: 3 })).toThrow(/Upgrade the ouroboros plugin/);
   });
 });
@@ -354,14 +354,14 @@ describe("the v4 to v5 migration", () => {
     const text = "schema_version: 4\nproject: { name: shop }\nproof:\n  recorder: project\n  record_cmd: pnpm record\n  min_clip_bytes: 1000\n";
     const dir = profileDirWith({ "profile.yaml": text });
     const p = loadProfile({ dir });
-    expect(p.notices).toEqual([expect.stringMatching(/profile.yaml is at schema v4; ob reads it as v8, and ob profile migrate writes it$/)]);
+    expect(p.notices).toEqual([expect.stringMatching(/profile.yaml is at schema v4; ob reads it as v9, and ob profile migrate writes it$/)]);
     expect(p.values["project.name"]).toBe("shop");
     const five = MIGRATIONS[4]!(parse(text) as Tree, "shared");
     expect(five.proof).toEqual({ min_clip_bytes: 1000, notes: expect.stringContaining('proof.recorder was "project". proof.record_cmd was "pnpm record".') });
     expect(read(dir, "profile.yaml")).toBe(text);
-    expect(migrateProfile({ dir })).toEqual([expect.stringMatching(/from schema v4 to v8$/)]);
+    expect(migrateProfile({ dir })).toEqual([expect.stringMatching(/from schema v4 to v9$/)]);
     const written = parse(read(dir, "profile.yaml")) as Tree;
-    expect(written.schema_version).toBe(8);
+    expect(written.schema_version).toBe(9);
     expect(written).not.toHaveProperty("proof");
     expect(() => loadProfile({ dir, currentVersion: 4 })).toThrow(/Upgrade the ouroboros plugin/);
   });
@@ -542,8 +542,8 @@ describe("the v7 to v8 migration", () => {
     const p = loadProfile({ dir });
     expect(p.values["units"]).toEqual({ api: { paths: ["api/**"], run: { launch: "make run" } } });
     expect([...p.unconfirmed]).toEqual(["units.api.run.launch"]);
-    expect(migrateProfile({ dir })).toEqual([expect.stringMatching(/from schema v7 to v8$/)]);
-    expect(parse(read(dir, "profile.yaml"))).toEqual({ schema_version: 8, units: { api: { paths: ["api/**"], run: { launch: "make run" } } }, meta: { unconfirmed: ["units.api.run.launch"] } });
+    expect(migrateProfile({ dir })).toEqual([expect.stringMatching(/from schema v7 to v9$/)]);
+    expect(parse(read(dir, "profile.yaml"))).toEqual({ schema_version: 9, units: { api: { paths: ["api/**"], run: { launch: "make run" } } }, meta: { unconfirmed: ["units.api.run.launch"] } });
   });
 
   it("reads the v7 fixture as the v8 fixture", () => {
@@ -552,7 +552,40 @@ describe("the v7 to v8 migration", () => {
     expect(seven.values).toEqual(eight.values);
     expect(seven.values["units"]).toEqual({ shop: { paths: ["**"] } });
     expect([...seven.unconfirmed]).toEqual([]);
-    expect(eight.notices).toEqual([]);
+    expect(eight.notices).toEqual([expect.stringMatching(/schema v8; ob reads it as v9/)]);
+  });
+});
+
+describe("the v8 to v9 migration", () => {
+  const v9 = MIGRATIONS[8]!;
+
+  it("drops the queue's heavy commands and the unconfirmed entries under them, and leaves everything else as it was", () => {
+    const before: Tree = {
+      schema_version: 8,
+      source_control: { trunk: "main" },
+      units: { api: { paths: ["api/**"] } },
+      queue: { commands: ["^pnpm test\\b"] },
+      meta: { unconfirmed: ["queue.commands", "units.api.paths"] },
+    };
+    const input = JSON.stringify(before);
+    expect(v9(before, "shared")).toEqual({ schema_version: 8, source_control: { trunk: "main" }, units: { api: { paths: ["api/**"] } }, meta: { unconfirmed: ["units.api.paths"] } });
+    expect(JSON.stringify(before)).toBe(input);
+    const local: Tree = { schema_version: 8, communication: { reader: "an engineer" } };
+    expect(v9(local, "personal")).toEqual(local);
+  });
+
+  it("migrates a v8 profile on disk, as ob profile migrate writes it", () => {
+    const dir = profileDirWith({ "profile.yaml": "schema_version: 8\nunits:\n  api:\n    paths: ['api/**']\nqueue:\n  commands: ['^make test']\n" });
+    expect(loadProfile({ dir }).values["queue.commands"]).toBeUndefined();
+    expect(migrateProfile({ dir })).toEqual([expect.stringMatching(/from schema v8 to v9$/)]);
+    expect(parse(read(dir, "profile.yaml"))).toEqual({ schema_version: 9, units: { api: { paths: ["api/**"] } } });
+  });
+
+  it("reads the v8 fixture as the v9 fixture", () => {
+    const eight = loadProfile({ dir: profileDirWith({ "profile.yaml": fixture("profiles/v8/profile.yaml") }) });
+    const nine = loadProfile({ dir: profileDirWith({ "profile.yaml": fixture("profiles/v9/profile.yaml") }) });
+    expect(eight.values).toEqual(nine.values);
+    expect(nine.notices).toEqual([]);
   });
 });
 

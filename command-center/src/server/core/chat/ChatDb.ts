@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { ChatMessage, ConversationRef, MessageRef } from "@pixie/command-center-relay";
 import { z } from "zod";
 
-/** `<state dir>/chat.db` (design §9). Everything in it can be found again in Slack or rebuilt. */
+/** `<state dir>/chat.db` (design §9). Everything in it can be found again in the chat or rebuilt. */
 export const CHAT_DB_VERSION = 1;
 
 const SCHEMA = `
@@ -156,10 +156,10 @@ const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : nu
 export type LegacyDashboard = { channel: string; message_id: string | null };
 
 /**
- * The dashboards and session channels earlier builds left in Slack, which the one-time clean-up
+ * The dashboards and session channels earlier builds left in the chat, which the one-time clean-up
  * takes away (quiet-slack design); none once their tables are dropped.
  */
-export const legacySlack = (
+export const legacyChat = (
   db: DatabaseSync,
 ): { dashboards: LegacyDashboard[]; channels: string[] } => ({
   dashboards: hasTable(db, "dashboards")
@@ -176,8 +176,8 @@ export const legacySlack = (
     : [],
 });
 
-/** Drops the tables of the dashboards and session channels, once the clean-up took them out of Slack. */
-export const dropLegacySlack = (db: DatabaseSync): void => {
+/** Drops the tables of the dashboards and session channels, once the clean-up took them out of the chat. */
+export const dropLegacyChat = (db: DatabaseSync): void => {
   db.exec(
     "DROP TABLE IF EXISTS dashboards; DROP TABLE IF EXISTS session_channels; DROP TABLE IF EXISTS archived_channels",
   );
@@ -198,14 +198,14 @@ const toThread = (row: Record<string, unknown>): ThreadRow => ({
 /** How long a delivered text's echo in the transcript is recognized by its text (design §11.2). */
 const ECHO_WINDOW_MS = 5 * 60_000;
 /**
- * The same for a message from the supervisor or from the owner elsewhere in Slack, which may wait behind a long turn before the session takes
+ * The same for a message from the supervisor or from the owner elsewhere in the chat, which may wait behind a long turn before the session takes
  * it; its text names the time it was sent, so a day's window can't match an older one.
  */
 const SUPERVISOR_ECHO_WINDOW_MS = 24 * 60 * 60_000;
 
 /**
  * Who delivered a text to a session: its channel; the owner, from a build's status message, its
- * thread or its dialog in Slack; or the command center's supervisor.
+ * thread or its dialog in the chat; or the command center's supervisor.
  */
 export type DeliveryOrigin = "chat" | "owner" | "supervisor";
 
@@ -702,7 +702,7 @@ const toRequest = (r: Record<string, unknown>): OpenRequest | null => {
 };
 
 /**
- * open_requests (design §9): each approval request or question shown in Slack, with every copy
+ * open_requests (design §9): each approval request or question shown in the chat, with every copy
  * posted, until it closes. A copy is added right after it posts, so a stop that runs no code still
  * leaves the copies the next start closes.
  */

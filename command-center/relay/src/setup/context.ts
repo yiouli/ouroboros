@@ -35,6 +35,8 @@ export const realExec: Exec = (cmd, args, opts = {}) =>
 export type AuthTest = (botToken: string) => Promise<{ team_id: string; user_id: string; user: string }>;
 /** Checks an app-level token can open a Socket Mode connection. Tests replace it. */
 export type AppTokenTest = (appToken: string) => Promise<void>;
+/** Who a Discord bot token is, and the name of server `guild` when the bot is in it, else null. */
+export type DiscordBotTest = (botToken: string, guild?: string) => Promise<{ user_id: string; user: string; guild_name: string | null }>;
 
 /** Everything a setup step touches outside its own code, so tests can fake the Slack CLI and the service manager. */
 export interface SetupContext {
@@ -51,6 +53,7 @@ export interface SetupContext {
   exec: Exec;
   authTest: AuthTest;
   appTokenTest: AppTokenTest;
+  discordBotTest: DiscordBotTest;
   /** The command center's built entry: the one in the repository this package sits in. */
   viewerMain: string;
   /** The folder holding `command-center/` that this command runs from: a release folder or a checkout (design §7.4). */
@@ -75,6 +78,7 @@ export function setupContext(opts: { stateDir?: string; env?: NodeJS.ProcessEnv 
     exec: realExec,
     authTest: slackAuthTest,
     appTokenTest: slackAppTokenTest,
+    discordBotTest,
     viewerMain: join(PACKAGE_ROOT, "..", "dist", "main.js"),
     install: join(PACKAGE_ROOT, "..", ".."),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -86,6 +90,19 @@ async function slackAuthTest(botToken: string) {
   const { WebClient } = await import("@slack/web-api");
   const r = await new WebClient(botToken, { retryConfig: { retries: 1 } }).auth.test();
   return { team_id: String(r.team_id), user_id: String(r.user_id), user: String(r.user ?? "") };
+}
+
+async function discordBotTest(botToken: string, guild?: string) {
+  const { REST, Routes } = await import("discord.js");
+  const rest = new REST().setToken(botToken);
+  const me = await rest.get(Routes.user("@me"));
+  const user = typeof me === "object" && me !== null ? me : {};
+  let guildName: string | null = null;
+  if (guild !== undefined) {
+    const found = await rest.get(Routes.guild(guild)).catch(() => null);
+    guildName = typeof found === "object" && found !== null && "name" in found ? String(found.name) : null;
+  }
+  return { user_id: "id" in user ? String(user.id) : "", user: "username" in user ? String(user.username) : "", guild_name: guildName };
 }
 
 async function slackAppTokenTest(appToken: string) {

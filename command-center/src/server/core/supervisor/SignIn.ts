@@ -15,7 +15,7 @@ const MACHINE_KEY = "machine";
 
 export type SignInDeps = {
   db: SupervisorDb;
-  /** The machine's name in Slack. */
+  /** The machine's name in the chat. */
   machine: string;
   postDm: (text: string) => Promise<{ channel: string; id: string }>;
   /**

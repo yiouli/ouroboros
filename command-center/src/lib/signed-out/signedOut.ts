@@ -1,11 +1,11 @@
 /**
  * The words for Claude Code being signed out on a machine (SV-R78 to SV-R80): the direct message, a
  * session's or the supervisor's failure reply, and the web app all say the same thing, so the owner
- * reads one problem and one action wherever it shows. The words are Markdown: Slack's side converts
- * them with `markdownToMrkdwn`.
+ * reads one problem and one action wherever it shows. The words are Markdown, which each messenger
+ * shows in its own way.
  */
 
-/** What is wrong and what the owner does, for the machine as Slack names it. */
+/** What is wrong and what the owner does, for the machine as the chat names it. */
 export const signedOutHeadline = (machine: string): string =>
   `**Claude Code is signed out on ${machine}**, so the command center can't run Claude there. ` +
   `Run \`claude auth login\` on ${machine} to sign it in again.`;

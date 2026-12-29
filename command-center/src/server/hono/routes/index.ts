@@ -28,7 +28,6 @@ import { fileSystemRoutes } from "./fileSystemRoutes.ts";
 import { notificationRoutes } from "./notificationRoutes.ts";
 import { overviewRoutes } from "./overviewRoutes.ts";
 import { projectRoutes } from "./projectRoutes.ts";
-import { queueRoutes } from "./queueRoutes.ts";
 import { schedulerRoutes } from "./schedulerRoutes.ts";
 import { sseRoutes } from "./sseRoutes.ts";
 import { tasksRoutes } from "./tasksRoutes.ts";
@@ -43,8 +42,6 @@ const API_ONLY_ALLOWED_PREFIXES = [
   // A session's approvals and questions, and setup's project endpoint, are API calls too.
   "/api/runner",
   "/api/chat",
-  // Agents on this machine request the shared resource here.
-  "/api/queue",
 ];
 
 /** Whether `--api-only` serves a path: the API routes it lists, and nothing of the web app. */
@@ -123,8 +120,6 @@ export const routes = (app: HonoAppType, options: CliOptions) =>
         )
         // `setup project` authenticates with the admin token, not the web app's password.
         .route("/api/chat", yield* chatRoutes())
-        // The shared-resource queue: agents on this machine call it, with no password, like /api/chat/status.
-        .route("/api/queue", yield* queueRoutes)
 
         .use(authRequiredMiddleware)
 

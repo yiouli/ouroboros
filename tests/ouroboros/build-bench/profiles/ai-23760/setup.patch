@@ -1,0 +1,1744 @@
+diff --git a/.dockerignore b/.dockerignore
+new file mode 100644
+index 00000000..f101c540
+--- /dev/null
++++ b/.dockerignore
+@@ -0,0 +1,11 @@
++.git
++**/node_modules
++**/dist
++**/.turbo
++**/.next
++**/*.tsbuildinfo
++**/.env
++**/.env.*
++apps/docs/content
++apps/docs/.source
++compose.env.yaml
+diff --git a/.gitignore b/.gitignore
+index ef0e511e..00577891 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -23,3 +23,4 @@ tsconfig.vitest-temp.json
+ packages/ai/docs
+ .vercel
+ .devtools
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 00000000..074ed8ee
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,75 @@
++schema_version: 9
++project:
++  name: ai-repo
++  repo: vercel/ai
++source_control:
++  trunk: main
++  check:
++    call: gh repo view vercel/ai --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  unconfirmed:
++    - project.name
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  devtools:
++    paths:
++      - packages/devtools/**
++    run:
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace --
++        pnpm exec turbo build --filter=@ai-sdk/devtools
++      prerequisites:
++        - pixie-env, connected and signed in to Pixie (pixie-env ls exits 0)
++      config:
++        AI_SDK_DEVTOOLS_PORT: Optional. The viewer's port, and the port an app's
++          telemetry notifies. Default 4983.
++        AI_SDK_DEVTOOLS_DEV: Optional. Any value but false or 0 makes the server send
++          the page to Vite's dev server on port 5173. Leave it unset to serve
++          the built page.
++        NODE_ENV: The telemetry refuses to run when this is production.
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-devtools/drive.sh
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" devtools --
++          curl -fsS -o /dev/null http://localhost:4983/api/runs
++  codemod:
++    paths:
++      - packages/codemod/**
++    run:
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace --
++        pnpm exec turbo build --filter=@ai-sdk/codemod
++      driver:
++        surface: cli
++        command: bash .claude/skills/run-codemod/drive.sh
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace --
++          node packages/codemod/dist/bin/codemod.js --help
++  sdk:
++    paths:
++      - packages/**
++    footprint:
++      runner:
++        memory_gb: 16
++        disk_gb: 46
++        cpus: 4
++      builder:
++        memory_gb: 16
++        disk_gb: 40
++        cpus: 4
++  docs:
++    paths:
++      - apps/docs/**
++      - content/**
++    footprint:
++      runner:
++        memory_gb: 32
++        disk_gb: 60
++        cpus: 8
++heavy:
++  place: pixie
+diff --git a/.ouroboros/skills/check-codemod/SKILL.md b/.ouroboros/skills/check-codemod/SKILL.md
+new file mode 100644
+index 00000000..f10f8c27
+--- /dev/null
++++ b/.ouroboros/skills/check-codemod/SKILL.md
+@@ -0,0 +1,80 @@
++---
++name: check-codemod
++description: Lint, format-check, type-check, unit-test and build the codemod unit (packages/codemod), for the whole package or one file, and check the repo's structure conventions. Use when asked to lint, format, typecheck, test, build or check codemod, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check runs in this worktree's environment on Pixie, because each needs the workspace install. The type
++check runs in the `typecheck` service and everything else in `workspace`. The image holds a copy of the
++worktree, so launch again after every edit. From the worktree root:
++
++```bash
++pixie-env up --wait 1800
++E=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++When a file changed, the launch first rebuilds the image, which took about 6 minutes. Leave the environment up between
++checks, and take it down as the run-codemod skill says.
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own.
++
++| Check       | Catches                                                   | Needs first                                          | Whole unit                                                                                                                                                                                                                              | One file                                                                                                                                        | Cost                                                                                               |
++| ----------- | --------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
++| lint-format | Lint errors and unformatted code                          | The install                                          | `pixie-env exec "$E" workspace -- pnpm exec ultracite check packages/codemod/src packages/codemod/scripts packages/codemod/package.json packages/codemod/README.md packages/codemod/tsdown.config.ts packages/codemod/vitest.config.ts` | `pixie-env exec "$E" workspace -- pnpm exec ultracite check <path>`                                                                             | 2 s; one file 2 s                                                                                  |
++| test        | A codemod whose output differs from its fixture           | The install, no build                                | `pixie-env exec "$E" workspace -- pnpm --dir packages/codemod exec vitest --config vitest.config.ts --run`                                                                                                                              | the same command, then `src/test/<name>.test.ts`                                                                                                | 39 s on 2 workers; one file 5 s                                                                    |
++| type-check  | Type errors in the package and the packages it references | The install                                          | the script below                                                                                                                                                                                                                        | none: it checks the whole package                                                                                                               | over 2 min on a fresh image, where it was cut off; 3 s once the packages it references are checked |
++| build       | Code that does not bundle                                 | The install, and `ai` built, which this command does | `pixie-env exec "$E" workspace -- pnpm exec turbo build --filter=@ai-sdk/codemod`                                                                                                                                                       | `pixie-env exec "$E" workspace -- pnpm --dir packages/codemod build`                                                                            | 3 s when the image's build is still current, the only case measured; the package alone 4 s         |
++| konsistent  | A package that breaks the repo's structure conventions    | The install                                          | `pixie-env exec "$E" workspace -- pnpm konsistent` (the whole repo)                                                                                                                                                                     | `pixie-env exec "$E" workspace -- sh -c 'pnpm exec turbo build --filter=konsistent-provider && pnpm konsistent:check --paths packages/codemod'` | 14 s; this package 2 s                                                                             |
++
++The type check outlasts the two minutes `pixie-env exec` allows, so start it detached and wait for its last
++line:
++
++```bash
++pixie-env exec "$E" typecheck -- sh -c 'rm -f /tmp/codemod-types.log; setsid sh -c "date +%T; pnpm --dir packages/codemod type-check; code=\$?; date +%T; echo exit \$code" > /tmp/codemod-types.log 2>&1 < /dev/null &'
++until pixie-env exec "$E" typecheck -- tail -n 1 /tmp/codemod-types.log 2>/dev/null | grep -q '^exit '; do sleep 5; done
++pixie-env exec "$E" typecheck -- cat /tmp/codemod-types.log
++```
++
++## Which to run
++
++- After an edit: `lint-format` on the files you touched, and `test` on the codemod's own test file.
++- After a change to `src/lib`, `src/codemods/lib`, `scripts` or a dependency: the whole `test`, `type-check`
++  and `build`.
++- After adding or moving files: `konsistent`.
++- Before a push: all five. CI runs the same tools, with lint, format, types and conventions over the whole
++  repo, and the tests in four shards on Node 22, 24 and 26. The environment has Node 22 only.
++
++## Reading a failure
++
++- `test`: a failed fixture shows the expected and the actual output as a diff. After an intended change,
++  update the `.output` fixture in the worktree.
++- `lint-format`: formatting runs first and stops the check, so lint problems show only once formatting passes.
++- Exit 124 from `pixie-env exec` is its two-minute limit, not a finding.
++- `not_found: no env` means the environment is not up.
++
++## What fails on the trunk today
++
++Nothing: all five passed: 123 tests in 87 files, 220 files formatted, 218 linted, no type errors and no broken
++conventions.
++
++The tests prove less than they seem to for 17 fixtures. Those named as transforming have an input identical
++to its output, so they pass even if the codemod does nothing. They cover the v4 codemods for the Anthropic,
++Google, Mistral and OpenAI facades, `remove-await-streamtext`, `remove-deprecated-provider-registry-exports`,
++`remove-experimental-ai-fn-exports`, `-message-types`, `-streamdata`, `-tool` and `-useassistant`,
++`remove-isxxxerror`, `remove-metadata-with-headers`, `rename-format-stream-part` and
++`rename-parse-stream-part`. Write a real input before you rely on one of them.
++
++## Gotchas
++
++- **Never pass `packages/codemod` itself to `ultracite check`**: the formatter then reads the built files in
++  `dist` too and reports 122 of them.
++- **Never run the type check in `workspace`**: `tsc --build` writes over the built command there.
++- **One type check at a time in `typecheck`**: they write to the same `dist` folders.
++
++## Not checks
++
++- `.claude/skills/run-codemod/drive.sh` runs the built command on scratch files. It belongs with running the
++  tool, in the run-codemod skill.
+diff --git a/.ouroboros/skills/check-devtools/SKILL.md b/.ouroboros/skills/check-devtools/SKILL.md
+new file mode 100644
+index 00000000..1c996bbd
+--- /dev/null
++++ b/.ouroboros/skills/check-devtools/SKILL.md
+@@ -0,0 +1,56 @@
++---
++name: check-devtools
++description: Lint, format-check, type-check, unit-test and build the devtools package (packages/devtools), whole or one file. Use when asked to lint, format, typecheck, test, build or check devtools, or before pushing a change to it.
++---
++
++## The checks
++
++Every check needs the workspace's dependencies installed, so all of them run on Pixie, in this
++worktree's environment. Each one was set up and proven on its own.
++
++Start with the launch, which also builds your latest edits in (about 6 minutes after an edit), then set `env` once per shell:
++
++```bash
++pixie-env up --wait 1800 && env=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++| Check            | Catches                                                            | Needs first                                                      | Service     | Whole package                                                                        | One file                                                                                                                            | Cost                                                                             |
++| ---------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
++| Lint and format  | Unformatted files, then oxlint findings                            | The install                                                      | `workspace` | `pixie-env exec "$env" workspace -- pnpm exec ultracite check packages/devtools`     | `pixie-env exec "$env" workspace -- pnpm exec ultracite check packages/devtools/src/db.ts`                                          | 3 s either way, light once installed                                             |
++| Code consistency | Broken repo conventions, such as missing package files             | The install; turbo builds `konsistent-provider`                  | `workspace` | `pixie-env exec "$env" workspace -- pnpm konsistent` (the whole repo, 3,343 files)   | `pixie-env exec "$env" workspace -- pnpm konsistent:check --paths packages/devtools/src/db.ts`                                      | 14 s whole, 3 s for one file                                                     |
++| Unit tests       | Broken behaviour in the store, telemetry, server and page helpers  | A build of 16 packages, which turbo does or takes from its cache | `workspace` | `pixie-env exec "$env" workspace -- pnpm exec turbo test --filter=@ai-sdk/devtools`  | `pixie-env exec "$env" workspace -- pnpm --filter @ai-sdk/devtools exec vitest --config vitest.node.config.js --run src/db.test.ts` | 5 s whole with the build cached, 3 s for one file                                |
++| Build            | Code that does not bundle, for the page, the server or the library | The packages it depends on, built by turbo                       | `workspace` | `pixie-env exec "$env" workspace -- pnpm exec turbo build --filter=@ai-sdk/devtools` | `pixie-env exec "$env" workspace -- pnpm --filter @ai-sdk/devtools build:server` (server and library only)                          | 2 s cached, 11 s when devtools itself is rebuilt, 2 s for the server and library |
++| Type check       | Type errors in devtools and the packages it uses                   | The install                                                      | `typecheck` | `pixie-env exec "$env" typecheck -- pnpm exec tsc --build packages/devtools`         | The same command: `tsc --build` works on a package, not a file                                                                      | 72 s from scratch, 2 s when nothing changed since the last one                   |
++
++## Which to run
++
++- After each edit: lint and format, and the one-file unit test for what you touched.
++- After a change to types or exports: the type check.
++- After a change to the page, the bundler config or dependencies: the build.
++- Before a push: all five. CI runs the same tools over the whole repo: `pnpm check`, `pnpm konsistent`,
++  `pnpm type-check:full` (which adds the examples), `pnpm build:packages`, and `pnpm test:ci` on Node 22,
++  24 and 26. This environment has Node 22 only.
++
++## Reading a failure
++
++- Lint and format stops at the format check, so fix formatting before you trust an empty lint result.
++- A turbo line saying `cache hit, replaying logs` means nothing ran again: the inputs had not changed.
++- `Cannot find module 'ai'` or a missing `dist` is a missing build, not a finding. Run the build check.
++- **Keep type checks in the `typecheck` service.** `tsc --build` writes into the packages' `dist` folders,
++  where the tests read the bundled output. Run one type check at a time there.
++- **`pixie-env exec` stops a command after 2 minutes, with exit 124.** That is not a type error. From scratch and beside
++  other heavy work this check ran past it, so then start it detached and read its log:
++
++  ```bash
++  pixie-env exec "$env" typecheck -- setsid -f sh -c 'rm -f /tmp/types.log; pnpm exec tsc --build packages/devtools > /tmp/types.part 2>&1; echo "exit $?" >> /tmp/types.part; mv /tmp/types.part /tmp/types.log'
++  until pixie-env exec "$env" typecheck -- cat /tmp/types.log 2>/dev/null; do sleep 5; done
++  ```
++
++## What fails on the trunk today
++
++Nothing: all five passed, with 51 unit tests in 8 files.
++
++## Not checks
++
++- `pnpm test:e2e` starts the viewer and drives it in a browser with Playwright. It runs where the viewer
++  runs: see the run-devtools skill.
+diff --git a/.ouroboros/skills/check-docs/SKILL.md b/.ouroboros/skills/check-docs/SKILL.md
+new file mode 100644
+index 00000000..d196361e
+--- /dev/null
++++ b/.ouroboros/skills/check-docs/SKILL.md
+@@ -0,0 +1,70 @@
++---
++name: check-docs
++description: Format-check, lint, test, type-check and build the docs unit (the docs site in apps/docs and the MDX in content), and validate its PropertiesTable tags and home page code examples, for the whole unit or one file. Use when asked to check, lint, format, test, typecheck or build the docs, or before pushing a change to apps/docs or content.
++---
++
++## Where the checks run
++
++Every check runs on Pixie, in the `workspace` service of this worktree's environment, because each one
++needs the workspace's installed packages. From the worktree root, bring the environment up and read its name:
++
++```bash
++pixie-env up --wait 1800 && E="$(pixie-env status | awk 'NR==1{print $1}')"
++```
++
++The checks read the copy of the repo in the environment's image. Run this again after you change a file,
++or they check the old text. A launch after an edit took about
++6 minutes, and one that created the environment took 22. The launch succeeds even when
++the `docs` service, which serves the site, has exited; no check here needs that service.
++
++## The checks
++
++Put `pixie-env exec "$E" workspace --` in front of each command. Paths start at the repo root, except in
++the one-file form of `test`. The times come from running the first five whole checks at once on 8 shared vCPUs.
++
++| Check             | Catches                                                                                        | Whole unit                                                                | One file                                                             | Cost                                                     |
++| ----------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------- |
++| format            | Unformatted TypeScript, CSS, JSON, Markdown and MDX                                            | `pnpm exec oxfmt --check apps/docs content`                               | `pnpm exec oxfmt --check <path>`                                     | 11 s for 719 files, 1 s for one                          |
++| lint              | Bugs and banned patterns in TypeScript                                                         | `pnpm exec oxlint apps/docs content`                                      | `pnpm exec oxlint <path>`                                            | 3 s for 151 files, 1 s for one                           |
++| properties-tables | A `<PropertiesTable>` parameter with no `name`, which crashes the page                         | `pnpm run validate:docs`                                                  | None: it always reads all of `content`                               | 3 s for 547 MDX files                                    |
++| test              | Broken redirects, content sync, code templates, home page data and robots rules                | `pnpm --filter ai-sdk-docs test:site`                                     | `pnpm --filter ai-sdk-docs exec node --test scripts/<name>.test.mjs` | 3 s for 48 tests, 1 s for one file                       |
++| home-examples     | Home page code examples that no longer compile against `packages/*/src`                        | `pnpm --filter ai-sdk-docs exec node scripts/home-examples.typecheck.mjs` | None: it always compiles all 164 examples                            | 14 s                                                     |
++| type-check        | Type errors in the site. **Blocked, see below**                                                | `pnpm --filter ai-sdk-docs type-check:site`                               | None                                                                 | Not measured                                             |
++| build             | Pages that fail to compile or prerender; this is the build Vercel runs. **Blocked, see below** | `pnpm --filter ai-sdk-docs build:site`                                    | None                                                                 | Not measured. `next.config.ts` calls it memory-intensive |
++
++`pnpm exec ultracite check apps/docs content` runs format, then lint, in one command. It is CI's
++`pnpm run check` limited to this unit.
++
++## Which to run
++
++- After a change to MDX in `content`: `format` on the file and `properties-tables`. `lint` skips MDX and still
++  reports success, so its pass says nothing about an MDX file.
++- After a change to code in `apps/docs`: `format` and `lint` on the file, and `test`.
++- After a change to `apps/docs/lib/home`, or to the public API in `packages`: `home-examples`.
++- After a change to routes, config, source setup, MDX components or package versions: also `build`, which
++  `apps/docs/AGENTS.md` asks for.
++- Before a push to a pull request against {{profile:source_control.trunk}}: `format`, `lint`,
++  `properties-tables` and `test`, which CI runs. CI runs none of `home-examples`, `type-check` or `build`.
++
++## Reading a failure
++
++- `could not fetch content for ref …` is a broken setup, not a finding in the code.
++- `ultracite check` stops at a formatting failure and never reaches lint. Run `lint` on its own to see both.
++- `type-check` and `build` both delete and rewrite `apps/docs/content` in the service. Run one at a time.
++
++## What fails on the trunk today
++
++The first five checks pass. `type-check` and `build` stop after 2 seconds, before they read any site code:
++
++```text
++Error: could not fetch content for ref b5444fed66a11d50ed21d2d9d8dfc0e11c846926
++```
++
++Both first download the pinned v6 and v5 docs from `codeload.github.com/vercel/ai`, and the environment's
++network rules answer 403. They can run once the environment is allowed to reach that repository. Do not
++skip those versions or bring the content in another way.
++
++## Not a check
++
++- `apps/docs/scripts/search.e2e.mjs` drives the site's search in a browser, so it needs the running site and
++  belongs where the site runs.
+diff --git a/.ouroboros/skills/check-sdk/SKILL.md b/.ouroboros/skills/check-sdk/SKILL.md
+new file mode 100644
+index 00000000..de4b9c98
+--- /dev/null
++++ b/.ouroboros/skills/check-sdk/SKILL.md
+@@ -0,0 +1,123 @@
++---
++name: check-sdk
++description: Lint, format-check, type-check, build and test the sdk unit (every package under packages/ except devtools and codemod), for the whole unit, one package or one file, and check its bundle size, load time, structure conventions and changesets. Use when asked to lint, format, typecheck, build, test or check an SDK package such as ai, @ai-sdk/openai or @ai-sdk/react, or before pushing a change to one.
++---
++
++## Where the checks run
++
++Every check but `changesets` runs in this worktree's environment on Pixie, because each needs the workspace
++install. The image holds a copy of the worktree, so launch again after every edit. From the worktree root:
++
++```bash
++pixie-env up --wait 1800
++E=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++When a file changed, the launch first rebuilds the image, which took about 6 minutes. Leave the environment up between
++checks. The environment has Node 22 only.
++
++`pixie-env exec` stops waiting after two minutes, with exit 124, and prints only the last 64 KB. The command goes
++on running inside, but its result is lost. Run each check marked **long** through this function:
++
++```bash
++long() { # long <service> <name> '<command, with no single quotes>'
++  pixie-env exec "$E" "$1" -- sh -c "rm -f /tmp/$2.log; nohup sh -c '($3); echo \"exit \$?\"' > /tmp/$2.log 2>&1 & true"
++  until pixie-env exec "$E" "$1" -- tail -n 1 "/tmp/$2.log" 2>/dev/null | grep -q '^exit [0-9]'; do sleep 5; done
++  pixie-env exec "$E" "$1" -- tail -n 40 "/tmp/$2.log"
++}
++```
++
++The last line is the check's exit code. Search the whole log with
++`pixie-env exec "$E" <service> -- grep -E "FAIL|error TS" /tmp/<name>.log`.
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. Put
++`pixie-env exec "$E" <service> --` in front of a command, or give a long one to `long <service> <name>`.
++`<pkg>` is a folder under `packages/`, and `<file>` is a path inside that folder.
++
++| Check                | Catches                                                                     | Needs first                                         | Service      | Whole unit                                                                                    | One file or package                                                                                                    | Cost                                                                                       |
++| -------------------- | --------------------------------------------------------------------------- | --------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
++| lint-format          | Unformatted files, lint errors, import cycles, a missing `validateUrl`      | The install                                         | `workspace`  | `pnpm run check`                                                                              | `pnpm exec ultracite check <path>`                                                                                     | 58 s for 8,264 files, on 8 cores; one file 3 s                                             |
++| konsistent           | A package that breaks the repo's structure conventions                      | The install; it builds `konsistent-provider` itself | `workspace`  | `pnpm konsistent`                                                                             | `pnpm konsistent:check --paths packages/<pkg>`                                                                         | 42 s; one package 5 s                                                                      |
++| types                | Type errors in every package and example                                    | The install                                         | `typecheck`  | **long**: `pnpm run type-check:full`                                                          | `pnpm exec tsc --build packages/<pkg>`                                                                                 | 4 min 25 s from scratch; one package 12 s                                                  |
++| types-svelte         | Type errors in `.svelte` files, which `types` does not read                 | The install and the build                           | `typecheck`  | `pnpm --filter @ai-sdk/svelte type-check`                                                     | None                                                                                                                   | 8 s                                                                                        |
++| types-code-mode      | Type errors in code-mode's tests                                            | The install                                         | `typecheck`  | `pnpm --filter @ai-sdk/code-mode type-check`                                                  | `pnpm --filter @ai-sdk/code-mode exec tsc -p src/tsconfig.json`                                                        | 6 s                                                                                        |
++| build                | A package that does not bundle                                              | The install                                         | `workspace`  | `pnpm run build:packages`                                                                     | `pnpm exec turbo build --filter=<package name>`                                                                        | 3 s, one package 1 s, both replaying the image's build                                     |
++| test-packages        | Broken behaviour in any package but `ai`                                    | The build, which it brings up to date               | `workspace`  | **long**: `env SKIP_RSC_E2E=1 VITEST_MAX_WORKERS=2 pnpm test:ci --filter="!@ai-sdk/devtools"` | `pnpm --dir packages/<pkg> exec vitest --config vitest.node.config.js --run <file>`                                    | 2 min 16 s on all 8 cores with 34 of its 80 tasks replayed; longer from cold. One file 2 s |
++| test-ai              | Broken behaviour or public types in `packages/ai`                           | The build of what `ai` depends on, which it does    | `workspace`  | The script below                                                                              | `pnpm --dir packages/ai exec vitest --config vitest.node.config.js --run <file>`                                       | 1 min 42 s; one file 2 s                                                                   |
++| workflow-integration | Agents that break inside a real workflow run. CI does not run it            | The build                                           | `workspace`  | `pnpm --filter @ai-sdk/workflow test:integration`                                             | `pnpm --dir packages/workflow exec vitest --config vitest.integration.config.mjs --run src/<name>.integration.test.ts` | 84 s beside other checks; one file 8 s                                                     |
++| bundle-size          | `ai` growing past its size limits                                           | The install                                         | `workspace`  | `pnpm --dir packages/ai run check-bundle-size`                                                | None                                                                                                                   | 3 s                                                                                        |
++| consumer-bundles     | Packed packages that fail in a production Next.js app, with Zod 3 and Zod 4 | The build, and the npm registry                     | `workspace`  | **long**: `pnpm test:bundlers`                                                                | **long**: `pnpm test:bundlers 4.1.8` (one Zod version)                                                                 | 2 min 34 s for both versions                                                               |
++| load-time            | A package that imports too slowly                                           | The build, and a quiet machine                      | `workspace`  | The script below                                                                              | `pnpm --dir examples/ai-functions tsx src/benchmark/load-time.ts <package name>`                                       | 30 s; one package 6 s                                                                      |
++| harness-deps         | Harness packages whose SDK versions disagree                                | The install                                         | `workspace`  | `node tools/verify-harness-adapter-deps.mjs`                                                  | None                                                                                                                   | 1 s                                                                                        |
++| changesets           | A changed package with no changeset, or one that is not `patch`             | Your change committed                               | This machine | The script below                                                                              | The same script, with the two lists written by hand                                                                    | Under 1 s                                                                                  |
++
++React, Vue, Svelte and Angular tests use another config. For one file, run
++`pnpm --dir packages/<pkg> exec vitest --config vitest.config.js --run <file>` in `react` and `vue`, the same with
++`vitest.config.ts` in `angular`, and with no `--config` in `svelte`. Most packages also run their tests on the Edge
++runtime: use `vitest.edge.config.js` for that.
++
++`test-ai`, on Node and then on the Edge runtime:
++
++```bash
++long workspace test-ai 'pnpm exec turbo build --filter=ai && cd packages/ai && pnpm test:node; n=$?; pnpm test:edge; e=$?; exit $((n || e))'
++```
++
++`load-time`, with the limits CI sets:
++
++```bash
++long workspace load-time 'cd examples/ai-functions && r=0; for x in ai=115 @ai-sdk/openai=95 @ai-sdk/openai-compatible=75 @ai-sdk/anthropic=80 @ai-sdk/google=75; do m=$(pnpm tsx src/benchmark/load-time.ts ${x%=*} | grep Median: | grep -oE "[0-9.]+"); echo "${x%=*}: $m ms, limit ${x#*=} ms"; [ "$(echo "$m <= ${x#*=}" | bc -l)" = 1 ] || r=1; done; exit $r'
++```
++
++`changesets`, from the worktree root on this machine:
++
++```bash
++( d=$(mktemp -d); echo '{"pull_request":{"labels":[]}}' > "$d/event.json"
++  export GITHUB_EVENT_PATH="$d/event.json" GITHUB_STEP_SUMMARY="$d/summary.md"
++  export CHANGED_FILES="$(git diff --diff-filter=dr --name-only origin/{{profile:source_control.trunk}}...HEAD -- '.changeset/*.md')"
++  export CHANGED_PACKAGE_FILES="$(git diff --name-only origin/{{profile:source_control.trunk}}...HEAD -- 'packages/**')"
++  cd .github/workflows/actions/verify-changesets && node index.js && cat "$d/summary.md" )
++```
++
++## Which to run
++
++- After an edit: `lint-format` on the files you touched, and the test file beside them.
++- After changing a package: `types` for that package and its whole test folder (the one-file form with no file).
++- After changing `provider`, `provider-utils` or `ai`, which the other packages build on: `types`,
++  `test-packages` and `test-ai`, whole.
++- After changing what `ai` exports or imports: `bundle-size`, `load-time` and `consumer-bundles`.
++- After adding or moving files, or adding a package: `konsistent`.
++- After changing a `harness-*` package's dependencies: `harness-deps`. After changing `workflow`:
++  `workflow-integration`.
++- Before a push: `lint-format`, `konsistent`, `types`, `build`, `test-packages`, `test-ai`, `bundle-size`,
++  `consumer-bundles`, `load-time` and `changesets`, which CI runs before a merge. CI repeats the tests on Node 24 and
++  26, and runs the MCP package's tests on Windows, where three tests run that skip themselves elsewhere.
++
++## Reading a failure
++
++- Exit 124 is `pixie-env exec`'s two-minute limit, not a finding. `not_found` means the environment is not up.
++- Run type checks only in `typecheck`. `tsc --build` writes into the `packages/*/dist` folders that the tests and
++  bundle checks read.
++- `load-time` on a busy machine can fail for no fault of the code: run it with nothing else running.
++- The environment sets `CI=true`, so a test with no stored snapshot fails instead of writing one.
++- `EnvHttpProxyAgent is experimental` in the output is Node's warning about the environment's proxy, not a finding.
++- `consumer-bundles` keeps its folder under `/tmp/ai-bundler-tests-*` when it fails, and prints the path.
++
++## What fails on the trunk today
++
++- `types-code-mode`: 8 type errors, all in `packages/code-mode/src/tool-search.test.ts` (`implicitly has type
++'any'` and `possibly 'undefined'`). CI does not run this check.
++- `test-ai`: 1 of 4,710 Node tests fails, in `src/logger/log-warnings.node.test.ts`, "emits a coded warning event
++  and prints the deprecation only once". The environment caused it, not the code: it sets `NODE_USE_ENV_PROXY=1`, which
++  makes Node print a warning of its own that the test counts. The same file passes with that variable unset.
++
++Every other check passes.
++
++## Not checks
++
++- `pnpm --dir packages/rsc test:e2e` drives a running Next.js app in a browser: it runs where that app runs.
++- `pnpm --dir packages/code-mode test:e2e` calls a real model through the AI Gateway and needs its key.
++- `pnpm benchmark:memory` measures another program in a virtual machine on a Mac.
++- `pnpm publint` checks nothing, because no package defines a `publint` script, yet it builds every example first.
++  The svelte package runs its own publint as part of `build`.
+diff --git a/.ouroboros/skills/run-codemod/SKILL.md b/.ouroboros/skills/run-codemod/SKILL.md
+new file mode 100644
+index 00000000..ae49c4c0
+--- /dev/null
++++ b/.ouroboros/skills/run-codemod/SKILL.md
+@@ -0,0 +1,64 @@
++---
++name: run-codemod
++description: Launch, run and drive the codemod command-line tool (packages/codemod, @ai-sdk/codemod) on real files, in this worktree's environment on Pixie. Use when asked to run, start, try or test the codemod command, or to confirm a codemod change works from the command line.
++---
++
++## Run (agent path)
++
++The command runs in the `workspace` service of the worktree's environment. The image holds a copy of the
++worktree, already installed and built, so run the Launch command above after every edit, which took about 6 minutes. Then, from the
++worktree root:
++
++```bash
++bash .claude/skills/run-codemod/drive.sh
++```
++
++It ends with `run-codemod: driven in <env>; output in <folder>` and exits 0. It took 47 s, and 1 min 41 s
++while other work ran in the environment. Pass an environment's name as its one argument to drive that one.
++
++The driver works on scratch copies of the test fixtures inside the container, a new folder for each step, and
++checks that:
++
++- `--help` lists `upgrade`, `v4`, `v5`, `v6` and `v7`;
++- `--dry` changes no file;
++- one codemod rewrites a folder to its expected output and leaves other code alone;
++- `v4` applies the v4 codemods and no v7 codemod, and `v7` the reverse.
++
++It does not run `upgrade`, `v5` or `v6`.
++
++## Run it on your own file
++
++```bash
++E=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$E" workspace -- sh -c '
++  work=$(mktemp -d)
++  cp packages/codemod/src/test/__testfixtures__/replace-baseurl.input.ts "$work/a.ts"
++  node packages/codemod/dist/bin/codemod.js v4/replace-baseurl "$work/a.ts"
++  cat "$work/a.ts"; rm -rf "$work"'
++```
++
++`v4` to `v7` and `upgrade` take no path: they rewrite the folder they are started in, so `cd` to a scratch
++folder first.
++
++## Stop
++
++Take the environment down when you are done with it: `pixie-env down "$E" --wait 600`.
++
++## Gotchas
++
++- **Exit 0 does not mean the codemod ran.** An unknown codemod name, a path that does not exist and a file
++  that does not parse all exit 0. Only the parse error prints a line, with `codemod:transform:error`. Compare
++  the file's content.
++- **`--print` prints nothing**: the tool captures the transformed code and never writes it out. Read the file.
++- **`--verbose` fails** with `Missing value: --verbose requires a value` and exit 1.
++- **`pixie-env exec` ends after two minutes** with exit 124. One version's codemods took 22 s or more on a
++  tiny folder, so the driver gives each step an exec of its own. `upgrade` runs all four versions and may
++  pass the limit.
++- **Never run the type check in `workspace`**: `tsc --build` writes over the built command.
++
++## Troubleshooting
++
++- `pixie-env: command not found` from the driver: the shell's `PATH` lacks the folder `pixie-env` is in, as a
++  login shell's did here. Run it from a shell where `command -v pixie-env` prints a path.
++- `FAIL packages/codemod is not built`: another build in `workspace` may be rewriting `dist`. Run the driver
++  again once it ends.
+diff --git a/.ouroboros/skills/run-devtools/SKILL.md b/.ouroboros/skills/run-devtools/SKILL.md
+new file mode 100644
+index 00000000..54410d66
+--- /dev/null
++++ b/.ouroboros/skills/run-devtools/SKILL.md
+@@ -0,0 +1,57 @@
++---
++name: run-devtools
++description: Launch, drive and screenshot the AI SDK DevTools viewer (packages/devtools), the local web page that shows an app's AI SDK runs. Use when asked to run, start, open, try, screenshot or test devtools in a browser, or to confirm a change to it works.
++---
++
++## Run (agent path)
++
++The viewer runs in the `devtools` service of this worktree's environment on Pixie. From the worktree
++root:
++
++```bash
++pixie-env up --wait 1800                      # ready once the viewer answers
++bash .claude/skills/run-devtools/drive.sh     # about 20 s; ends "run-devtools: driven; screenshots in ..."
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++Run `up` again after an edit, which took about 6 minutes: the container holds a copy of the repo built when the environment came up.
++Take the environment down only when no other check or run in this worktree still needs it.
++
++The driver first checks the launched viewer on port 4983 with `curl`: its page, its API, and the 403 it
++gives a request addressed to another host. Then it starts a second viewer on a free port with an empty
++store, so runs at the same time never share data, and runs `app.mjs` against it. That app calls
++`generateText` with a tool, `streamText`, and a call that fails, with `DevToolsTelemetry` registered and
++the SDK's mock model, so it needs no provider key. In headless Chromium the driver checks that:
++
++- the runs appear while the page is open, without a reload;
++- a run shows its steps, tool call, answer and timeline, and a failed run shows its error;
++- the light theme survives a reload, and Clear empties the list.
++
++Read the five screenshots in the folder the last line names. A failed step also leaves `failed.jpg`.
++
++## The package's own browser tests
++
++Playwright starts its own viewer and answers the page's API calls from fixtures, so these cover the page
++and not the server. They took about 13 s, 3 passed:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" devtools -- pnpm --filter @ai-sdk/devtools test:e2e
++```
++
++## Gotchas
++
++- **By default, an app in this environment never reaches the viewer.** The viewer listens on the first
++  address `localhost` resolves to, `::1`. Node's `fetch` leaves `::1` out on a host with no outside IPv6
++  address and tries only `127.0.0.1`. The telemetry ignores the refused connection, so the app's runs land
++  in its own `.devtools/generations.json` and the page stays empty. A proxy setting is not the cause: it
++  fails the same with an empty environment. The driver starts its second viewer with
++  `node --dns-result-order=ipv4first`, which makes it listen on `127.0.0.1`. So a passing driver does not
++  show that live updates work with default settings on such a host.
++- **Use `curl`, not Node's `fetch`, to reach port 4983**, for the same reason.
++- **The viewer has no address outside its container.** It answers 403 on `/api` unless the request is
++  addressed to `localhost`, `127.0.0.1` or `[::1]` on its own port. Run browsers and requests inside the
++  `devtools` service.
++- **Text shows in a fallback font** where the network blocks Google Fonts, which the page loads.
++- **`pixie-env exec` stops a command after 2 minutes and keeps only the last 64 KB of its output.** The
++  driver reads its screenshots in pieces for that reason.
++- **`pnpm example` needs a real `AI_GATEWAY_API_KEY`**, because it calls a live model. It was not run here.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 00000000..d73f6741
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,44 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow its commit, branch, changeset and merge conventions. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++
++## Work with the repository
++
++Branch from {{profile:source_control.trunk}}, and open pull requests against it.
++
++- **Pull request titles** follow `type(package): description`, such as `fix(mcp): handle primitive and
++nullish tool outputs`. The types on recent commits are `fix`, `feat`, `chore`, `perf` and `docs`. The
++  package is its folder name under `packages/`, without the `@ai-sdk/` scope. No tool enforces the format
++  or a length, and `CONTRIBUTING.md` requires it for titles only.
++- **Merging** squashes: each commit on the trunk is one pull request, its title followed by `(#number)`.
++  GitHub also allows merge and rebase here, but the history does not use them.
++- **Branch names** have no required form. Choose one that says what the change is.
++- **Commits must be signed.** `CONTRIBUTING.md` says a pull request with unsigned commits cannot be merged.
++- **The description** fills in `.github/pull_request_template.md`. Keep its checklist as written and leave
++  unticked what does not apply.
++
++## Changesets
++
++A change to a published package's code or `README.md` needs a file in `.changeset/`, with a `patch` bump.
++Never use `minor` or `major` without a maintainer asking. Docs and `examples/` need none.
++
++A changed path maps to its package by folder: `packages/<folder>/package.json` holds the name the
++changeset uses.
++
++```bash
++node -p "require('./packages/mcp/package.json').name"    # @ai-sdk/mcp
++```
++
++## Hooks and formatting
++
++`.husky/pre-commit` runs `lint-staged`, which formats staged JavaScript and TypeScript with `ultracite fix`.
++When a `package.json` is staged, it first runs `pnpm install` and stages the lockfile. `pnpm fix` formats
++the whole repo. Husky installs the hook during `pnpm install`, so a checkout with no install has no hook.
++
++## Gotchas
++
++- `.claude/skills` is a symlink to `skills/`, so git tracks a skill at `skills/<name>/`, and refuses a
++  path given through `.claude/skills/`.
++- `main` receives `Version Packages` pull requests from the release workflow. Merging one publishes to npm,
++  so never merge it as part of other work.
+diff --git a/.oxfmtrc.jsonc b/.oxfmtrc.jsonc
+index 597f1baa..255e4cad 100644
+--- a/.oxfmtrc.jsonc
++++ b/.oxfmtrc.jsonc
+@@ -19,6 +19,15 @@
+     "**/turbo.json",
+     "tools/tsconfig/**",
+     "packages/codemod/src/test/__testfixtures__/import-LanguageModelV2-from-provider-package.output.ts",
++    // Written by ob, which lays these files out its own way.
++    ".ouroboros/profile.yaml",
++    "skills/check-codemod/SKILL.md",
++    "skills/check-devtools/SKILL.md",
++    "skills/check-docs/SKILL.md",
++    "skills/check-sdk/SKILL.md",
++    "skills/run-codemod/SKILL.md",
++    "skills/run-devtools/SKILL.md",
++    "skills/source-control/SKILL.md",
+   ],
+   "jsxSingleQuote": false,
+   "printWidth": 80,
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 00000000..6012a929
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,88 @@
++# The environment ob runs this repo's checks and apps in, on Pixie:
++# `pixie-env up --wait 1800` from the repo root.
++services:
++  # Lint, tests, builds and the codemod command run here.
++  workspace:
++    build: { context: ., dockerfile: env/Dockerfile }
++    init: true
++    environment: { CI: 'true' }
++    command: ['sleep', 'infinity']
++
++  # `tsc --build` writes into the packages' dist folders, so type checks get a
++  # container of their own.
++  typecheck:
++    build: { context: ., dockerfile: env/Dockerfile }
++    init: true
++    environment: { CI: 'true' }
++    command: ['sleep', 'infinity']
++
++  # The devtools viewer. It answers only requests addressed to localhost, so it
++  # has no route and is used from inside this container.
++  devtools:
++    build: { context: ., dockerfile: env/Dockerfile }
++    init: true
++    environment: { CI: 'true', OB_REMOTE_ENV: '1' }
++    command: ['node', 'packages/devtools/bin/cli.js']
++    healthcheck:
++      # curl, because the viewer listens on ::1 only, and Node's fetch tries only
++      # 127.0.0.1 on a host with no outside IPv6 address.
++      test:
++        [
++          'CMD',
++          'curl',
++          '-fsS',
++          '-o',
++          '/dev/null',
++          'http://localhost:4983/api/runs',
++        ]
++      interval: 5s
++      timeout: 5s
++      retries: 24
++
++  # The documentation site.
++  docs:
++    build: { context: ., dockerfile: env/Dockerfile }
++    init: true
++    environment: { OB_REMOTE_ENV: '1' }
++    command: ['pnpm', '--filter', 'ai-sdk-docs', 'dev:site']
++    healthcheck:
++      test:
++        [
++          'CMD',
++          'curl',
++          '-fsS',
++          '-o',
++          '/dev/null',
++          'http://localhost:3000/robots.txt',
++        ]
++      interval: 10s
++      timeout: 60s
++      retries: 12
++      start_period: 10m
++
++x-env:
++  version: 1
++  project: ai-repo
++  build:
++    workspace:
++      paths: ['**']
++      resources: { cpus: 4, memory_gb: 16, disk_gb: 40 }
++    typecheck:
++      paths: ['**']
++      share_with: workspace
++    devtools:
++      paths: ['**']
++      share_with: workspace
++    docs:
++      paths: ['**']
++      share_with: workspace
++  expose:
++    docs: { service: docs, port: 3000, kind: http, websocket: true }
++  secrets:
++    AI_GATEWAY_API_KEY: { target: [docs], as_env: true, required: false }
++  # docs is left out, so a docs site that cannot start does not hold back the
++  # other services.
++  ready:
++    healthy: [devtools]
++    timeout: 10m
++  runtime: { resources: { cpus: 8, memory_gb: 32, disk_gb: 60 } }
+diff --git a/env/Dockerfile b/env/Dockerfile
+new file mode 100644
+index 00000000..38a35865
+--- /dev/null
++++ b/env/Dockerfile
+@@ -0,0 +1,33 @@
++# The one image every service in compose.env.yaml runs: the whole workspace,
++# installed and built as CI does it.
++FROM node:22-bookworm AS manifests
++WORKDIR /src
++COPY . .
++# Two examples run an install script that reads their own source, so they are
++# copied whole. Everything else contributes only its package.json, so a source
++# change reuses the cached install.
++RUN mkdir /manifests \
++  && find . -name node_modules -prune -o -name package.json -print0 | xargs -0 cp --parents -t /manifests \
++  && cp --parents -r pnpm-lock.yaml pnpm-workspace.yaml .npmrc .husky examples/nuxt-openai examples/sveltekit-openai /manifests
++
++FROM node:22-bookworm
++RUN apt-get update && apt-get install -y --no-install-recommends bc && rm -rf /var/lib/apt/lists/*
++RUN npm install -g pnpm@12.14.0
++ENV CI=true PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
++# The Playwright version pnpm-lock.yaml holds.
++RUN npx -y playwright@1.61.1 install --with-deps chromium
++# An ordinary user, as in CI: two harness-pi tests expect "Permission denied",
++# which root never gets.
++RUN mkdir /repo && chown node:node /repo
++USER node
++WORKDIR /repo
++# The build context has no .git, and the lint and format tools need a repository
++# for .gitignore to apply.
++RUN git init -q
++COPY --chown=node:node --from=manifests /manifests ./
++RUN pnpm install --frozen-lockfile
++COPY --chown=node:node . .
++# A package that fails to build must not stop the environment the checks run in.
++RUN pnpm exec turbo build --filter='@ai-sdk/*' --filter=ai --filter=konsistent-provider --continue \
++  || echo "a package failed to build: run the build check"
++CMD ["sleep", "infinity"]
+diff --git a/skills/check-codemod/SKILL.md b/skills/check-codemod/SKILL.md
+new file mode 100644
+index 00000000..f10f8c27
+--- /dev/null
++++ b/skills/check-codemod/SKILL.md
+@@ -0,0 +1,80 @@
++---
++name: check-codemod
++description: Lint, format-check, type-check, unit-test and build the codemod unit (packages/codemod), for the whole package or one file, and check the repo's structure conventions. Use when asked to lint, format, typecheck, test, build or check codemod, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check runs in this worktree's environment on Pixie, because each needs the workspace install. The type
++check runs in the `typecheck` service and everything else in `workspace`. The image holds a copy of the
++worktree, so launch again after every edit. From the worktree root:
++
++```bash
++pixie-env up --wait 1800
++E=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++When a file changed, the launch first rebuilds the image, which took about 6 minutes. Leave the environment up between
++checks, and take it down as the run-codemod skill says.
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own.
++
++| Check       | Catches                                                   | Needs first                                          | Whole unit                                                                                                                                                                                                                              | One file                                                                                                                                        | Cost                                                                                               |
++| ----------- | --------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
++| lint-format | Lint errors and unformatted code                          | The install                                          | `pixie-env exec "$E" workspace -- pnpm exec ultracite check packages/codemod/src packages/codemod/scripts packages/codemod/package.json packages/codemod/README.md packages/codemod/tsdown.config.ts packages/codemod/vitest.config.ts` | `pixie-env exec "$E" workspace -- pnpm exec ultracite check <path>`                                                                             | 2 s; one file 2 s                                                                                  |
++| test        | A codemod whose output differs from its fixture           | The install, no build                                | `pixie-env exec "$E" workspace -- pnpm --dir packages/codemod exec vitest --config vitest.config.ts --run`                                                                                                                              | the same command, then `src/test/<name>.test.ts`                                                                                                | 39 s on 2 workers; one file 5 s                                                                    |
++| type-check  | Type errors in the package and the packages it references | The install                                          | the script below                                                                                                                                                                                                                        | none: it checks the whole package                                                                                                               | over 2 min on a fresh image, where it was cut off; 3 s once the packages it references are checked |
++| build       | Code that does not bundle                                 | The install, and `ai` built, which this command does | `pixie-env exec "$E" workspace -- pnpm exec turbo build --filter=@ai-sdk/codemod`                                                                                                                                                       | `pixie-env exec "$E" workspace -- pnpm --dir packages/codemod build`                                                                            | 3 s when the image's build is still current, the only case measured; the package alone 4 s         |
++| konsistent  | A package that breaks the repo's structure conventions    | The install                                          | `pixie-env exec "$E" workspace -- pnpm konsistent` (the whole repo)                                                                                                                                                                     | `pixie-env exec "$E" workspace -- sh -c 'pnpm exec turbo build --filter=konsistent-provider && pnpm konsistent:check --paths packages/codemod'` | 14 s; this package 2 s                                                                             |
++
++The type check outlasts the two minutes `pixie-env exec` allows, so start it detached and wait for its last
++line:
++
++```bash
++pixie-env exec "$E" typecheck -- sh -c 'rm -f /tmp/codemod-types.log; setsid sh -c "date +%T; pnpm --dir packages/codemod type-check; code=\$?; date +%T; echo exit \$code" > /tmp/codemod-types.log 2>&1 < /dev/null &'
++until pixie-env exec "$E" typecheck -- tail -n 1 /tmp/codemod-types.log 2>/dev/null | grep -q '^exit '; do sleep 5; done
++pixie-env exec "$E" typecheck -- cat /tmp/codemod-types.log
++```
++
++## Which to run
++
++- After an edit: `lint-format` on the files you touched, and `test` on the codemod's own test file.
++- After a change to `src/lib`, `src/codemods/lib`, `scripts` or a dependency: the whole `test`, `type-check`
++  and `build`.
++- After adding or moving files: `konsistent`.
++- Before a push: all five. CI runs the same tools, with lint, format, types and conventions over the whole
++  repo, and the tests in four shards on Node 22, 24 and 26. The environment has Node 22 only.
++
++## Reading a failure
++
++- `test`: a failed fixture shows the expected and the actual output as a diff. After an intended change,
++  update the `.output` fixture in the worktree.
++- `lint-format`: formatting runs first and stops the check, so lint problems show only once formatting passes.
++- Exit 124 from `pixie-env exec` is its two-minute limit, not a finding.
++- `not_found: no env` means the environment is not up.
++
++## What fails on the trunk today
++
++Nothing: all five passed: 123 tests in 87 files, 220 files formatted, 218 linted, no type errors and no broken
++conventions.
++
++The tests prove less than they seem to for 17 fixtures. Those named as transforming have an input identical
++to its output, so they pass even if the codemod does nothing. They cover the v4 codemods for the Anthropic,
++Google, Mistral and OpenAI facades, `remove-await-streamtext`, `remove-deprecated-provider-registry-exports`,
++`remove-experimental-ai-fn-exports`, `-message-types`, `-streamdata`, `-tool` and `-useassistant`,
++`remove-isxxxerror`, `remove-metadata-with-headers`, `rename-format-stream-part` and
++`rename-parse-stream-part`. Write a real input before you rely on one of them.
++
++## Gotchas
++
++- **Never pass `packages/codemod` itself to `ultracite check`**: the formatter then reads the built files in
++  `dist` too and reports 122 of them.
++- **Never run the type check in `workspace`**: `tsc --build` writes over the built command there.
++- **One type check at a time in `typecheck`**: they write to the same `dist` folders.
++
++## Not checks
++
++- `.claude/skills/run-codemod/drive.sh` runs the built command on scratch files. It belongs with running the
++  tool, in the run-codemod skill.
+diff --git a/skills/check-devtools/SKILL.md b/skills/check-devtools/SKILL.md
+new file mode 100644
+index 00000000..1c996bbd
+--- /dev/null
++++ b/skills/check-devtools/SKILL.md
+@@ -0,0 +1,56 @@
++---
++name: check-devtools
++description: Lint, format-check, type-check, unit-test and build the devtools package (packages/devtools), whole or one file. Use when asked to lint, format, typecheck, test, build or check devtools, or before pushing a change to it.
++---
++
++## The checks
++
++Every check needs the workspace's dependencies installed, so all of them run on Pixie, in this
++worktree's environment. Each one was set up and proven on its own.
++
++Start with the launch, which also builds your latest edits in (about 6 minutes after an edit), then set `env` once per shell:
++
++```bash
++pixie-env up --wait 1800 && env=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++| Check            | Catches                                                            | Needs first                                                      | Service     | Whole package                                                                        | One file                                                                                                                            | Cost                                                                             |
++| ---------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
++| Lint and format  | Unformatted files, then oxlint findings                            | The install                                                      | `workspace` | `pixie-env exec "$env" workspace -- pnpm exec ultracite check packages/devtools`     | `pixie-env exec "$env" workspace -- pnpm exec ultracite check packages/devtools/src/db.ts`                                          | 3 s either way, light once installed                                             |
++| Code consistency | Broken repo conventions, such as missing package files             | The install; turbo builds `konsistent-provider`                  | `workspace` | `pixie-env exec "$env" workspace -- pnpm konsistent` (the whole repo, 3,343 files)   | `pixie-env exec "$env" workspace -- pnpm konsistent:check --paths packages/devtools/src/db.ts`                                      | 14 s whole, 3 s for one file                                                     |
++| Unit tests       | Broken behaviour in the store, telemetry, server and page helpers  | A build of 16 packages, which turbo does or takes from its cache | `workspace` | `pixie-env exec "$env" workspace -- pnpm exec turbo test --filter=@ai-sdk/devtools`  | `pixie-env exec "$env" workspace -- pnpm --filter @ai-sdk/devtools exec vitest --config vitest.node.config.js --run src/db.test.ts` | 5 s whole with the build cached, 3 s for one file                                |
++| Build            | Code that does not bundle, for the page, the server or the library | The packages it depends on, built by turbo                       | `workspace` | `pixie-env exec "$env" workspace -- pnpm exec turbo build --filter=@ai-sdk/devtools` | `pixie-env exec "$env" workspace -- pnpm --filter @ai-sdk/devtools build:server` (server and library only)                          | 2 s cached, 11 s when devtools itself is rebuilt, 2 s for the server and library |
++| Type check       | Type errors in devtools and the packages it uses                   | The install                                                      | `typecheck` | `pixie-env exec "$env" typecheck -- pnpm exec tsc --build packages/devtools`         | The same command: `tsc --build` works on a package, not a file                                                                      | 72 s from scratch, 2 s when nothing changed since the last one                   |
++
++## Which to run
++
++- After each edit: lint and format, and the one-file unit test for what you touched.
++- After a change to types or exports: the type check.
++- After a change to the page, the bundler config or dependencies: the build.
++- Before a push: all five. CI runs the same tools over the whole repo: `pnpm check`, `pnpm konsistent`,
++  `pnpm type-check:full` (which adds the examples), `pnpm build:packages`, and `pnpm test:ci` on Node 22,
++  24 and 26. This environment has Node 22 only.
++
++## Reading a failure
++
++- Lint and format stops at the format check, so fix formatting before you trust an empty lint result.
++- A turbo line saying `cache hit, replaying logs` means nothing ran again: the inputs had not changed.
++- `Cannot find module 'ai'` or a missing `dist` is a missing build, not a finding. Run the build check.
++- **Keep type checks in the `typecheck` service.** `tsc --build` writes into the packages' `dist` folders,
++  where the tests read the bundled output. Run one type check at a time there.
++- **`pixie-env exec` stops a command after 2 minutes, with exit 124.** That is not a type error. From scratch and beside
++  other heavy work this check ran past it, so then start it detached and read its log:
++
++  ```bash
++  pixie-env exec "$env" typecheck -- setsid -f sh -c 'rm -f /tmp/types.log; pnpm exec tsc --build packages/devtools > /tmp/types.part 2>&1; echo "exit $?" >> /tmp/types.part; mv /tmp/types.part /tmp/types.log'
++  until pixie-env exec "$env" typecheck -- cat /tmp/types.log 2>/dev/null; do sleep 5; done
++  ```
++
++## What fails on the trunk today
++
++Nothing: all five passed, with 51 unit tests in 8 files.
++
++## Not checks
++
++- `pnpm test:e2e` starts the viewer and drives it in a browser with Playwright. It runs where the viewer
++  runs: see the run-devtools skill.
+diff --git a/skills/check-docs/SKILL.md b/skills/check-docs/SKILL.md
+new file mode 100644
+index 00000000..8777550a
+--- /dev/null
++++ b/skills/check-docs/SKILL.md
+@@ -0,0 +1,70 @@
++---
++name: check-docs
++description: Format-check, lint, test, type-check and build the docs unit (the docs site in apps/docs and the MDX in content), and validate its PropertiesTable tags and home page code examples, for the whole unit or one file. Use when asked to check, lint, format, test, typecheck or build the docs, or before pushing a change to apps/docs or content.
++---
++
++## Where the checks run
++
++Every check runs on Pixie, in the `workspace` service of this worktree's environment, because each one
++needs the workspace's installed packages. From the worktree root, bring the environment up and read its name:
++
++```bash
++pixie-env up --wait 1800 && E="$(pixie-env status | awk 'NR==1{print $1}')"
++```
++
++The checks read the copy of the repo in the environment's image. Run this again after you change a file,
++or they check the old text. A launch after an edit took about
++6 minutes, and one that created the environment took 22. The launch succeeds even when
++the `docs` service, which serves the site, has exited; no check here needs that service.
++
++## The checks
++
++Put `pixie-env exec "$E" workspace --` in front of each command. Paths start at the repo root, except in
++the one-file form of `test`. The times come from running the first five whole checks at once on 8 shared vCPUs.
++
++| Check             | Catches                                                                                        | Whole unit                                                                | One file                                                             | Cost                                                     |
++| ----------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------- |
++| format            | Unformatted TypeScript, CSS, JSON, Markdown and MDX                                            | `pnpm exec oxfmt --check apps/docs content`                               | `pnpm exec oxfmt --check <path>`                                     | 11 s for 719 files, 1 s for one                          |
++| lint              | Bugs and banned patterns in TypeScript                                                         | `pnpm exec oxlint apps/docs content`                                      | `pnpm exec oxlint <path>`                                            | 3 s for 151 files, 1 s for one                           |
++| properties-tables | A `<PropertiesTable>` parameter with no `name`, which crashes the page                         | `pnpm run validate:docs`                                                  | None: it always reads all of `content`                               | 3 s for 547 MDX files                                    |
++| test              | Broken redirects, content sync, code templates, home page data and robots rules                | `pnpm --filter ai-sdk-docs test:site`                                     | `pnpm --filter ai-sdk-docs exec node --test scripts/<name>.test.mjs` | 3 s for 48 tests, 1 s for one file                       |
++| home-examples     | Home page code examples that no longer compile against `packages/*/src`                        | `pnpm --filter ai-sdk-docs exec node scripts/home-examples.typecheck.mjs` | None: it always compiles all 164 examples                            | 14 s                                                     |
++| type-check        | Type errors in the site. **Blocked, see below**                                                | `pnpm --filter ai-sdk-docs type-check:site`                               | None                                                                 | Not measured                                             |
++| build             | Pages that fail to compile or prerender; this is the build Vercel runs. **Blocked, see below** | `pnpm --filter ai-sdk-docs build:site`                                    | None                                                                 | Not measured. `next.config.ts` calls it memory-intensive |
++
++`pnpm exec ultracite check apps/docs content` runs format, then lint, in one command. It is CI's
++`pnpm run check` limited to this unit.
++
++## Which to run
++
++- After a change to MDX in `content`: `format` on the file and `properties-tables`. `lint` skips MDX and still
++  reports success, so its pass says nothing about an MDX file.
++- After a change to code in `apps/docs`: `format` and `lint` on the file, and `test`.
++- After a change to `apps/docs/lib/home`, or to the public API in `packages`: `home-examples`.
++- After a change to routes, config, source setup, MDX components or package versions: also `build`, which
++  `apps/docs/AGENTS.md` asks for.
++- Before a push to a pull request against main: `format`, `lint`,
++  `properties-tables` and `test`, which CI runs. CI runs none of `home-examples`, `type-check` or `build`.
++
++## Reading a failure
++
++- `could not fetch content for ref …` is a broken setup, not a finding in the code.
++- `ultracite check` stops at a formatting failure and never reaches lint. Run `lint` on its own to see both.
++- `type-check` and `build` both delete and rewrite `apps/docs/content` in the service. Run one at a time.
++
++## What fails on the trunk today
++
++The first five checks pass. `type-check` and `build` stop after 2 seconds, before they read any site code:
++
++```text
++Error: could not fetch content for ref b5444fed66a11d50ed21d2d9d8dfc0e11c846926
++```
++
++Both first download the pinned v6 and v5 docs from `codeload.github.com/vercel/ai`, and the environment's
++network rules answer 403. They can run once the environment is allowed to reach that repository. Do not
++skip those versions or bring the content in another way.
++
++## Not a check
++
++- `apps/docs/scripts/search.e2e.mjs` drives the site's search in a browser, so it needs the running site and
++  belongs where the site runs.
+diff --git a/skills/check-sdk/SKILL.md b/skills/check-sdk/SKILL.md
+new file mode 100644
+index 00000000..b92a2512
+--- /dev/null
++++ b/skills/check-sdk/SKILL.md
+@@ -0,0 +1,123 @@
++---
++name: check-sdk
++description: Lint, format-check, type-check, build and test the sdk unit (every package under packages/ except devtools and codemod), for the whole unit, one package or one file, and check its bundle size, load time, structure conventions and changesets. Use when asked to lint, format, typecheck, build, test or check an SDK package such as ai, @ai-sdk/openai or @ai-sdk/react, or before pushing a change to one.
++---
++
++## Where the checks run
++
++Every check but `changesets` runs in this worktree's environment on Pixie, because each needs the workspace
++install. The image holds a copy of the worktree, so launch again after every edit. From the worktree root:
++
++```bash
++pixie-env up --wait 1800
++E=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++When a file changed, the launch first rebuilds the image, which took about 6 minutes. Leave the environment up between
++checks. The environment has Node 22 only.
++
++`pixie-env exec` stops waiting after two minutes, with exit 124, and prints only the last 64 KB. The command goes
++on running inside, but its result is lost. Run each check marked **long** through this function:
++
++```bash
++long() { # long <service> <name> '<command, with no single quotes>'
++  pixie-env exec "$E" "$1" -- sh -c "rm -f /tmp/$2.log; nohup sh -c '($3); echo \"exit \$?\"' > /tmp/$2.log 2>&1 & true"
++  until pixie-env exec "$E" "$1" -- tail -n 1 "/tmp/$2.log" 2>/dev/null | grep -q '^exit [0-9]'; do sleep 5; done
++  pixie-env exec "$E" "$1" -- tail -n 40 "/tmp/$2.log"
++}
++```
++
++The last line is the check's exit code. Search the whole log with
++`pixie-env exec "$E" <service> -- grep -E "FAIL|error TS" /tmp/<name>.log`.
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. Put
++`pixie-env exec "$E" <service> --` in front of a command, or give a long one to `long <service> <name>`.
++`<pkg>` is a folder under `packages/`, and `<file>` is a path inside that folder.
++
++| Check                | Catches                                                                     | Needs first                                         | Service      | Whole unit                                                                                    | One file or package                                                                                                    | Cost                                                                                       |
++| -------------------- | --------------------------------------------------------------------------- | --------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
++| lint-format          | Unformatted files, lint errors, import cycles, a missing `validateUrl`      | The install                                         | `workspace`  | `pnpm run check`                                                                              | `pnpm exec ultracite check <path>`                                                                                     | 58 s for 8,264 files, on 8 cores; one file 3 s                                             |
++| konsistent           | A package that breaks the repo's structure conventions                      | The install; it builds `konsistent-provider` itself | `workspace`  | `pnpm konsistent`                                                                             | `pnpm konsistent:check --paths packages/<pkg>`                                                                         | 42 s; one package 5 s                                                                      |
++| types                | Type errors in every package and example                                    | The install                                         | `typecheck`  | **long**: `pnpm run type-check:full`                                                          | `pnpm exec tsc --build packages/<pkg>`                                                                                 | 4 min 25 s from scratch; one package 12 s                                                  |
++| types-svelte         | Type errors in `.svelte` files, which `types` does not read                 | The install and the build                           | `typecheck`  | `pnpm --filter @ai-sdk/svelte type-check`                                                     | None                                                                                                                   | 8 s                                                                                        |
++| types-code-mode      | Type errors in code-mode's tests                                            | The install                                         | `typecheck`  | `pnpm --filter @ai-sdk/code-mode type-check`                                                  | `pnpm --filter @ai-sdk/code-mode exec tsc -p src/tsconfig.json`                                                        | 6 s                                                                                        |
++| build                | A package that does not bundle                                              | The install                                         | `workspace`  | `pnpm run build:packages`                                                                     | `pnpm exec turbo build --filter=<package name>`                                                                        | 3 s, one package 1 s, both replaying the image's build                                     |
++| test-packages        | Broken behaviour in any package but `ai`                                    | The build, which it brings up to date               | `workspace`  | **long**: `env SKIP_RSC_E2E=1 VITEST_MAX_WORKERS=2 pnpm test:ci --filter="!@ai-sdk/devtools"` | `pnpm --dir packages/<pkg> exec vitest --config vitest.node.config.js --run <file>`                                    | 2 min 16 s on all 8 cores with 34 of its 80 tasks replayed; longer from cold. One file 2 s |
++| test-ai              | Broken behaviour or public types in `packages/ai`                           | The build of what `ai` depends on, which it does    | `workspace`  | The script below                                                                              | `pnpm --dir packages/ai exec vitest --config vitest.node.config.js --run <file>`                                       | 1 min 42 s; one file 2 s                                                                   |
++| workflow-integration | Agents that break inside a real workflow run. CI does not run it            | The build                                           | `workspace`  | `pnpm --filter @ai-sdk/workflow test:integration`                                             | `pnpm --dir packages/workflow exec vitest --config vitest.integration.config.mjs --run src/<name>.integration.test.ts` | 84 s beside other checks; one file 8 s                                                     |
++| bundle-size          | `ai` growing past its size limits                                           | The install                                         | `workspace`  | `pnpm --dir packages/ai run check-bundle-size`                                                | None                                                                                                                   | 3 s                                                                                        |
++| consumer-bundles     | Packed packages that fail in a production Next.js app, with Zod 3 and Zod 4 | The build, and the npm registry                     | `workspace`  | **long**: `pnpm test:bundlers`                                                                | **long**: `pnpm test:bundlers 4.1.8` (one Zod version)                                                                 | 2 min 34 s for both versions                                                               |
++| load-time            | A package that imports too slowly                                           | The build, and a quiet machine                      | `workspace`  | The script below                                                                              | `pnpm --dir examples/ai-functions tsx src/benchmark/load-time.ts <package name>`                                       | 30 s; one package 6 s                                                                      |
++| harness-deps         | Harness packages whose SDK versions disagree                                | The install                                         | `workspace`  | `node tools/verify-harness-adapter-deps.mjs`                                                  | None                                                                                                                   | 1 s                                                                                        |
++| changesets           | A changed package with no changeset, or one that is not `patch`             | Your change committed                               | This machine | The script below                                                                              | The same script, with the two lists written by hand                                                                    | Under 1 s                                                                                  |
++
++React, Vue, Svelte and Angular tests use another config. For one file, run
++`pnpm --dir packages/<pkg> exec vitest --config vitest.config.js --run <file>` in `react` and `vue`, the same with
++`vitest.config.ts` in `angular`, and with no `--config` in `svelte`. Most packages also run their tests on the Edge
++runtime: use `vitest.edge.config.js` for that.
++
++`test-ai`, on Node and then on the Edge runtime:
++
++```bash
++long workspace test-ai 'pnpm exec turbo build --filter=ai && cd packages/ai && pnpm test:node; n=$?; pnpm test:edge; e=$?; exit $((n || e))'
++```
++
++`load-time`, with the limits CI sets:
++
++```bash
++long workspace load-time 'cd examples/ai-functions && r=0; for x in ai=115 @ai-sdk/openai=95 @ai-sdk/openai-compatible=75 @ai-sdk/anthropic=80 @ai-sdk/google=75; do m=$(pnpm tsx src/benchmark/load-time.ts ${x%=*} | grep Median: | grep -oE "[0-9.]+"); echo "${x%=*}: $m ms, limit ${x#*=} ms"; [ "$(echo "$m <= ${x#*=}" | bc -l)" = 1 ] || r=1; done; exit $r'
++```
++
++`changesets`, from the worktree root on this machine:
++
++```bash
++( d=$(mktemp -d); echo '{"pull_request":{"labels":[]}}' > "$d/event.json"
++  export GITHUB_EVENT_PATH="$d/event.json" GITHUB_STEP_SUMMARY="$d/summary.md"
++  export CHANGED_FILES="$(git diff --diff-filter=dr --name-only origin/main...HEAD -- '.changeset/*.md')"
++  export CHANGED_PACKAGE_FILES="$(git diff --name-only origin/main...HEAD -- 'packages/**')"
++  cd .github/workflows/actions/verify-changesets && node index.js && cat "$d/summary.md" )
++```
++
++## Which to run
++
++- After an edit: `lint-format` on the files you touched, and the test file beside them.
++- After changing a package: `types` for that package and its whole test folder (the one-file form with no file).
++- After changing `provider`, `provider-utils` or `ai`, which the other packages build on: `types`,
++  `test-packages` and `test-ai`, whole.
++- After changing what `ai` exports or imports: `bundle-size`, `load-time` and `consumer-bundles`.
++- After adding or moving files, or adding a package: `konsistent`.
++- After changing a `harness-*` package's dependencies: `harness-deps`. After changing `workflow`:
++  `workflow-integration`.
++- Before a push: `lint-format`, `konsistent`, `types`, `build`, `test-packages`, `test-ai`, `bundle-size`,
++  `consumer-bundles`, `load-time` and `changesets`, which CI runs before a merge. CI repeats the tests on Node 24 and
++  26, and runs the MCP package's tests on Windows, where three tests run that skip themselves elsewhere.
++
++## Reading a failure
++
++- Exit 124 is `pixie-env exec`'s two-minute limit, not a finding. `not_found` means the environment is not up.
++- Run type checks only in `typecheck`. `tsc --build` writes into the `packages/*/dist` folders that the tests and
++  bundle checks read.
++- `load-time` on a busy machine can fail for no fault of the code: run it with nothing else running.
++- The environment sets `CI=true`, so a test with no stored snapshot fails instead of writing one.
++- `EnvHttpProxyAgent is experimental` in the output is Node's warning about the environment's proxy, not a finding.
++- `consumer-bundles` keeps its folder under `/tmp/ai-bundler-tests-*` when it fails, and prints the path.
++
++## What fails on the trunk today
++
++- `types-code-mode`: 8 type errors, all in `packages/code-mode/src/tool-search.test.ts` (`implicitly has type
++'any'` and `possibly 'undefined'`). CI does not run this check.
++- `test-ai`: 1 of 4,710 Node tests fails, in `src/logger/log-warnings.node.test.ts`, "emits a coded warning event
++  and prints the deprecation only once". The environment caused it, not the code: it sets `NODE_USE_ENV_PROXY=1`, which
++  makes Node print a warning of its own that the test counts. The same file passes with that variable unset.
++
++Every other check passes.
++
++## Not checks
++
++- `pnpm --dir packages/rsc test:e2e` drives a running Next.js app in a browser: it runs where that app runs.
++- `pnpm --dir packages/code-mode test:e2e` calls a real model through the AI Gateway and needs its key.
++- `pnpm benchmark:memory` measures another program in a virtual machine on a Mac.
++- `pnpm publint` checks nothing, because no package defines a `publint` script, yet it builds every example first.
++  The svelte package runs its own publint as part of `build`.
+diff --git a/skills/run-codemod/SKILL.md b/skills/run-codemod/SKILL.md
+new file mode 100644
+index 00000000..2b470d25
+--- /dev/null
++++ b/skills/run-codemod/SKILL.md
+@@ -0,0 +1,72 @@
++---
++name: run-codemod
++description: Launch, run and drive the codemod command-line tool (packages/codemod, @ai-sdk/codemod) on real files, in this worktree's environment on Pixie. Use when asked to run, start, try or test the codemod command, or to confirm a codemod change works from the command line.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.codemod.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- pnpm exec turbo build --filter=@ai-sdk/codemod` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- node packages/codemod/dist/bin/codemod.js --help` |
++| Surface | `cli` |
++| Driver | `bash .claude/skills/run-codemod/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The command runs in the `workspace` service of the worktree's environment. The image holds a copy of the
++worktree, already installed and built, so run the Launch command above after every edit, which took about 6 minutes. Then, from the
++worktree root:
++
++```bash
++bash .claude/skills/run-codemod/drive.sh
++```
++
++It ends with `run-codemod: driven in <env>; output in <folder>` and exits 0. It took 47 s, and 1 min 41 s
++while other work ran in the environment. Pass an environment's name as its one argument to drive that one.
++
++The driver works on scratch copies of the test fixtures inside the container, a new folder for each step, and
++checks that:
++
++- `--help` lists `upgrade`, `v4`, `v5`, `v6` and `v7`;
++- `--dry` changes no file;
++- one codemod rewrites a folder to its expected output and leaves other code alone;
++- `v4` applies the v4 codemods and no v7 codemod, and `v7` the reverse.
++
++It does not run `upgrade`, `v5` or `v6`.
++
++## Run it on your own file
++
++```bash
++E=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$E" workspace -- sh -c '
++  work=$(mktemp -d)
++  cp packages/codemod/src/test/__testfixtures__/replace-baseurl.input.ts "$work/a.ts"
++  node packages/codemod/dist/bin/codemod.js v4/replace-baseurl "$work/a.ts"
++  cat "$work/a.ts"; rm -rf "$work"'
++```
++
++`v4` to `v7` and `upgrade` take no path: they rewrite the folder they are started in, so `cd` to a scratch
++folder first.
++
++## Stop
++
++Take the environment down when you are done with it: `pixie-env down "$E" --wait 600`.
++
++## Gotchas
++
++- **Exit 0 does not mean the codemod ran.** An unknown codemod name, a path that does not exist and a file
++  that does not parse all exit 0. Only the parse error prints a line, with `codemod:transform:error`. Compare
++  the file's content.
++- **`--print` prints nothing**: the tool captures the transformed code and never writes it out. Read the file.
++- **`--verbose` fails** with `Missing value: --verbose requires a value` and exit 1.
++- **`pixie-env exec` ends after two minutes** with exit 124. One version's codemods took 22 s or more on a
++  tiny folder, so the driver gives each step an exec of its own. `upgrade` runs all four versions and may
++  pass the limit.
++- **Never run the type check in `workspace`**: `tsc --build` writes over the built command.
++
++## Troubleshooting
++
++- `pixie-env: command not found` from the driver: the shell's `PATH` lacks the folder `pixie-env` is in, as a
++  login shell's did here. Run it from a shell where `command -v pixie-env` prints a path.
++- `FAIL packages/codemod is not built`: another build in `workspace` may be rewriting `dist`. Run the driver
++  again once it ends.
+diff --git a/skills/run-codemod/drive.sh b/skills/run-codemod/drive.sh
+new file mode 100755
+index 00000000..257e0d3c
+--- /dev/null
++++ b/skills/run-codemod/drive.sh
+@@ -0,0 +1,74 @@
++#!/usr/bin/env bash
++# Drives the built codemod command in this worktree's environment on Pixie.
++# Exits 0 only when every step passed.
++set -euo pipefail
++
++cd "$(git rev-parse --show-toplevel)"
++env_name="${1:-$(pixie-env status | awk 'NR==1{print $1}')}"
++out=$(mktemp -d "${TMPDIR:-/tmp}/run-codemod.XXXXXX")
++
++common=$(cat <<'STEPS'
++set -eu
++repo=$PWD
++cli="node $repo/packages/codemod/dist/bin/codemod.js"
++fixtures=$repo/packages/codemod/src/test/__testfixtures__
++work=$(mktemp -d)
++trap 'rm -rf "$work"' EXIT
++
++fail() { echo "FAIL $1"; cat "$work/out" 2>/dev/null || true; exit 1; }
++# The command exits 0 when a file fails to parse, so its output is read too.
++run() {
++  $cli "$@" > "$work/out" 2>&1 || fail "codemod $* exited $?"
++  ! grep -q ':error' "$work/out" || fail "codemod $* reported an error"
++}
++same() { diff "$1" "$fixtures/$2" > "$work/out" || fail "$1 is not $2"; }
++
++[ -f "$repo/packages/codemod/dist/bin/codemod.js" ] || fail "packages/codemod is not built"
++# One file only v4 rewrites, one file only v7 rewrites.
++mkdir "$work/project"
++cp "$fixtures/replace-baseurl.input.ts" "$work/project/v4.ts"
++cp "$fixtures/rename-full-stream-to-stream.input.ts" "$work/project/v7.ts"
++cd "$work/project"
++
++STEPS
++)
++
++# Each step is an exec of its own: pixie-env ends an exec after two minutes.
++step() {
++  local name=$1 log="$out/$2.log"
++  if pixie-env exec "$env_name" workspace -- sh -c "$common
++$3" > "$log" 2>&1; then
++    echo "ok $name"
++  else
++    cat "$log"
++    echo "run-codemod: failed at: $name; output in $out" >&2
++    exit 1
++  fi
++}
++
++step "help lists every upgrade command" help '
++run --help
++for word in upgrade v4 v5 v6 v7; do
++  grep -q "^  $word " "$work/out" || fail "--help does not list $word"
++done'
++
++step "a dry run changes nothing" dry '
++run --dry v7/rename-full-stream-to-stream .
++same v7.ts rename-full-stream-to-stream.input.ts'
++
++step "one codemod rewrites a folder and leaves other code alone" single '
++run v7/rename-full-stream-to-stream .
++same v7.ts rename-full-stream-to-stream.output.ts
++same v4.ts replace-baseurl.input.ts'
++
++step "v4 applies the v4 codemods and no v7 codemod" v4 '
++run v4
++same v4.ts replace-baseurl.output.ts
++same v7.ts rename-full-stream-to-stream.input.ts'
++
++step "v7 applies the v7 codemods and no v4 codemod" v7 '
++run v7
++same v7.ts rename-full-stream-to-stream.output.ts
++same v4.ts replace-baseurl.input.ts'
++
++echo "run-codemod: driven in $env_name; output in $out"
+diff --git a/skills/run-devtools/SKILL.md b/skills/run-devtools/SKILL.md
+new file mode 100644
+index 00000000..a6377e46
+--- /dev/null
++++ b/skills/run-devtools/SKILL.md
+@@ -0,0 +1,67 @@
++---
++name: run-devtools
++description: Launch, drive and screenshot the AI SDK DevTools viewer (packages/devtools), the local web page that shows an app's AI SDK runs. Use when asked to run, start, open, try, screenshot or test devtools in a browser, or to confirm a change to it works.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.devtools.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Prerequisites | `pixie-env, connected and signed in to Pixie (pixie-env ls exits 0)` |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- pnpm exec turbo build --filter=@ai-sdk/devtools` |
++| Config | `AI_SDK_DEVTOOLS_PORT=Optional. The viewer's port, and the port an app's telemetry notifies. Default 4983., AI_SDK_DEVTOOLS_DEV=Optional. Any value but false or 0 makes the server send the page to Vite's dev server on port 5173. Leave it unset to serve the built page., NODE_ENV=The telemetry refuses to run when this is production.` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" devtools -- curl -fsS -o /dev/null http://localhost:4983/api/runs` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-devtools/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The viewer runs in the `devtools` service of this worktree's environment on Pixie. From the worktree
++root:
++
++```bash
++pixie-env up --wait 1800                      # ready once the viewer answers
++bash .claude/skills/run-devtools/drive.sh     # about 20 s; ends "run-devtools: driven; screenshots in ..."
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++Run `up` again after an edit, which took about 6 minutes: the container holds a copy of the repo built when the environment came up.
++Take the environment down only when no other check or run in this worktree still needs it.
++
++The driver first checks the launched viewer on port 4983 with `curl`: its page, its API, and the 403 it
++gives a request addressed to another host. Then it starts a second viewer on a free port with an empty
++store, so runs at the same time never share data, and runs `app.mjs` against it. That app calls
++`generateText` with a tool, `streamText`, and a call that fails, with `DevToolsTelemetry` registered and
++the SDK's mock model, so it needs no provider key. In headless Chromium the driver checks that:
++
++- the runs appear while the page is open, without a reload;
++- a run shows its steps, tool call, answer and timeline, and a failed run shows its error;
++- the light theme survives a reload, and Clear empties the list.
++
++Read the five screenshots in the folder the last line names. A failed step also leaves `failed.jpg`.
++
++## The package's own browser tests
++
++Playwright starts its own viewer and answers the page's API calls from fixtures, so these cover the page
++and not the server. They took about 13 s, 3 passed:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" devtools -- pnpm --filter @ai-sdk/devtools test:e2e
++```
++
++## Gotchas
++
++- **By default, an app in this environment never reaches the viewer.** The viewer listens on the first
++  address `localhost` resolves to, `::1`. Node's `fetch` leaves `::1` out on a host with no outside IPv6
++  address and tries only `127.0.0.1`. The telemetry ignores the refused connection, so the app's runs land
++  in its own `.devtools/generations.json` and the page stays empty. A proxy setting is not the cause: it
++  fails the same with an empty environment. The driver starts its second viewer with
++  `node --dns-result-order=ipv4first`, which makes it listen on `127.0.0.1`. So a passing driver does not
++  show that live updates work with default settings on such a host.
++- **Use `curl`, not Node's `fetch`, to reach port 4983**, for the same reason.
++- **The viewer has no address outside its container.** It answers 403 on `/api` unless the request is
++  addressed to `localhost`, `127.0.0.1` or `[::1]` on its own port. Run browsers and requests inside the
++  `devtools` service.
++- **Text shows in a fallback font** where the network blocks Google Fonts, which the page loads.
++- **`pixie-env exec` stops a command after 2 minutes and keeps only the last 64 KB of its output.** The
++  driver reads its screenshots in pieces for that reason.
++- **`pnpm example` needs a real `AI_GATEWAY_API_KEY`**, because it calls a live model. It was not run here.
+diff --git a/skills/run-devtools/app.mjs b/skills/run-devtools/app.mjs
+new file mode 100644
+index 00000000..7a40d4da
+--- /dev/null
++++ b/skills/run-devtools/app.mjs
+@@ -0,0 +1,91 @@
++// An app that uses the AI SDK with DevTools telemetry, as a user's app does.
++// Its model is the SDK's own mock, so it needs no provider key.
++import {
++  generateText,
++  isStepCount,
++  registerTelemetry,
++  simulateReadableStream,
++  streamText,
++  tool,
++} from 'ai';
++import { MockLanguageModelV4 } from 'ai/test';
++import { z } from 'zod';
++
++const { DevToolsTelemetry } = await import(process.env.DEVTOOLS_ENTRY);
++registerTelemetry(DevToolsTelemetry());
++
++const usage = {
++  inputTokens: {
++    total: 42,
++    noCache: 42,
++    cacheRead: undefined,
++    cacheWrite: undefined,
++  },
++  outputTokens: { total: 17, text: 17, reasoning: undefined },
++};
++const finish = reason => ({ unified: reason, raw: reason });
++
++await generateText({
++  model: new MockLanguageModelV4({
++    modelId: 'driver-generate',
++    doGenerate: [
++      {
++        content: [
++          {
++            type: 'tool-call',
++            toolCallId: 'call-1',
++            toolName: 'lookupWeather',
++            input: '{"city":"Portland"}',
++          },
++        ],
++        finishReason: finish('tool-calls'),
++        usage,
++        warnings: [],
++      },
++      {
++        content: [{ type: 'text', text: 'It is 72 degrees in Portland.' }],
++        finishReason: finish('stop'),
++        usage,
++        warnings: [],
++      },
++    ],
++  }),
++  tools: {
++    lookupWeather: tool({
++      inputSchema: z.object({ city: z.string() }),
++      execute: async () => ({ temperature: 72 }),
++    }),
++  },
++  stopWhen: isStepCount(3),
++  prompt: 'Weather in Portland?',
++});
++
++await streamText({
++  model: new MockLanguageModelV4({
++    modelId: 'driver-stream',
++    doStream: async () => ({
++      stream: simulateReadableStream({
++        chunks: [
++          { type: 'stream-start', warnings: [] },
++          { type: 'text-start', id: '1' },
++          { type: 'text-delta', id: '1', delta: 'Streamed ' },
++          { type: 'text-delta', id: '1', delta: 'greeting.' },
++          { type: 'text-end', id: '1' },
++          { type: 'finish', finishReason: finish('stop'), usage },
++        ],
++      }),
++    }),
++  }),
++  prompt: 'Stream a greeting',
++}).consumeStream();
++
++await generateText({
++  model: new MockLanguageModelV4({
++    modelId: 'driver-error',
++    doGenerate: async () => {
++      throw new Error('Driver provider error');
++    },
++  }),
++  maxRetries: 0,
++  prompt: 'Fail on purpose',
++}).catch(() => {});
+diff --git a/skills/run-devtools/drive.mjs b/skills/run-devtools/drive.mjs
+new file mode 100644
+index 00000000..1ee841ef
+--- /dev/null
++++ b/skills/run-devtools/drive.mjs
+@@ -0,0 +1,173 @@
++// Runs inside the devtools container; drive.sh starts it.
++import assert from 'node:assert/strict';
++import { execFileSync, spawn } from 'node:child_process';
++import fs from 'node:fs';
++import net from 'node:net';
++import path from 'node:path';
++
++const [dir, appSource] = process.argv.slice(1);
++const pkg = '/repo/packages/devtools';
++const { chromium, expect } =
++  await import('/repo/node_modules/@playwright/test/index.mjs');
++
++let shot;
++const step = async (name, run) => {
++  try {
++    await run();
++  } catch (error) {
++    await shot?.('failed');
++    throw error;
++  }
++  console.log(`ok - ${name}`);
++};
++const curl = (...args) =>
++  execFileSync('curl', ['-sS', '-w', '\n%{http_code}', ...args], {
++    encoding: 'utf8',
++  });
++
++await step('the launched viewer serves its page and API', () => {
++  const page = curl('http://localhost:4983/');
++  assert.match(page, /<title>.*DevTools.*<\/title>/);
++  assert.match(page, /\n200$/);
++  const [body, status] = curl('http://localhost:4983/api/runs').split(
++    /\n(?=\d+$)/,
++  );
++  assert.equal(status, '200');
++  assert.ok(Array.isArray(JSON.parse(body)));
++});
++await step('the launched viewer refuses a request for another host', () => {
++  assert.match(
++    curl('-H', 'Host: example.com', 'http://localhost:4983/api/runs'),
++    /Forbidden\n403$/,
++  );
++});
++
++const port = await new Promise(resolve => {
++  const server = net.createServer().listen(0, '127.0.0.1', () => {
++    const { port } = server.address();
++    server.close(() => resolve(port));
++  });
++});
++for (const name of ['viewer', 'app', 'shots']) {
++  fs.mkdirSync(path.join(dir, name), { recursive: true });
++}
++fs.symlinkSync(`${pkg}/node_modules`, path.join(dir, 'app/node_modules'));
++fs.writeFileSync(path.join(dir, 'app/app.mjs'), appSource);
++
++// ipv4first makes this viewer listen where Node's fetch connects in a
++// container without an outside IPv6 address. See the skill's Gotchas.
++const viewer = spawn(
++  'node',
++  ['--dns-result-order=ipv4first', `${pkg}/bin/cli.js`],
++  {
++    cwd: path.join(dir, 'viewer'),
++    env: { ...process.env, AI_SDK_DEVTOOLS_PORT: String(port) },
++    stdio: ['ignore', 'pipe', 'inherit'],
++  },
++);
++const runApp = () =>
++  execFileSync('node', ['app.mjs'], {
++    cwd: path.join(dir, 'app'),
++    env: {
++      ...process.env,
++      AI_SDK_DEVTOOLS_PORT: String(port),
++      DEVTOOLS_ENTRY: `${pkg}/dist/index.js`,
++    },
++    timeout: 60_000,
++    stdio: ['ignore', 'inherit', 'inherit'],
++  });
++
++let browser;
++try {
++  await new Promise((resolve, reject) => {
++    viewer.stdout.once('data', resolve);
++    viewer.once('exit', code => reject(new Error(`viewer exited ${code}`)));
++  });
++  browser = await chromium.launch();
++  const page = await browser.newPage({
++    viewport: { width: 1280, height: 800 },
++  });
++  const errors = [];
++  page.on('pageerror', error => errors.push(String(error)));
++  page.on('response', response => {
++    if (response.url().includes(`:${port}/`) && response.status() >= 400) {
++      errors.push(`${response.status()} ${response.url()}`);
++    }
++  });
++  shot = name =>
++    page.screenshot({
++      path: path.join(dir, 'shots', `${name}.jpg`),
++      quality: 80,
++    });
++  const sidebar = page.locator('aside');
++  const main = page.locator('main');
++
++  await step('an empty viewer says there are no runs', async () => {
++    const connected = page.waitForEvent('console', message =>
++      message.text().includes('Connected to real-time updates'),
++    );
++    await page.goto(`http://localhost:${port}/`);
++    await connected;
++    await expect(sidebar.getByText('No runs yet')).toBeVisible();
++    await shot('1-empty');
++  });
++  await step('runs from an app appear without a reload', async () => {
++    runApp();
++    await expect(sidebar.getByRole('button')).toHaveCount(3);
++    await expect(sidebar.getByText('Weather in Portland?')).toBeVisible();
++    await expect(sidebar.getByText('Stream a greeting')).toBeVisible();
++    await expect(sidebar.getByText('Fail on purpose')).toBeVisible();
++  });
++  await step('a run shows its steps, tool call and answer', async () => {
++    await sidebar.getByRole('button', { name: /Weather in Portland/ }).click();
++    await expect(main.getByText('2 steps')).toBeVisible();
++    await main.getByRole('button', { name: /Weather in Portland/ }).click();
++    await expect(
++      main.getByRole('button', { name: 'lookupWeather { city: "Portland" }' }),
++    ).toBeVisible();
++    await main.getByRole('button', { name: /^2/ }).click();
++    await expect(
++      main.getByText('It is 72 degrees in Portland.').last(),
++    ).toBeVisible();
++    await shot('2-steps');
++  });
++  await step('the timeline shows the same run', async () => {
++    await main.getByRole('button', { name: 'Timeline' }).click();
++    await expect(main.getByText('42→17').first()).toBeVisible();
++    await expect(
++      main.getByText('lookupWeather', { exact: true }).first(),
++    ).toBeVisible();
++    await shot('3-timeline');
++    await main.getByRole('button', { name: 'Timeline' }).click();
++  });
++  await step('a streamed run shows its text', async () => {
++    await sidebar.getByRole('button', { name: /Stream a greeting/ }).click();
++    await main.getByRole('button', { name: /Stream a greeting/ }).click();
++    await expect(main.getByText('Streamed greeting.').last()).toBeVisible();
++  });
++  await step('a failed run shows its error', async () => {
++    await sidebar.getByRole('button', { name: /Fail on purpose/ }).click();
++    await main.getByRole('button', { name: /Fail on purpose/ }).click();
++    await expect(main.getByText(/Driver provider error/).first()).toBeVisible();
++    await shot('4-error');
++  });
++  await step('the light theme survives a reload', async () => {
++    await page.getByRole('button', { name: 'Use light theme' }).click();
++    await page.reload();
++    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
++    await expect(sidebar.getByRole('button')).toHaveCount(3);
++    await shot('5-light');
++  });
++  await step('Clear empties the list', async () => {
++    await page.getByRole('button', { name: 'Clear' }).click();
++    await expect(sidebar.getByText('No runs yet')).toBeVisible();
++    await page.reload();
++    await expect(sidebar.getByText('No runs yet')).toBeVisible();
++  });
++  await step('the page threw nothing and every viewer request succeeded', () =>
++    assert.deepEqual(errors, []),
++  );
++} finally {
++  await browser?.close();
++  viewer.kill();
++}
+diff --git a/skills/run-devtools/drive.sh b/skills/run-devtools/drive.sh
+new file mode 100755
+index 00000000..50f88f41
+--- /dev/null
++++ b/skills/run-devtools/drive.sh
+@@ -0,0 +1,27 @@
++#!/usr/bin/env bash
++# Drives the devtools viewer in this worktree's environment on Pixie, which must
++# already be up. Exits 0 only when every step passed.
++set -euo pipefail
++here=$(cd "$(dirname "$0")" && pwd)
++cd "$(git rev-parse --show-toplevel)"
++env=$(pixie-env status | awk 'NR==1{print $1}')
++id=run-devtools-$(date +%s)-$$
++out="${TMPDIR:-/tmp}/$id"
++mkdir -p "$out"
++inside() { pixie-env exec "$env" devtools -- "$@"; }
++trap 'inside rm -rf "/tmp/$id" >/dev/null 2>&1' EXIT
++
++status=0
++inside node --input-type=module -e "$(cat "$here/drive.mjs")" "/tmp/$id" "$(cat "$here/app.mjs")" || status=$?
++
++# `pixie-env exec` keeps only the last 64 KB of output, so each screenshot is
++# read in pieces.
++for shot in $(inside sh -c "ls /tmp/$id/shots 2>/dev/null" | tr -d '\r'); do
++  size=$(inside stat -c %s "/tmp/$id/shots/$shot" | tr -dc 0-9)
++  for ((at = 1; at <= size; at += 30000)); do
++    inside sh -c "tail -c +$at /tmp/$id/shots/$shot | head -c 30000 | base64" | base64 -d
++  done > "$out/$shot"
++done
++
++[ "$status" -eq 0 ] || { echo "run-devtools: failed; screenshots in $out" >&2; exit "$status"; }
++echo "run-devtools: driven; screenshots in $out"
+diff --git a/skills/source-control/SKILL.md b/skills/source-control/SKILL.md
+new file mode 100644
+index 00000000..db1e6a72
+--- /dev/null
++++ b/skills/source-control/SKILL.md
+@@ -0,0 +1,49 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow its commit, branch, changeset and merge conventions. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view vercel/ai --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++Branch from main, and open pull requests against it.
++
++- **Pull request titles** follow `type(package): description`, such as `fix(mcp): handle primitive and
++nullish tool outputs`. The types on recent commits are `fix`, `feat`, `chore`, `perf` and `docs`. The
++  package is its folder name under `packages/`, without the `@ai-sdk/` scope. No tool enforces the format
++  or a length, and `CONTRIBUTING.md` requires it for titles only.
++- **Merging** squashes: each commit on the trunk is one pull request, its title followed by `(#number)`.
++  GitHub also allows merge and rebase here, but the history does not use them.
++- **Branch names** have no required form. Choose one that says what the change is.
++- **Commits must be signed.** `CONTRIBUTING.md` says a pull request with unsigned commits cannot be merged.
++- **The description** fills in `.github/pull_request_template.md`. Keep its checklist as written and leave
++  unticked what does not apply.
++
++## Changesets
++
++A change to a published package's code or `README.md` needs a file in `.changeset/`, with a `patch` bump.
++Never use `minor` or `major` without a maintainer asking. Docs and `examples/` need none.
++
++A changed path maps to its package by folder: `packages/<folder>/package.json` holds the name the
++changeset uses.
++
++```bash
++node -p "require('./packages/mcp/package.json').name"    # @ai-sdk/mcp
++```
++
++## Hooks and formatting
++
++`.husky/pre-commit` runs `lint-staged`, which formats staged JavaScript and TypeScript with `ultracite fix`.
++When a `package.json` is staged, it first runs `pnpm install` and stages the lockfile. `pnpm fix` formats
++the whole repo. Husky installs the hook during `pnpm install`, so a checkout with no install has no hook.
++
++## Gotchas
++
++- `.claude/skills` is a symlink to `skills/`, so git tracks a skill at `skills/<name>/`, and refuses a
++  path given through `.claude/skills/`.
++- `main` receives `Version Packages` pull requests from the release workflow. Merging one publishes to npm,
++  so never merge it as part of other work.

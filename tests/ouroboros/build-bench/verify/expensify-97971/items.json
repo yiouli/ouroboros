@@ -1,0 +1,198 @@
+{
+ "big": true,
+ "real_sha": "68186e947879496421ce74a90f0409483c403210",
+ "setup_minutes": 20,
+ "run_minutes": 40,
+ "items": [
+  {
+   "id": "composed-row",
+   "kind": "check",
+   "level": "asked",
+   "core": true,
+   "what": "The shared pieces exist (pressable root, text column, title, subtitle, avatar, red or green dot, right caret), and a row put together by hand from them, as in the issue's granular example, shows each part and calls back with its item on press.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971",
+    "https://github.com/Expensify/App/pull/98771",
+    "https://github.com/Expensify/App/pull/100306"
+   ]
+  },
+  {
+   "id": "state-from-row",
+   "kind": "check",
+   "level": "asked",
+   "core": true,
+   "what": "The pieces learn the row's hover and focus from the row, with no prop or render function: the caret and the avatar border change on hover, the avatar border on focus, and the caret stays as it is where the row's hover styles are off.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971",
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/pull/99177",
+    "https://github.com/Expensify/App/pull/100306"
+   ]
+  },
+  {
+   "id": "search-query-row",
+   "kind": "check",
+   "level": "asked",
+   "what": "The search router's row (SearchQueryListItem) is made of the shared pressable, title and subtitle.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/issues/98358",
+    "https://github.com/Expensify/App/pull/98771"
+   ]
+  },
+  {
+   "id": "single-select-rows",
+   "kind": "check",
+   "level": "asked",
+   "what": "The single-select rows (plain, with an avatar, and the travel domain row if it is kept) are made of the shared pressable, title and subtitle.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/issues/98359",
+    "https://github.com/Expensify/App/pull/99177"
+   ]
+  },
+  {
+   "id": "card-row",
+   "kind": "check",
+   "level": "asked",
+   "what": "The card row (CardListItem) is made of the shared pressable, text column, title and subtitle.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/issues/98359",
+    "https://github.com/Expensify/App/pull/99177"
+   ]
+  },
+  {
+   "id": "multi-select-rows",
+   "kind": "check",
+   "level": "asked",
+   "what": "The multi-select row and the user filter row are made of the shared pressable, title and subtitle, and draw their small avatar with one shared piece.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/issues/98360",
+    "https://github.com/Expensify/App/pull/99421"
+   ]
+  },
+  {
+   "id": "user-rows",
+   "kind": "check",
+   "level": "asked",
+   "what": "The user rows (UserListItem, BareUserListItem, InviteMemberListItem) are made of the shared pressable, subtitle and avatar pieces, and where they show a dot or a caret, of those pieces too.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/issues/98361",
+    "https://github.com/Expensify/App/pull/100306"
+   ]
+  },
+  {
+   "id": "remaining-rows",
+   "kind": "check",
+   "level": "asked",
+   "what": "The spend rule row, the split row and the spend category row, if it is kept, are built on the shared pressable.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/issues/98362",
+    "https://github.com/Expensify/App/pull/100954"
+   ]
+  },
+  {
+   "id": "focus-look",
+   "kind": "check",
+   "level": "asked",
+   "what": "In the three user rows the avatar border and the member's role badge show focus exactly when the row does, not on a row the list focused silently when it opened.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/pull/100306"
+   ]
+  },
+  {
+   "id": "highlight-task-chat",
+   "kind": "check",
+   "level": "asked",
+   "what": "The Search rows for tasks and chats get their flash from a shared hook in place of their own copy of the animation setup, and it looks the same.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971",
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/pull/98771"
+   ]
+  },
+  {
+   "id": "highlight-expense-rows",
+   "kind": "check",
+   "level": "asked",
+   "what": "The four Search rows for expenses and reports (wide, narrow, group, report) get their flash from a shared hook too, and it looks the same.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/issues/98363",
+    "https://github.com/Expensify/App/pull/101417"
+   ]
+  },
+  {
+   "id": "flags-removed",
+   "kind": "check",
+   "level": "asked",
+   "what": "shouldDisplayRBR, FooterComponent, the right caret flag of a whole list, and render-function children of rows are gone.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971",
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/issues/98362",
+    "https://github.com/Expensify/App/pull/100306",
+    "https://github.com/Expensify/App/pull/100954"
+   ]
+  },
+  {
+   "id": "right-side-prop-removed",
+   "kind": "check",
+   "level": "expected",
+   "what": "No list or row takes a rightHandSideComponent any more.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/issues/98362",
+    "https://github.com/Expensify/App/pull/100954"
+   ]
+  },
+  {
+   "id": "dead-wrappers-removed",
+   "kind": "check",
+   "level": "asked",
+   "what": "ListCheckbox, ListRadioButton and the unused TableListItem are deleted.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971#issuecomment-5253074090",
+    "https://github.com/Expensify/App/pull/98771",
+    "https://github.com/Expensify/App/pull/99177"
+   ]
+  },
+  {
+   "id": "presets-unchanged",
+   "kind": "check",
+   "level": "asked",
+   "what": "The rows that pages use keep their names and props, and show the same texts, buttons, dots, avatar sizes, roles and states and call back the same way as before.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97971",
+    "https://github.com/Expensify/App/pull/98771",
+    "https://github.com/Expensify/App/pull/100954"
+   ]
+  },
+  {
+   "id": "existing-tests",
+   "kind": "check",
+   "level": "expected",
+   "what": "The project's own tests around the lists and rows and the tests the change adds or edits pass, and so does the type check that every pull request must pass.",
+   "source": [
+    "https://github.com/Expensify/App/pull/99421",
+    "https://github.com/Expensify/App/pull/102254/checks"
+   ]
+  },
+  {
+   "id": "has-tests",
+   "kind": "review",
+   "level": "expected",
+   "what": "The change adds tests for the shared pieces, the hook or the moved rows that check what they render or do, not only that something renders.",
+   "source": [
+    "https://github.com/Expensify/App/pull/98771",
+    "https://github.com/Expensify/App/pull/99177",
+    "https://github.com/Expensify/App/pull/100954"
+   ]
+  }
+ ]
+}

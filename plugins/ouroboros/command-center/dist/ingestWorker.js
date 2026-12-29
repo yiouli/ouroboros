@@ -20543,6 +20543,8 @@ var emptyIngestState = () => ({
   interactive: false,
   prLinks: {},
   backgroundTasks: {},
+  backgroundCommands: {},
+  callCommands: {},
   usageLimit: null,
   usage: emptyUsage(),
   modelName: DEFAULT_MODEL
@@ -20586,6 +20588,12 @@ var startedTask = (result) => {
   if (typeof result["taskId"] === "string" && "timeoutMs" in result) return result["taskId"];
   return null;
 };
+var resultIds = (conversation) => {
+  const content = conversation.message.content;
+  return typeof content === "string" ? [] : content.flatMap(
+    (block) => typeof block !== "string" && block.type === "tool_result" ? [block.tool_use_id] : []
+  );
+};
 var endedTask = (notice) => {
   if (!notice.startsWith("<task-notification>") || !notice.includes("<status>")) return null;
   return /<task-id>([^<]+)<\/task-id>/.exec(notice)?.[1] ?? null;
@@ -20595,7 +20603,13 @@ var foldConversations = (previous, conversations, firstIndex) => {
     ...previous,
     prLinks: { ...previous.prLinks },
     backgroundTasks: { ...previous.backgroundTasks },
+    backgroundCommands: { ...previous.backgroundCommands },
+    callCommands: { ...previous.callCommands },
     usage: { ...previous.usage }
+  };
+  const endTask = (task) => {
+    delete state.backgroundTasks[task];
+    delete state.backgroundCommands[task];
   };
   conversations.forEach((conversation, i) => {
     if (firstIndex + i === 0 && "sessionId" in conversation && typeof conversation.sessionId === "string") {
@@ -20639,12 +20653,23 @@ var foldConversations = (previous, conversations, firstIndex) => {
       const result = conversation.toolUseResult;
       const task = startedTask(result);
       const at = timeOf(conversation);
-      if (task !== null && at !== null) state.backgroundTasks[task] = at;
-      if (typeof result["task_id"] === "string") delete state.backgroundTasks[result["task_id"]];
+      if (task !== null && at !== null) {
+        state.backgroundTasks[task] = at;
+        const command = resultIds(conversation).map((id) => state.callCommands[id]).find((c) => c !== void 0);
+        if (command !== void 0) state.backgroundCommands[task] = command;
+      }
+      if (typeof result["task_id"] === "string") endTask(result["task_id"]);
+    }
+    if (conversation.type === "user")
+      for (const id of resultIds(conversation)) delete state.callCommands[id];
+    if (conversation.type === "assistant") {
+      for (const block of conversation.message.content)
+        if (block.type === "tool_use" && typeof block.input["command"] === "string")
+          state.callCommands[block.id] = block.input["command"];
     }
     if (conversation.type === "queue-operation" && conversation.operation === "enqueue" && typeof conversation.content === "string") {
       const task = endedTask(conversation.content);
-      if (task !== null) delete state.backgroundTasks[task];
+      if (task !== null) endTask(task);
     }
     if (conversation.type === "system" && conversation.subtype === "away_summary")
       state.awaySummary = conversation.content;

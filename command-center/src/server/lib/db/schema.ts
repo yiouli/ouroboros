@@ -67,6 +67,8 @@ export const sessions = sqliteTable(
     lastTypedAtMs: integer("last_typed_at_ms"),
     /** When the latest background task the session started and hasn't seen end began (GH-386); null when none runs. */
     backgroundSinceMs: integer("background_since_ms"),
+    /** The background tasks the session started and hasn't seen end, as BackgroundTask[] JSON (GH-98); null before a read. */
+    backgroundTasksJson: text("background_tasks_json"),
     /** The usage limit the last turn ended on, as UsageLimit JSON (GH-670); null when none. */
     usageLimitJson: text("usage_limit_json"),
     /** LastEntryKind of the transcript's last entry; null until an entry sets it. */

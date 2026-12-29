@@ -1,0 +1,73 @@
+{
+ "id": "pydantic-ai-11824",
+ "repo": "pydantic/pydantic-ai",
+ "base_sha": "c6ea71910b3879cf0280bbec400b874281f48c89",
+ "made": "2026-12-26",
+ "plugin": "7b58320256d3218a1a07abfcc8ec9b47e11fe16b",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "session": "done",
+ "minutes": 118.72428333333333,
+ "closing_message": "ob is set up for the six packages, and [pull request #7](https://github.com/pydantic/pydantic-ai/pull/7) is open for you to review and merge. This checkout stays on the setup branch, `ob/setup-053ee45c`, so the setup already works here. Your teammates' sessions get it once #7 merges.\n\n- **What works:** you can check any of the six packages, whole or one file at a time. `clai` and `clai2` start and run in the Pixie environment.\n- **What isn't proven:** neither has given a real OpenAI answer, because no key is stored.\n- **What's running:** nothing. The Pixie environment is shut down and my temporary copies are removed. The next check on Pixie starts a new environment, which took a few minutes to build today.\n- **Before you merge:** your repo's rules ask for a clean douwebot approval, which I haven't requested.\n\n**Try it out** on a small, real problem: 13 tests on `main` fail because they expect a price that changed on 1 December.\n\n`/ob:build update the 13 tests that expect Gemini 4 Argon's old price, in tests/models/google/test_long_decode.py and docs/message-history.md`",
+ "proven": false,
+ "units": {
+  "pydantic-clai2": {
+   "proven": false,
+   "steps": [],
+   "why": "the setup recorded no launch and driver for it"
+  },
+  "pydantic-ai-harness": {
+   "nothing_to_run": true,
+   "proven": false,
+   "steps": []
+  },
+  "clai": {
+   "proven": false,
+   "steps": [],
+   "why": "the setup recorded no launch and driver for it"
+  },
+  "pydantic-evals": {
+   "proven": false,
+   "steps": [],
+   "why": "the setup recorded no launch and driver for it"
+  },
+  "pydantic-graph": {
+   "proven": false,
+   "steps": [],
+   "why": "the setup recorded no launch and driver for it"
+  },
+  "pydantic-ai": {
+   "nothing_to_run": true,
+   "proven": false,
+   "steps": []
+  }
+ },
+ "files": [
+  ".claude/skills/check-clai/SKILL.md",
+  ".claude/skills/check-pydantic-ai-harness/SKILL.md",
+  ".claude/skills/check-pydantic-ai/SKILL.md",
+  ".claude/skills/check-pydantic-clai2/SKILL.md",
+  ".claude/skills/check-pydantic-evals/SKILL.md",
+  ".claude/skills/check-pydantic-graph/SKILL.md",
+  ".claude/skills/run-clai/SKILL.md",
+  ".claude/skills/run-clai/drive.py",
+  ".claude/skills/run-clai/drive.sh",
+  ".claude/skills/run-pydantic-clai2/SKILL.md",
+  ".claude/skills/run-pydantic-clai2/drive.py",
+  ".claude/skills/run-pydantic-clai2/drive.sh",
+  ".claude/skills/source-control/SKILL.md",
+  ".gitignore",
+  ".ouroboros/image/Dockerfile",
+  ".ouroboros/profile.yaml",
+  ".ouroboros/skills/check-clai/SKILL.md",
+  ".ouroboros/skills/check-pydantic-ai-harness/SKILL.md",
+  ".ouroboros/skills/check-pydantic-ai/SKILL.md",
+  ".ouroboros/skills/check-pydantic-clai2/SKILL.md",
+  ".ouroboros/skills/check-pydantic-evals/SKILL.md",
+  ".ouroboros/skills/check-pydantic-graph/SKILL.md",
+  ".ouroboros/skills/run-clai/SKILL.md",
+  ".ouroboros/skills/run-pydantic-clai2/SKILL.md",
+  ".ouroboros/skills/source-control/SKILL.md",
+  "compose.env.yaml"
+ ]
+}

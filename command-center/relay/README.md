@@ -40,6 +40,8 @@ Each prints JSON with `--json`, and none prompts or prints a token.
 | `command-center setup login` | Starts the Slack CLI's login, printing the slash command; once logged in, returns the team |
 | `command-center setup login --ticket <t> --challenge <code>` | Finishes the login |
 | `command-center setup init --owner <U…>` | Writes the settings, without projects, and the app project. Also takes `--machine`, `--port`, `--name`, `--team`, `--manual` and `--force` |
+| `command-center setup tokens --discord` | Reads a Discord bot's token from standard input, checks it with Discord and writes it to the env file |
+| `command-center setup init --discord --owner <user id> --guild <server id>` | Writes a Discord command center's settings, after checking the bot is in the server. Also takes `--channel`, `--machine`, `--port` and `--force` |
 | `command-center setup service install` / `remove` | Installs or removes the user service |
 | `command-center setup verify [--wait <s>]` | Waits until the command center reports its Slack connection, and prints the bot's handle |
 | `command-center setup slug --dir <d>` | Says whether a folder is a project already |
@@ -107,3 +109,22 @@ export CC="node $PWD/command-center/relay/dist/bin/command-center.js"
 5. **Check it** with `$CC setup verify --wait 60`, then set up each project with `$CC setup project`.
 
 After an upgrade that changes the manifest, paste the new `$CC manifest` into the app's settings and reinstall it.
+
+## Discord setup
+
+A command center can talk in Discord instead of Slack: in a private channel of a Discord server that only
+the owner and the bot see, with each build's updates there and a private thread for each session the owner
+dives into. A machine's command center uses one chat app.
+
+1. **Create the bot.** At <https://discord.com/developers/applications>, create an application. On its
+   **Bot** page, turn on **Message Content Intent** and **Server Members Intent**, and reset the token.
+2. **Store the token.** Run `$CC setup tokens --discord`, paste the token, then press Enter and Ctrl-D.
+3. **Add the bot to the server.** On the **OAuth2 → URL Generator** page, tick the scopes `bot` and
+   `applications.commands` and the permissions View Channels, Manage Channels, Send Messages, Send Messages
+   in Threads, Create Private Threads, Manage Threads, Manage Messages, Read Message History and Add
+   Reactions, then open the URL.
+4. **Write the settings.** With Discord's Developer Mode on, copy the server's id and your own user id, and run
+   `$CC setup init --discord --owner <your user id> --guild <server id>`. The channel is `cc-<machine>` unless
+   `--channel` names another.
+5. **Run and check it** with `$CC setup service install` and `$CC setup verify --wait 60`. The service runs
+   `command-center hook start` directly: there is no Slack CLI on a Discord machine.

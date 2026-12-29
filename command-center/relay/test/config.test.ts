@@ -3,7 +3,7 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { describe, expect, it } from "vitest";
-import { loadSettings, migrateSettings, parseSettings, removeProject, watchConfig, writeProject } from "../src/config.js";
+import { loadSettings, migrateSettings, parseSettings, removeProject, slackSettings, watchConfig, writeProject } from "../src/config.js";
 
 // The command center's settings file (docs/command-center/design.yaml §5).
 
@@ -15,11 +15,25 @@ describe("parseSettings", () => {
     const { config, warnings } = parseSettings({ slack, owners: ["U1"] });
     const machine = hostname().split(".")[0];
     expect(config.machine).toBe(machine);
-    expect(config.slack.app_name).toBe(`Ouroboros ${machine}`);
+    expect(config.slack?.app_name).toBe(`Ouroboros ${machine}`);
     expect(config.web).toEqual({ port: 3400 });
     expect(config.sessions).toEqual({ max_running: 16, idle_end_hours: 4, cross_session_messages: false });
     expect(config.projects).toEqual([]);
     expect(warnings).toEqual([]);
+  });
+
+  it("reads a Discord command center's bot, server and channel, naming the channel after the machine by default", () => {
+    const discord = { bot_token: "env:DISCORD_BOT_TOKEN", guild_id: "158" };
+    const { config } = parseSettings({ discord, owners: ["158231"], machine: "Yol-Desk" });
+    expect(config.discord).toEqual({ ...discord, channel_name: "cc-yol-desk" });
+    expect(config.slack).toBeUndefined();
+    expect(parseSettings({ discord: { ...discord, channel_name: "builds" }, owners: ["1"] }).config.discord?.channel_name).toBe("builds");
+    expect(() => slackSettings(config)).toThrow(/uses Discord/);
+  });
+
+  it("refuses settings with both chat apps, or neither", () => {
+    expect(() => parseSettings({ slack, discord: { bot_token: "x", guild_id: "1" }, owners: ["U1"] })).toThrow(/exactly one of slack and discord/);
+    expect(() => parseSettings({ owners: ["U1"] })).toThrow(/exactly one of slack and discord/);
   });
 
   it("turns automatic updates on unless the file says otherwise (GH-462)", () => {
@@ -37,8 +51,8 @@ describe("parseSettings", () => {
 
   it("shortens a long machine name to fit Slack's limit", () => {
     const { config } = parseSettings({ slack, owners: ["U1"], machine: "a-very-long-machine-name-over-the-limit" });
-    expect(config.slack.app_name).toBe("Ouroboros a-very-long-machine-name-");
-    expect(config.slack.app_name.length).toBeLessThanOrEqual(35);
+    expect(config.slack?.app_name).toBe("Ouroboros a-very-long-machine-name-");
+    expect(config.slack?.app_name.length).toBeLessThanOrEqual(35);
   });
 
   it("reads projects, realpaths their folders, names them from the folder, and ignores a channel an earlier release wrote", () => {

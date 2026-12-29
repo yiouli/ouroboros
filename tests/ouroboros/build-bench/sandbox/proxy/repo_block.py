@@ -7,6 +7,8 @@ It refuses:
     (deepwiki, sourcegraph, jsdelivr gh/, gitingest, github1s, ...) that put owner/repo in the URL;
   - GitHub GraphQL queries whose body names a blocked repository;
   - private, loopback and link-local destinations, so the box cannot reach the host or the LAN.
+With ORIGIN_PORT set, git's own requests for the blocked repository's address on github.com go to the case's copy of
+it on that local port instead (lib/origin.mjs), which holds nothing past the base: the box has a remote to push to.
 Everything else passes. Each request is logged to /logs/requests.jsonl, each refusal also to
 /logs/blocked.jsonl.
 """
@@ -24,6 +26,8 @@ REPOS = [r.strip().lower() for r in os.environ.get("BLOCK_REPOS", "").split(",")
 PATTERNS = [
     re.compile(r"(^|[^a-z0-9_.-])" + re.escape(r) + r"($|[^a-z0-9_-])") for r in REPOS
 ]
+ORIGIN_PORT = os.environ.get("ORIGIN_PORT")
+ORIGIN = re.compile(r"^/(" + "|".join(map(re.escape, REPOS)) + r")(\.git)?(/(info/refs|git-upload-pack|git-receive-pack)(\?.*)?)$", re.I)
 LOGS = os.environ.get("PROXY_LOGS", "/logs")
 
 
@@ -75,6 +79,11 @@ class RepoBlock:
         req = flow.request
         url = req.pretty_url
         rec = {"t": time.time(), "method": req.method, "host": req.pretty_host, "path": req.path[:300]}
+        origin = ORIGIN.match(req.path) if ORIGIN_PORT and req.pretty_host == "github.com" else None
+        if origin:
+            _log("requests.jsonl", {**rec, "blocked": False, "origin": True})
+            req.scheme, req.host, req.port, req.path = "http", "127.0.0.1", int(ORIGIN_PORT), origin[3]
+            return
         why = None
         if _names_repo(req.pretty_host + req.path):
             why = "names the blocked repository"

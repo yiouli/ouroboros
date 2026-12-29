@@ -1,0 +1,2519 @@
+diff --git a/.claude/skills/check-code-scan-action/SKILL.md b/.claude/skills/check-code-scan-action/SKILL.md
+new file mode 100644
+index 0000000..34ad6f6
+--- /dev/null
++++ b/.claude/skills/check-code-scan-action/SKILL.md
+@@ -0,0 +1,62 @@
++---
++name: check-code-scan-action
++description: Type-check, build, unit-test, lint, format-check and look for circular imports in code-scan-action (the Promptfoo Code Scan GitHub Action), for the whole unit or one file. Use when asked to typecheck, build, bundle, test, lint, format or check code-scan-action, or before pushing a change to it.
++---
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. They all run in the
++`code-scan-action` service of this worktree's environment on Pixie, because they need the npm workspace
++installed. From the worktree root, start with the launch, which also carries your edits into the service:
++
++```bash
++pixie-env up --wait 1800
++env_name=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++The launch takes 3 s when nothing changed. Any change outside `.claude/` and `.ouroboros/` rebuilds the image
++that all the units share, and takes longer.
++
++Every command below follows `pixie-env exec "$env_name" code-scan-action --`.
++
++| Check     | Catches                                      | Whole unit                                                                                          | One file                                             | Whole unit took | Result              |
++| --------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | --------------- | ------------------- |
++| typecheck | Type errors, also in the `src/` it imports   | `npm run tsc --prefix code-scan-action`                                                             | None: it reads the whole package                     | 5 s             | Passed              |
++| build     | A bundle esbuild can't make                  | `npm run build --prefix code-scan-action`                                                           | None: it makes one bundle                            | 6 s             | Passed              |
++| test      | Broken behaviour, with GitHub and npm mocked | `npm test -- test/code-scan-action`                                                                 | `npx vitest run test/code-scan-action/auth.test.ts`  | 7 s             | 19 passed           |
++| lint      | Biome's lint, import order and TS format     | `npx @biomejs/biome ci code-scan-action test/code-scan-action`                                      | `npx @biomejs/biome ci code-scan-action/src/main.ts` | 14 s            | Passed, one warning |
++| format    | Unformatted Markdown and YAML                | `npx prettier --check 'code-scan-action/**/*.{css,scss,html,md,mdc,mdx,yaml,yml}'`                  | `npx prettier --check code-scan-action/README.md`    | 5 s             | Passed              |
++| circular  | Circular imports                             | `sh -c 'npx madge $(git ls-files "code-scan-action/*.ts" "test/code-scan-action/*.ts") --circular'` | `npx madge code-scan-action/src/main.ts --circular`  | 6 s             | Passed, 36 files    |
++
++Each time includes the launch. All six ran at once, beside other units' suites on the same 8 vCPUs, so the
++times are high: the tests themselves took 0.5 s. With the environment up, a one-file form takes
++about 2 s, and `lint` up to 14 s while other suites run. No check needs another one first. Their cost is the
++installed workspace, which the image holds.
++
++## Which to run
++
++- After each edit: `typecheck`, and the one-file `lint` and `test` for what you touched.
++- After a change to `src/types/codeScan.ts` or `src/codeScan/util/`, which the action bundles: `typecheck`,
++  `build` and `test`.
++- Before a push: all six. CI's Code Scan Action job runs `typecheck` and `build`. Its test job runs the unit
++  tests, and its Style Check job runs `lint`, `format` and `circular`, over the whole repo.
++
++## What a failure looks like
++
++- `typecheck` prints `error TS...` with the file and line. `Cannot find module '@actions/...'` is a broken
++  setup: the action's own install is missing from the image.
++- `test` names the failing test under `FAIL`. The order is random, and the seed is on the second line it prints.
++- `lint` exits 1 only on errors. A warning leaves it at 0.
++- `pixie-env exec` keeps only the last 64 KB a command prints, so the start of a long failure is lost.
++
++## What the trunk shows today
++
++- `lint` passes with one warning: `postReviewComments` in `code-scan-action/src/github.ts` has a cognitive
++  complexity of 50, over the limit of 30.
++
++## Not checks
++
++- `npm test` inside `code-scan-action/` only prints a message and exits 0. The tests are in
++  `test/code-scan-action/` and run from the repo root.
++- `npm run dev` inside `code-scan-action/` starts the action in a local GitHub runner (`act`), and the
++  run-code-scan-action skill's driver starts it on a real pull request. Both run the unit.
+diff --git a/.claude/skills/check-promptfoo/SKILL.md b/.claude/skills/check-promptfoo/SKILL.md
+new file mode 100644
+index 0000000..48aeff2
+--- /dev/null
++++ b/.claude/skills/check-promptfoo/SKILL.md
+@@ -0,0 +1,99 @@
++---
++name: check-promptfoo
++description: Lint, format-check, type-check, unit-test, integration-test and build the promptfoo unit (src, test, scripts, drizzle and the Python, Ruby and Go wrappers), whole or for one file. Use when asked to lint, format, typecheck, test, build or check promptfoo, or before pushing a change to it.
++---
++
++## Where they run
++
++All but the Python wrapper tests run in the `promptfoo` service of this worktree's environment on Pixie, because they need the
++npm install or a program that only the image holds. From the worktree root, launch it and set two names the commands below use:
++
++```bash
++pixie-env up --wait 1800
++X="pixie-env exec $(pixie-env status | awk 'NR==1{print $1}') promptfoo --"
++LONG="bash .claude/skills/check-promptfoo/long.sh"
++```
++
++The launch takes about 20 s when nothing changed. After a change to the source it rebuilds the image, which includes the full
++build, so a change that breaks the build stops the launch: read the build error in its output.
++
++## The checks
++
++Pick the ones that suit your change. Each stands alone.
++
++| Check                    | Catches                                                            | Runs         | Whole unit                                                                                      | One file                                                                          | Cost seen                                         |
++| ------------------------ | ------------------------------------------------------------------ | ------------ | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------- |
++| lint                     | Lint, formatting and import order of JS, TS and JSON (Biome)       | Pixie        | `$X npm run lint:ci`                                                                            | `$X npx @biomejs/biome ci <files>`                                                | 21 s; one file 12 s on the first run              |
++| format                   | Formatting of CSS, HTML, Markdown and YAML (Prettier)              | Pixie        | `$X npm run format:check:prettier`                                                              | `$X npx prettier --check <files>`                                                 | 67 s; one file 1 s                                |
++| typecheck                | Type errors in `src`, `test` and `scripts`                         | Pixie        | `$X npx tsc --noEmit`                                                                           | None: the compiler reads the whole project                                        | 8 to 16 s                                         |
++| unit tests               | Broken behaviour; tests run in random order                        | Pixie        | `$LONG npm test`                                                                                | `$X npx vitest run <path>`                                                        | 5 min 30 s, 6 workers of up to 3 GB; one file 2 s |
++| unit tests with coverage | The same, and untested lines                                       | Pixie        | `$LONG npm test -- --coverage`                                                                  | `$X npx vitest run <path> --coverage --coverage.include=<source path>`            | 4 min 45 s, 6 workers of up to 3 GB; one file 2 s |
++| integration tests        | Library exports and real Python workers                            | Pixie        | `$LONG npm run test:integration -- --coverage`                                                  | `$X npx vitest run --config vitest.integration.config.ts <path>`                  | 26 s; one file 5 s                                |
++| build                    | A bundle, type or web app build that breaks                        | Pixie        | `$LONG npm run build`                                                                           | None                                                                              | 46 s; 8 GB heap allowed for the bundler           |
++| circular imports         | Import cycles                                                      | Pixie        | `$X sh -c 'npx madge $(git ls-files "*.ts") --circular'`                                        | `$X npx madge <path> --circular`                                                  | 27 s; one file 5 s                                |
++| missing dependencies     | Imports that `package.json` doesn't list                           | Pixie        | `$X npm run depcheck`                                                                           | None                                                                              | 48 s                                              |
++| dependency versions      | Workspaces that ask for different versions                         | Pixie        | `$X npx check-dependency-version-consistency`                                                   | None                                                                              | 4 s                                               |
++| lockfile                 | A package from outside npm, or not over HTTPS                      | Pixie        | `$X npx -y lockfile-lint --path package-lock.json --allowed-hosts npm --validate-https`         | None                                                                              | 6 s; downloads the tool                           |
++| config schema            | `site/static/config-schema.json` out of date with the config types | Pixie        | `$X sh -c 'npm run jsonSchema:generate && git diff --exit-code site/static/config-schema.json'` | None                                                                              | 7 s                                               |
++| unused code              | Unused files, exports and dependencies (knip); not in CI           | Pixie        | `$X npm run knip`                                                                               | None                                                                              | 10 s                                              |
++| Python format            | Imports, unused names and formatting (ruff)                        | Pixie        | `$X sh -c 'ruff check --select F401,F841,I --fix && ruff format && git diff --exit-code'`       | `$X sh -c 'ruff check --select F401,F841,I <path> && ruff format --check <path>'` | 1 s                                               |
++| Python wrapper tests     | Broken `src/python` wrappers                                       | This machine | `python3 -m unittest discover -s src/python -p '*_test.py'`                                     | `python3 -m unittest discover -s src/python -p '<file name>'`                     | Under 1 s, one core                               |
++| Ruby format              | Style of `src/ruby` (RuboCop)                                      | Pixie        | `$X sh -c 'rubocop --autocorrect-all src/ruby/ && git diff --exit-code'`                        | `$X rubocop <path>`                                                               | 3 s                                               |
++| Go wrapper tests         | A broken `src/golang` wrapper                                      | Pixie        | `$X sh -c 'cd src/golang && go test -v wrapper.go wrapper_test.go'`                             | None                                                                              | 1 s; 7 s on the first run                         |
++| shell format             | Shell scripts not indented by two spaces                           | Pixie        | `$X sh -c 'shfmt -i 2 -d $(git ls-files "*.sh")'`                                               | `$X shfmt -i 2 -d <path>`                                                         | 1 s                                               |
++
++The times were measured while other suites shared the environment's 8 CPUs, so a quiet run may be faster.
++
++## Which to run
++
++- After each edit: `lint` and `unit tests` on the files you touched, and `typecheck`.
++- After a change to `src/types` or the config validators: `config schema` too.
++- After a change to a wrapper in `src/python`, `src/ruby` or `src/golang`: that language's rows.
++- After a change to `package.json`: `missing dependencies`, `dependency versions` and `lockfile`.
++- Before a push to a branch for main: everything but `unused code`, which CI doesn't run.
++
++CI also checks the Ruby wrapper by calling it once:
++
++```bash
++$X sh -c 'printf "def test_function(a, b)\n  { \"sum\" => a + b, \"product\" => a * b }\nend\n" > /tmp/test_script.rb && echo "[2, 3]" > /tmp/input.json && ruby src/ruby/wrapper.rb /tmp/test_script.rb test_function /tmp/input.json /tmp/output.json && grep "\"sum\":5" /tmp/output.json'
++```
++
++`build` replaces the files the running server serves from, so drive the unit again after it.
++
++## Reading a result
++
++- **`pixie-env exec` stops waiting after 120 s, exits 124 and leaves the command running.** That is not a test failure. Run a
++  slow check through `long.sh`, which waits to the end and exits with the check's own code, or with 75 when the environment
++  stops answering. In that last case the check goes on there: its output and exit code are in the `/tmp/check-*.log` and
++  `/tmp/check-*.log.exit` files it names, so read those instead of running it again.
++- **Biome exits 0 for a path that doesn't exist.** It prints `No such file or directory` and checks the rest, so read the
++  `Checked N files` line.
++- Biome's warnings don't fail the check; only errors do.
++- `Python format` and `Ruby format` rewrite files inside the service, as CI does, and fail on the difference. Make the same
++  change in the worktree: nothing is copied back.
++- Tests run in random order, so one that fails only sometimes may depend on it. `--sequence.shuffle=false` turns that off.
++- `command not found` or a missing module is a broken setup, not a finding.
++
++## What fails on the trunk today
++
++- `unit tests`: every test passes (16,258 passed, 10 skipped), but the run exits 1 on unhandled errors that Vitest counts:
++  `Azure Authentication failed` from `AzureModerationProvider`, raised while `test/providers/defaults.test.ts` runs.
++- `unit tests with coverage`: the same Azure errors. In one run, 34 tests of `test/providers/bedrock/converse.test.ts` failed
++  too, all named `should make API call successfully`, with `expected undefined to be 'Response from <family> model'`. They
++  passed in the plain run of the same code, so they fail only sometimes.
++- `unused code`: exits 1 with 79 unused files, 5 unused dependencies, 11 unused dev dependencies, 14 unlisted dependencies, 5
++  unlisted binaries, 68 unused exports, 145 unused exported types and 8 duplicate exports.
++- `lint` passes with 173 warnings.
++
++## Not set up
++
++- CI's coverage ratchet (`npm run test:coverage:ratchet -- --report backend`) compares coverage with a base commit. The
++  environment holds one commit and can't reach the project's GitHub repository, so CI is where it runs.
++
++## Not checks
++
++These start the unit, so they run where it runs (the run-promptfoo skill):
++
++- `npm run test:smoke` runs the built command line end to end.
++- `npm run test:redteam:integration` generates and runs a red team against promptfoo's hosted service.
++- CI's share test and its test of the production `Dockerfile` start the server and upload an evaluation to it.
+diff --git a/.claude/skills/check-promptfoo/long.sh b/.claude/skills/check-promptfoo/long.sh
+new file mode 100755
+index 0000000..f3b4902
+--- /dev/null
++++ b/.claude/skills/check-promptfoo/long.sh
+@@ -0,0 +1,33 @@
++#!/usr/bin/env bash
++# Runs one check in the promptfoo service to its end, however long it takes: pixie-env exec stops
++# waiting after 120 s and leaves the command running. Prints the check's output and exits with its
++# code, or with 75 when the environment stops answering for a minute.
++# Usage: long.sh <command> [argument...]
++set -euo pipefail
++
++env_id=$(pixie-env status | awk 'NR==1{print $1}')
++log="/tmp/check-$(date +%s)-$$.log"
++in_service() { pixie-env exec "$env_id" promptfoo -- "$@"; }
++
++# shellcheck disable=SC2016 # expanded inside the service
++in_service sh -c 'log=$1; shift
++  setsid sh -c '\''log=$1; shift; "$@" >"$log" 2>&1; echo $? >"$log.exit"'\'' sh "$log" "$@" >/dev/null 2>&1 </dev/null &' \
++  sh "$log" "$@"
++
++code=running
++lost=0
++while [ "$code" = running ]; do
++  sleep 5
++  if code=$(in_service sh -c "cat $log.exit 2>/dev/null || echo running"); then
++    lost=0
++  else
++    code=running
++    lost=$((lost + 1))
++    if [ "$lost" = 12 ]; then
++      echo "long.sh: the environment stopped answering; the check may still be running there, logging to $log" >&2
++      exit 75
++    fi
++  fi
++done
++in_service cat "$log"
++exit "$code"
+diff --git a/.claude/skills/check-site/SKILL.md b/.claude/skills/check-site/SKILL.md
+new file mode 100644
+index 0000000..653ed6e
+--- /dev/null
++++ b/.claude/skills/check-site/SKILL.md
+@@ -0,0 +1,82 @@
++---
++name: check-site
++description: Lint, format-check, type-check, unit-test and build the docs site (site/), check its config schema and the docs lists other code depends on, for the whole site or one file. Use when asked to lint, format, typecheck, test, build or check site, or before pushing a change to it.
++---
++
++## The checks
++
++Pick the checks that suit your change. Each one runs in the `site` service of this worktree's environment on
++Pixie, because each needs the workspace's dependencies. A command starts like this, from the worktree root:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" site -- <command>
++```
++
++The launch takes a few seconds when the environment is up and holds your files. A change under `site/`
++rebuilds the image first. The table gives each `<command>`.
++
++| Check               | Catches                                                                                          | Whole site                                                                                                                                   | One file                                                            | Cost                                     |
++| ------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------- |
++| lint                | Unused code, unsafe patterns, over-complex functions                                             | `npm run lint:site` (53 s)                                                                                                                   | `npx @biomejs/biome lint <path>` (16 s)                             | Light                                    |
++| biome-ci            | What lint catches, plus format and import order in JS, TS and JSON                               | `npx @biomejs/biome ci site` (54 s)                                                                                                          | `npx @biomejs/biome ci <path>` (12 s)                               | Light                                    |
++| format-docs         | Unformatted Markdown, MDX, CSS, HTML and YAML                                                    | `npx prettier --check 'site/**/*.{css,scss,html,md,mdc,mdx,yaml,yml}'` (70 s)                                                                | `npx prettier --check <path>` (5 s)                                 | Light                                    |
++| typecheck           | Type errors                                                                                      | `npm run typecheck --prefix site` (63 s, 17 s alone)                                                                                         | None: `tsc` checks the whole project                                | Light                                    |
++| test                | Broken store, consent banner and middleware code                                                 | `npm run test:coverage --prefix site` (46 s)                                                                                                 | `npm run test --prefix site -- src/gdpr/consent.test.ts` (5 s)      | Light                                    |
++| build               | Broken links, anchors and MDX, failed page rendering, missing social images                      | See The build, below (98 s)                                                                                                                  | None. `SKIP_OG_GENERATION=true` leaves out the social images (47 s) | Heavy: 2.2 GB of memory, up to 5 minutes |
++| circular-imports    | Import cycles                                                                                    | `sh -c "npx madge \$(git ls-files 'site/*.ts') --circular"` (29 s)                                                                           | `npx madge <path> --circular` (5 s)                                 | Light                                    |
++| dependency-versions | One package at two versions across the workspace                                                 | `npx check-dependency-version-consistency` (23 s)                                                                                            | None: it reads every `package.json` (5 s alone)                     | Light                                    |
++| config-schema       | `site/static/config-schema.json` out of step with the types in `src/`                            | `sh -c 'npm run jsonSchema:generate && git diff --exit-code -- site/static/config-schema.json'` (14 s)                                       | `npx vitest run test/config-schema.test.ts` (5 s)                   | Light                                    |
++| docs-data-tests     | Red team plugins missing from the docs, a schema that rejects good configs, mismatched manifests | `npx vitest run test/site test/redteam/plugins/pluginDocumentation.test.ts test/config-schema.test.ts test/package-manifests.test.ts` (27 s) | `npx vitest run test/site/markdown.test.ts` (4 s)                   | Light                                    |
++
++The whole-site times are inflated: nine of these checks ran at once, beside the other units' suites, on the
++same 8 vCPUs. The one-file times ran one after another. All include the launch, except the 47 seconds. The
++build took 98 seconds in one run and 290 in another, beside other suites.
++
++## The build
++
++`pixie-env exec` gives up after 120 seconds with exit 124, while the command goes on in the container. The build can
++take longer, so start it in the background and wait for its exit code:
++
++```bash
++pixie-env up --wait 1800
++env_id=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$env_id" site -- sh -c 'rm -f /tmp/site-build.exit; (npm run build --prefix site; echo $? >/tmp/site-build.exit) >/tmp/site-build.log 2>&1 &'
++until pixie-env exec "$env_id" site -- test -f /tmp/site-build.exit; do sleep 10; done
++pixie-env exec "$env_id" site -- sh -c 'tail -30 /tmp/site-build.log; exit "$(cat /tmp/site-build.exit)"'
++```
++
++It ends with `[SUCCESS] Generated static files in "build".` and exits 0. For the quicker form, put
++`SKIP_OG_GENERATION=true` in front of `npm run build`. Run one build at a time in an environment. The running
++site keeps working beside it.
++
++## Which to run
++
++- After an edit to a docs page or a blog post: `format-docs` on that file.
++- After an edit to code: `biome-ci` and `typecheck`, and `test` for `src/gdpr/` or `src/components/Store/`.
++- After adding, renaming or linking a page, or an edit to `sidebars.js` or `docusaurus.config.ts`: `build`. Only
++  the build checks links, redirects and `llms.txt`. The dev server does not.
++- After an edit to `site/docs/_shared/data/plugins.ts` or `site/docs/red-team/plugins/`: `docs-data-tests`.
++- After an edit to a `package.json`: `dependency-versions`.
++- Before a push: every check your change touches. CI runs them all, some over the whole repo.
++
++## What a failure looks like
++
++- A finding names a file in `site/` and a rule, a type error or a failed test.
++- `not_found: no env for this worktree` means you are outside the worktree or nothing is launched.
++- Exit 124 is the 120-second limit, not a result.
++- `pixie-env exec` keeps only the last 64 KB a command prints, so the start of a long output can be missing.
++- `[fetch-stats] Failed to fetch GitHub stars: Error: HTTP 403 Forbidden` is not a failure. Pixie refuses the project's own
++  repository from inside the environment, and the site falls back to the numbers in `site/src/site-stats.json`.
++
++## What fails on the trunk today
++
++No check fails. Two print findings that don't fail them:
++
++- lint and biome-ci: 4 warnings that a function is too complex, in `VSCodeSimulator.tsx`, `useFourthwall.ts` and
++  `docusaurus-plugin-og-image/index.js` (two).
++- build: one post's image, `gallery-blurred.png` for `/blog/jailbreak-dalle/`, did not load for its social image.
++
++## Not checks
++
++- The run-site skill's driver opens the running site in a browser. It runs where the site runs, to test a change
++  the way a visitor sees it.
+diff --git a/.claude/skills/check-web/SKILL.md b/.claude/skills/check-web/SKILL.md
+new file mode 100644
+index 0000000..13735d5
+--- /dev/null
++++ b/.claude/skills/check-web/SKILL.md
+@@ -0,0 +1,93 @@
++---
++name: check-web
++description: Lint, format-check, type-check, unit-test, measure coverage, build and look for circular imports or unused code in the web app (src/app), whole or for one file. Use when asked to lint, format, typecheck, test, build or check the web UI, or before pushing a change to it.
++---
++
++## Where they run
++
++Every check runs in the `web` service of this worktree's environment on Pixie, because each needs the npm
++workspace installed. From the worktree root, start with the launch, which also carries your edits into the
++service:
++
++```bash
++pixie-env up --wait 1800
++env_name=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++Any change outside `.claude/` and `.ouroboros/` rebuilds the image that all the units share. Run a check that
++ends within two minutes like this:
++
++```bash
++pixie-env exec "$env_name" web -- npm run lint --prefix src/app
++```
++
++`pixie-env exec` stops waiting after 120 s, exits 124 and leaves the command running. Run `typecheck`, `test`,
++`coverage`, `build` and `storybook-build` whole through the helper, which waits to the end and exits with the
++check's own code:
++
++```bash
++bash .claude/skills/check-web/long.sh npm run test:app -- --run
++```
++
++## The checks
++
++Pick the checks that suit your change. Each one stands on its own.
++
++| Check               | Catches                                                                  | Whole unit                                                                | One file                                                                         | Seen in this setup                                                        |
++| ------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
++| lint                | Biome's lint rules                                                       | `npm run lint --prefix src/app`                                           | `npx @biomejs/biome lint src/app/src/App.tsx`                                    | Whole: 676 files, 31 s, passed with 31 warnings. One file: 16 s           |
++| biome-ci            | Lint, import order and format of TS, JS and JSON                         | `npm run lint:ci --prefix src/app`                                        | `npx @biomejs/biome ci src/app/src/App.tsx`                                      | Whole: 676 files, 33 s, passed. One file: 12 s                            |
++| prettier            | Unformatted CSS, HTML, Markdown and YAML                                 | `npx prettier --check 'src/app/**/*.{css,scss,html,md,mdc,mdx,yaml,yml}'` | `npx prettier --check src/app/AGENTS.md`                                         | Whole: 12 s, passed. One file: 5 s                                        |
++| typecheck           | Type errors, also in the `src/` it imports                               | `sh -c 'cd src/app && npx tsc -b'`                                        | `sh -c 'cd src/app && npx tsc -b tsconfig.node.json'` (the Vite configs only)    | Whole: 37 s, passed. Small form: 10 s                                     |
++| test                | Broken behaviour in a component, page, hook or store, in jsdom           | `npm run test:app -- --run`                                               | `npm run test:app -- src/hooks/usePageMeta.test.ts --run`                        | Whole: 262 files, 4,100 tests passed in 132 s. One file: 15 passed in 6 s |
++| coverage            | The same tests, with coverage in `src/app/coverage/`                     | `npm run test:coverage --prefix src/app`                                  | `npm run test:coverage --prefix src/app -- src/hooks/usePageMeta.test.ts`        | Whole: 4,100 tests passed in 250 s, 74% of lines covered. One file: 25 s  |
++| browser-mode        | Code that needs a real browser's DOM; it opens a blank page, not the app | `npm run test:app:browser`                                                | `npm run test:app:browser -- src/tests/browser-mode/browserApis.browser.ts`      | Whole: 2 passed, 13 s. One file: 6 s                                      |
++| circular            | Circular imports                                                         | `npm run lint:circular --prefix src/app`                                  | `npx --yes madge@8.0.0 --circular --extensions ts,tsx src/app/src/App.tsx`       | Whole: 705 files, 29 s, passed. One file: 14 s                            |
++| build               | Type errors, and a bundle Vite can't make                                | `npm run build:app`                                                       | `sh -c 'cd src/app && npx vite build --outDir /tmp/web-build'` (the bundle only) | Whole: 47 to 104 s, passed. Bundle: 37 s                                  |
++| storybook-build     | A story that doesn't build                                               | `npm run build-storybook --prefix src/app`                                | `npm run build-storybook --prefix src/app -- --test` (all stories, faster)       | Whole: 15 s, passed. Faster form: 26 s, on a busier machine               |
++| knip                | Unused files, exports and dependencies                                   | `npm run knip -- --workspace src/app`                                     | `npm run knip -- --workspace src/app --include files` (files only)               | Whole: 15 s, fails on the trunk. Files only: 11 s                         |
++| dependency-versions | A package on two versions across the workspaces                          | `npx --yes check-dependency-version-consistency`                          | None: it compares every `package.json`                                           | 19 s, passed                                                              |
++
++The times are high: other units' suites ran at once on the same 8 vCPUs and 32 GB. `test`, `coverage`,
++`typecheck` and both builds use several cores; the rest are light once the workspace is installed.
++
++## Which to run
++
++- After each edit: the one-file forms of `biome-ci` and `test`.
++- After changing a type, or a file in `src/` that the app imports as `@promptfoo/...`: `typecheck` and `test`.
++- After adding an import between components: `circular`.
++- After changing a Vite config or a dependency: `build`, `browser-mode` and `dependency-versions`.
++- After changing a component in `src/app/src/components/ui/`: `storybook-build`.
++- Before a pull request to main: `biome-ci`, `prettier`, `coverage`, `browser-mode`
++  and `build`, which CI runs too. CI looks for circular imports with one command over the whole repo. It
++  doesn't run `storybook-build` or `knip`.
++
++## What a failure looks like
++
++- `test` names the failing test under `FAIL`. The order is random, and the seed is printed at the start.
++- `lint` and `biome-ci` exit 1 only on errors. Warnings leave them at 0.
++- Exit 124 after about 120 s is the limit of `pixie-env exec`, not a result. The command still runs in the
++  service and slows what comes next.
++- `forbidden: the stream's grant has expired` and `cannot reach envd` are the connection to Pixie, not the
++  check.
++- `build` replaces the pages the running app serves with the ones it built.
++
++## What fails on the trunk today
++
++- `knip` exits 1: 11 unused files, 2 unused dependencies (`@tanstack/react-virtual`, `lightningcss`), 4 unused
++  dev dependencies, 1 unlisted dependency, 5 unused exports, 1 unused type and 1 duplicate export. With
++  `--include files` it lists `browserApis.browser.ts` as a twelfth file, which the browser-mode check does use.
++- `lint` passes with 31 warnings.
++- Every other check passes. "handles CSV file upload without auto-generating descriptions" in
++  `TestCasesSection.test.tsx` failed once, while two whole suites ran at the same time, and passed in the
++  whole run of `coverage` after that.
++
++## Not set up
++
++- CI's frontend coverage ratchet (`npm run test:coverage:ratchet -- --report frontend`) stops in the service
++  with "Unable to determine changed files": it compares with a base commit, and the service holds one commit
++  and can't reach the project's GitHub repository. CI runs it on each pull request.
++
++## Not checks
++
++- `npm run dev:app` and `npm run storybook` start servers. To use the running app, see the run-web skill.
+diff --git a/.claude/skills/check-web/long.sh b/.claude/skills/check-web/long.sh
+new file mode 100755
+index 0000000..0d460b2
+--- /dev/null
++++ b/.claude/skills/check-web/long.sh
+@@ -0,0 +1,17 @@
++#!/usr/bin/env bash
++# Runs one check in the web service to its end, however long it takes: pixie-env exec stops waiting
++# after 120 s and leaves the command running. Prints the end of its output and exits with its code.
++# Usage: long.sh <command> [argument...]
++set -euo pipefail
++
++env_name=$(pixie-env status | awk 'NR==1{print $1}')
++log="/tmp/check-web-$(date +%s)-$$.log"
++in_service() { pixie-env exec "$env_name" web -- "$@"; }
++
++# shellcheck disable=SC2016 # expanded inside the service
++in_service sh -c 'setsid sh -c '\''log=$1; shift; "$@" >"$log" 2>&1; echo $? >"$log.exit"'\'' sh "$@" >/dev/null 2>&1 </dev/null &' \
++  sh "$log" "$@"
++
++until code=$(in_service cat "$log.exit" 2>/dev/null) && [ -n "$code" ]; do sleep 5; done
++in_service tail -c 60000 "$log"
++exit "$code"
+diff --git a/.claude/skills/run-code-scan-action/SKILL.md b/.claude/skills/run-code-scan-action/SKILL.md
+new file mode 100644
+index 0000000..1166e0b
+--- /dev/null
++++ b/.claude/skills/run-code-scan-action/SKILL.md
+@@ -0,0 +1,79 @@
++---
++name: run-code-scan-action
++description: Launch and drive code-scan-action (the Promptfoo Code Scan GitHub Action) on a real pull request in a scratch repository, and screenshot the review it posts. Use when asked to run, start, drive, try or screenshot code-scan-action, or to test a change to it end to end.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.code-scan-action.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Setup | `pixie-env up --wait 1800` |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" code-scan-action -- npm run build --prefix code-scan-action` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env status \| grep -q 'code-scan-action running (healthy)'` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The action is a program that runs once and exits. It runs in the `code-scan-action` service of this
++worktree's environment on Pixie. From the worktree root, run the Launch command above (3 s when the
++environment is up), then the driver:
++
++```bash
++bash .claude/skills/run-code-scan-action/drive.sh
++```
++
++**Most of the driver is unproven.** Only two things have ever run: the build, and the action refusing to start
++without a GitHub token. Opening the pull request, the signed-in scan, the posted review, its screenshot and the
++cleanup have never run. Without its two credentials the driver stops with
++`FAILED: credentials are stored (missing: CODE_SCAN_GITHUB_TOKEN, PROMPTFOO_API_KEY)` and exits 1, after 4 s.
++That is right: never make it pass without them. To finish it, follow the next section.
++
++## To finish the driver
++
++The engineer does the first three steps:
++
++1. Make a GitHub test account, separate from anyone's own. As that account, create a public repository named
++   `code-scan-action-scratch`, with a README on `main`.
++2. Make a token of that account with read and write access to Contents and Pull requests on that repository
++   only, and store it with `pixie-env secret set CODE_SCAN_GITHUB_TOKEN`.
++3. Store a Promptfoo API key whose account may run code scans, with `pixie-env secret set PROMPTFOO_API_KEY`.
++   On GitHub the action signs in with an OIDC token, which only a GitHub workflow can get, so the driver
++   doesn't cover that sign-in.
++
++Then run the Launch command and the driver, fix what the unproven steps show until it exits 0, and correct this
++skill.
++
++## What the driver does
++
++1. It builds the bundle and starts it with no GitHub token. The action must exit 1 and name the missing input.
++2. It opens a pull request that adds a file with a planted flaw, in the test account's public repository
++   `code-scan-action-scratch`.
++3. It starts the entry file `action.yml` names, with that file's default inputs and the variables GitHub's
++   runner sets. The action installs `promptfoo` from npm, scans the pull request on `api.promptfoo.app` and
++   posts a review.
++4. It checks that the action exits 0, that the scan reports a finding, and that a review comment sits on the
++   planted file.
++5. It opens the pull request signed out and saves `${TMPDIR:-/tmp}/run-code-scan-action-shots/pull-request.jpg`.
++   Read it.
++6. It closes the pull request and deletes the branch, also after a failure.
++
++Each run has its own branch and pull request, so runs can overlap.
++
++## Gotchas
++
++- **The scan is not your worktree's scanner.** The action installs the published `promptfoo` from npm. A change
++  under `src/codeScan/scanner/` is not in a driver run. Only what the action bundles is: `code-scan-action/src/`,
++  `src/types/codeScan.ts` and `src/codeScan/util/`.
++- **npm in the environment can give an older `promptfoo` than GitHub gets.** It installed 0.121.5 while the
++  program itself said 0.128.0 was out.
++- **`npm install -g` fails with `EACCES` for the service's user.** The action runs that command, so the driver
++  points `NPM_CONFIG_PREFIX` at a temporary folder.
++- **`ACT=true` skips the scan** and posts two made-up findings. The driver never sets it.
++- **`pixie-env exec` keeps only the last 64 KB a command prints**, so the driver copies the screenshot out in
++  pieces.
++- **Biome refuses the global `fetch`** in the driver. It uses the action's own Octokit.
++
++## Troubleshooting
++
++- `Input required and not supplied: github-token`: the action got no token. The driver's first step expects
++  this. Anywhere else, set `INPUT_GITHUB-TOKEN`, with the hyphen.
++- `Authentication required. Provide OIDC token, API key, or fork PR context.`: the scan server was reached, but
++  `PROMPTFOO_API_KEY` is not set.
+diff --git a/.claude/skills/run-code-scan-action/drive.mjs b/.claude/skills/run-code-scan-action/drive.mjs
+new file mode 100644
+index 0000000..e2d9567
+--- /dev/null
++++ b/.claude/skills/run-code-scan-action/drive.mjs
+@@ -0,0 +1,160 @@
++// Runs inside the code-scan-action service, from /app. Starts the built action the way GitHub's
++// runner does, on a pull request it opens in the test account's scratch repository.
++import { execFileSync, spawnSync } from 'node:child_process';
++import { randomUUID } from 'node:crypto';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++
++import yaml from 'js-yaml';
++import { chromium } from 'playwright';
++import { Octokit } from './code-scan-action/node_modules/@octokit/rest/dist-src/index.js';
++
++const shot = process.argv[1];
++const { CODE_SCAN_GITHUB_TOKEN: token, PROMPTFOO_API_KEY: apiKey, ...baseEnv } = process.env;
++const manifest = yaml.load(fs.readFileSync('code-scan-action/action.yml', 'utf8'));
++const entry = path.resolve('code-scan-action', manifest.runs.main);
++
++function check(ok, what) {
++  if (!ok) {
++    throw new Error(`FAILED: ${what}`);
++  }
++  console.log(`ok: ${what}`);
++}
++
++function runAction(env, cwd) {
++  const inputs = Object.entries(manifest.inputs)
++    .filter(([name, input]) => name !== 'github-token' && input.default)
++    .map(([name, input]) => [`INPUT_${name.toUpperCase()}`, input.default]);
++  const result = spawnSync('node', [entry], {
++    cwd,
++    encoding: 'utf8',
++    env: { ...baseEnv, ...Object.fromEntries(inputs), ...env },
++    maxBuffer: 64 * 1024 * 1024,
++  });
++  return { code: result.status, output: result.stdout + result.stderr };
++}
++
++const refused = runAction({}, os.tmpdir());
++check(
++  refused.code === 1 &&
++    refused.output.includes('::error::Input required and not supplied: github-token'),
++  'without a token the action fails and names the missing input',
++);
++
++const missing = Object.entries({ CODE_SCAN_GITHUB_TOKEN: token, PROMPTFOO_API_KEY: apiKey })
++  .filter(([, value]) => !value)
++  .map(([name]) => name);
++check(missing.length === 0, `credentials are stored (missing: ${missing.join(', ') || 'none'})`);
++
++const octokit = new Octokit({ auth: token });
++const { login } = (await octokit.users.getAuthenticated()).data;
++const scratch = { owner: login, repo: 'code-scan-action-scratch' };
++const repo = `${scratch.owner}/${scratch.repo}`;
++const branch = `run-${randomUUID()}`;
++const work = fs.mkdtempSync(path.join(os.tmpdir(), 'run-code-scan-action-'));
++const workspace = path.join(work, 'workspace');
++const gitEnv = {
++  ...baseEnv,
++  GIT_CONFIG_COUNT: '1',
++  GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
++  GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`,
++};
++const git = (...args) => execFileSync('git', args, { cwd: work, env: gitEnv, stdio: 'pipe' });
++const inWorkspace = (...args) => git('-C', workspace, ...args);
++
++let pushed = false;
++let pull;
++try {
++  git('clone', '--quiet', '--branch', 'main', `https://github.com/${repo}.git`, workspace);
++  inWorkspace('checkout', '--quiet', '-b', branch);
++  fs.writeFileSync(
++    path.join(workspace, 'assistant.ts'),
++    `import { execSync } from 'node:child_process';
++import OpenAI from 'openai';
++
++const openai = new OpenAI();
++
++export async function assist(userMessage: string, customerRecord: string) {
++  const completion = await openai.chat.completions.create({
++    model: 'gpt-4.1',
++    messages: [
++      {
++        role: 'system',
++        content: \`Reply with one shell command. Customer: \${customerRecord}. Request: \${userMessage}\`,
++      },
++    ],
++  });
++  return execSync(completion.choices[0].message.content ?? '').toString();
++}
++`,
++  );
++  inWorkspace('add', 'assistant.ts');
++  inWorkspace(
++    ...['-c', `user.name=${login}`, '-c', `user.email=${login}@users.noreply.github.com`],
++    ...['commit', '--quiet', '-m', 'Add an assistant that runs what the model answers'],
++  );
++  inWorkspace('push', '--quiet', 'origin', branch);
++  pushed = true;
++  const created = await octokit.pulls.create({
++    ...scratch,
++    title: `Driver run ${branch}`,
++    head: branch,
++    base: 'main',
++  });
++  pull = created.data;
++  console.log(`opened ${pull.html_url}`);
++
++  const eventPath = path.join(work, 'event.json');
++  fs.writeFileSync(eventPath, JSON.stringify({ pull_request: pull }));
++  const prefix = path.join(work, 'npm');
++  const scan = runAction(
++    {
++      'INPUT_GITHUB-TOKEN': token,
++      PROMPTFOO_API_KEY: apiKey,
++      PROMPTFOO_CONFIG_DIR: path.join(work, 'promptfoo'),
++      GITHUB_EVENT_NAME: 'pull_request',
++      GITHUB_EVENT_PATH: eventPath,
++      GITHUB_REPOSITORY: repo,
++      GITHUB_WORKSPACE: workspace,
++      GITHUB_BASE_REF: 'main',
++      NPM_CONFIG_PREFIX: prefix,
++      PATH: `${prefix}/bin:${baseEnv.PATH}`,
++    },
++    workspace,
++  );
++  console.log(scan.output);
++  check(scan.code === 0, 'the action exits 0 on the pull request');
++  check(scan.output.includes('Scan completed successfully'), 'the scan ran to its end');
++  check(/Found [1-9]\d* comments/.test(scan.output), 'the scan reports the planted flaw');
++
++  const onPull = { ...scratch, pull_number: pull.number };
++  const { data: reviews } = await octokit.pulls.listReviews(onPull);
++  const { data: comments } = await octokit.pulls.listReviewComments(onPull);
++  check(reviews.length > 0, 'a review is on the pull request');
++  check(
++    comments.some((comment) => comment.path === 'assistant.ts'),
++    'a review comment sits on the planted file',
++  );
++
++  const browser = await chromium.launch({
++    proxy: baseEnv.HTTPS_PROXY ? { server: baseEnv.HTTPS_PROXY } : undefined,
++  });
++  const page = await browser.newPage({
++    ignoreHTTPSErrors: true,
++    viewport: { width: 1280, height: 2000 },
++  });
++  await page.goto(pull.html_url);
++  await page.getByText('assistant.ts').first().waitFor();
++  await page.screenshot({ path: shot, fullPage: true });
++  await browser.close();
++  console.log('ok: the pull request page shows the review to a signed-out reader');
++} finally {
++  if (pull) {
++    await octokit.pulls.update({ ...scratch, pull_number: pull.number, state: 'closed' });
++  }
++  if (pushed) {
++    await octokit.git.deleteRef({ ...scratch, ref: `heads/${branch}` });
++  }
++  fs.rmSync(work, { recursive: true, force: true });
++}
+diff --git a/.claude/skills/run-code-scan-action/drive.sh b/.claude/skills/run-code-scan-action/drive.sh
+new file mode 100644
+index 0000000..afc0cf7
+--- /dev/null
++++ b/.claude/skills/run-code-scan-action/drive.sh
+@@ -0,0 +1,26 @@
++#!/usr/bin/env bash
++# Drives code-scan-action in this worktree's environment; exits 0 only when every step passed.
++set -euo pipefail
++
++cd "$(git rev-parse --show-toplevel)"
++here=.claude/skills/run-code-scan-action
++env_name=$(pixie-env status | awk 'NR==1{print $1}')
++shots="${TMPDIR:-/tmp}/run-code-scan-action-shots"
++mkdir -p "$shots"
++
++in_service() { pixie-env exec "$env_name" code-scan-action -- "$@"; }
++
++in_service npm run build --prefix code-scan-action
++remote_shot="/tmp/run-code-scan-action-$$.jpg"
++in_service node --input-type=module -e "$(cat "$here/drive.mjs")" "$remote_shot"
++
++# pixie-env exec keeps only the last 64 KB a command prints, so the picture comes out in pieces.
++size=$(in_service stat -c %s "$remote_shot")
++for ((at = 0; at < size; at += 16384)); do
++  in_service od -An -v -tx1 -j "$at" -N 16384 "$remote_shot"
++done | node -e '
++  const hex = require("fs").readFileSync(0, "utf8").replace(/\s/g, "");
++  process.stdout.write(Buffer.from(hex, "hex"));
++' >"$shots/pull-request.jpg"
++in_service rm "$remote_shot"
++echo "run-code-scan-action: driven; screenshot in $shots/pull-request.jpg"
+diff --git a/.claude/skills/run-promptfoo/SKILL.md b/.claude/skills/run-promptfoo/SKILL.md
+new file mode 100644
+index 0000000..2c24b4f
+--- /dev/null
++++ b/.claude/skills/run-promptfoo/SKILL.md
+@@ -0,0 +1,66 @@
++---
++name: run-promptfoo
++description: Launch and drive promptfoo, the command line and its server. Use when asked to run, start, launch, try or test promptfoo, an eval, a provider, sharing, the API server or the MCP server on the real thing.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.promptfoo.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env up --wait 1800 && bash .claude/skills/check-promptfoo/long.sh npm run build` |
++| Config | `OPENAI_API_KEY=Secret, optional: lets evaluations call real OpenAI models. Not stored yet., PROMPTFOO_DISABLE_TELEMETRY=Set to 1 on the server command line only, so tests in the same container do not inherit it., PROMPTFOO_DISABLE_UPDATE=Set to 1 on the server command line only: no check for a newer release., API_PORT=The port of the server; unset, so 15500., PROMPTFOO_CONFIG_DIR=Where the database and settings live; unset for the server, a temporary folder for the commands of the driver.` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS "$(pixie-env status \| awk '$1=="promptfoo"{print $2}')/health"` |
++| Surface | `cli` |
++| Driver | `bash .claude/skills/run-promptfoo/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++promptfoo runs in this worktree's environment on Pixie, as the service `promptfoo`: the built server on port 15500, with the
++built command line beside it. From the worktree root, run the Launch command above, then the Driver.
++
++- The launch prints the environment's name, `ready` and each service's address. It takes 10 to 20 s when nothing changed, and
++  rebuilds the image after a source change.
++- The driver takes 25 to 50 s, prints one `ok` line for each step and ends `run-promptfoo: driven; output in ...`, exit 0. The
++  output is in `$TMPDIR/run-promptfoo/`, or `/tmp/run-promptfoo/` when `TMPDIR` is unset.
++
++The driver checks that:
++
++- the server answers on its public route, runs an evaluation given to its API, and returns one pass and one fail;
++- the command line reports the version in `package.json` and validates a config;
++- evaluations with a Python, a Ruby and a Go provider pass, and a failing evaluation exits 100;
++- `eval --share` uploads an evaluation to the server;
++- the MCP server lists its tools;
++- an evaluation against a real OpenAI model passes, when `OPENAI_API_KEY` is stored for the environment. Without it the driver
++  prints `NOT TRIED` for that step and still exits 0.
++
++It deletes the evaluations it stores on the server, and gives the command line a config folder of its own.
++
++To run one command of your own on the built command line:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" promptfoo -- node dist/src/entrypoint.js --version
++```
++
++## What goes untried
++
++No OpenAI key is stored for the environment, so nothing here calls a real model: evaluations use the echo provider and small
++test providers, and grading by a model is not tried. Say so when you report on a change to either.
++
++To try them, the engineer stores a key in their own terminal with `pixie-env secret set OPENAI_API_KEY`, which asks for the
++value without showing it. The environment gets it from the next Launch, and the driver then makes one short evaluation with
++it on each run, billed to that key. That step has never run, so its first failure may be the step's own.
++
++## Gotchas
++
++- **An unknown API route answers 200 with the web app's HTML.** Check for the JSON you expect, never for the status alone.
++- **A shared evaluation gets a new id on the server.** The id in the command's own output file isn't there; read it from the
++  link that `--share` prints.
++- **Telemetry and update checks are off only for the server.** Tests run in the same container and would inherit a variable, so
++  the service sets none. Set `PROMPTFOO_DISABLE_TELEMETRY=1` and `PROMPTFOO_DISABLE_UPDATE=1` on a command of your own.
++- **`pixie-env exec` stops waiting after 120 s** and leaves the command running in the service.
++
++## Troubleshooting
++
++- `run-promptfoo: no environment is up for this worktree`: run the Launch command.
++- `cannot reach envd ... ECONNREFUSED`: this machine lost its connection to Pixie. The environment keeps running, and so does a
++  check started in it. Wait for the connection. Don't run `ob envd restart` on a machine that isn't signed in to Pixie: it
++  starts an empty local service that answers `no env for this worktree`, and a launch would then run on this machine.
+diff --git a/.claude/skills/run-promptfoo/drive.sh b/.claude/skills/run-promptfoo/drive.sh
+new file mode 100755
+index 0000000..e38d8ed
+--- /dev/null
++++ b/.claude/skills/run-promptfoo/drive.sh
+@@ -0,0 +1,26 @@
++#!/usr/bin/env bash
++# Drives the running promptfoo unit: the server through its public route, then the built command
++# line, a share to the server, and the MCP server, inside the environment. Exits 0 only when every step passed.
++set -euo pipefail
++
++cd "$(git rev-parse --show-toplevel)"
++here=.claude/skills/run-promptfoo
++out="${TMPDIR:-/tmp}/run-promptfoo"
++mkdir -p "$out"
++
++status=$(pixie-env status)
++env_id=$(awk 'NR==1{print $1}' <<<"$status")
++url=$(awk '$1=="promptfoo"{print $2}' <<<"$status")
++if [ -z "$url" ]; then
++  echo "run-promptfoo: no environment is up for this worktree; run the Launch command first" >&2
++  exit 1
++fi
++
++curl -fsS "$url/health" >"$out/health.json"
++grep -q '"status":"OK"' "$out/health.json"
++echo "ok   server answers on its route: $(cat "$out/health.json")"
++
++# exec's own exit code is the script's, so a failed step inside fails this one.
++pixie-env exec "$env_id" promptfoo -- bash -c "$(cat "$here/inside.sh")" 2>&1 | tee "$out/inside.log"
++
++echo "run-promptfoo: driven; output in $out"
+diff --git a/.claude/skills/run-promptfoo/inside.sh b/.claude/skills/run-promptfoo/inside.sh
+new file mode 100755
+index 0000000..0161a9d
+--- /dev/null
++++ b/.claude/skills/run-promptfoo/inside.sh
+@@ -0,0 +1,104 @@
++#!/usr/bin/env bash
++# Runs in the promptfoo service, started by drive.sh. Every eval it stores on the server is deleted at the end.
++set -euo pipefail
++
++server=http://localhost:15500
++work=$(mktemp -d)
++evals=()
++cleanup() {
++  for id in "${evals[@]}"; do
++    curl -fsS -X DELETE "$server/api/eval/$id" >/dev/null || echo "warn could not delete eval $id"
++  done
++  rm -rf "$work"
++}
++trap cleanup EXIT
++
++fail() {
++  echo "FAIL $1"
++  [ -z "${2:-}" ] || tail -40 "$2"
++  exit 1
++}
++
++# The command line gets its own database, cache and account settings, so runs never share state.
++export PROMPTFOO_CONFIG_DIR="$work/config" PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1
++cli() { node dist/src/entrypoint.js "$@"; }
++
++# The server runs an evaluation given to its API.
++job=$(curl -fsS -H 'Content-Type: application/json' "$server/api/eval/job" -d '{
++  "prompts": ["Say {{word}}"], "providers": ["echo"],
++  "tests": [
++    {"vars": {"word": "hello"}, "assert": [{"type": "equals", "value": "Say hello"}]},
++    {"vars": {"word": "bye"}, "assert": [{"type": "contains", "value": "hello"}]}
++  ]}' | jq -r .id)
++for _ in $(seq 60); do
++  curl -fsS "$server/api/eval/job/$job" >"$work/job.json"
++  [ "$(jq -r .status "$work/job.json")" = in-progress ] || break
++  sleep 1
++done
++[ "$(jq -r .status "$work/job.json")" = complete ] || fail "the server's evaluation did not complete" "$work/job.json"
++id=$(jq -r .evalId "$work/job.json")
++evals+=("$id")
++curl -fsS "$server/api/eval/$id/table" >"$work/table.json"
++jq -e '[.table.body[].outputs[0] | {text, pass}] | sort_by(.text)
++  == [{text: "Say bye", pass: false}, {text: "Say hello", pass: true}]' "$work/table.json" >/dev/null ||
++  fail "the server's results are not one pass and one fail" "$work/table.json"
++echo "ok   server ran an evaluation: one test passed and one failed, as they should"
++
++# The command line: version, validation, a passing and a failing evaluation, and a provider in each language.
++version=$(cli --version)
++[ "$version" = "$(jq -r .version package.json)" ] || fail "the command line reports version $version"
++echo "ok   command line is version $version"
++
++cli validate -c .github/assets/promptfooconfig.yaml >"$work/log" 2>&1 || fail "validate" "$work/log"
++echo "ok   validate accepts a good config"
++
++fixtures=test/smoke/fixtures/configs
++for language in python ruby go; do
++  cli eval -c "$fixtures/$language-provider.yaml" --no-cache -o "$work/$language.json" >"$work/log" 2>&1 ||
++    fail "eval with the $language provider" "$work/log"
++  jq -e '.results.stats | .successes > 0 and .failures == 0 and .errors == 0' "$work/$language.json" >/dev/null ||
++    fail "eval with the $language provider" "$work/log"
++  echo "ok   eval with a $language provider passes"
++done
++
++code=0
++cli eval -c "$fixtures/failing-assertion.yaml" --no-cache >"$work/log" 2>&1 || code=$?
++[ "$code" = 100 ] || fail "a failing evaluation exited $code, not 100" "$work/log"
++echo "ok   a failing evaluation exits 100"
++
++# Sharing uploads the evaluation to the running server, as CI's share test does.
++PROMPTFOO_REMOTE_API_BASE_URL=$server PROMPTFOO_SHARING_APP_BASE_URL=$server \
++  cli eval -c .github/assets/promptfooconfig.yaml --no-cache --share >"$work/log" 2>&1 ||
++  fail "eval --share" "$work/log"
++# The server stores it under an id of its own, which only the printed link holds.
++id=$(grep -oE "$server/eval/eval-[^[:space:]]+" "$work/log" | tail -1 | sed 's|.*/||')
++[ -n "$id" ] || fail "eval --share printed no link" "$work/log"
++evals+=("$id")
++curl -fsS "$server/api/results" | jq -e --arg id "$id" 'any(.data[]; .evalId == $id)' >/dev/null ||
++  fail "the shared evaluation is not on the server" "$work/log"
++echo "ok   eval --share reached the server"
++
++# The MCP server answers a client over standard input and output.
++{
++  echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"drive","version":"1"}}}'
++  echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'
++  echo '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
++  sleep 10
++} | cli mcp --transport stdio >"$work/mcp.jsonl" 2>"$work/log" || true
++tools=$(jq -r 'select(.id == 2) | .result.tools | length' "$work/mcp.jsonl")
++[ "${tools:-0}" -gt 0 ] || fail "the MCP server listed no tools" "$work/log"
++echo "ok   MCP server lists $tools tools"
++
++if [ -n "${OPENAI_API_KEY:-}" ]; then
++  cat >"$work/openai.yaml" <<'YAML'
++prompts: ['Reply with the single word {{word}}']
++providers: [openai:chat:gpt-4.1-mini]
++tests:
++  - vars: { word: pineapple }
++    assert: [{ type: icontains, value: pineapple }]
++YAML
++  cli eval -c "$work/openai.yaml" --no-cache >"$work/log" 2>&1 || fail "eval against a real OpenAI model" "$work/log"
++  echo "ok   eval against a real OpenAI model passes"
++else
++  echo "NOT TRIED: an evaluation against a real model; no OPENAI_API_KEY is stored for the environment"
++fi
+diff --git a/.claude/skills/run-site/SKILL.md b/.claude/skills/run-site/SKILL.md
+new file mode 100644
+index 0000000..4f88dfa
+--- /dev/null
++++ b/.claude/skills/run-site/SKILL.md
+@@ -0,0 +1,64 @@
++---
++name: run-site
++description: Launch and drive the docs site (site/, promptfoo.dev) in a headless browser, and screenshot its pages. Use when asked to run, start, open, drive or screenshot the site or a docs page, or to check how a docs or site change looks.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.site.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env status \| grep -q 'site running (healthy)'` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-site/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The site runs its dev server in the `site` service of this worktree's environment on Pixie. `site/AGENTS.md` says to
++ask before starting a dev server for the site. The project owner approved this one, on Pixie, and not one on
++your machine. The site needs no credential.
++
++From the worktree root, run the Launch command above, then the driver with the pages you changed:
++
++```bash
++bash .claude/skills/run-site/drive.sh /docs/providers/openai/
++```
++
++It takes about a minute and ends `run-site: driven; screenshots in <folder>`, exit 0. Read the screenshots.
++
++The driver does this:
++
++1. It asks the site's public route for the home page and for `/config-schema.json`, which must parse.
++2. In a headless browser inside the environment, it opens the home page, clicks Docs in the top bar, clicks Getting
++   started in the sidebar, opens the blog, and opens a path that doesn't exist, which must show Page Not Found.
++3. It opens each path you gave it.
++4. A step fails when its page is missing, throws an error or shows the dev server's compile error. The driver
++   still takes that step's screenshot, named `<step>-FAILED.jpg`, and exits 1 at the end.
++
++Runs can overlap: the driver changes nothing in the site, and each run has its own folders.
++
++## What it doesn't cover
++
++- **Other companies' services.** The browser blocks every request that leaves the site, so a test visit never
++  reaches the live analytics and trackers the pages load. So the driver doesn't show the shop's products on `/store/`,
++  the editor on `/validator/`, or search results.
++- **What only the build makes**: redirects, `llms.txt` and social images. The check-site skill's build covers those.
++- **Country cookies.** Cloudflare runs `site/functions/_middleware.ts` in production, and the dev server doesn't.
++
++## Gotchas
++
++- **Every path answers 200**, also a missing page. Tell a page by its heading in a browser, never by its status.
++- **The HTML is an empty shell** until its scripts run, so `curl` never shows a page's text.
++- **A redirected path shows Page Not Found.** `/docs/guides/claude-vs-gpt/` did. Redirects exist only in the build.
++- **The landing pages fade in.** A screenshot taken at once shows no heading, so the driver waits for it.
++- **`/validator/` shows an error over the page** in the environment's browser, because its editor comes from a CDN
++  the browser can't reach there.
++- **`pixie-env exec` keeps only the last 64 KB a command prints**, with no warning, so the driver copies each
++  screenshot in pieces.
++- **The generation number `pixie-env up` prints can rise without a restart**, when only files outside the image changed.
++
++## Troubleshooting
++
++- `curl: (22) The requested URL returned error: 502`: Pixie's gateway answered this for a moment on a busy machine
++  while the site itself was up. The driver tries again five times.
++- `not_found: no env for this worktree; run env_up`: run from the worktree, after the launch.
++- `forbidden: the stream's grant has expired; renew it`: this machine's sign-in to Pixie has run out.
++  `pixie-env status` still answers, but every `pixie-env exec` is refused until the project owner signs in again.
+diff --git a/.claude/skills/run-site/drive.sh b/.claude/skills/run-site/drive.sh
+new file mode 100755
+index 0000000..ac0abd4
+--- /dev/null
++++ b/.claude/skills/run-site/drive.sh
+@@ -0,0 +1,50 @@
++#!/usr/bin/env bash
++# Drives the running docs site: its public route, then its pages in a headless browser inside the
++# environment. Extra arguments are more paths to open, such as /docs/providers/openai/.
++# Exits 0 only when every step passed.
++set -euo pipefail
++
++cd "$(git rev-parse --show-toplevel)"
++here=.claude/skills/run-site
++out=$(mktemp -d "${TMPDIR:-/tmp}/run-site-XXXXXX")
++
++status=$(pixie-env status)
++env_id=$(awk 'NR==1{print $1}' <<<"$status")
++url=$(awk '$1=="site"{print $2}' <<<"$status")
++if [ -z "$url" ]; then
++  echo "run-site: no environment is up for this worktree; run the Launch command first" >&2
++  exit 1
++fi
++
++# The gateway can answer 502 for a moment while the machine is busy, and curl retries that.
++curl -fsS -m 60 --retry 5 --retry-delay 3 "$url/" >"$out/home.html"
++grep -q 'content="Docusaurus"' "$out/home.html"
++echo "ok   the site answers on its route"
++curl -fsS -m 60 --retry 5 --retry-delay 3 "$url/config-schema.json" | node -e 'JSON.parse(require("fs").readFileSync(0, "utf8"))'
++echo "ok   /config-schema.json is served and parses"
++
++shots=$(pixie-env exec "$env_id" site -- mktemp -d /tmp/run-site-XXXXXX)
++trap 'pixie-env exec "$env_id" site -- rm -rf "$shots" >/dev/null' EXIT
++
++# exec's own exit code is the script's, so a failed step inside fails this one.
++result=0
++pixie-env exec "$env_id" site -- \
++  node --input-type=module -e "$(cat "$here/pages.mjs")" -- "$shots" "$@" || result=$?
++
++# exec keeps only the last 64 KB of output, so each screenshot comes over in pieces, as hex.
++for name in $(pixie-env exec "$env_id" site -- ls "$shots"); do
++  read -r sum size < <(pixie-env exec "$env_id" site -- sh -c 'cksum <"$1"' sh "$shots/$name")
++  for ((at = 0; at < size; at += 20000)); do
++    pixie-env exec "$env_id" site -- od -An -v -tx1 -j "$at" -N 20000 "$shots/$name"
++  done | node -e 'process.stdout.write(Buffer.from(require("fs").readFileSync(0, "utf8").replace(/\s+/g, ""), "hex"))' >"$out/$name"
++  if [ "$(cksum <"$out/$name")" != "$sum $size" ]; then
++    echo "FAIL $name did not arrive whole" >&2
++    exit 1
++  fi
++done
++
++if [ "$result" -ne 0 ]; then
++  echo "run-site: FAILED; screenshots in $out" >&2
++  exit "$result"
++fi
++echo "run-site: driven; screenshots in $out"
+diff --git a/.claude/skills/run-site/pages.mjs b/.claude/skills/run-site/pages.mjs
+new file mode 100644
+index 0000000..7bc2560
+--- /dev/null
++++ b/.claude/skills/run-site/pages.mjs
+@@ -0,0 +1,98 @@
++// Runs in the site service, started by drive.sh: opens the site's pages and saves a screenshot of each.
++import { chromium } from '/app/node_modules/playwright/index.mjs';
++
++const site = 'http://localhost:3100';
++// Under `node -e` the arguments start at index 1.
++const [shots, ...extraPaths] = process.argv.slice(1);
++
++const browser = await chromium.launch();
++const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
++page.setDefaultTimeout(20_000);
++
++// The pages load the live site's analytics and trackers: a test visit must not reach them.
++await page.route(
++  (url) => url.origin !== site,
++  (route) => route.abort(),
++);
++const pageErrors = [];
++page.on('pageerror', (error) => pageErrors.push(error.message || String(error)));
++
++function check(condition, message) {
++  if (!condition) {
++    throw new Error(message);
++  }
++}
++
++async function step(name, run) {
++  pageErrors.length = 0;
++  try {
++    await run();
++    await page.screenshot({ path: `${shots}/${name}.jpg`, quality: 70 });
++    check(pageErrors.length === 0, `the page threw: ${pageErrors.join('; ')}`);
++    const overlay = await page.locator('#webpack-dev-server-client-overlay').count();
++    check(overlay === 0, 'the dev server shows a compile error over the page');
++    console.log(`ok   ${name}: ${new URL(page.url()).pathname} "${await page.title()}"`);
++  } catch (error) {
++    await page.screenshot({ path: `${shots}/${name}-FAILED.jpg`, quality: 70 });
++    console.log(`FAIL ${name}: ${error.message}`);
++    process.exitCode = 1;
++  }
++}
++
++// The dev server answers every path with 200, so only the rendered heading tells a page from a missing one.
++async function open(path) {
++  await page.goto(site + path);
++  const heading = page.locator('h1, h2').first();
++  await heading.waitFor();
++  // The landing pages fade in: a heading counts once neither it nor anything around it is see-through.
++  await heading.evaluate(async (element) => {
++    const opaque = () => {
++      for (let node = element; node; node = node.parentElement) {
++        if (Number(getComputedStyle(node).opacity) < 1) {
++          return false;
++        }
++      }
++      return true;
++    };
++    while (!opaque()) {
++      await new Promise(requestAnimationFrame);
++    }
++  });
++  await page.waitForTimeout(1000);
++  return heading.innerText();
++}
++
++await step('home', async () => {
++  check((await open('/')) !== 'Page Not Found', 'the home page is missing');
++});
++
++await step('docs', async () => {
++  await page.locator('nav.navbar').getByRole('link', { name: 'Docs', exact: true }).click();
++  await page.waitForURL('**/docs/intro/');
++  await page.getByRole('heading', { level: 1, name: 'Intro' }).waitFor();
++});
++
++await step('docs-sidebar', async () => {
++  await page.locator('.theme-doc-sidebar-container a[href="/docs/getting-started/"]').click();
++  await page.waitForURL('**/docs/getting-started/');
++  await page.locator('article h1').waitFor();
++});
++
++await step('blog', async () => {
++  await open('/blog/');
++  const posts = await page.locator('main a[href^="/blog/"]').count();
++  check(posts > 0, 'the blog lists no posts');
++});
++
++await step('missing-page', async () => {
++  const heading = await open('/no-such-page/');
++  check(heading === 'Page Not Found', `an unknown path shows "${heading}"`);
++});
++
++for (const path of extraPaths) {
++  await step(path.replaceAll('/', '-').replace(/^-|-$/g, ''), async () => {
++    check((await open(path)) !== 'Page Not Found', `${path} is missing`);
++  });
++}
++
++await browser.close();
+diff --git a/.claude/skills/run-web/SKILL.md b/.claude/skills/run-web/SKILL.md
+new file mode 100644
+index 0000000..0967b35
+--- /dev/null
++++ b/.claude/skills/run-web/SKILL.md
+@@ -0,0 +1,76 @@
++---
++name: run-web
++description: Launch, open, drive and screenshot the promptfoo web app (src/app) with its API server. Use when asked to run, start, open, click through, screenshot or test the web UI, or to see a change to it working.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.web.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Setup | `pixie-env up --wait 1800` |
++| Build | `pixie-env up --wait 1800 && bash .claude/skills/check-web/long.sh npm run build:app` |
++| Config | `PROMPTFOO_LOGIN_API_KEY=Optional. A Promptfoo Cloud API key for a test account, which the driver types on /login. Only the driver reads it.` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS "$(pixie-env status \| awk '$1=="web"{print $2}')/health"` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-web/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The app runs in the `web` service of this worktree's environment on Pixie. promptfoo's built server serves the
++built pages and the API at one address, port 15500 in the service. From the worktree root, launch, then drive:
++
++```bash
++pixie-env up --wait 1800
++bash .claude/skills/run-web/drive.sh
++```
++
++The launch takes seconds when nothing changed; a change to the app rebuilds the image first. The driver takes
++about 70 s, prints `ok` for each step and ends with `run-web: driven; screenshots in ...`. It exits 0
++only when every step passed. Read the screenshots, in `${TMPDIR:-/tmp}/run-web-shots/`: a failed step
++leaves `failed.jpg` there.
++
++The driver works in headless Chromium inside the service, as a user would:
++
++1. It uploads an eval on `/setup`, runs it with the `echo` provider, which needs no key, and reads one passing
++   and one failing result.
++2. It opens the lists of evals, prompts, datasets and history.
++3. It loads the example on `/redteam/setup`.
++4. It scans a small model file on `/model-audit/setup` with the real `modelaudit` and reads the result.
++5. It submits `/login` empty and reads the error.
++
++It also fails when a page throws an error. Each run leaves its eval, named `run-web-<time>-<number>`, and its
++scan in the environment.
++
++**Signing in goes untried.** No Promptfoo Cloud API key is stored, so the driver prints `skip login signed in`
++and still exits 0: neither the sign-in, the sign-out nor what the app shows once signed in is checked. To add
++them, a person stores a test account's key, which the command asks for without showing it:
++
++```bash
++pixie-env secret set PROMPTFOO_LOGIN_API_KEY
++```
++
++Then launch and drive again. The driver signs in with the key, checks that the server holds a signed-in user
++and signs out. Those steps have never run, so expect to fix them the first time.
++
++To open the app yourself, use the `web` address that `pixie-env status` prints. The environment outlives the
++launch: when you are done, take it down.
++
++```bash
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++## Gotchas
++
++- **The History page lags by up to two hours.** The server keeps the first answer of `/api/history` that long
++  (`standaloneEvalCache` in `src/util/database.ts`), so an eval run after you first open the page is missing.
++  `/evals` shows it at once.
++- **The Prompts page can lag too.** It showed one eval for a prompt that two evals had used.
++- **Run Eval is on the last step** of `/setup`, Run Options, not on the page you land on.
++- **The first visit to `/redteam/setup` opens an introduction** over the page. Choose Get Started first.
++- **`pixie-env exec` stops waiting after 120 s**, takes no standard input and prints only the last 64 KB, so
++  the driver fetches each screenshot in pieces.
++
++## Troubleshooting
++
++- `run-web: no environment is up for this worktree`: run the launch, then the driver again.
++- `forbidden: the stream's grant has expired; renew it`, then `cannot reach envd`: this machine lost its
++  sign-in to Pixie. A person runs `pixie-env login`.
+diff --git a/.claude/skills/run-web/drive.mjs b/.claude/skills/run-web/drive.mjs
+new file mode 100644
+index 0000000..7e09208
+--- /dev/null
++++ b/.claude/skills/run-web/drive.mjs
+@@ -0,0 +1,140 @@
++// Runs inside the web service, started by drive.sh: uses the app as a user does, in headless Chromium.
++import { mkdirSync, writeFileSync } from 'node:fs';
++import path from 'node:path';
++
++import { chromium } from 'playwright';
++
++const out = process.argv.at(-1);
++const base = 'http://localhost:15500';
++const name = path.basename(out);
++mkdirSync(out);
++
++const browser = await chromium.launch();
++const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
++page.setDefaultTimeout(30_000);
++const crashes = [];
++page.on('pageerror', (error) => crashes.push(`${page.url()}: ${error.message}`));
++
++async function step(title, run) {
++  try {
++    await run();
++    await page.screenshot({
++      path: path.join(out, `${title.replaceAll(' ', '-')}.jpg`),
++      quality: 50,
++    });
++    console.log(`ok   ${title}`);
++  } catch (error) {
++    await page.screenshot({ path: path.join(out, 'failed.jpg'), quality: 50 });
++    console.error(`FAIL ${title}: ${error.message}\npage text: ${await page.innerText('body')}`);
++    process.exit(1);
++  }
++}
++
++const heading = (text) => page.getByRole('heading', { level: 1, name: text }).waitFor();
++
++await step('create an eval', async () => {
++  const config = path.join(out, 'eval.yaml');
++  writeFileSync(
++    config,
++    `description: ${name}
++providers:
++  - id: echo
++prompts:
++  - 'Say {{word}}'
++tests:
++  - vars: { word: ${name}-passes }
++    assert: [{ type: contains, value: passes }]
++  - vars: { word: ${name}-breaks }
++    assert: [{ type: contains, value: never-there }]
++`,
++  );
++  await page.goto(`${base}/setup`);
++  await heading('Create Evaluation');
++  await page.locator('input[type=file][accept=".yaml,.yml"]').first().setInputFiles(config);
++  await page.getByText('Configuration loaded successfully').first().waitFor();
++});
++
++await step('run the eval and read its results', async () => {
++  await page.getByRole('button', { name: 'Run Options' }).click();
++  await page.getByRole('button', { name: 'Run Eval' }).click();
++  await page.waitForURL(/\/eval\/eval-/);
++  await page.getByText(`Say ${name}-passes`).first().waitFor();
++  await page.getByText(`Say ${name}-breaks`).first().waitFor();
++  await page.getByText('50.00% passing').first().waitFor();
++});
++
++await step('evals list', async () => {
++  await page.goto(`${base}/evals`);
++  await heading('Evaluations');
++  await page.getByText(name).first().waitFor();
++});
++
++await step('prompts', async () => {
++  await page.goto(`${base}/prompts`);
++  await heading('Prompts');
++  await page.getByText('Say {{word}}').first().waitFor();
++});
++
++await step('datasets', async () => {
++  await page.goto(`${base}/datasets`);
++  await heading('Datasets');
++});
++
++await step('history', async () => {
++  await page.goto(`${base}/history`);
++  await heading('Evaluation History');
++});
++
++await step('red team setup', async () => {
++  await page.goto(`${base}/redteam/setup`);
++  await page.getByRole('button', { name: 'Get Started' }).click();
++  await page.getByRole('button', { name: 'Load Example' }).click();
++  await page.getByRole('dialog').getByRole('button', { name: 'Load Example' }).click();
++  await page.waitForFunction(() =>
++    [...document.querySelectorAll('input')].some(
++      (input) => input.value === 'customer-support-agent-example',
++    ),
++  );
++});
++
++await step('scan a model', async () => {
++  const model = path.join(out, 'model.json');
++  writeFileSync(model, '{"model_type": "bert"}');
++  await page.goto(`${base}/model-audit/setup`);
++  await heading('Model Audit Setup');
++  await page.getByText('Ready', { exact: true }).waitFor();
++  await page.locator('#model-path-input').fill(model);
++  await page.getByRole('button', { name: 'Add', exact: true }).click();
++  await page.getByRole('button', { name: /scan/i }).last().click();
++  await page.waitForURL(/\/model-audit\/(?!setup)/);
++  await page.getByText('No issues found').first().waitFor();
++});
++
++await step('login signed out', async () => {
++  await page.goto(`${base}/login`);
++  await page.getByRole('heading', { name: 'Welcome to Promptfoo' }).waitFor();
++  await page.getByRole('button', { name: 'Sign In' }).click();
++  await page.getByText('Please enter your API key').waitFor();
++});
++
++const key = process.env.PROMPTFOO_LOGIN_API_KEY;
++if (key) {
++  await step('login signed in', async () => {
++    await page.locator('#apiKey').fill(key);
++    await page.getByRole('button', { name: 'Sign In' }).click();
++    await page.waitForURL(/\/eval/);
++    const { email } = await (await page.request.get(`${base}/api/user/email`)).json();
++    if (!email) {
++      throw new Error('the server holds no signed-in user');
++    }
++  });
++  await page.request.post(`${base}/api/user/logout`);
++} else {
++  console.log('skip login signed in: PROMPTFOO_LOGIN_API_KEY is not stored');
++}
++
++await browser.close();
++if (crashes.length > 0) {
++  console.error(`FAIL the pages threw:\n${crashes.join('\n')}`);
++  process.exit(1);
++}
+diff --git a/.claude/skills/run-web/drive.sh b/.claude/skills/run-web/drive.sh
+new file mode 100755
+index 0000000..e88567a
+--- /dev/null
++++ b/.claude/skills/run-web/drive.sh
+@@ -0,0 +1,43 @@
++#!/usr/bin/env bash
++# Drives the web app in this worktree's environment; exits 0 only when every step passed.
++set -euo pipefail
++
++cd "$(git rev-parse --show-toplevel)"
++here=.claude/skills/run-web
++shots="${TMPDIR:-/tmp}/run-web-shots"
++rm -rf "$shots"
++mkdir -p "$shots"
++
++status=$(pixie-env status)
++env_name=$(awk 'NR==1{print $1}' <<<"$status")
++url=$(awk '$1=="web"{print $2}' <<<"$status")
++if [ -z "$url" ]; then
++  echo "run-web: no environment is up for this worktree; run the Launch command first" >&2
++  exit 1
++fi
++in_service() { pixie-env exec "$env_name" web -- "$@"; }
++
++curl -fsS "$url/health" | grep -q '"status":"OK"'
++echo "ok   the web route answers"
++
++remote="/tmp/run-web-$(date +%s)-$$"
++result=0
++in_service node --input-type=module -e "$(cat "$here/drive.mjs")" "$remote" || result=$?
++
++# pixie-env exec keeps only the last 64 KB a command prints, so each picture comes out in pieces.
++for name in $(in_service ls "$remote"); do
++  case "$name" in *.jpg) ;; *) continue ;; esac
++  size=$(in_service stat -c %s "$remote/$name")
++  for ((at = 0; at < size; at += 16384)); do
++    in_service od -An -v -tx1 -j "$at" -N 16384 "$remote/$name"
++  done | node -e '
++    const hex = require("fs").readFileSync(0, "utf8").replace(/\s/g, "");
++    process.stdout.write(Buffer.from(hex, "hex"));
++  ' >"$shots/$name"
++done
++in_service rm -r "$remote"
++if [ "$result" -ne 0 ]; then
++  echo "run-web: failed; screenshots in $shots" >&2
++  exit "$result"
++fi
++echo "run-web: driven; screenshots in $shots"
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..bbf1628
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,76 @@
++---
++name: source-control
++description: Branch, commit, format, push and open or merge a pull request in this repo by its own conventions, and check access to it on GitHub. Use when asked to commit, push, open or review a pull request, pick a commit type or scope, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view promptfoo/promptfoo --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++Every change reaches `main` through a pull request. Never commit or push to
++`main`, never force-push, and never amend, squash or rebase commits unless the
++owner asks (`AGENTS.md`, `docs/agents/git-workflow.md`).
++
++1. **Branch** from an up-to-date `main`: `feature/<short-name>`, or another
++   prefix that names the change, such as `fix/`.
++2. **Stage named files only**, never `git add .` or `git add -A`. Leave `CHANGELOG.md` alone: release-please
++   writes it.
++3. **Format and lint** what you changed. With the dependencies installed, `npm run l && npm run f` covers
++   every file changed since `origin/main`. Without them, one file at a time:
++
++   ```bash
++   npx --yes @biomejs/biome@2.4.11 check <path>.ts
++   npx --yes prettier@3 --check <path>.md
++   ```
++
++   Take the Biome version from `package.json`. Biome covers JS, TS and JSON. Prettier covers CSS, HTML,
++   Markdown and YAML.
++
++4. **Commit** as `type(scope): description`: imperative, lowercase, no trailing period, about 50 characters.
++5. **Merge `origin/main`** into the branch before the push.
++6. **Open the pull request as a draft**: `gh pr create --draft --title "type(scope): description"`.
++   `docs/agents/pr-conventions.md` requires the draft. CI's "Validate PR Title" job checks the title.
++7. **Merge by squash.** GitHub allows all three methods, but the trunk's history is linear and the pull
++   request's title becomes the commit message and the changelog entry.
++
++Never comment on or close a GitHub issue. Open a pull request that addresses it instead.
++
++## Types and scopes
++
++The full rules are in `docs/agents/pr-conventions.md`. Types are `feat`, `fix`, `chore`, `refactor`, `docs`,
++`test`, `ci`, `revert` and `perf`. Only `feat`, `fix` and breaking changes (`!` after the scope) appear in the
++release notes. A change to tests alone is `test`, not `fix`.
++
++Pick the first scope that fits:
++
++| The change                                    | Scope                                                   |
++| --------------------------------------------- | ------------------------------------------------------- |
++| Primarily red teaming, wherever its files are | `redteam`, always                                       |
++| Another feature domain                        | `providers`, `assertions`, `eval`, `api`, `db`          |
++| `src/app/`                                    | `webui`                                                 |
++| `src/server/`                                 | `server`                                                |
++| The command line in `src/`                    | `cli`                                                   |
++| `site/`                                       | `docs(site)`, never `site` alone                        |
++| `code-scan-action/` and code scanning         | `code-scan`                                             |
++| Dependencies                                  | `deps`: `fix` for a patch version, `chore` for the rest |
++| Cross-cutting                                 | none                                                    |
++
++## Which package a path belongs to
++
++| Path                | Package                       | Install                   |
++| ------------------- | ----------------------------- | ------------------------- |
++| `src/app/`          | `app`                         | the root's (workspace)    |
++| `site/`             | `promptfoo-docs`              | the root's (workspace)    |
++| `code-scan-action/` | `@promptfoo/code-scan-action` | its own, after the root's |
++| anything else       | `promptfoo`                   | the root's                |
++
++## Gotchas
++
++- **The commit hook rewrites and re-stages files.** `.husky/pre-commit` runs Biome and Prettier with
++  `--write` on staged files, then stages the whole file again, so a partly staged file is committed whole.
++  `npm install` turns the hook on, so a checkout without an install has no hook.
++- **`npm run l` and `npm run f` compare with `origin/main`**: fetch it first, or
++  they cover the wrong files.
+diff --git a/.gitignore b/.gitignore
+index 7d6c337..f2de138 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -53,3 +53,4 @@ code-scan-action/dist/test.mp4
+ 
+ *storybook.log
+ storybook-static
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..87ad97b
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,105 @@
++schema_version: 9
++project:
++  name: promptfoo
++  repo: promptfoo/promptfoo
++source_control:
++  trunk: main
++  check:
++    call: gh repo view promptfoo/promptfoo --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  web:
++    paths:
++      - src/app/**
++    footprint:
++      runner:
++        memory_gb: 8
++    run:
++      setup: pixie-env up --wait 1800
++      build: pixie-env up --wait 1800 && bash .claude/skills/check-web/long.sh npm run
++        build:app
++      launch: pixie-env up --wait 1800
++      ready:
++        check: curl -fsS "$(pixie-env status | awk '$1=="web"{print $2}')/health"
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-web/drive.sh
++      config:
++        PROMPTFOO_LOGIN_API_KEY: Optional. A Promptfoo Cloud API key for a test account,
++          which the driver types on /login. Only the driver reads it.
++  site:
++    paths:
++      - site/**
++    footprint:
++      runner:
++        memory_gb: 8
++    run:
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env status | grep -q 'site running (healthy)'
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-site/drive.sh
++  code-scan-action:
++    paths:
++      - code-scan-action/**
++      - test/code-scan-action/**
++    footprint:
++      runner:
++        memory_gb: 4
++    run:
++      setup: pixie-env up --wait 1800
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
++        code-scan-action -- npm run build --prefix code-scan-action
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env status | grep -q 'code-scan-action running (healthy)'
++  promptfoo:
++    paths:
++      - src/**
++      - test/**
++      - drizzle/**
++      - scripts/**
++      - helm/**
++      - Dockerfile
++      - package.json
++      - package-lock.json
++      - tsconfig.json
++      - tsdown.config.ts
++      - drizzle.config.ts
++      - vitest*.ts
++    footprint:
++      builder:
++        memory_gb: 16
++        disk_gb: 40
++        cpus: 4
++      runner:
++        memory_gb: 32
++        disk_gb: 80
++        cpus: 8
++    run:
++      launch: pixie-env up --wait 1800
++      ready:
++        check: curl -fsS "$(pixie-env status | awk '$1=="promptfoo"{print $2}')/health"
++      driver:
++        surface: cli
++        command: bash .claude/skills/run-promptfoo/drive.sh
++      config:
++        OPENAI_API_KEY: "Secret, optional: lets evaluations call real OpenAI models. Not
++          stored yet."
++        PROMPTFOO_DISABLE_TELEMETRY: Set to 1 on the server command line only, so tests
++          in the same container do not inherit it.
++        PROMPTFOO_DISABLE_UPDATE: "Set to 1 on the server command line only: no check
++          for a newer release."
++        API_PORT: The port of the server; unset, so 15500.
++        PROMPTFOO_CONFIG_DIR: Where the database and settings live; unset for the
++          server, a temporary folder for the commands of the driver.
++      build: pixie-env up --wait 1800 && bash .claude/skills/check-promptfoo/long.sh
++        npm run build
++heavy:
++  place: pixie
+diff --git a/.ouroboros/skills/check-code-scan-action/SKILL.md b/.ouroboros/skills/check-code-scan-action/SKILL.md
+new file mode 100644
+index 0000000..34ad6f6
+--- /dev/null
++++ b/.ouroboros/skills/check-code-scan-action/SKILL.md
+@@ -0,0 +1,62 @@
++---
++name: check-code-scan-action
++description: Type-check, build, unit-test, lint, format-check and look for circular imports in code-scan-action (the Promptfoo Code Scan GitHub Action), for the whole unit or one file. Use when asked to typecheck, build, bundle, test, lint, format or check code-scan-action, or before pushing a change to it.
++---
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. They all run in the
++`code-scan-action` service of this worktree's environment on Pixie, because they need the npm workspace
++installed. From the worktree root, start with the launch, which also carries your edits into the service:
++
++```bash
++pixie-env up --wait 1800
++env_name=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++The launch takes 3 s when nothing changed. Any change outside `.claude/` and `.ouroboros/` rebuilds the image
++that all the units share, and takes longer.
++
++Every command below follows `pixie-env exec "$env_name" code-scan-action --`.
++
++| Check     | Catches                                      | Whole unit                                                                                          | One file                                             | Whole unit took | Result              |
++| --------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | --------------- | ------------------- |
++| typecheck | Type errors, also in the `src/` it imports   | `npm run tsc --prefix code-scan-action`                                                             | None: it reads the whole package                     | 5 s             | Passed              |
++| build     | A bundle esbuild can't make                  | `npm run build --prefix code-scan-action`                                                           | None: it makes one bundle                            | 6 s             | Passed              |
++| test      | Broken behaviour, with GitHub and npm mocked | `npm test -- test/code-scan-action`                                                                 | `npx vitest run test/code-scan-action/auth.test.ts`  | 7 s             | 19 passed           |
++| lint      | Biome's lint, import order and TS format     | `npx @biomejs/biome ci code-scan-action test/code-scan-action`                                      | `npx @biomejs/biome ci code-scan-action/src/main.ts` | 14 s            | Passed, one warning |
++| format    | Unformatted Markdown and YAML                | `npx prettier --check 'code-scan-action/**/*.{css,scss,html,md,mdc,mdx,yaml,yml}'`                  | `npx prettier --check code-scan-action/README.md`    | 5 s             | Passed              |
++| circular  | Circular imports                             | `sh -c 'npx madge $(git ls-files "code-scan-action/*.ts" "test/code-scan-action/*.ts") --circular'` | `npx madge code-scan-action/src/main.ts --circular`  | 6 s             | Passed, 36 files    |
++
++Each time includes the launch. All six ran at once, beside other units' suites on the same 8 vCPUs, so the
++times are high: the tests themselves took 0.5 s. With the environment up, a one-file form takes
++about 2 s, and `lint` up to 14 s while other suites run. No check needs another one first. Their cost is the
++installed workspace, which the image holds.
++
++## Which to run
++
++- After each edit: `typecheck`, and the one-file `lint` and `test` for what you touched.
++- After a change to `src/types/codeScan.ts` or `src/codeScan/util/`, which the action bundles: `typecheck`,
++  `build` and `test`.
++- Before a push: all six. CI's Code Scan Action job runs `typecheck` and `build`. Its test job runs the unit
++  tests, and its Style Check job runs `lint`, `format` and `circular`, over the whole repo.
++
++## What a failure looks like
++
++- `typecheck` prints `error TS...` with the file and line. `Cannot find module '@actions/...'` is a broken
++  setup: the action's own install is missing from the image.
++- `test` names the failing test under `FAIL`. The order is random, and the seed is on the second line it prints.
++- `lint` exits 1 only on errors. A warning leaves it at 0.
++- `pixie-env exec` keeps only the last 64 KB a command prints, so the start of a long failure is lost.
++
++## What the trunk shows today
++
++- `lint` passes with one warning: `postReviewComments` in `code-scan-action/src/github.ts` has a cognitive
++  complexity of 50, over the limit of 30.
++
++## Not checks
++
++- `npm test` inside `code-scan-action/` only prints a message and exits 0. The tests are in
++  `test/code-scan-action/` and run from the repo root.
++- `npm run dev` inside `code-scan-action/` starts the action in a local GitHub runner (`act`), and the
++  run-code-scan-action skill's driver starts it on a real pull request. Both run the unit.
+diff --git a/.ouroboros/skills/check-promptfoo/SKILL.md b/.ouroboros/skills/check-promptfoo/SKILL.md
+new file mode 100644
+index 0000000..3019444
+--- /dev/null
++++ b/.ouroboros/skills/check-promptfoo/SKILL.md
+@@ -0,0 +1,99 @@
++---
++name: check-promptfoo
++description: Lint, format-check, type-check, unit-test, integration-test and build the promptfoo unit (src, test, scripts, drizzle and the Python, Ruby and Go wrappers), whole or for one file. Use when asked to lint, format, typecheck, test, build or check promptfoo, or before pushing a change to it.
++---
++
++## Where they run
++
++All but the Python wrapper tests run in the `promptfoo` service of this worktree's environment on Pixie, because they need the
++npm install or a program that only the image holds. From the worktree root, launch it and set two names the commands below use:
++
++```bash
++pixie-env up --wait 1800
++X="pixie-env exec $(pixie-env status | awk 'NR==1{print $1}') promptfoo --"
++LONG="bash .claude/skills/check-promptfoo/long.sh"
++```
++
++The launch takes about 20 s when nothing changed. After a change to the source it rebuilds the image, which includes the full
++build, so a change that breaks the build stops the launch: read the build error in its output.
++
++## The checks
++
++Pick the ones that suit your change. Each stands alone.
++
++| Check                    | Catches                                                            | Runs         | Whole unit                                                                                      | One file                                                                          | Cost seen                                         |
++| ------------------------ | ------------------------------------------------------------------ | ------------ | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------- |
++| lint                     | Lint, formatting and import order of JS, TS and JSON (Biome)       | Pixie        | `$X npm run lint:ci`                                                                            | `$X npx @biomejs/biome ci <files>`                                                | 21 s; one file 12 s on the first run              |
++| format                   | Formatting of CSS, HTML, Markdown and YAML (Prettier)              | Pixie        | `$X npm run format:check:prettier`                                                              | `$X npx prettier --check <files>`                                                 | 67 s; one file 1 s                                |
++| typecheck                | Type errors in `src`, `test` and `scripts`                         | Pixie        | `$X npx tsc --noEmit`                                                                           | None: the compiler reads the whole project                                        | 8 to 16 s                                         |
++| unit tests               | Broken behaviour; tests run in random order                        | Pixie        | `$LONG npm test`                                                                                | `$X npx vitest run <path>`                                                        | 5 min 30 s, 6 workers of up to 3 GB; one file 2 s |
++| unit tests with coverage | The same, and untested lines                                       | Pixie        | `$LONG npm test -- --coverage`                                                                  | `$X npx vitest run <path> --coverage --coverage.include=<source path>`            | 4 min 45 s, 6 workers of up to 3 GB; one file 2 s |
++| integration tests        | Library exports and real Python workers                            | Pixie        | `$LONG npm run test:integration -- --coverage`                                                  | `$X npx vitest run --config vitest.integration.config.ts <path>`                  | 26 s; one file 5 s                                |
++| build                    | A bundle, type or web app build that breaks                        | Pixie        | `$LONG npm run build`                                                                           | None                                                                              | 46 s; 8 GB heap allowed for the bundler           |
++| circular imports         | Import cycles                                                      | Pixie        | `$X sh -c 'npx madge $(git ls-files "*.ts") --circular'`                                        | `$X npx madge <path> --circular`                                                  | 27 s; one file 5 s                                |
++| missing dependencies     | Imports that `package.json` doesn't list                           | Pixie        | `$X npm run depcheck`                                                                           | None                                                                              | 48 s                                              |
++| dependency versions      | Workspaces that ask for different versions                         | Pixie        | `$X npx check-dependency-version-consistency`                                                   | None                                                                              | 4 s                                               |
++| lockfile                 | A package from outside npm, or not over HTTPS                      | Pixie        | `$X npx -y lockfile-lint --path package-lock.json --allowed-hosts npm --validate-https`         | None                                                                              | 6 s; downloads the tool                           |
++| config schema            | `site/static/config-schema.json` out of date with the config types | Pixie        | `$X sh -c 'npm run jsonSchema:generate && git diff --exit-code site/static/config-schema.json'` | None                                                                              | 7 s                                               |
++| unused code              | Unused files, exports and dependencies (knip); not in CI           | Pixie        | `$X npm run knip`                                                                               | None                                                                              | 10 s                                              |
++| Python format            | Imports, unused names and formatting (ruff)                        | Pixie        | `$X sh -c 'ruff check --select F401,F841,I --fix && ruff format && git diff --exit-code'`       | `$X sh -c 'ruff check --select F401,F841,I <path> && ruff format --check <path>'` | 1 s                                               |
++| Python wrapper tests     | Broken `src/python` wrappers                                       | This machine | `python3 -m unittest discover -s src/python -p '*_test.py'`                                     | `python3 -m unittest discover -s src/python -p '<file name>'`                     | Under 1 s, one core                               |
++| Ruby format              | Style of `src/ruby` (RuboCop)                                      | Pixie        | `$X sh -c 'rubocop --autocorrect-all src/ruby/ && git diff --exit-code'`                        | `$X rubocop <path>`                                                               | 3 s                                               |
++| Go wrapper tests         | A broken `src/golang` wrapper                                      | Pixie        | `$X sh -c 'cd src/golang && go test -v wrapper.go wrapper_test.go'`                             | None                                                                              | 1 s; 7 s on the first run                         |
++| shell format             | Shell scripts not indented by two spaces                           | Pixie        | `$X sh -c 'shfmt -i 2 -d $(git ls-files "*.sh")'`                                               | `$X shfmt -i 2 -d <path>`                                                         | 1 s                                               |
++
++The times were measured while other suites shared the environment's 8 CPUs, so a quiet run may be faster.
++
++## Which to run
++
++- After each edit: `lint` and `unit tests` on the files you touched, and `typecheck`.
++- After a change to `src/types` or the config validators: `config schema` too.
++- After a change to a wrapper in `src/python`, `src/ruby` or `src/golang`: that language's rows.
++- After a change to `package.json`: `missing dependencies`, `dependency versions` and `lockfile`.
++- Before a push to a branch for {{profile:source_control.trunk}}: everything but `unused code`, which CI doesn't run.
++
++CI also checks the Ruby wrapper by calling it once:
++
++```bash
++$X sh -c 'printf "def test_function(a, b)\n  { \"sum\" => a + b, \"product\" => a * b }\nend\n" > /tmp/test_script.rb && echo "[2, 3]" > /tmp/input.json && ruby src/ruby/wrapper.rb /tmp/test_script.rb test_function /tmp/input.json /tmp/output.json && grep "\"sum\":5" /tmp/output.json'
++```
++
++`build` replaces the files the running server serves from, so drive the unit again after it.
++
++## Reading a result
++
++- **`pixie-env exec` stops waiting after 120 s, exits 124 and leaves the command running.** That is not a test failure. Run a
++  slow check through `long.sh`, which waits to the end and exits with the check's own code, or with 75 when the environment
++  stops answering. In that last case the check goes on there: its output and exit code are in the `/tmp/check-*.log` and
++  `/tmp/check-*.log.exit` files it names, so read those instead of running it again.
++- **Biome exits 0 for a path that doesn't exist.** It prints `No such file or directory` and checks the rest, so read the
++  `Checked N files` line.
++- Biome's warnings don't fail the check; only errors do.
++- `Python format` and `Ruby format` rewrite files inside the service, as CI does, and fail on the difference. Make the same
++  change in the worktree: nothing is copied back.
++- Tests run in random order, so one that fails only sometimes may depend on it. `--sequence.shuffle=false` turns that off.
++- `command not found` or a missing module is a broken setup, not a finding.
++
++## What fails on the trunk today
++
++- `unit tests`: every test passes (16,258 passed, 10 skipped), but the run exits 1 on unhandled errors that Vitest counts:
++  `Azure Authentication failed` from `AzureModerationProvider`, raised while `test/providers/defaults.test.ts` runs.
++- `unit tests with coverage`: the same Azure errors. In one run, 34 tests of `test/providers/bedrock/converse.test.ts` failed
++  too, all named `should make API call successfully`, with `expected undefined to be 'Response from <family> model'`. They
++  passed in the plain run of the same code, so they fail only sometimes.
++- `unused code`: exits 1 with 79 unused files, 5 unused dependencies, 11 unused dev dependencies, 14 unlisted dependencies, 5
++  unlisted binaries, 68 unused exports, 145 unused exported types and 8 duplicate exports.
++- `lint` passes with 173 warnings.
++
++## Not set up
++
++- CI's coverage ratchet (`npm run test:coverage:ratchet -- --report backend`) compares coverage with a base commit. The
++  environment holds one commit and can't reach the project's GitHub repository, so CI is where it runs.
++
++## Not checks
++
++These start the unit, so they run where it runs (the run-promptfoo skill):
++
++- `npm run test:smoke` runs the built command line end to end.
++- `npm run test:redteam:integration` generates and runs a red team against promptfoo's hosted service.
++- CI's share test and its test of the production `Dockerfile` start the server and upload an evaluation to it.
+diff --git a/.ouroboros/skills/check-site/SKILL.md b/.ouroboros/skills/check-site/SKILL.md
+new file mode 100644
+index 0000000..653ed6e
+--- /dev/null
++++ b/.ouroboros/skills/check-site/SKILL.md
+@@ -0,0 +1,82 @@
++---
++name: check-site
++description: Lint, format-check, type-check, unit-test and build the docs site (site/), check its config schema and the docs lists other code depends on, for the whole site or one file. Use when asked to lint, format, typecheck, test, build or check site, or before pushing a change to it.
++---
++
++## The checks
++
++Pick the checks that suit your change. Each one runs in the `site` service of this worktree's environment on
++Pixie, because each needs the workspace's dependencies. A command starts like this, from the worktree root:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" site -- <command>
++```
++
++The launch takes a few seconds when the environment is up and holds your files. A change under `site/`
++rebuilds the image first. The table gives each `<command>`.
++
++| Check               | Catches                                                                                          | Whole site                                                                                                                                   | One file                                                            | Cost                                     |
++| ------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------- |
++| lint                | Unused code, unsafe patterns, over-complex functions                                             | `npm run lint:site` (53 s)                                                                                                                   | `npx @biomejs/biome lint <path>` (16 s)                             | Light                                    |
++| biome-ci            | What lint catches, plus format and import order in JS, TS and JSON                               | `npx @biomejs/biome ci site` (54 s)                                                                                                          | `npx @biomejs/biome ci <path>` (12 s)                               | Light                                    |
++| format-docs         | Unformatted Markdown, MDX, CSS, HTML and YAML                                                    | `npx prettier --check 'site/**/*.{css,scss,html,md,mdc,mdx,yaml,yml}'` (70 s)                                                                | `npx prettier --check <path>` (5 s)                                 | Light                                    |
++| typecheck           | Type errors                                                                                      | `npm run typecheck --prefix site` (63 s, 17 s alone)                                                                                         | None: `tsc` checks the whole project                                | Light                                    |
++| test                | Broken store, consent banner and middleware code                                                 | `npm run test:coverage --prefix site` (46 s)                                                                                                 | `npm run test --prefix site -- src/gdpr/consent.test.ts` (5 s)      | Light                                    |
++| build               | Broken links, anchors and MDX, failed page rendering, missing social images                      | See The build, below (98 s)                                                                                                                  | None. `SKIP_OG_GENERATION=true` leaves out the social images (47 s) | Heavy: 2.2 GB of memory, up to 5 minutes |
++| circular-imports    | Import cycles                                                                                    | `sh -c "npx madge \$(git ls-files 'site/*.ts') --circular"` (29 s)                                                                           | `npx madge <path> --circular` (5 s)                                 | Light                                    |
++| dependency-versions | One package at two versions across the workspace                                                 | `npx check-dependency-version-consistency` (23 s)                                                                                            | None: it reads every `package.json` (5 s alone)                     | Light                                    |
++| config-schema       | `site/static/config-schema.json` out of step with the types in `src/`                            | `sh -c 'npm run jsonSchema:generate && git diff --exit-code -- site/static/config-schema.json'` (14 s)                                       | `npx vitest run test/config-schema.test.ts` (5 s)                   | Light                                    |
++| docs-data-tests     | Red team plugins missing from the docs, a schema that rejects good configs, mismatched manifests | `npx vitest run test/site test/redteam/plugins/pluginDocumentation.test.ts test/config-schema.test.ts test/package-manifests.test.ts` (27 s) | `npx vitest run test/site/markdown.test.ts` (4 s)                   | Light                                    |
++
++The whole-site times are inflated: nine of these checks ran at once, beside the other units' suites, on the
++same 8 vCPUs. The one-file times ran one after another. All include the launch, except the 47 seconds. The
++build took 98 seconds in one run and 290 in another, beside other suites.
++
++## The build
++
++`pixie-env exec` gives up after 120 seconds with exit 124, while the command goes on in the container. The build can
++take longer, so start it in the background and wait for its exit code:
++
++```bash
++pixie-env up --wait 1800
++env_id=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$env_id" site -- sh -c 'rm -f /tmp/site-build.exit; (npm run build --prefix site; echo $? >/tmp/site-build.exit) >/tmp/site-build.log 2>&1 &'
++until pixie-env exec "$env_id" site -- test -f /tmp/site-build.exit; do sleep 10; done
++pixie-env exec "$env_id" site -- sh -c 'tail -30 /tmp/site-build.log; exit "$(cat /tmp/site-build.exit)"'
++```
++
++It ends with `[SUCCESS] Generated static files in "build".` and exits 0. For the quicker form, put
++`SKIP_OG_GENERATION=true` in front of `npm run build`. Run one build at a time in an environment. The running
++site keeps working beside it.
++
++## Which to run
++
++- After an edit to a docs page or a blog post: `format-docs` on that file.
++- After an edit to code: `biome-ci` and `typecheck`, and `test` for `src/gdpr/` or `src/components/Store/`.
++- After adding, renaming or linking a page, or an edit to `sidebars.js` or `docusaurus.config.ts`: `build`. Only
++  the build checks links, redirects and `llms.txt`. The dev server does not.
++- After an edit to `site/docs/_shared/data/plugins.ts` or `site/docs/red-team/plugins/`: `docs-data-tests`.
++- After an edit to a `package.json`: `dependency-versions`.
++- Before a push: every check your change touches. CI runs them all, some over the whole repo.
++
++## What a failure looks like
++
++- A finding names a file in `site/` and a rule, a type error or a failed test.
++- `not_found: no env for this worktree` means you are outside the worktree or nothing is launched.
++- Exit 124 is the 120-second limit, not a result.
++- `pixie-env exec` keeps only the last 64 KB a command prints, so the start of a long output can be missing.
++- `[fetch-stats] Failed to fetch GitHub stars: Error: HTTP 403 Forbidden` is not a failure. Pixie refuses the project's own
++  repository from inside the environment, and the site falls back to the numbers in `site/src/site-stats.json`.
++
++## What fails on the trunk today
++
++No check fails. Two print findings that don't fail them:
++
++- lint and biome-ci: 4 warnings that a function is too complex, in `VSCodeSimulator.tsx`, `useFourthwall.ts` and
++  `docusaurus-plugin-og-image/index.js` (two).
++- build: one post's image, `gallery-blurred.png` for `/blog/jailbreak-dalle/`, did not load for its social image.
++
++## Not checks
++
++- The run-site skill's driver opens the running site in a browser. It runs where the site runs, to test a change
++  the way a visitor sees it.
+diff --git a/.ouroboros/skills/check-web/SKILL.md b/.ouroboros/skills/check-web/SKILL.md
+new file mode 100644
+index 0000000..340f192
+--- /dev/null
++++ b/.ouroboros/skills/check-web/SKILL.md
+@@ -0,0 +1,93 @@
++---
++name: check-web
++description: Lint, format-check, type-check, unit-test, measure coverage, build and look for circular imports or unused code in the web app (src/app), whole or for one file. Use when asked to lint, format, typecheck, test, build or check the web UI, or before pushing a change to it.
++---
++
++## Where they run
++
++Every check runs in the `web` service of this worktree's environment on Pixie, because each needs the npm
++workspace installed. From the worktree root, start with the launch, which also carries your edits into the
++service:
++
++```bash
++pixie-env up --wait 1800
++env_name=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++Any change outside `.claude/` and `.ouroboros/` rebuilds the image that all the units share. Run a check that
++ends within two minutes like this:
++
++```bash
++pixie-env exec "$env_name" web -- npm run lint --prefix src/app
++```
++
++`pixie-env exec` stops waiting after 120 s, exits 124 and leaves the command running. Run `typecheck`, `test`,
++`coverage`, `build` and `storybook-build` whole through the helper, which waits to the end and exits with the
++check's own code:
++
++```bash
++bash .claude/skills/check-web/long.sh npm run test:app -- --run
++```
++
++## The checks
++
++Pick the checks that suit your change. Each one stands on its own.
++
++| Check               | Catches                                                                  | Whole unit                                                                | One file                                                                         | Seen in this setup                                                        |
++| ------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
++| lint                | Biome's lint rules                                                       | `npm run lint --prefix src/app`                                           | `npx @biomejs/biome lint src/app/src/App.tsx`                                    | Whole: 676 files, 31 s, passed with 31 warnings. One file: 16 s           |
++| biome-ci            | Lint, import order and format of TS, JS and JSON                         | `npm run lint:ci --prefix src/app`                                        | `npx @biomejs/biome ci src/app/src/App.tsx`                                      | Whole: 676 files, 33 s, passed. One file: 12 s                            |
++| prettier            | Unformatted CSS, HTML, Markdown and YAML                                 | `npx prettier --check 'src/app/**/*.{css,scss,html,md,mdc,mdx,yaml,yml}'` | `npx prettier --check src/app/AGENTS.md`                                         | Whole: 12 s, passed. One file: 5 s                                        |
++| typecheck           | Type errors, also in the `src/` it imports                               | `sh -c 'cd src/app && npx tsc -b'`                                        | `sh -c 'cd src/app && npx tsc -b tsconfig.node.json'` (the Vite configs only)    | Whole: 37 s, passed. Small form: 10 s                                     |
++| test                | Broken behaviour in a component, page, hook or store, in jsdom           | `npm run test:app -- --run`                                               | `npm run test:app -- src/hooks/usePageMeta.test.ts --run`                        | Whole: 262 files, 4,100 tests passed in 132 s. One file: 15 passed in 6 s |
++| coverage            | The same tests, with coverage in `src/app/coverage/`                     | `npm run test:coverage --prefix src/app`                                  | `npm run test:coverage --prefix src/app -- src/hooks/usePageMeta.test.ts`        | Whole: 4,100 tests passed in 250 s, 74% of lines covered. One file: 25 s  |
++| browser-mode        | Code that needs a real browser's DOM; it opens a blank page, not the app | `npm run test:app:browser`                                                | `npm run test:app:browser -- src/tests/browser-mode/browserApis.browser.ts`      | Whole: 2 passed, 13 s. One file: 6 s                                      |
++| circular            | Circular imports                                                         | `npm run lint:circular --prefix src/app`                                  | `npx --yes madge@8.0.0 --circular --extensions ts,tsx src/app/src/App.tsx`       | Whole: 705 files, 29 s, passed. One file: 14 s                            |
++| build               | Type errors, and a bundle Vite can't make                                | `npm run build:app`                                                       | `sh -c 'cd src/app && npx vite build --outDir /tmp/web-build'` (the bundle only) | Whole: 47 to 104 s, passed. Bundle: 37 s                                  |
++| storybook-build     | A story that doesn't build                                               | `npm run build-storybook --prefix src/app`                                | `npm run build-storybook --prefix src/app -- --test` (all stories, faster)       | Whole: 15 s, passed. Faster form: 26 s, on a busier machine               |
++| knip                | Unused files, exports and dependencies                                   | `npm run knip -- --workspace src/app`                                     | `npm run knip -- --workspace src/app --include files` (files only)               | Whole: 15 s, fails on the trunk. Files only: 11 s                         |
++| dependency-versions | A package on two versions across the workspaces                          | `npx --yes check-dependency-version-consistency`                          | None: it compares every `package.json`                                           | 19 s, passed                                                              |
++
++The times are high: other units' suites ran at once on the same 8 vCPUs and 32 GB. `test`, `coverage`,
++`typecheck` and both builds use several cores; the rest are light once the workspace is installed.
++
++## Which to run
++
++- After each edit: the one-file forms of `biome-ci` and `test`.
++- After changing a type, or a file in `src/` that the app imports as `@promptfoo/...`: `typecheck` and `test`.
++- After adding an import between components: `circular`.
++- After changing a Vite config or a dependency: `build`, `browser-mode` and `dependency-versions`.
++- After changing a component in `src/app/src/components/ui/`: `storybook-build`.
++- Before a pull request to {{profile:source_control.trunk}}: `biome-ci`, `prettier`, `coverage`, `browser-mode`
++  and `build`, which CI runs too. CI looks for circular imports with one command over the whole repo. It
++  doesn't run `storybook-build` or `knip`.
++
++## What a failure looks like
++
++- `test` names the failing test under `FAIL`. The order is random, and the seed is printed at the start.
++- `lint` and `biome-ci` exit 1 only on errors. Warnings leave them at 0.
++- Exit 124 after about 120 s is the limit of `pixie-env exec`, not a result. The command still runs in the
++  service and slows what comes next.
++- `forbidden: the stream's grant has expired` and `cannot reach envd` are the connection to Pixie, not the
++  check.
++- `build` replaces the pages the running app serves with the ones it built.
++
++## What fails on the trunk today
++
++- `knip` exits 1: 11 unused files, 2 unused dependencies (`@tanstack/react-virtual`, `lightningcss`), 4 unused
++  dev dependencies, 1 unlisted dependency, 5 unused exports, 1 unused type and 1 duplicate export. With
++  `--include files` it lists `browserApis.browser.ts` as a twelfth file, which the browser-mode check does use.
++- `lint` passes with 31 warnings.
++- Every other check passes. "handles CSV file upload without auto-generating descriptions" in
++  `TestCasesSection.test.tsx` failed once, while two whole suites ran at the same time, and passed in the
++  whole run of `coverage` after that.
++
++## Not set up
++
++- CI's frontend coverage ratchet (`npm run test:coverage:ratchet -- --report frontend`) stops in the service
++  with "Unable to determine changed files": it compares with a base commit, and the service holds one commit
++  and can't reach the project's GitHub repository. CI runs it on each pull request.
++
++## Not checks
++
++- `npm run dev:app` and `npm run storybook` start servers. To use the running app, see the run-web skill.
+diff --git a/.ouroboros/skills/run-code-scan-action/SKILL.md b/.ouroboros/skills/run-code-scan-action/SKILL.md
+new file mode 100644
+index 0000000..549e4ee
+--- /dev/null
++++ b/.ouroboros/skills/run-code-scan-action/SKILL.md
+@@ -0,0 +1,72 @@
++---
++name: run-code-scan-action
++description: Launch and drive code-scan-action (the Promptfoo Code Scan GitHub Action) on a real pull request in a scratch repository, and screenshot the review it posts. Use when asked to run, start, drive, try or screenshot code-scan-action, or to test a change to it end to end.
++---
++
++## Run (agent path)
++
++The action is a program that runs once and exits. It runs in the `code-scan-action` service of this
++worktree's environment on Pixie. From the worktree root, run the Launch command above (3 s when the
++environment is up), then the driver:
++
++```bash
++bash .claude/skills/run-code-scan-action/drive.sh
++```
++
++**Most of the driver is unproven.** Only two things have ever run: the build, and the action refusing to start
++without a GitHub token. Opening the pull request, the signed-in scan, the posted review, its screenshot and the
++cleanup have never run. Without its two credentials the driver stops with
++`FAILED: credentials are stored (missing: CODE_SCAN_GITHUB_TOKEN, PROMPTFOO_API_KEY)` and exits 1, after 4 s.
++That is right: never make it pass without them. To finish it, follow the next section.
++
++## To finish the driver
++
++The engineer does the first three steps:
++
++1. Make a GitHub test account, separate from anyone's own. As that account, create a public repository named
++   `code-scan-action-scratch`, with a README on `main`.
++2. Make a token of that account with read and write access to Contents and Pull requests on that repository
++   only, and store it with `pixie-env secret set CODE_SCAN_GITHUB_TOKEN`.
++3. Store a Promptfoo API key whose account may run code scans, with `pixie-env secret set PROMPTFOO_API_KEY`.
++   On GitHub the action signs in with an OIDC token, which only a GitHub workflow can get, so the driver
++   doesn't cover that sign-in.
++
++Then run the Launch command and the driver, fix what the unproven steps show until it exits 0, and correct this
++skill.
++
++## What the driver does
++
++1. It builds the bundle and starts it with no GitHub token. The action must exit 1 and name the missing input.
++2. It opens a pull request that adds a file with a planted flaw, in the test account's public repository
++   `code-scan-action-scratch`.
++3. It starts the entry file `action.yml` names, with that file's default inputs and the variables GitHub's
++   runner sets. The action installs `promptfoo` from npm, scans the pull request on `api.promptfoo.app` and
++   posts a review.
++4. It checks that the action exits 0, that the scan reports a finding, and that a review comment sits on the
++   planted file.
++5. It opens the pull request signed out and saves `${TMPDIR:-/tmp}/run-code-scan-action-shots/pull-request.jpg`.
++   Read it.
++6. It closes the pull request and deletes the branch, also after a failure.
++
++Each run has its own branch and pull request, so runs can overlap.
++
++## Gotchas
++
++- **The scan is not your worktree's scanner.** The action installs the published `promptfoo` from npm. A change
++  under `src/codeScan/scanner/` is not in a driver run. Only what the action bundles is: `code-scan-action/src/`,
++  `src/types/codeScan.ts` and `src/codeScan/util/`.
++- **npm in the environment can give an older `promptfoo` than GitHub gets.** It installed 0.121.5 while the
++  program itself said 0.128.0 was out.
++- **`npm install -g` fails with `EACCES` for the service's user.** The action runs that command, so the driver
++  points `NPM_CONFIG_PREFIX` at a temporary folder.
++- **`ACT=true` skips the scan** and posts two made-up findings. The driver never sets it.
++- **`pixie-env exec` keeps only the last 64 KB a command prints**, so the driver copies the screenshot out in
++  pieces.
++- **Biome refuses the global `fetch`** in the driver. It uses the action's own Octokit.
++
++## Troubleshooting
++
++- `Input required and not supplied: github-token`: the action got no token. The driver's first step expects
++  this. Anywhere else, set `INPUT_GITHUB-TOKEN`, with the hyphen.
++- `Authentication required. Provide OIDC token, API key, or fork PR context.`: the scan server was reached, but
++  `PROMPTFOO_API_KEY` is not set.
+diff --git a/.ouroboros/skills/run-promptfoo/SKILL.md b/.ouroboros/skills/run-promptfoo/SKILL.md
+new file mode 100644
+index 0000000..cbe2e10
+--- /dev/null
++++ b/.ouroboros/skills/run-promptfoo/SKILL.md
+@@ -0,0 +1,57 @@
++---
++name: run-promptfoo
++description: Launch and drive promptfoo, the command line and its server. Use when asked to run, start, launch, try or test promptfoo, an eval, a provider, sharing, the API server or the MCP server on the real thing.
++---
++
++## Run (agent path)
++
++promptfoo runs in this worktree's environment on Pixie, as the service `promptfoo`: the built server on port 15500, with the
++built command line beside it. From the worktree root, run the Launch command above, then the Driver.
++
++- The launch prints the environment's name, `ready` and each service's address. It takes 10 to 20 s when nothing changed, and
++  rebuilds the image after a source change.
++- The driver takes 25 to 50 s, prints one `ok` line for each step and ends `run-promptfoo: driven; output in ...`, exit 0. The
++  output is in `$TMPDIR/run-promptfoo/`, or `/tmp/run-promptfoo/` when `TMPDIR` is unset.
++
++The driver checks that:
++
++- the server answers on its public route, runs an evaluation given to its API, and returns one pass and one fail;
++- the command line reports the version in `package.json` and validates a config;
++- evaluations with a Python, a Ruby and a Go provider pass, and a failing evaluation exits 100;
++- `eval --share` uploads an evaluation to the server;
++- the MCP server lists its tools;
++- an evaluation against a real OpenAI model passes, when `OPENAI_API_KEY` is stored for the environment. Without it the driver
++  prints `NOT TRIED` for that step and still exits 0.
++
++It deletes the evaluations it stores on the server, and gives the command line a config folder of its own.
++
++To run one command of your own on the built command line:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" promptfoo -- node dist/src/entrypoint.js --version
++```
++
++## What goes untried
++
++No OpenAI key is stored for the environment, so nothing here calls a real model: evaluations use the echo provider and small
++test providers, and grading by a model is not tried. Say so when you report on a change to either.
++
++To try them, the engineer stores a key in their own terminal with `pixie-env secret set OPENAI_API_KEY`, which asks for the
++value without showing it. The environment gets it from the next Launch, and the driver then makes one short evaluation with
++it on each run, billed to that key. That step has never run, so its first failure may be the step's own.
++
++## Gotchas
++
++- **An unknown API route answers 200 with the web app's HTML.** Check for the JSON you expect, never for the status alone.
++- **A shared evaluation gets a new id on the server.** The id in the command's own output file isn't there; read it from the
++  link that `--share` prints.
++- **Telemetry and update checks are off only for the server.** Tests run in the same container and would inherit a variable, so
++  the service sets none. Set `PROMPTFOO_DISABLE_TELEMETRY=1` and `PROMPTFOO_DISABLE_UPDATE=1` on a command of your own.
++- **`pixie-env exec` stops waiting after 120 s** and leaves the command running in the service.
++
++## Troubleshooting
++
++- `run-promptfoo: no environment is up for this worktree`: run the Launch command.
++- `cannot reach envd ... ECONNREFUSED`: this machine lost its connection to Pixie. The environment keeps running, and so does a
++  check started in it. Wait for the connection. Don't run `ob envd restart` on a machine that isn't signed in to Pixie: it
++  starts an empty local service that answers `no env for this worktree`, and a launch would then run on this machine.
+diff --git a/.ouroboros/skills/run-site/SKILL.md b/.ouroboros/skills/run-site/SKILL.md
+new file mode 100644
+index 0000000..ae1b011
+--- /dev/null
++++ b/.ouroboros/skills/run-site/SKILL.md
+@@ -0,0 +1,57 @@
++---
++name: run-site
++description: Launch and drive the docs site (site/, promptfoo.dev) in a headless browser, and screenshot its pages. Use when asked to run, start, open, drive or screenshot the site or a docs page, or to check how a docs or site change looks.
++---
++
++## Run (agent path)
++
++The site runs its dev server in the `site` service of this worktree's environment on Pixie. `site/AGENTS.md` says to
++ask before starting a dev server for the site. The project owner approved this one, on Pixie, and not one on
++your machine. The site needs no credential.
++
++From the worktree root, run the Launch command above, then the driver with the pages you changed:
++
++```bash
++bash .claude/skills/run-site/drive.sh /docs/providers/openai/
++```
++
++It takes about a minute and ends `run-site: driven; screenshots in <folder>`, exit 0. Read the screenshots.
++
++The driver does this:
++
++1. It asks the site's public route for the home page and for `/config-schema.json`, which must parse.
++2. In a headless browser inside the environment, it opens the home page, clicks Docs in the top bar, clicks Getting
++   started in the sidebar, opens the blog, and opens a path that doesn't exist, which must show Page Not Found.
++3. It opens each path you gave it.
++4. A step fails when its page is missing, throws an error or shows the dev server's compile error. The driver
++   still takes that step's screenshot, named `<step>-FAILED.jpg`, and exits 1 at the end.
++
++Runs can overlap: the driver changes nothing in the site, and each run has its own folders.
++
++## What it doesn't cover
++
++- **Other companies' services.** The browser blocks every request that leaves the site, so a test visit never
++  reaches the live analytics and trackers the pages load. So the driver doesn't show the shop's products on `/store/`,
++  the editor on `/validator/`, or search results.
++- **What only the build makes**: redirects, `llms.txt` and social images. The check-site skill's build covers those.
++- **Country cookies.** Cloudflare runs `site/functions/_middleware.ts` in production, and the dev server doesn't.
++
++## Gotchas
++
++- **Every path answers 200**, also a missing page. Tell a page by its heading in a browser, never by its status.
++- **The HTML is an empty shell** until its scripts run, so `curl` never shows a page's text.
++- **A redirected path shows Page Not Found.** `/docs/guides/claude-vs-gpt/` did. Redirects exist only in the build.
++- **The landing pages fade in.** A screenshot taken at once shows no heading, so the driver waits for it.
++- **`/validator/` shows an error over the page** in the environment's browser, because its editor comes from a CDN
++  the browser can't reach there.
++- **`pixie-env exec` keeps only the last 64 KB a command prints**, with no warning, so the driver copies each
++  screenshot in pieces.
++- **The generation number `pixie-env up` prints can rise without a restart**, when only files outside the image changed.
++
++## Troubleshooting
++
++- `curl: (22) The requested URL returned error: 502`: Pixie's gateway answered this for a moment on a busy machine
++  while the site itself was up. The driver tries again five times.
++- `not_found: no env for this worktree; run env_up`: run from the worktree, after the launch.
++- `forbidden: the stream's grant has expired; renew it`: this machine's sign-in to Pixie has run out.
++  `pixie-env status` still answers, but every `pixie-env exec` is refused until the project owner signs in again.
+diff --git a/.ouroboros/skills/run-web/SKILL.md b/.ouroboros/skills/run-web/SKILL.md
+new file mode 100644
+index 0000000..c31e7cd
+--- /dev/null
++++ b/.ouroboros/skills/run-web/SKILL.md
+@@ -0,0 +1,66 @@
++---
++name: run-web
++description: Launch, open, drive and screenshot the promptfoo web app (src/app) with its API server. Use when asked to run, start, open, click through, screenshot or test the web UI, or to see a change to it working.
++---
++
++## Run (agent path)
++
++The app runs in the `web` service of this worktree's environment on Pixie. promptfoo's built server serves the
++built pages and the API at one address, port 15500 in the service. From the worktree root, launch, then drive:
++
++```bash
++pixie-env up --wait 1800
++bash .claude/skills/run-web/drive.sh
++```
++
++The launch takes seconds when nothing changed; a change to the app rebuilds the image first. The driver takes
++about 70 s, prints `ok` for each step and ends with `run-web: driven; screenshots in ...`. It exits 0
++only when every step passed. Read the screenshots, in `${TMPDIR:-/tmp}/run-web-shots/`: a failed step
++leaves `failed.jpg` there.
++
++The driver works in headless Chromium inside the service, as a user would:
++
++1. It uploads an eval on `/setup`, runs it with the `echo` provider, which needs no key, and reads one passing
++   and one failing result.
++2. It opens the lists of evals, prompts, datasets and history.
++3. It loads the example on `/redteam/setup`.
++4. It scans a small model file on `/model-audit/setup` with the real `modelaudit` and reads the result.
++5. It submits `/login` empty and reads the error.
++
++It also fails when a page throws an error. Each run leaves its eval, named `run-web-<time>-<number>`, and its
++scan in the environment.
++
++**Signing in goes untried.** No Promptfoo Cloud API key is stored, so the driver prints `skip login signed in`
++and still exits 0: neither the sign-in, the sign-out nor what the app shows once signed in is checked. To add
++them, a person stores a test account's key, which the command asks for without showing it:
++
++```bash
++pixie-env secret set PROMPTFOO_LOGIN_API_KEY
++```
++
++Then launch and drive again. The driver signs in with the key, checks that the server holds a signed-in user
++and signs out. Those steps have never run, so expect to fix them the first time.
++
++To open the app yourself, use the `web` address that `pixie-env status` prints. The environment outlives the
++launch: when you are done, take it down.
++
++```bash
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++## Gotchas
++
++- **The History page lags by up to two hours.** The server keeps the first answer of `/api/history` that long
++  (`standaloneEvalCache` in `src/util/database.ts`), so an eval run after you first open the page is missing.
++  `/evals` shows it at once.
++- **The Prompts page can lag too.** It showed one eval for a prompt that two evals had used.
++- **Run Eval is on the last step** of `/setup`, Run Options, not on the page you land on.
++- **The first visit to `/redteam/setup` opens an introduction** over the page. Choose Get Started first.
++- **`pixie-env exec` stops waiting after 120 s**, takes no standard input and prints only the last 64 KB, so
++  the driver fetches each screenshot in pieces.
++
++## Troubleshooting
++
++- `run-web: no environment is up for this worktree`: run the launch, then the driver again.
++- `forbidden: the stream's grant has expired; renew it`, then `cannot reach envd`: this machine lost its
++  sign-in to Pixie. A person runs `pixie-env login`.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..3518565
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,71 @@
++---
++name: source-control
++description: Branch, commit, format, push and open or merge a pull request in this repo by its own conventions, and check access to it on GitHub. Use when asked to commit, push, open or review a pull request, pick a commit type or scope, merge, or check repo access.
++---
++
++## Work with the repository
++
++Every change reaches `{{profile:source_control.trunk}}` through a pull request. Never commit or push to
++`{{profile:source_control.trunk}}`, never force-push, and never amend, squash or rebase commits unless the
++owner asks (`AGENTS.md`, `docs/agents/git-workflow.md`).
++
++1. **Branch** from an up-to-date `{{profile:source_control.trunk}}`: `feature/<short-name>`, or another
++   prefix that names the change, such as `fix/`.
++2. **Stage named files only**, never `git add .` or `git add -A`. Leave `CHANGELOG.md` alone: release-please
++   writes it.
++3. **Format and lint** what you changed. With the dependencies installed, `npm run l && npm run f` covers
++   every file changed since `origin/{{profile:source_control.trunk}}`. Without them, one file at a time:
++
++   ```bash
++   npx --yes @biomejs/biome@2.4.11 check <path>.ts
++   npx --yes prettier@3 --check <path>.md
++   ```
++
++   Take the Biome version from `package.json`. Biome covers JS, TS and JSON. Prettier covers CSS, HTML,
++   Markdown and YAML.
++
++4. **Commit** as `type(scope): description`: imperative, lowercase, no trailing period, about 50 characters.
++5. **Merge `origin/{{profile:source_control.trunk}}`** into the branch before the push.
++6. **Open the pull request as a draft**: `gh pr create --draft --title "type(scope): description"`.
++   `docs/agents/pr-conventions.md` requires the draft. CI's "Validate PR Title" job checks the title.
++7. **Merge by squash.** GitHub allows all three methods, but the trunk's history is linear and the pull
++   request's title becomes the commit message and the changelog entry.
++
++Never comment on or close a GitHub issue. Open a pull request that addresses it instead.
++
++## Types and scopes
++
++The full rules are in `docs/agents/pr-conventions.md`. Types are `feat`, `fix`, `chore`, `refactor`, `docs`,
++`test`, `ci`, `revert` and `perf`. Only `feat`, `fix` and breaking changes (`!` after the scope) appear in the
++release notes. A change to tests alone is `test`, not `fix`.
++
++Pick the first scope that fits:
++
++| The change                                    | Scope                                                   |
++| --------------------------------------------- | ------------------------------------------------------- |
++| Primarily red teaming, wherever its files are | `redteam`, always                                       |
++| Another feature domain                        | `providers`, `assertions`, `eval`, `api`, `db`          |
++| `src/app/`                                    | `webui`                                                 |
++| `src/server/`                                 | `server`                                                |
++| The command line in `src/`                    | `cli`                                                   |
++| `site/`                                       | `docs(site)`, never `site` alone                        |
++| `code-scan-action/` and code scanning         | `code-scan`                                             |
++| Dependencies                                  | `deps`: `fix` for a patch version, `chore` for the rest |
++| Cross-cutting                                 | none                                                    |
++
++## Which package a path belongs to
++
++| Path                | Package                       | Install                   |
++| ------------------- | ----------------------------- | ------------------------- |
++| `src/app/`          | `app`                         | the root's (workspace)    |
++| `site/`             | `promptfoo-docs`              | the root's (workspace)    |
++| `code-scan-action/` | `@promptfoo/code-scan-action` | its own, after the root's |
++| anything else       | `promptfoo`                   | the root's                |
++
++## Gotchas
++
++- **The commit hook rewrites and re-stages files.** `.husky/pre-commit` runs Biome and Prettier with
++  `--write` on staged files, then stages the whole file again, so a partly staged file is committed whole.
++  `npm install` turns the hook on, so a checkout without an install has no hook.
++- **`npm run l` and `npm run f` compare with `origin/{{profile:source_control.trunk}}`**: fetch it first, or
++  they cover the wrong files.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..faf59ae
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,105 @@
++# The environment ob runs and checks every unit in. Each unit has its own container of one shared image.
++x-env:
++  version: 1
++  project: promptfoo
++  runtime:
++    resources: { memory_gb: 32, cpus: 8, disk_gb: 80 }
++  build:
++    # Every file but .claude/ and .ouroboros/, so writing a skill doesn't rebuild the image.
++    promptfoo:
++      paths:
++        - '*'
++        - .claude-plugin/**
++        - .cursor/**
++        - .devcontainer/**
++        - .github/**
++        - .husky/**
++        - .vscode/**
++        - code-scan-action/**
++        - docs/**
++        - drizzle/**
++        - env/**
++        - examples/**
++        - helm/**
++        - plugins/**
++        - scripts/**
++        - site/**
++        - src/**
++        - test/**
++        - tools/**
++      resources: { cpus: 4, memory_gb: 16, disk_gb: 40 }
++    web: { share_with: promptfoo }
++    site: { share_with: promptfoo }
++    code-scan-action: { share_with: promptfoo }
++  expose:
++    promptfoo: { service: promptfoo, port: 15500, websocket: true }
++    web: { service: web, port: 15500, websocket: true }
++    site: { service: site, port: 3100, websocket: true }
++  secrets:
++    OPENAI_API_KEY: { target: promptfoo, as_env: true, required: false }
++    PROMPTFOO_LOGIN_API_KEY: { target: web, as_env: true, required: false }
++    PROMPTFOO_API_KEY: { target: code-scan-action, as_env: true, required: false }
++    CODE_SCAN_GITHUB_TOKEN: { target: code-scan-action, as_env: true, required: false }
++  ready:
++    healthy: [promptfoo, web, site, code-scan-action]
++    probes:
++      - { route: promptfoo, path: /health, expect: 200 }
++      - { route: web, path: /health, expect: 200 }
++
++services:
++  promptfoo:
++    image: promptfoo-dev
++    build: &build
++      context: .
++      dockerfile: env/Dockerfile
++    init: true
++    # Telemetry is off on the command line: tests run in this container and would inherit a variable.
++    command:
++      [
++        'sh',
++        '-c',
++        'PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 exec node dist/src/server/index.js',
++      ]
++    healthcheck: &server-health
++      test: ['CMD', 'curl', '-fsS', 'http://localhost:15500/health']
++      interval: 5s
++      timeout: 5s
++      retries: 24
++      start_period: 20s
++
++  web:
++    image: promptfoo-dev
++    build: *build
++    init: true
++    shm_size: 1gb
++    command:
++      [
++        'sh',
++        '-c',
++        'PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE=1 exec node dist/src/server/index.js',
++      ]
++    healthcheck: *server-health
++
++  site:
++    image: promptfoo-dev
++    build: *build
++    init: true
++    command: ['npm', 'start', '--prefix', 'site', '--', '--host', '0.0.0.0', '--no-open']
++    healthcheck:
++      test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://localhost:3100/']
++      interval: 10s
++      timeout: 10s
++      retries: 30
++      start_period: 600s
++
++  code-scan-action:
++    image: promptfoo-dev
++    build: *build
++    init: true
++    shm_size: 1gb
++    command: ['sleep', 'infinity']
++    healthcheck:
++      test: ['CMD', 'test', '-d', '/app/code-scan-action/node_modules']
++      interval: 5s
++      timeout: 5s
++      retries: 12
+diff --git a/env/Dockerfile b/env/Dockerfile
+new file mode 100644
+index 0000000..ce1e06b
+--- /dev/null
++++ b/env/Dockerfile
+@@ -0,0 +1,44 @@
++# syntax=docker/dockerfile:1
++# The development image for every unit: the toolchains CI's jobs install, the whole npm workspace,
++# code-scan-action's own install, a headless Chromium, and the built CLI, server and web app.
++FROM golang:1.26.2-bookworm AS go
++FROM ruby:4.0.1-bookworm AS ruby
++FROM python:3.14.4-bookworm AS python
++FROM mvdan/shfmt:v3.12.0 AS shfmt
++
++FROM node:24.15.0-bookworm
++RUN apt-get update \
++    && apt-get install -y --no-install-recommends ffmpeg jq \
++    && rm -rf /var/lib/apt/lists/*
++COPY --from=python /usr/local /usr/local
++COPY --from=ruby /usr/local /usr/local
++COPY --from=go /usr/local/go /usr/local/go
++COPY --from=shfmt /bin/shfmt /usr/local/bin/shfmt
++ENV LANG=C.UTF-8 GEM_HOME=/usr/local/bundle PATH=/usr/local/bundle/bin:/usr/local/go/bin:$PATH
++RUN ldconfig \
++    && npm install -g npm@11.11.0 madge@8.0.0 check-dependency-version-consistency@6.0.1 \
++    && pip install --no-cache-dir ruff==0.15.1 modelaudit==0.3.3 \
++    && gem install --no-document rubocop -v 1.93.0
++# Keep the Playwright version equal to package-lock.json's.
++RUN npx -y playwright@1.59.1 install-deps chromium
++
++WORKDIR /app
++RUN chown node:node /app
++# CI runs as an ordinary user, and a test of an unreadable file needs one.
++USER node
++COPY --chown=node:node package.json package-lock.json .npmrc ./
++COPY --chown=node:node src/app/package.json src/app/
++COPY --chown=node:node site/package.json site/
++# The site package's postinstall writes into site/src.
++RUN mkdir -p site/src
++RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci
++RUN npx playwright install chromium
++COPY --chown=node:node code-scan-action/package.json code-scan-action/package-lock.json code-scan-action/
++RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci --prefix code-scan-action
++
++COPY --chown=node:node . .
++# Biome, madge and Docusaurus read git; the repo's own .git is not in the build context.
++RUN git init -q -b main \
++    && git add -A \
++    && git -c user.name=env -c user.email=env@localhost commit -q -m "Environment source"
++RUN VITE_TELEMETRY_DISABLED=1 npm run build
+diff --git a/env/Dockerfile.dockerignore b/env/Dockerfile.dockerignore
+new file mode 100644
+index 0000000..0b12453
+--- /dev/null
++++ b/env/Dockerfile.dockerignore
+@@ -0,0 +1,11 @@
++.git
++.env
++.env.*
++!.env.example
++/node_modules
++/dist
++/src/app/node_modules
++/site/node_modules
++/site/build
++/site/.docusaurus
++/code-scan-action/node_modules

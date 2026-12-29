@@ -1,0 +1,1810 @@
+diff --git a/.agents/skills/check-demo/SKILL.md b/.agents/skills/check-demo/SKILL.md
+new file mode 100644
+index 0000000..82674be
+--- /dev/null
++++ b/.agents/skills/check-demo/SKILL.md
+@@ -0,0 +1,66 @@
++---
++name: check-demo
++description: Lint, format-check, type-check, test and build the demo unit (demo/), for the whole unit or one file. Use when asked to lint, format, typecheck, test, build or check the demo, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check needs the dependency install, so all of them run in the `demo` service of this worktree's environment on Pixie. Each command starts with the launch the run-demo skill uses, and `<env>` is the first word `pixie-env status` prints. In the tables, `DEMO` stands for:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec <env> demo --
++```
++
++Every command below ran in that service on 2026-12-26, on a host of 8 vCPUs and 32 GB that other units shared. The memory figures and the 11 s for types were measured the same day in a copy of the same image.
++
++## The checks
++
++Pick the checks that suit your change. Each one was run on its own.
++
++| Check           | Catches                                                  | Needs first                            | Whole demo                                                                                                                        | One file                                                                                                                          | Cost of the whole                         |
++| --------------- | -------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
++| eslint          | Style errors, unused code, wrong Lit use                 | The install                            | `DEMO pnpm exec eslint "demo/src/**/*.{js,ts,html}" --ignore-pattern=.gitignore --max-warnings=0`                                 | `DEMO pnpm exec eslint <path> --ignore-pattern=.gitignore --max-warnings=0` (3 s)                                                 | 6 s, 0.6 GB                               |
++| prettier        | Unformatted files                                        | The install                            | `DEMO pnpm exec prettier demo --check`                                                                                            | `DEMO pnpm exec prettier <path> --check` (2 s)                                                                                    | 5 s, 0.3 GB                               |
++| types           | Type errors, in the whole repo                           | The install and the generated `build/` | `DEMO pnpm run lint:types`                                                                                                        | `DEMO sh -c 'pnpm run lint:types > /tmp/types.log; code=$?; grep -F "<path>" /tmp/types.log; exit $code'` (2 s after a first run) | 11 s, most of the cores, 4 GB             |
++| lit-analyzer    | Wrong tags, attributes and bindings in templates         | The install                            | `DEMO pnpm exec lit-analyzer "demo/src/**/*.ts"`                                                                                  | `DEMO pnpm exec lit-analyzer <path>` (13 s)                                                                                       | 13 s, 1.2 GB                              |
++| element-imports | Imports that register an element the file never uses     | The install                            | `DEMO pnpm exec eslint "demo/src/**/*.{js,ts,html}" --ignore-pattern=.gitignore --rule '{"ha/no-unused-element-import": "warn"}'` | `DEMO pnpm exec eslint <path> --ignore-pattern=.gitignore --rule '{"ha/no-unused-element-import": "warn"}'` (2 s)                 | 6 s, 0.7 GB                               |
++| test            | Broken water statistics, the only unit test of demo code | The install                            | `DEMO pnpm exec vitest run --config test/vitest.config.ts test/data/demo-water-statistics.test.ts`                                | `DEMO pnpm exec vitest run --config test/vitest.config.ts <test file>` (3 s)                                                      | 4 s, 0.5 GB                               |
++| build           | A production bundle that no longer builds                | The install; stops the demo's server   | The build command below with `build-demo`                                                                                         | None. The shortest form is the build command with `build-demo-e2e`, which leaves out the bundle for old browsers (145 s, 4 GB)    | 4 min 30 s, 2 to 3 cores on average, 7 GB |
++
++Type checking has no true one-file form, because `tsc` ignores `tsconfig.json` when it gets a file. The short form checks everything and prints only the lines about your file. Its exit code still covers the whole repo.
++
++### The build
++
++`pixie-env exec` ends a command after 120 seconds and loses its result, so start the build in the background and read its log. The build deletes `demo/dist` and `build/`, which the running demo also uses, so the command stops the demo's server and starts it again.
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec <env> demo -- sh -c 'export NO_PROXY="$NO_PROXY,[::1]" no_proxy="$no_proxy,[::1]"; (pnpm dev:demo --stop; IS_TEST=true ./node_modules/.bin/gulp build-demo; code=$?; pnpm dev:demo --background; echo "exit $code") > /tmp/demo-build.log 2>&1 &'
++pixie-env exec <env> demo -- tail -n 20 /tmp/demo-build.log   # repeat until the last line is "exit <code>"
++```
++
++Keep the `NO_PROXY` part. Without `[::1]` in it, the server does not start again (the run-demo skill says why). After the build, the server was back, the service was healthy and the run-demo driver passed.
++
++`IS_TEST=true` leaves out source maps and compression, as CI's end-to-end workflow does.
++
++## Which to run
++
++- After each edit: eslint and prettier on the files you touched.
++- After a change to a type or a template: types and lit-analyzer too.
++- After a change to `demo/src/stubs/recorder.ts`: test.
++- After a change to `demo/src/stubs/`: the gallery's checks too, because gallery pages import those files.
++- After a change to imports, the page's HTML or `build-scripts/`: build, last and never while the run-demo driver runs.
++- Before a push: eslint, prettier, types, lit-analyzer and test, which CI runs for the whole repo. CI also builds the demo with `build-demo-e2e`.
++
++## Reading a failure
++
++- eslint, prettier, types and lit-analyzer name the file and line.
++- `Cannot find module '../../build/translations/translationMetadata.json'` from types is a broken setup, not a finding: the demo's server was starting and had just deleted `build/`. Wait until it has started and run types again.
++- Size warnings from the build do not fail it.
++
++## What fails on main today
++
++Every check exits 0. element-imports prints 5 warnings about imports that register an element the file never uses. CI does not run that check. Three are in `demo/src/stubs/lovelace.ts`, one is in `demo/src/custom-cards/cast-demo-row.ts`, and one is the `./strategies` import of the `home` demo.
++
++## Not checks
++
++- `pnpm test:e2e:demo` drives the running demo in a browser. It belongs with the running demo (the run-demo skill). It was not run when this was written.
+diff --git a/.agents/skills/check-frontend/SKILL.md b/.agents/skills/check-frontend/SKILL.md
+new file mode 100644
+index 0000000..55c1f9f
+--- /dev/null
++++ b/.agents/skills/check-frontend/SKILL.md
+@@ -0,0 +1,82 @@
++---
++name: check-frontend
++description: Lint, format-check, type-check, unit-test and build the main Home Assistant frontend (src, public, test, script, build-scripts), whole or one file. Use when asked to lint, format, typecheck, test, build or check the frontend, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check needs the installed dependencies, so all of them run in the `frontend` service of the repo's environment on Pixie. In each command below, `<exec>` stands for the launch followed by the exec:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec <env> frontend --
++```
++
++`<env>` is the first word of `pixie-env status`'s first line. The launch takes seconds when the environment is up and nothing in the source changed.
++
++The container holds its own copy of the source in `/app`, taken when the image was built. An edit on this machine reaches it only through a launch.
++
++`pixie-env exec` stops waiting after two minutes and leaves the command running. Run the whole test suite and the build detached, as shown under Build.
++
++## The checks
++
++Pick the checks that suit your change. Each was run on its own. The image already holds the generated files (icons, translations, locale data) that several checks read.
++
++| Check           | Catches                                                      | Whole                                               | One file                                                                                                      | Cost                                 |
++| --------------- | ------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
++| prettier        | Unformatted files, across the repo                           | `<exec> pnpm run lint:prettier`                     | `<exec> pnpm exec prettier --check <path>`                                                                    | 44 s whole, 1 s a file               |
++| eslint          | Lint rules, Lit and accessibility rules                      | `<exec> pnpm run lint:eslint --quiet`               | `<exec> pnpm exec eslint --ignore-pattern=.gitignore --max-warnings=0 --quiet <path>`                         | 71 s whole, 3 s a file               |
++| types           | Type errors, over the whole repo                             | `<exec> pnpm run lint:types`                        | See Types below                                                                                               | 9 s the first time, 2 s after        |
++| lit-analyzer    | Wrong tags, attributes and bindings in templates             | `<exec> pnpm run lint:lit --quiet`                  | `<exec> pnpm exec lit-analyzer --quiet <path>`                                                                | 51 s whole, 50 s with one path       |
++| test            | Broken logic, 341 test files                                 | `<exec> pnpm run test`                              | `<exec> pnpm exec vitest run --config test/vitest.config.ts <test path>`                                      | 106 s whole on all cores, 3 s a file |
++| licenses        | A production dependency with a license that isn't approved   | `<exec> pnpm run lint:licenses`                     | None                                                                                                          | 16 to 25 s                           |
++| map sprites     | A map style that needs an icon the bundled sheet lacks       | `<exec> ./node_modules/.bin/gulp check-map-sprites` | None                                                                                                          | 2 s                                  |
++| dedupe          | A lockfile that `pnpm dedupe` would change                   | `<exec> pnpm dedupe --check`                        | None                                                                                                          | 2 to 11 s, reads the npm registry    |
++| build           | Bundling that fails in production, and entry pages over size | See Build below                                     | None                                                                                                          | 4 min 55 s, most of the CPU          |
++| element imports | Component imports a file never uses (warnings only)          | `<exec> pnpm run lint:element-imports`              | `<exec> pnpm exec eslint <path> --ignore-pattern=.gitignore --rule '{"ha/no-unused-element-import": "warn"}'` | 77 s whole, 3 s a file               |
++
++lit-analyzer reads 2,649 files even when given one path, so its one-file form saves nothing.
++
++### Types
++
++Never give the type checker a file: it then ignores `tsconfig.json` and can write `.js` files into `src/`. To see one file's errors, run it whole and filter. The exit code is still the whole repo's:
++
++```bash
++<exec> sh -c 'pnpm run lint:types > /tmp/types.log; code=$?; grep -F "<path>" /tmp/types.log; exit $code'
++```
++
++### Build
++
++The build and the dev server can't run at once in one checkout, and each deletes the other's output. This stops the server, builds, checks the size budget and starts the server again:
++
++```bash
++<exec> sh -c 'setsid sh -c '\''pnpm dev:serve --stop; IS_TEST=true ./node_modules/.bin/gulp build-app && pnpm run check-bundlesize; code=$?; pnpm dev:serve --background -c http://core:8123 -p 8124; echo "exit $code"'\'' > /tmp/build.log 2>&1 &'
++pixie-env exec <env> frontend -- tail -n 25 /tmp/build.log    # repeat until the last line is "exit <code>"
++```
++
++While it runs, the site is down, the service counts as unhealthy, and `build/` is missing for a moment. Don't run the types, lit-analyzer or test checks or the run-frontend driver beside it.
++
++## Which to run
++
++- After each edit: the one-file forms of prettier and eslint, `types`, and the test file next to what you changed.
++- After a template change: add lit-analyzer.
++- After a dependency change: add licenses, dedupe, map sprites and the build.
++- Before a push: every check but element imports. The team's CI runs them all before a merge to its `dev` branch.
++
++## Reading a failure
++
++- prettier names each file on a `[warn]` line. eslint, the type checker and lit-analyzer print the file, the line and the rule or error.
++- The types, lit-analyzer and test checks read generated files in `build/`. If errors point at imports from there, make the files again with `<exec> ./node_modules/.bin/gulp gen-icons-json build-translations build-locale-data gather-gallery-pages` (4 s).
++- `Test timed out` with other work running on the environment is probably load. Run that file alone before you look for a bug.
++
++## What fails on the trunk today
++
++- **dedupe** exits 1: "The lockfile would be rewritten, but no dependency resolution would change".
++- **test**: 3,599 of 3,601 passed. Two tests in `test/panels/config/integrations/dialog-live-log.test.ts` timed out, at 5 s and 15 s, while other checks shared the machine. Run alone, the file's 17 tests passed, in 35 s.
++- **element imports** gives 254 warnings and exits 0.
++- **prettier** fails in the container on `compose.env.yaml` only. That is a copy the environment rewrites at launch. The repo's own file is clean.
++
++## Not checks
++
++- `pnpm test:e2e:app` drives a cut-down build of the app in a browser. It starts the app, so it belongs with running the unit. It was not run here.
++- `pnpm test:bench` measures chart-data speed. `test/benchmarks/README.md` says how to read it. It was not run here.
++- `pnpm test:coverage` is the same test suite with a coverage report.
+diff --git a/.agents/skills/check-gallery/SKILL.md b/.agents/skills/check-gallery/SKILL.md
+new file mode 100644
+index 0000000..a02e38e
+--- /dev/null
++++ b/.agents/skills/check-gallery/SKILL.md
+@@ -0,0 +1,83 @@
++---
++name: check-gallery
++description: Lint, format-check, type-check, unit-test and build the gallery unit (gallery/**), whole or one file. Use when asked to lint, format, typecheck, test, build or check the gallery, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check needs the installed dependencies, so all of them run in the `gallery` service of the repo's environment on Pixie. In each command below, `<exec>` stands for the launch followed by the exec:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec <env> gallery --
++```
++
++`<env>` is the first word of `pixie-env status`'s first line. The launch takes about 10 s when the environment is already up and unchanged.
++
++The container holds its own copy of the source, taken when the image was built. An edit on this machine reaches it only through a launch.
++
++## The checks
++
++Pick the checks that suit your change. Each was set up and proven on its own. "Needs first" is on top of the running container, which has the dependencies and the generated files.
++
++| Check           | Catches                                                   | Needs first     | Whole gallery                                                                       | One file                                               | Cost                                |
++| --------------- | --------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------- |
++| prettier        | Unformatted files, markdown included                      | Nothing         | `<exec> ./node_modules/.bin/prettier gallery --cache --check`                       | the same with `<path>`                                 | 4 s whole, 1 s a file               |
++| eslint          | Lint rules, Lit and accessibility rules                   | Nothing         | See ESLint below                                                                    | See ESLint below                                       | 5 s whole, 3 s a file               |
++| lit-analyzer    | Wrong tags, attributes and bindings in templates          | Generated files | `<exec> ./node_modules/.bin/lit-analyzer "gallery/src/**/*.ts" --quiet`             | the same with `<path>`                                 | 19 s whole, 10 s a file             |
++| types           | Type errors, over the whole repo                          | Generated files | `<exec> pnpm run lint:types`                                                        | See Types below                                        | 15 s cold, 3 s after; about 4 GB    |
++| unit tests      | The card config validator, the gallery's only unit test   | Generated files | `<exec> ./node_modules/.bin/vitest run --config test/vitest.config.ts test/gallery` | the same with the test's `<path>`                      | 7 s whole, 8 s the file             |
++| build           | Pages, imports and bundling that fail in production       | Nothing         | See Build below                                                                     | `<exec> ./node_modules/.bin/gulp gather-gallery-pages` | 1 min 40 s whole, 2 s the page list |
++| element imports | Component imports a file never uses (warnings, not in CI) | Nothing         | See ESLint below                                                                    | See ESLint below                                       | 5 s whole, 2 s a file               |
++
++### ESLint
++
++```bash
++<exec> ./node_modules/.bin/eslint "gallery/src/**/*.{js,ts,html}" --cache --cache-strategy=content --cache-location=node_modules/.cache/eslint/.eslintcache --ignore-pattern=.gitignore --max-warnings=0
++<exec> ./node_modules/.bin/eslint "gallery/src/**/*.{js,ts,html}" --ignore-pattern=.gitignore --rule '{"ha/no-unused-element-import": "warn"}'
++```
++
++The first is the lint, the second the element import check. For one file, put its path in place of the quoted glob.
++
++### Types
++
++Never give `tsc` or `pnpm lint:types` a file: it then ignores `tsconfig.json`. For one file, run the whole check and keep that file's errors:
++
++```bash
++<exec> sh -c 'pnpm run lint:types >/tmp/types.log 2>&1 && echo "types: clean" || { grep -F "<path>" /tmp/types.log || tail -n 20 /tmp/types.log; exit 1; }'
++```
++
++### Build
++
++`pixie-env exec` stops waiting after two minutes, exits 124 and leaves the command running, so start the build detached and read its exit code from the log:
++
++```bash
++<exec> sh -c '(IS_TEST=true SKIP_FETCH_NIGHTLY_TRANSLATIONS=1 ./node_modules/.bin/gulp build-gallery; echo "exit $?") >/tmp/build.log 2>&1 &'
++until pixie-env exec <env> gallery -- tail -n 1 /tmp/build.log | grep '^exit'; do sleep 5; done
++```
++
++It ends with `exit 0`. Without `SKIP_FETCH_NIGHTLY_TRANSLATIONS=1` the build waits up to 15 minutes for someone to sign in to GitHub; with it, the gallery is built in English only.
++
++Run it after the other checks, never beside them: it deletes the generated files that types, lit-analyzer and the unit tests read, then makes them again. The site keeps running, because it is served from a separate copy.
++
++## Which to run
++
++- After each edit: prettier and eslint on the file; for a TypeScript demo, lit-analyzer on it too.
++- After a change to a page's name, its frontmatter or `gallery/sidebar.js`: the page list. It exits 0 even when it finds a problem, so read its output for `Found unreferenced demo` or `Unknown category`.
++- Before a push: prettier, eslint, lit-analyzer, types and the unit tests, then the build. The team's CI runs all of these, over the whole repo.
++
++## Reading a failure
++
++- A finding names a file under `gallery/` or `src/` with a line. The gallery imports `src/`, so a type error there can come from your change.
++- `Cannot find module` for something under `build/` or `gallery/build/` means the generated files are missing, usually because a build stopped halfway. Make them again with `<exec> ./node_modules/.bin/gulp gen-icons-json build-translations build-locale-data gather-gallery-pages` (5 s).
++- Vitest's lines about source maps that point to missing files are noise.
++
++## What fails on the trunk today
++
++Nothing fails. Two checks print warnings:
++
++- element imports: 51 warnings, most of them `ha-card` and `more-info-content` imports in the demo pages.
++- build: two bundle size warnings from rspack.
++
++## Not checks
++
++- `pnpm test:e2e:gallery` opens the gallery's pages in Chromium with Playwright. It needs the running gallery, so it belongs with the run-gallery skill.
+diff --git a/.agents/skills/run-demo/SKILL.md b/.agents/skills/run-demo/SKILL.md
+new file mode 100644
+index 0000000..a61cfa7
+--- /dev/null
++++ b/.agents/skills/run-demo/SKILL.md
+@@ -0,0 +1,49 @@
++---
++name: run-demo
++description: Launch, open, drive and screenshot the Home Assistant demo (demo/) in this worktree's Pixie environment. Use when asked to run, start, open, screenshot or try the demo, or to see a change working in it.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.demo.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Setup | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" demo -- pnpm install --frozen-lockfile` |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" demo -- ./node_modules/.bin/gulp gen-icons-json build-translations build-locale-data gather-gallery-pages` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" demo -- curl -fsS http://localhost:8090/__ha_dev_status` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-demo/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++From the worktree root:
++
++```bash
++pixie-env up --wait 1800                 # prints the environment's state; seconds when it is already up
++bash .claude/skills/run-demo/drive.sh    # about 45 s; ends "run-demo: driven; screenshots in ...", exit 0
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++Every unit of this worktree shares the environment, so take it down only when nobody else uses it.
++
++The demo has no sign-in and no backend. The driver waits for the first compile, then opens these pages in headless Chromium inside the container and fails on any page error:
++
++- the dashboard, wide and at phone size with the side menu open;
++- a card's details dialog;
++- the `arsaboo` demo;
++- the energy dashboard, the map and the Bluetooth settings.
++
++It saves a screenshot of each in `${TMPDIR:-/tmp}/run-demo-shots/`. Read them. To open another page, add a `step` to `shot.mjs` beside the driver. The ha-frontend-demo skill lists the demo names and page addresses.
++
++## Gotchas
++
++- **The server answers before the demo is built.** The first compile took 64 s after a fresh launch. The driver waits for the compile.
++- **`pixie-env exec` ends a command after 120 s** with exit code 124 and leaves its processes running. Start anything longer in the background and read its log.
++- **`pixie-env exec` returns at most 64 KB**, so the driver copies each screenshot in pieces.
++- **Starting the demo deletes `build/` first.** A type check in the same container fails until the start is done.
++- **Without the nightly translations, some texts stay raw**, such as `not_home` and `above_horizon` on the dashboard. That is not a bug in your change.
++- **The map had no background and the Bluetooth logo was missing** in this sitting's screenshots. The driver passes without them. The cause was not found.
++
++## Troubleshooting
++
++- **`Port 8090 is in use by another process; not the demo dev server.`** when you start the server by hand in the container: the server's port test went through the environment's web proxy, because `NO_PROXY` lacks `[::1]`. Run `export NO_PROXY="$NO_PROXY,[::1]" no_proxy="$no_proxy,[::1]"` in the same shell first. The service's own start command does this. Setting it under `environment` in `compose.env.yaml` has no effect on Pixie, where the platform's value replaces it.
++- **The start prints dots and never ends, and the log says `Please go to https://github.com/login/device`**: neither `SKIP_FETCH_NIGHTLY_TRANSLATIONS` nor `GITHUB_TOKEN` is set. The `demo` service sets the first, so the demo runs in English only.
++- **`curl: (7) Failed to connect to localhost port 8090`** from the driver: the demo's server is not running. A build check may have stopped it. Otherwise read `pixie-env logs <env> --service demo`.
+diff --git a/.agents/skills/run-demo/drive.sh b/.agents/skills/run-demo/drive.sh
+new file mode 100755
+index 0000000..ca5fc6b
+--- /dev/null
++++ b/.agents/skills/run-demo/drive.sh
+@@ -0,0 +1,45 @@
++#!/usr/bin/env bash
++# Drive the demo running in this worktree's Pixie environment and save screenshots.
++set -Eeuo pipefail
++trap 'echo "run-demo: FAILED at line $LINENO of drive.sh" >&2' ERR
++
++here=$(cd "$(dirname "$0")" && pwd)
++cd "$(git rev-parse --show-toplevel)"
++env_name=$(pixie-env status | awk 'NR==1{print $1}')
++out="${TMPDIR:-/tmp}/run-demo-shots"
++remote="/tmp/run-demo-shots-$$"
++in_demo() { pixie-env exec "$env_name" demo -- "$@"; }
++
++rm -rf "$out"
++mkdir -p "$out"
++trap 'in_demo rm -rf "$remote" >/dev/null 2>&1 || true' EXIT
++
++in_demo curl -fsS --noproxy '*' http://localhost:8090/__ha_dev_status | grep -q '"suite":"demo"'
++echo "ok: the demo's dev server answers"
++
++# The server answers before its first compile ends. One remote command may last 120 s, so poll.
++for _ in $(seq 60); do
++  log=$(in_demo tail -n 40 node_modules/.cache/ha-dev-server/demo.log)
++  if grep -qE 'demo-modern .* compiled' <<<"$log"; then break; fi
++  sleep 5
++done
++grep -E 'demo-modern .* compiled' <<<"$log" | tail -n 1 | grep -q 'successfully'
++echo "ok: the demo compiled"
++
++status=0
++in_demo node --input-type=module -e "$(cat "$here/shot.mjs")" "$remote" || status=$?
++
++# One remote command returns at most 64 KB, so copy each screenshot in pieces.
++for file in $(in_demo sh -c "cd $remote && ls"); do
++  size=$(in_demo stat -c %s "$remote/$file")
++  for ((skip = 0; skip * 45000 < size; skip++)); do
++    in_demo sh -c "dd if=$remote/$file bs=45000 skip=$skip count=1 2>/dev/null | base64" | base64 -d >>"$out/$file"
++  done
++  [ "$(stat -c %s "$out/$file")" = "$size" ]
++done
++
++if [ "$status" != 0 ]; then
++  echo "run-demo: FAILED; screenshots in $out" >&2
++  exit 1
++fi
++echo "run-demo: driven; screenshots in $out"
+diff --git a/.agents/skills/run-demo/shot.mjs b/.agents/skills/run-demo/shot.mjs
+new file mode 100644
+index 0000000..81c7861
+--- /dev/null
++++ b/.agents/skills/run-demo/shot.mjs
+@@ -0,0 +1,84 @@
++// Runs inside the demo's container, from the repo root: drive.sh passes it to node.
++import { mkdirSync } from "node:fs";
++import { chromium, expect } from "@playwright/test";
++
++const out = process.argv[1];
++const base = "http://localhost:8090";
++const ignored = [/ResizeObserver/, /Non-Error/, /Extension context/];
++const card = "hui-tile-card, hui-entity-card, hui-button-card, hui-glance-card";
++const slow = { timeout: 20_000 };
++
++mkdirSync(out, { recursive: true });
++const browser = await chromium.launch();
++let failed = 0;
++
++const step = async (name, path, check, options = {}) => {
++  const context = await browser.newContext({
++    viewport: { width: 1280, height: 800 },
++    ...options,
++  });
++  const page = await context.newPage();
++  const errors = [];
++  page.on("pageerror", (error) => errors.push(error.message));
++  try {
++    await page.goto(base + path);
++    await expect(page.locator("ha-demo")).toBeAttached(slow);
++    await expect(page.locator("#ha-launch-screen")).toBeHidden(slow);
++    await check(page);
++    const real = errors.filter((e) => !ignored.some((re) => re.test(e)));
++    if (real.length) throw new Error(`page errors: ${real.join("; ")}`);
++    console.log(`ok: ${name}`);
++  } catch (error) {
++    failed += 1;
++    console.log(`FAILED: ${name}: ${error.message}`);
++  }
++  await page.waitForTimeout(1000);
++  await page.screenshot({
++    path: `${out}/${name}.jpg`,
++    type: "jpeg",
++    quality: 70,
++  });
++  await context.close();
++};
++
++const cards = (page) => expect(page.locator(card).first()).toBeVisible(slow);
++
++await step("dashboard", "/", cards);
++await step(
++  "dashboard-mobile",
++  "/",
++  async (page) => {
++    await cards(page);
++    await page.locator("ha-menu-button").click();
++    await expect(page.locator("ha-drawer")).toHaveAttribute("open", "", slow);
++  },
++  { viewport: { width: 412, height: 839 }, isMobile: true, hasTouch: true }
++);
++await step("more-info", "/", async (page) => {
++  await page.locator(card).first().click(slow);
++  await expect(page.locator("ha-more-info-dialog span.title")).toBeVisible(
++    slow
++  );
++});
++await step("other-demo", "/?demo=arsaboo#/lovelace/0", async (page) => {
++  await expect(page.locator("hui-root")).toBeVisible(slow);
++});
++await step("energy", "/#/energy", async (page) => {
++  await expect(page.locator("ha-panel-energy")).toBeVisible(slow);
++  await expect(page.locator("hui-energy-distribution-card")).toBeVisible(slow);
++});
++await step("map", "/", async (page) => {
++  await page.locator("#sidebar-panel-map").click(slow);
++  await expect(page).toHaveURL(/\/map(\/|$)/, slow);
++  await expect(page.locator("ha-map")).toBeVisible(slow);
++});
++await step("bluetooth", "/#/config/bluetooth", async (page) => {
++  await expect(
++    page.locator(
++      "bluetooth-config-dashboard ha-list-item-button div[slot='headline']"
++    )
++  ).toHaveCount(3, slow);
++});
++
++await browser.close();
++process.exit(failed ? 1 : 0);
+diff --git a/.agents/skills/run-frontend/SKILL.md b/.agents/skills/run-frontend/SKILL.md
+new file mode 100644
+index 0000000..a853b23
+--- /dev/null
++++ b/.agents/skills/run-frontend/SKILL.md
+@@ -0,0 +1,56 @@
++---
++name: run-frontend
++description: Launch, open, drive and screenshot the main Home Assistant frontend against a real Home Assistant core, signed in. Use when asked to run, start, open, screenshot or try the frontend or one of its pages, or to test a change to src on the running app.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.frontend.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Setup | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" frontend -- pnpm install --frozen-lockfile` |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" frontend -- ./node_modules/.bin/gulp gen-icons-json build-translations build-locale-data gather-gallery-pages` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS -m 20 "$(pixie-env status \| awk '$1=="frontend"{print $2}')/" \| grep -q '<title>Home Assistant</title>'` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-frontend/drive.sh` |
++| Sign in | `The driver signs in as the owner it created, on this checkout's own sign-in page, passing that page's /auth calls on to core` |
++| Seed | `On its first run the driver creates an owner in the environment's throwaway core` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The frontend runs as the `frontend` service of this worktree's environment on Pixie. The team's own `pnpm dev:serve` serves it, and a `core` service runs Home Assistant with its demo devices. From the worktree root:
++
++```bash
++pixie-env up --wait 1800
++bash .claude/skills/run-frontend/drive.sh    # about 17 s
++```
++
++When you are done, take the environment down with `pixie-env down <env> --wait 600`, where `<env>` is the first word of `pixie-env status`.
++
++The driver prints one `ok` line a step, ends with `run-frontend: driven; screenshots in …` and exits 0. A failed step prints the error, saves `failed.png` and exits 1. It checks that:
++
++- the frontend's address, as `pixie-env status` gives it, serves the page;
++- core has an owner, which the driver creates on its first run (user `test`, in this throwaway core only);
++- core accepts requests from the page's address; if not, the driver sets that in core, which restarts it;
++- signed out, the page leads to sign-in;
++- signing in on this checkout's own sign-in page opens the app;
++- the settings page opens;
++- the event tools load their list over core's REST API;
++- an item added on the to-do page is in core's own list.
++
++It also fails on any page error or failed request. **Read the screenshots**: a page can render and still look wrong.
++
++To test your own change, add a step to `drive.mjs` beside the driver.
++
++## Gotchas
++
++- **The app sends you to core's copy of the sign-in page**, at `http://core:8123`, not to this checkout's. The driver opens this checkout's copy, `/authorize.html`, itself and passes its `/auth` calls on to core. It does not cover the onboarding pages (`src/onboarding`).
++- **Core must be new enough for this checkout.** Its sign-in page sends a `response_type` that core 2026.10.4 rejects and 2026.11.0 accepts. The version is in `env/core/Dockerfile`.
++- **You can't sign in from a browser outside the environment.** The page calls `http://core:8123`, a name that resolves only inside. The driver's browser runs in the `frontend` container for that reason.
++- **Core accepts the page's address because of `env/core/http.json`.** Don't move that setting to `configuration.yaml`: core treats it there as a five-minute trial, then restarts without it. Sign-in through core's page still works then, but the pages that use REST don't.
++- **After onboarding and a restart, `/api/onboarding` answers 404.** Core is fine. Use `/manifest.json` to see whether it is up.
++- **`pixie-env exec` has three limits.** It passes on no standard input, it cuts output at 64 KB, and it stops waiting after two minutes. That is why the driver sends its script as an argument and fetches the screenshots from the frontend's own address.
++- **The site is in English only.** Other languages need a GitHub token at build time.
++
++## Troubleshooting
++
++- The driver prints nothing after its first `ok` line, then a long `Command failed: ssh …` after two minutes: the script hung in the container and its output was lost. Give a step you added a time limit under two minutes.
++- `no frontend route in pixie-env status`: this worktree has no environment. Launch it.
+diff --git a/.agents/skills/run-frontend/drive.mjs b/.agents/skills/run-frontend/drive.mjs
+new file mode 100644
+index 0000000..c78c64c
+--- /dev/null
++++ b/.agents/skills/run-frontend/drive.mjs
+@@ -0,0 +1,256 @@
++// Runs inside the environment's frontend service, passed in by drive.sh. Its last argument is the
++// folder for the screenshots.
++import { mkdirSync } from "node:fs";
++import { chromium } from "@playwright/test";
++
++const PAGE = "http://localhost:8124";
++const CORE = "http://core:8123";
++const CLIENT_ID = `${PAGE}/`;
++// The owner this script creates in the environment's own throwaway backend.
++const USER = { name: "Test Owner", username: "test", password: "test-owner" };
++const LIST = "todo.shopping_list";
++const SHOTS = process.argv.at(-1);
++
++const step = (text) => console.log(`ok  ${text}`);
++const sleep = (ms) =>
++  new Promise((resolve) => {
++    setTimeout(resolve, ms);
++  });
++
++const post = async (path, body, token) => {
++  const form = body instanceof URLSearchParams;
++  const res = await fetch(`${CORE}${path}`, {
++    method: "POST",
++    headers: {
++      ...(form ? {} : { "Content-Type": "application/json" }),
++      ...(token ? { Authorization: `Bearer ${token}` } : {}),
++    },
++    body: form ? body : JSON.stringify(body),
++  });
++  if (!res.ok) {
++    throw new Error(`POST ${path}: ${res.status} ${await res.text()}`);
++  }
++  return res.json();
++};
++
++const tokenFor = async (code) =>
++  (
++    await post(
++      "/auth/token",
++      new URLSearchParams({
++        grant_type: "authorization_code",
++        code,
++        client_id: CLIENT_ID,
++      })
++    )
++  ).access_token;
++
++// The onboarding steps, or none: a core that restarted after onboarding answers 404 there.
++const waitForCore = async () => {
++  for (let i = 0; i < 60; i++) {
++    try {
++      const res = await fetch(`${CORE}/api/onboarding`);
++      if (res.ok || res.status === 404) {
++        return res.ok ? res.json() : [];
++      }
++    } catch {
++      // Core is still starting.
++    }
++    await sleep(1000);
++  }
++  throw new Error("core did not answer within 60 s");
++};
++
++const signInToCore = async () => {
++  const flow = await post("/auth/login_flow", {
++    client_id: CLIENT_ID,
++    handler: ["homeassistant", null],
++    redirect_uri: `${PAGE}/?auth_callback=1`,
++  });
++  const done = await post(`/auth/login_flow/${flow.flow_id}`, {
++    client_id: CLIENT_ID,
++    username: USER.username,
++    password: USER.password,
++  });
++  return tokenFor(done.result);
++};
++
++const seedOwner = async () => {
++  const steps = await waitForCore();
++  const left = new Set(steps.filter((s) => !s.done).map((s) => s.step));
++  let token;
++  if (left.has("user")) {
++    const user = await post("/api/onboarding/users", {
++      ...USER,
++      client_id: CLIENT_ID,
++      language: "en",
++    });
++    token = await tokenFor(user.auth_code);
++  } else {
++    token = await signInToCore();
++  }
++  for (const name of ["core_config", "analytics"]) {
++    if (left.has(name)) {
++      await post(`/api/onboarding/${name}`, {}, token);
++    }
++  }
++  if (left.has("integration")) {
++    await post(
++      "/api/onboarding/integration",
++      { client_id: CLIENT_ID, redirect_uri: `${PAGE}/?auth_callback=1` },
++      token
++    );
++  }
++  return token;
++};
++
++const callWS = (token, message) =>
++  new Promise((resolve, reject) => {
++    const ws = new WebSocket(`${CORE.replace("http", "ws")}/api/websocket`);
++    ws.onerror = () => reject(new Error("core's websocket failed"));
++    ws.onmessage = ({ data }) => {
++      const msg = JSON.parse(data);
++      if (msg.type === "auth_required") {
++        ws.send(JSON.stringify({ type: "auth", access_token: token }));
++      } else if (msg.type === "auth_ok") {
++        ws.send(JSON.stringify({ id: 1, ...message }));
++      } else if (msg.type === "result") {
++        ws.close();
++        if (msg.success) {
++          resolve(msg.result);
++        } else {
++          reject(new Error(`${message.type}: ${msg.error.message}`));
++        }
++      } else {
++        reject(new Error(`core's websocket answered ${msg.type}`));
++      }
++    };
++  });
++
++const originAllowed = async () =>
++  (
++    await fetch(`${CORE}/api/config`, {
++      method: "OPTIONS",
++      headers: {
++        Origin: PAGE,
++        "Access-Control-Request-Method": "GET",
++        "Access-Control-Request-Headers": "authorization",
++      },
++    })
++  ).ok;
++
++// Core drops an HTTP setting nobody confirms within 5 minutes and restarts.
++const allowPageOrigin = async (token) => {
++  const {
++    stable,
++    pending,
++    active_config_type: active,
++  } = await callWS(token, {
++    type: "http/config",
++  });
++  if (active === "pending" && !pending.error && (await originAllowed())) {
++    await callWS(token, { type: "http/config/promote" });
++    return;
++  }
++  if (await originAllowed()) {
++    return;
++  }
++  const { created_at: _c, error: _e, error_message: _m, ...config } = stable;
++  await callWS(token, {
++    type: "http/config/configure",
++    config: { ...config, cors_allowed_origins: [PAGE] },
++  });
++  for (let i = 0; i < 60; i++) {
++    await sleep(1000);
++    if (await originAllowed().catch(() => false)) {
++      await callWS(token, { type: "http/config/promote" });
++      return;
++    }
++  }
++  throw new Error("core did not allow the page's origin within 60 s");
++};
++
++const token = await seedOwner();
++step("core has its test owner");
++await allowPageOrigin(token);
++step(`core allows requests from ${PAGE}`);
++
++mkdirSync(SHOTS, { recursive: true });
++const browser = await chromium.launch({ args: ["--no-proxy-server"] });
++const problems = [];
++const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
++try {
++  page.setDefaultTimeout(30_000);
++  page.on("pageerror", (err) => problems.push(`page error: ${err.message}`));
++  page.on("requestfailed", (req) => {
++    if (req.failure()?.errorText !== "net::ERR_ABORTED") {
++      problems.push(`${req.failure()?.errorText} ${req.url()}`);
++    }
++  });
++  const shot = (name) => page.screenshot({ path: `${SHOTS}/${name}.png` });
++
++  // Signed out, the app sends the browser to core's own copy of the sign-in
++  // page. Open this checkout's copy with the same query instead. It calls
++  // /auth on its own origin, which only core answers.
++  await page.route(`${PAGE}/auth/**`, async (route) => {
++    const url = route.request().url().replace(PAGE, CORE);
++    await route.fulfill({ response: await route.fetch({ url }) });
++  });
++  await page.goto(PAGE);
++  await page.waitForURL(`${CORE}/auth/authorize?**`);
++  step("signed out, / leads to the sign-in page");
++
++  await page.goto(`${PAGE}/authorize.html${new URL(page.url()).search}`);
++  await page.locator("input[name=username]").fill(USER.username);
++  await page.locator("input[name=password]").fill(USER.password);
++  await shot("sign-in");
++  await page.locator("input[name=password]").press("Enter");
++  await page.waitForURL(
++    (url) => url.origin === PAGE && url.pathname !== "/authorize.html"
++  );
++  await page.locator("ha-sidebar").waitFor();
++  await page.waitForTimeout(3000);
++  await shot("home");
++  step("signed in on this checkout's sign-in page, and the app opens");
++
++  await page.goto(`${PAGE}/config/dashboard`);
++  await page.locator("ha-config-dashboard").waitFor();
++  await page.waitForTimeout(2000);
++  await shot("settings");
++  step("settings open");
++
++  const events = page.waitForResponse(
++    (res) => res.url() === `${CORE}/api/events` && res.ok()
++  );
++  await page.goto(`${PAGE}/config/tools/event`);
++  await events;
++  await page.waitForTimeout(2000);
++  await shot("events");
++  step("the event tools read core's REST API");
++
++  const item = `Driven ${Date.now()}`;
++  await page.goto(`${PAGE}/todo?entity_id=${LIST}`);
++  await page.locator("hui-todo-list-card ha-input input").fill(item);
++  await page.keyboard.press("Enter");
++  await page.getByText(item).waitFor();
++  await shot("to-do");
++  const { items } = await callWS(token, {
++    type: "todo/item/list",
++    entity_id: LIST,
++  });
++  if (!items.some(({ summary }) => summary === item)) {
++    throw new Error(`core's ${LIST} lacks "${item}", which the page shows`);
++  }
++  step("an item added on the to-do page reached core");
++} catch (err) {
++  await page.screenshot({ path: `${SHOTS}/failed.png` });
++  throw err;
++} finally {
++  await browser.close();
++}
++if (problems.length) {
++  throw new Error(
++    `the browser reported:\n${[...new Set(problems)].join("\n")}`
++  );
++}
++console.log("driven");
+diff --git a/.agents/skills/run-frontend/drive.sh b/.agents/skills/run-frontend/drive.sh
+new file mode 100755
+index 0000000..4eec1f6
+--- /dev/null
++++ b/.agents/skills/run-frontend/drive.sh
+@@ -0,0 +1,35 @@
++#!/usr/bin/env bash
++# Drives the frontend running in this worktree's environment, with Chromium inside its container.
++# Exits 0 only when every step in drive.mjs passed.
++set -euo pipefail
++
++here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
++cd "$(git rev-parse --show-toplevel)"
++
++# status exits 1 when any service is unhealthy; the frontend may still be up, which the next checks show.
++status=$(pixie-env status) || true
++env=$(awk 'NR==1{print $1}' <<<"$status")
++url=$(awk '$1=="frontend"{print $2}' <<<"$status")
++[ -n "$url" ] || { echo "run-frontend: no frontend route in pixie-env status" >&2; exit 1; }
++
++run="run-frontend-shots-$$-$(date +%s)"
++out="${TMPDIR:-/tmp}/$run"
++mkdir -p "$out"
++trap 'pixie-env exec "$env" frontend -- rm -rf "/app/hass_frontend/$run" || true' EXIT
++
++curl -fsS -m 20 "$url/" | grep -q '<title>Home Assistant</title>' ||
++  { echo "run-frontend: $url does not serve the frontend" >&2; exit 1; }
++echo "ok  $url serves the frontend"
++
++# pixie-env exec forwards no standard input, so the script goes in as an argument.
++code=0
++pixie-env exec "$env" frontend -- node --input-type=module \
++  -e "$(cat "$here/drive.mjs")" -- "/app/hass_frontend/$run" || code=$?
++
++# It also cuts output at 64 KB, so the screenshots come back over the frontend's own route.
++for name in $(pixie-env exec "$env" frontend -- sh -c "ls /app/hass_frontend/$run 2>/dev/null || true"); do
++  curl -fsS -m 20 -o "$out/$name" "$url/$run/$name"
++done
++
++[ "$code" -eq 0 ] || { echo "run-frontend: failed; screenshots in $out" >&2; exit 1; }
++echo "run-frontend: driven; screenshots in $out"
+diff --git a/.agents/skills/run-gallery/SKILL.md b/.agents/skills/run-gallery/SKILL.md
+new file mode 100644
+index 0000000..8f8aef3
+--- /dev/null
++++ b/.agents/skills/run-gallery/SKILL.md
+@@ -0,0 +1,55 @@
++---
++name: run-gallery
++description: Launch, open, drive and screenshot the Home Assistant design gallery (gallery/**) in a real browser. Use when asked to run, start, open, screenshot or try the gallery or one of its pages, or to test a gallery change on the running site.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.gallery.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Setup | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" gallery -- pnpm install --frozen-lockfile` |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" gallery -- ./node_modules/.bin/gulp gen-icons-json build-translations build-locale-data gather-gallery-pages` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS -m 20 -o /dev/null "$(pixie-env status \| awk '$1=="gallery"{print $2}')/"` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-gallery/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The gallery runs as the `gallery` service of this worktree's environment on Pixie. From the worktree root:
++
++```bash
++pixie-env up --wait 1800
++bash .claude/skills/run-gallery/drive.sh                       # about 15 s
++bash .claude/skills/run-gallery/drive.sh components/ha-switch  # the same, then the page you changed
++```
++
++The launch takes about 10 s when the environment is already up and unchanged; a cold one builds the images first, and was not timed. It brings up every unit of the repo, not the gallery alone. When you are done, take it down with `pixie-env down <env> --wait 600`, where `<env>` is the first word of `pixie-env status`.
++
++The driver prints one `ok` line a step, ends with `run-gallery: driven; screenshots in …` and exits 0. A failed step prints `FAIL` with the reason, and the driver exits 1. It checks that:
++
++- the gallery's address, as `pixie-env status` gives it, serves the gallery;
++- the home page shows the sidebar and its sections;
++- dismissing an alert on the alert page shows its notification;
++- the tile card and the light's more-info controls render;
++- the right-to-left setting survives a reload;
++- the alert page renders on a phone-sized screen;
++- each page id you name, such as `lovelace/tile-card`, renders its demo.
++
++A step also fails on a page error, apart from those the team's own browser tests ignore. **Read the screenshots**: a page can render and still look wrong. A page with only markdown has no demo element, so don't name one.
++
++To test your own change, add a step to `pages.mjs` beside the driver, or run the team's browser tests in the container, which use the gallery already running there:
++
++```bash
++pixie-env exec <env> gallery -- pnpm run test:e2e:gallery -g "Gallery shell" --project=chromium   # 2 passed, 3 s
++```
++
++## Gotchas
++
++- **The site is the production build made with the image**, served from `/srv/gallery`. Neither an edit on this machine nor the build check changes it; only a launch that rebuilds the image does.
++- **`pixie-env exec` has three limits.** It passes on no standard input, it cuts output at 64 KB, and it stops waiting after two minutes. That is why the driver sends its script as an argument and fetches the screenshots from the gallery's own address.
++- **The gallery is in English only.** Other languages need a GitHub sign-in at build time.
++- **Icons arrive after the elements that show them.** A screenshot taken as soon as a card appears has empty circles, so the driver waits for the network to go quiet first.
++
++## Troubleshooting
++
++- `gulp build-gallery` stops at `Enter user code`: it is waiting for a GitHub sign-in. Set `SKIP_FETCH_NIGHTLY_TRANSLATIONS=1`.
++- `pixie-env exec` exits 124: its two minutes ran out and the command is still running in the container. Look for it with `ps` before you start it again.
+diff --git a/.agents/skills/run-gallery/drive.sh b/.agents/skills/run-gallery/drive.sh
+new file mode 100755
+index 0000000..2022a8f
+--- /dev/null
++++ b/.agents/skills/run-gallery/drive.sh
+@@ -0,0 +1,35 @@
++#!/usr/bin/env bash
++# Drives the gallery running in this worktree's environment, with Chromium inside its container.
++# Exits 0 only when every step in pages.mjs passed. Usage: drive.sh [page id ...]
++set -euo pipefail
++
++root=$(git rev-parse --show-toplevel)
++here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
++cd "$root"
++
++status=$(pixie-env status)
++env=$(awk 'NR==1{print $1}' <<<"$status")
++url=$(awk '$1=="gallery"{print $2}' <<<"$status")
++[ -n "$url" ] || { echo "run-gallery: no gallery route in pixie-env status" >&2; exit 1; }
++
++run="shots-$$-$(date +%s)"
++out="${TMPDIR:-/tmp}/run-gallery-$run"
++mkdir -p "$out"
++trap 'pixie-env exec "$env" gallery -- rm -rf "/srv/gallery/$run" || true' EXIT
++
++curl -fsS -m 20 "$url/" | grep -q '<title>Home Assistant Design</title>' ||
++  { echo "run-gallery: $url does not serve the gallery" >&2; exit 1; }
++echo "ok   $url serves the gallery"
++
++# pixie-env exec forwards no standard input, so the script goes in as an argument.
++code=0
++pixie-env exec "$env" gallery -- node --input-type=module \
++  -e "$(cat "$here/pages.mjs")" -- "/srv/gallery/$run" "$@" || code=$?
++
++# It also cuts output at 64 KB, so the screenshots come back over the gallery's own route.
++for name in $(pixie-env exec "$env" gallery -- sh -c "ls /srv/gallery/$run 2>/dev/null || true"); do
++  curl -fsS -m 20 -o "$out/$name" "$url/$run/$name"
++done
++
++[ "$code" -eq 0 ] || { echo "run-gallery: failed; screenshots in $out" >&2; exit 1; }
++echo "run-gallery: driven; screenshots in $out"
+diff --git a/.agents/skills/run-gallery/pages.mjs b/.agents/skills/run-gallery/pages.mjs
+new file mode 100644
+index 0000000..3977bc6
+--- /dev/null
++++ b/.agents/skills/run-gallery/pages.mjs
+@@ -0,0 +1,120 @@
++// Runs inside the gallery container, started by drive.sh from /app.
++import { mkdirSync } from "node:fs";
++import { chromium, devices } from "@playwright/test";
++
++const BASE = "http://localhost:8100";
++const [shots, ...extraPages] = process.argv.slice(1);
++mkdirSync(shots, { recursive: true });
++
++// The page errors the gallery's own e2e suite ignores (test/e2e/gallery/helpers.ts).
++const IGNORED = [
++  /ResizeObserver/,
++  /Non-Error/,
++  /Extension context/,
++  /^Object$/,
++  /Cannot read properties of undefined \(reading 'some'\)/,
++];
++
++const browser = await chromium.launch();
++let failed = 0;
++
++const step = async (name, run, options = {}) => {
++  const context = await browser.newContext(options);
++  const page = await context.newPage();
++  page.setDefaultTimeout(20_000);
++  const errors = [];
++  page.on("pageerror", (error) => {
++    if (!IGNORED.some((pattern) => pattern.test(error.message))) {
++      errors.push(error.message);
++    }
++  });
++  let problem;
++  try {
++    await run(page);
++    if (errors.length) {
++      problem = `page errors: ${errors.join("; ")}`;
++    }
++  } catch (error) {
++    problem = error.message;
++  }
++  // Icons load after the elements that show them.
++  await page.waitForLoadState("networkidle").catch(() => undefined);
++  await page.screenshot({ path: `${shots}/${name}.png` });
++  await context.close();
++  if (problem) {
++    failed += 1;
++  }
++  console.log(problem ? `FAIL ${name}: ${problem}` : `ok   ${name}`);
++};
++
++const expect = (condition, message) => {
++  if (!condition) {
++    throw new Error(message);
++  }
++};
++
++const openDemo = async (page, id) => {
++  await page.goto(`${BASE}/#${id}`);
++  const demo = page.locator(`demo-${id.replace("/", "-")}`);
++  await demo.waitFor();
++  return demo;
++};
++
++await step("home", async (page) => {
++  await page.goto(BASE);
++  await page.locator("ha-gallery ha-sidebar").waitFor();
++  await page
++    .locator("ha-expansion-panel.gallery-sidebar-section")
++    .first()
++    .waitFor();
++});
++
++await step("alert-dismiss", async (page) => {
++  const demo = await openDemo(page, "components/ha-alert");
++  await demo.getByText("Test info alert").first().waitFor();
++  await demo
++    .locator("ha-alert", { hasText: "Test dismissable alert" })
++    .first()
++    .locator("ha-icon-button")
++    .click();
++  await page.getByText("Alert dismissed clicked").first().waitFor();
++});
++
++await step("tile-card", async (page) => {
++  const demo = await openDemo(page, "lovelace/tile-card");
++  await demo.locator("hui-tile-card").first().waitFor();
++});
++
++await step("more-info-light", async (page) => {
++  const demo = await openDemo(page, "more-info/light");
++  await demo.locator("ha-control-slider").first().waitFor();
++});
++
++await step("settings-rtl", async (page) => {
++  await page.goto(`${BASE}/#settings`);
++  await page
++    .locator("gallery-settings ha-settings-row ha-switch")
++    .last()
++    .click();
++  await page.reload();
++  const direction = await page
++    .locator("ha-gallery ha-drawer")
++    .evaluate((drawer) => drawer.direction);
++  expect(direction === "rtl", `direction is ${direction} after a reload`);
++});
++
++await step(
++  "alert-mobile",
++  async (page) => {
++    const demo = await openDemo(page, "components/ha-alert");
++    await demo.getByText("Test info alert").first().waitFor();
++  },
++  devices["Pixel 7"]
++);
++
++for (const id of extraPages) {
++  await step(id.replace("/", "-"), (page) => openDemo(page, id));
++}
++
++await browser.close();
++process.exit(failed ? 1 : 0);
+diff --git a/.agents/skills/source-control/SKILL.md b/.agents/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..28c0c8b
+--- /dev/null
++++ b/.agents/skills/source-control/SKILL.md
+@@ -0,0 +1,39 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow its commit and pull request conventions. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view home-assistant/frontend --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Before anything is published
++
++`AI_POLICY.md` and `AGENTS.md` accept no autonomous contributions. Show the person the change and the pull request text, and open the pull request only after they have reviewed both and said yes. The same holds for issues and comments.
++
++## Commits
++
++- Write a plain subject in the imperative, with a capital first letter, no type prefix and no full stop, such as `Fix media control card cut off for off players without turn on`.
++- The last 100 subjects are at most 89 characters long, counting the ` (#54904)` suffix that names the pull request.
++- Each pull request is one commit on the trunk: the last 100 commits hold no merge commit.
++- The pre-commit hook, `.husky/pre-commit`, runs lint-staged on the staged files (`lint-staged.config.js`). It exists only after a dependency install.
++- Add translations only to `src/translations/en.json`. The hook refuses a commit that touches `translations/`.
++
++## Pull requests
++
++- Target main, and merge by squash.
++- Fill in `.github/PULL_REQUEST_TEMPLATE.md` without deleting its text, check exactly one type of change, and leave the checklist for the person.
++- Remind the person to add screenshots or a short video when the change is visible.
++- The workflows in `.github/workflows/` start on pull requests to `dev`, or on pushes to `dev` and `master`. A pull request to another branch starts none of them, so run the checks yourself first.
++
++## Which part a path belongs to
++
++| Path                                                              | Part           |
++| ----------------------------------------------------------------- | -------------- |
++| `demo/**`                                                         | demo           |
++| `gallery/**`                                                      | gallery        |
++| `src/**`, `public/**`, `test/**`, `script/**`, `build-scripts/**` | frontend       |
++| `cast/**`, `landing-page/**`                                      | Not set up yet |
++
++`demo` and `gallery` import from `src/`, so a change there can break them too. The part's `check-` skill holds its lint and format commands.
+diff --git a/.gitignore b/.gitignore
+index 166d0e5..dbad260 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -68,3 +68,4 @@ test/e2e/app/dist/
+ 
+ test/benchmarks/results/
+ 
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..d639ce4
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,94 @@
++schema_version: 9
++project:
++  name: home-assistant-frontend
++  repo: home-assistant/frontend
++source_control:
++  trunk: main
++  check:
++    call: gh repo view home-assistant/frontend --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  demo:
++    paths:
++      - demo/**
++    footprint:
++      runner:
++        memory_gb: 12
++        disk_gb: 30
++        cpus: 4
++    run:
++      setup: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" demo -- pnpm
++        install --frozen-lockfile
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" demo --
++        ./node_modules/.bin/gulp gen-icons-json build-translations
++        build-locale-data gather-gallery-pages
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" demo -- curl
++          -fsS http://localhost:8090/__ha_dev_status
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-demo/drive.sh
++  gallery:
++    paths:
++      - gallery/**
++    footprint:
++      runner:
++        memory_gb: 16
++        disk_gb: 40
++        cpus: 4
++      builder:
++        memory_gb: 8
++        disk_gb: 40
++    run:
++      setup: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" gallery --
++        pnpm install --frozen-lockfile
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" gallery --
++        ./node_modules/.bin/gulp gen-icons-json build-translations
++        build-locale-data gather-gallery-pages
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-gallery/drive.sh
++      launch: pixie-env up --wait 1800
++      ready:
++        check: curl -fsS -m 20 -o /dev/null "$(pixie-env status | awk
++          '$1=="gallery"{print $2}')/"
++  frontend:
++    paths:
++      - src/**
++      - public/**
++      - test/**
++      - script/**
++      - build-scripts/**
++    footprint:
++      runner:
++        memory_gb: 32
++        disk_gb: 40
++        cpus: 8
++      builder:
++        memory_gb: 8
++        disk_gb: 40
++    run:
++      setup: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" frontend --
++        pnpm install --frozen-lockfile
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" frontend --
++        ./node_modules/.bin/gulp gen-icons-json build-translations
++        build-locale-data gather-gallery-pages
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-frontend/drive.sh
++        sign_in: The driver signs in as the owner it created, on this checkout's own
++          sign-in page, passing that page's /auth calls on to core
++        seed: On its first run the driver creates an owner in the environment's
++          throwaway core
++      launch: pixie-env up --wait 1800
++      ready:
++        check: curl -fsS -m 20 "$(pixie-env status | awk '$1=="frontend"{print $2}')/" |
++          grep -q '<title>Home Assistant</title>'
++heavy:
++  place: pixie
+diff --git a/.ouroboros/skills/check-demo/SKILL.md b/.ouroboros/skills/check-demo/SKILL.md
+new file mode 100644
+index 0000000..791717c
+--- /dev/null
++++ b/.ouroboros/skills/check-demo/SKILL.md
+@@ -0,0 +1,66 @@
++---
++name: check-demo
++description: Lint, format-check, type-check, test and build the demo unit (demo/), for the whole unit or one file. Use when asked to lint, format, typecheck, test, build or check the demo, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check needs the dependency install, so all of them run in the `demo` service of this worktree's environment on Pixie. Each command starts with the launch the run-demo skill uses, and `<env>` is the first word `pixie-env status` prints. In the tables, `DEMO` stands for:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec <env> demo --
++```
++
++Every command below ran in that service on 2026-12-26, on a host of 8 vCPUs and 32 GB that other units shared. The memory figures and the 11 s for types were measured the same day in a copy of the same image.
++
++## The checks
++
++Pick the checks that suit your change. Each one was run on its own.
++
++| Check           | Catches                                                  | Needs first                            | Whole demo                                                                                                                        | One file                                                                                                                          | Cost of the whole                         |
++| --------------- | -------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
++| eslint          | Style errors, unused code, wrong Lit use                 | The install                            | `DEMO pnpm exec eslint "demo/src/**/*.{js,ts,html}" --ignore-pattern=.gitignore --max-warnings=0`                                 | `DEMO pnpm exec eslint <path> --ignore-pattern=.gitignore --max-warnings=0` (3 s)                                                 | 6 s, 0.6 GB                               |
++| prettier        | Unformatted files                                        | The install                            | `DEMO pnpm exec prettier demo --check`                                                                                            | `DEMO pnpm exec prettier <path> --check` (2 s)                                                                                    | 5 s, 0.3 GB                               |
++| types           | Type errors, in the whole repo                           | The install and the generated `build/` | `DEMO pnpm run lint:types`                                                                                                        | `DEMO sh -c 'pnpm run lint:types > /tmp/types.log; code=$?; grep -F "<path>" /tmp/types.log; exit $code'` (2 s after a first run) | 11 s, most of the cores, 4 GB             |
++| lit-analyzer    | Wrong tags, attributes and bindings in templates         | The install                            | `DEMO pnpm exec lit-analyzer "demo/src/**/*.ts"`                                                                                  | `DEMO pnpm exec lit-analyzer <path>` (13 s)                                                                                       | 13 s, 1.2 GB                              |
++| element-imports | Imports that register an element the file never uses     | The install                            | `DEMO pnpm exec eslint "demo/src/**/*.{js,ts,html}" --ignore-pattern=.gitignore --rule '{"ha/no-unused-element-import": "warn"}'` | `DEMO pnpm exec eslint <path> --ignore-pattern=.gitignore --rule '{"ha/no-unused-element-import": "warn"}'` (2 s)                 | 6 s, 0.7 GB                               |
++| test            | Broken water statistics, the only unit test of demo code | The install                            | `DEMO pnpm exec vitest run --config test/vitest.config.ts test/data/demo-water-statistics.test.ts`                                | `DEMO pnpm exec vitest run --config test/vitest.config.ts <test file>` (3 s)                                                      | 4 s, 0.5 GB                               |
++| build           | A production bundle that no longer builds                | The install; stops the demo's server   | The build command below with `build-demo`                                                                                         | None. The shortest form is the build command with `build-demo-e2e`, which leaves out the bundle for old browsers (145 s, 4 GB)    | 4 min 30 s, 2 to 3 cores on average, 7 GB |
++
++Type checking has no true one-file form, because `tsc` ignores `tsconfig.json` when it gets a file. The short form checks everything and prints only the lines about your file. Its exit code still covers the whole repo.
++
++### The build
++
++`pixie-env exec` ends a command after 120 seconds and loses its result, so start the build in the background and read its log. The build deletes `demo/dist` and `build/`, which the running demo also uses, so the command stops the demo's server and starts it again.
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec <env> demo -- sh -c 'export NO_PROXY="$NO_PROXY,[::1]" no_proxy="$no_proxy,[::1]"; (pnpm dev:demo --stop; IS_TEST=true ./node_modules/.bin/gulp build-demo; code=$?; pnpm dev:demo --background; echo "exit $code") > /tmp/demo-build.log 2>&1 &'
++pixie-env exec <env> demo -- tail -n 20 /tmp/demo-build.log   # repeat until the last line is "exit <code>"
++```
++
++Keep the `NO_PROXY` part. Without `[::1]` in it, the server does not start again (the run-demo skill says why). After the build, the server was back, the service was healthy and the run-demo driver passed.
++
++`IS_TEST=true` leaves out source maps and compression, as CI's end-to-end workflow does.
++
++## Which to run
++
++- After each edit: eslint and prettier on the files you touched.
++- After a change to a type or a template: types and lit-analyzer too.
++- After a change to `demo/src/stubs/recorder.ts`: test.
++- After a change to `demo/src/stubs/`: the gallery's checks too, because gallery pages import those files.
++- After a change to imports, the page's HTML or `build-scripts/`: build, last and never while the run-demo driver runs.
++- Before a push: eslint, prettier, types, lit-analyzer and test, which CI runs for the whole repo. CI also builds the demo with `build-demo-e2e`.
++
++## Reading a failure
++
++- eslint, prettier, types and lit-analyzer name the file and line.
++- `Cannot find module '../../build/translations/translationMetadata.json'` from types is a broken setup, not a finding: the demo's server was starting and had just deleted `build/`. Wait until it has started and run types again.
++- Size warnings from the build do not fail it.
++
++## What fails on {{profile:source_control.trunk}} today
++
++Every check exits 0. element-imports prints 5 warnings about imports that register an element the file never uses. CI does not run that check. Three are in `demo/src/stubs/lovelace.ts`, one is in `demo/src/custom-cards/cast-demo-row.ts`, and one is the `./strategies` import of the `home` demo.
++
++## Not checks
++
++- `pnpm test:e2e:demo` drives the running demo in a browser. It belongs with the running demo (the run-demo skill). It was not run when this was written.
+diff --git a/.ouroboros/skills/check-frontend/SKILL.md b/.ouroboros/skills/check-frontend/SKILL.md
+new file mode 100644
+index 0000000..55c1f9f
+--- /dev/null
++++ b/.ouroboros/skills/check-frontend/SKILL.md
+@@ -0,0 +1,82 @@
++---
++name: check-frontend
++description: Lint, format-check, type-check, unit-test and build the main Home Assistant frontend (src, public, test, script, build-scripts), whole or one file. Use when asked to lint, format, typecheck, test, build or check the frontend, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check needs the installed dependencies, so all of them run in the `frontend` service of the repo's environment on Pixie. In each command below, `<exec>` stands for the launch followed by the exec:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec <env> frontend --
++```
++
++`<env>` is the first word of `pixie-env status`'s first line. The launch takes seconds when the environment is up and nothing in the source changed.
++
++The container holds its own copy of the source in `/app`, taken when the image was built. An edit on this machine reaches it only through a launch.
++
++`pixie-env exec` stops waiting after two minutes and leaves the command running. Run the whole test suite and the build detached, as shown under Build.
++
++## The checks
++
++Pick the checks that suit your change. Each was run on its own. The image already holds the generated files (icons, translations, locale data) that several checks read.
++
++| Check           | Catches                                                      | Whole                                               | One file                                                                                                      | Cost                                 |
++| --------------- | ------------------------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
++| prettier        | Unformatted files, across the repo                           | `<exec> pnpm run lint:prettier`                     | `<exec> pnpm exec prettier --check <path>`                                                                    | 44 s whole, 1 s a file               |
++| eslint          | Lint rules, Lit and accessibility rules                      | `<exec> pnpm run lint:eslint --quiet`               | `<exec> pnpm exec eslint --ignore-pattern=.gitignore --max-warnings=0 --quiet <path>`                         | 71 s whole, 3 s a file               |
++| types           | Type errors, over the whole repo                             | `<exec> pnpm run lint:types`                        | See Types below                                                                                               | 9 s the first time, 2 s after        |
++| lit-analyzer    | Wrong tags, attributes and bindings in templates             | `<exec> pnpm run lint:lit --quiet`                  | `<exec> pnpm exec lit-analyzer --quiet <path>`                                                                | 51 s whole, 50 s with one path       |
++| test            | Broken logic, 341 test files                                 | `<exec> pnpm run test`                              | `<exec> pnpm exec vitest run --config test/vitest.config.ts <test path>`                                      | 106 s whole on all cores, 3 s a file |
++| licenses        | A production dependency with a license that isn't approved   | `<exec> pnpm run lint:licenses`                     | None                                                                                                          | 16 to 25 s                           |
++| map sprites     | A map style that needs an icon the bundled sheet lacks       | `<exec> ./node_modules/.bin/gulp check-map-sprites` | None                                                                                                          | 2 s                                  |
++| dedupe          | A lockfile that `pnpm dedupe` would change                   | `<exec> pnpm dedupe --check`                        | None                                                                                                          | 2 to 11 s, reads the npm registry    |
++| build           | Bundling that fails in production, and entry pages over size | See Build below                                     | None                                                                                                          | 4 min 55 s, most of the CPU          |
++| element imports | Component imports a file never uses (warnings only)          | `<exec> pnpm run lint:element-imports`              | `<exec> pnpm exec eslint <path> --ignore-pattern=.gitignore --rule '{"ha/no-unused-element-import": "warn"}'` | 77 s whole, 3 s a file               |
++
++lit-analyzer reads 2,649 files even when given one path, so its one-file form saves nothing.
++
++### Types
++
++Never give the type checker a file: it then ignores `tsconfig.json` and can write `.js` files into `src/`. To see one file's errors, run it whole and filter. The exit code is still the whole repo's:
++
++```bash
++<exec> sh -c 'pnpm run lint:types > /tmp/types.log; code=$?; grep -F "<path>" /tmp/types.log; exit $code'
++```
++
++### Build
++
++The build and the dev server can't run at once in one checkout, and each deletes the other's output. This stops the server, builds, checks the size budget and starts the server again:
++
++```bash
++<exec> sh -c 'setsid sh -c '\''pnpm dev:serve --stop; IS_TEST=true ./node_modules/.bin/gulp build-app && pnpm run check-bundlesize; code=$?; pnpm dev:serve --background -c http://core:8123 -p 8124; echo "exit $code"'\'' > /tmp/build.log 2>&1 &'
++pixie-env exec <env> frontend -- tail -n 25 /tmp/build.log    # repeat until the last line is "exit <code>"
++```
++
++While it runs, the site is down, the service counts as unhealthy, and `build/` is missing for a moment. Don't run the types, lit-analyzer or test checks or the run-frontend driver beside it.
++
++## Which to run
++
++- After each edit: the one-file forms of prettier and eslint, `types`, and the test file next to what you changed.
++- After a template change: add lit-analyzer.
++- After a dependency change: add licenses, dedupe, map sprites and the build.
++- Before a push: every check but element imports. The team's CI runs them all before a merge to its `dev` branch.
++
++## Reading a failure
++
++- prettier names each file on a `[warn]` line. eslint, the type checker and lit-analyzer print the file, the line and the rule or error.
++- The types, lit-analyzer and test checks read generated files in `build/`. If errors point at imports from there, make the files again with `<exec> ./node_modules/.bin/gulp gen-icons-json build-translations build-locale-data gather-gallery-pages` (4 s).
++- `Test timed out` with other work running on the environment is probably load. Run that file alone before you look for a bug.
++
++## What fails on the trunk today
++
++- **dedupe** exits 1: "The lockfile would be rewritten, but no dependency resolution would change".
++- **test**: 3,599 of 3,601 passed. Two tests in `test/panels/config/integrations/dialog-live-log.test.ts` timed out, at 5 s and 15 s, while other checks shared the machine. Run alone, the file's 17 tests passed, in 35 s.
++- **element imports** gives 254 warnings and exits 0.
++- **prettier** fails in the container on `compose.env.yaml` only. That is a copy the environment rewrites at launch. The repo's own file is clean.
++
++## Not checks
++
++- `pnpm test:e2e:app` drives a cut-down build of the app in a browser. It starts the app, so it belongs with running the unit. It was not run here.
++- `pnpm test:bench` measures chart-data speed. `test/benchmarks/README.md` says how to read it. It was not run here.
++- `pnpm test:coverage` is the same test suite with a coverage report.
+diff --git a/.ouroboros/skills/check-gallery/SKILL.md b/.ouroboros/skills/check-gallery/SKILL.md
+new file mode 100644
+index 0000000..08d2b5a
+--- /dev/null
++++ b/.ouroboros/skills/check-gallery/SKILL.md
+@@ -0,0 +1,83 @@
++---
++name: check-gallery
++description: Lint, format-check, type-check, unit-test and build the gallery unit (gallery/**), whole or one file. Use when asked to lint, format, typecheck, test, build or check the gallery, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check needs the installed dependencies, so all of them run in the `gallery` service of the repo's environment on Pixie. In each command below, `<exec>` stands for the launch followed by the exec:
++
++```bash
++{{profile:units.gallery.run.launch}} && pixie-env exec <env> gallery --
++```
++
++`<env>` is the first word of `pixie-env status`'s first line. The launch takes about 10 s when the environment is already up and unchanged.
++
++The container holds its own copy of the source, taken when the image was built. An edit on this machine reaches it only through a launch.
++
++## The checks
++
++Pick the checks that suit your change. Each was set up and proven on its own. "Needs first" is on top of the running container, which has the dependencies and the generated files.
++
++| Check           | Catches                                                   | Needs first     | Whole gallery                                                                       | One file                                               | Cost                                |
++| --------------- | --------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------- |
++| prettier        | Unformatted files, markdown included                      | Nothing         | `<exec> ./node_modules/.bin/prettier gallery --cache --check`                       | the same with `<path>`                                 | 4 s whole, 1 s a file               |
++| eslint          | Lint rules, Lit and accessibility rules                   | Nothing         | See ESLint below                                                                    | See ESLint below                                       | 5 s whole, 3 s a file               |
++| lit-analyzer    | Wrong tags, attributes and bindings in templates          | Generated files | `<exec> ./node_modules/.bin/lit-analyzer "gallery/src/**/*.ts" --quiet`             | the same with `<path>`                                 | 19 s whole, 10 s a file             |
++| types           | Type errors, over the whole repo                          | Generated files | `<exec> pnpm run lint:types`                                                        | See Types below                                        | 15 s cold, 3 s after; about 4 GB    |
++| unit tests      | The card config validator, the gallery's only unit test   | Generated files | `<exec> ./node_modules/.bin/vitest run --config test/vitest.config.ts test/gallery` | the same with the test's `<path>`                      | 7 s whole, 8 s the file             |
++| build           | Pages, imports and bundling that fail in production       | Nothing         | See Build below                                                                     | `<exec> ./node_modules/.bin/gulp gather-gallery-pages` | 1 min 40 s whole, 2 s the page list |
++| element imports | Component imports a file never uses (warnings, not in CI) | Nothing         | See ESLint below                                                                    | See ESLint below                                       | 5 s whole, 2 s a file               |
++
++### ESLint
++
++```bash
++<exec> ./node_modules/.bin/eslint "gallery/src/**/*.{js,ts,html}" --cache --cache-strategy=content --cache-location=node_modules/.cache/eslint/.eslintcache --ignore-pattern=.gitignore --max-warnings=0
++<exec> ./node_modules/.bin/eslint "gallery/src/**/*.{js,ts,html}" --ignore-pattern=.gitignore --rule '{"ha/no-unused-element-import": "warn"}'
++```
++
++The first is the lint, the second the element import check. For one file, put its path in place of the quoted glob.
++
++### Types
++
++Never give `tsc` or `pnpm lint:types` a file: it then ignores `tsconfig.json`. For one file, run the whole check and keep that file's errors:
++
++```bash
++<exec> sh -c 'pnpm run lint:types >/tmp/types.log 2>&1 && echo "types: clean" || { grep -F "<path>" /tmp/types.log || tail -n 20 /tmp/types.log; exit 1; }'
++```
++
++### Build
++
++`pixie-env exec` stops waiting after two minutes, exits 124 and leaves the command running, so start the build detached and read its exit code from the log:
++
++```bash
++<exec> sh -c '(IS_TEST=true SKIP_FETCH_NIGHTLY_TRANSLATIONS=1 ./node_modules/.bin/gulp build-gallery; echo "exit $?") >/tmp/build.log 2>&1 &'
++until pixie-env exec <env> gallery -- tail -n 1 /tmp/build.log | grep '^exit'; do sleep 5; done
++```
++
++It ends with `exit 0`. Without `SKIP_FETCH_NIGHTLY_TRANSLATIONS=1` the build waits up to 15 minutes for someone to sign in to GitHub; with it, the gallery is built in English only.
++
++Run it after the other checks, never beside them: it deletes the generated files that types, lit-analyzer and the unit tests read, then makes them again. The site keeps running, because it is served from a separate copy.
++
++## Which to run
++
++- After each edit: prettier and eslint on the file; for a TypeScript demo, lit-analyzer on it too.
++- After a change to a page's name, its frontmatter or `gallery/sidebar.js`: the page list. It exits 0 even when it finds a problem, so read its output for `Found unreferenced demo` or `Unknown category`.
++- Before a push: prettier, eslint, lit-analyzer, types and the unit tests, then the build. The team's CI runs all of these, over the whole repo.
++
++## Reading a failure
++
++- A finding names a file under `gallery/` or `src/` with a line. The gallery imports `src/`, so a type error there can come from your change.
++- `Cannot find module` for something under `build/` or `gallery/build/` means the generated files are missing, usually because a build stopped halfway. Make them again with `<exec> ./node_modules/.bin/gulp gen-icons-json build-translations build-locale-data gather-gallery-pages` (5 s).
++- Vitest's lines about source maps that point to missing files are noise.
++
++## What fails on the trunk today
++
++Nothing fails. Two checks print warnings:
++
++- element imports: 51 warnings, most of them `ha-card` and `more-info-content` imports in the demo pages.
++- build: two bundle size warnings from rspack.
++
++## Not checks
++
++- `pnpm test:e2e:gallery` opens the gallery's pages in Chromium with Playwright. It needs the running gallery, so it belongs with the run-gallery skill.
+diff --git a/.ouroboros/skills/run-demo/SKILL.md b/.ouroboros/skills/run-demo/SKILL.md
+new file mode 100644
+index 0000000..44650c9
+--- /dev/null
++++ b/.ouroboros/skills/run-demo/SKILL.md
+@@ -0,0 +1,40 @@
++---
++name: run-demo
++description: Launch, open, drive and screenshot the Home Assistant demo (demo/) in this worktree's Pixie environment. Use when asked to run, start, open, screenshot or try the demo, or to see a change working in it.
++---
++
++## Run (agent path)
++
++From the worktree root:
++
++```bash
++pixie-env up --wait 1800                 # prints the environment's state; seconds when it is already up
++bash .claude/skills/run-demo/drive.sh    # about 45 s; ends "run-demo: driven; screenshots in ...", exit 0
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++Every unit of this worktree shares the environment, so take it down only when nobody else uses it.
++
++The demo has no sign-in and no backend. The driver waits for the first compile, then opens these pages in headless Chromium inside the container and fails on any page error:
++
++- the dashboard, wide and at phone size with the side menu open;
++- a card's details dialog;
++- the `arsaboo` demo;
++- the energy dashboard, the map and the Bluetooth settings.
++
++It saves a screenshot of each in `${TMPDIR:-/tmp}/run-demo-shots/`. Read them. To open another page, add a `step` to `shot.mjs` beside the driver. The ha-frontend-demo skill lists the demo names and page addresses.
++
++## Gotchas
++
++- **The server answers before the demo is built.** The first compile took 64 s after a fresh launch. The driver waits for the compile.
++- **`pixie-env exec` ends a command after 120 s** with exit code 124 and leaves its processes running. Start anything longer in the background and read its log.
++- **`pixie-env exec` returns at most 64 KB**, so the driver copies each screenshot in pieces.
++- **Starting the demo deletes `build/` first.** A type check in the same container fails until the start is done.
++- **Without the nightly translations, some texts stay raw**, such as `not_home` and `above_horizon` on the dashboard. That is not a bug in your change.
++- **The map had no background and the Bluetooth logo was missing** in this sitting's screenshots. The driver passes without them. The cause was not found.
++
++## Troubleshooting
++
++- **`Port 8090 is in use by another process; not the demo dev server.`** when you start the server by hand in the container: the server's port test went through the environment's web proxy, because `NO_PROXY` lacks `[::1]`. Run `export NO_PROXY="$NO_PROXY,[::1]" no_proxy="$no_proxy,[::1]"` in the same shell first. The service's own start command does this. Setting it under `environment` in `compose.env.yaml` has no effect on Pixie, where the platform's value replaces it.
++- **The start prints dots and never ends, and the log says `Please go to https://github.com/login/device`**: neither `SKIP_FETCH_NIGHTLY_TRANSLATIONS` nor `GITHUB_TOKEN` is set. The `demo` service sets the first, so the demo runs in English only.
++- **`curl: (7) Failed to connect to localhost port 8090`** from the driver: the demo's server is not running. A build check may have stopped it. Otherwise read `pixie-env logs <env> --service demo`.
+diff --git a/.ouroboros/skills/run-frontend/SKILL.md b/.ouroboros/skills/run-frontend/SKILL.md
+new file mode 100644
+index 0000000..f3f2ba5
+--- /dev/null
++++ b/.ouroboros/skills/run-frontend/SKILL.md
+@@ -0,0 +1,45 @@
++---
++name: run-frontend
++description: Launch, open, drive and screenshot the main Home Assistant frontend against a real Home Assistant core, signed in. Use when asked to run, start, open, screenshot or try the frontend or one of its pages, or to test a change to src on the running app.
++---
++
++## Run (agent path)
++
++The frontend runs as the `frontend` service of this worktree's environment on Pixie. The team's own `pnpm dev:serve` serves it, and a `core` service runs Home Assistant with its demo devices. From the worktree root:
++
++```bash
++pixie-env up --wait 1800
++bash .claude/skills/run-frontend/drive.sh    # about 17 s
++```
++
++When you are done, take the environment down with `pixie-env down <env> --wait 600`, where `<env>` is the first word of `pixie-env status`.
++
++The driver prints one `ok` line a step, ends with `run-frontend: driven; screenshots in …` and exits 0. A failed step prints the error, saves `failed.png` and exits 1. It checks that:
++
++- the frontend's address, as `pixie-env status` gives it, serves the page;
++- core has an owner, which the driver creates on its first run (user `test`, in this throwaway core only);
++- core accepts requests from the page's address; if not, the driver sets that in core, which restarts it;
++- signed out, the page leads to sign-in;
++- signing in on this checkout's own sign-in page opens the app;
++- the settings page opens;
++- the event tools load their list over core's REST API;
++- an item added on the to-do page is in core's own list.
++
++It also fails on any page error or failed request. **Read the screenshots**: a page can render and still look wrong.
++
++To test your own change, add a step to `drive.mjs` beside the driver.
++
++## Gotchas
++
++- **The app sends you to core's copy of the sign-in page**, at `http://core:8123`, not to this checkout's. The driver opens this checkout's copy, `/authorize.html`, itself and passes its `/auth` calls on to core. It does not cover the onboarding pages (`src/onboarding`).
++- **Core must be new enough for this checkout.** Its sign-in page sends a `response_type` that core 2026.10.4 rejects and 2026.11.0 accepts. The version is in `env/core/Dockerfile`.
++- **You can't sign in from a browser outside the environment.** The page calls `http://core:8123`, a name that resolves only inside. The driver's browser runs in the `frontend` container for that reason.
++- **Core accepts the page's address because of `env/core/http.json`.** Don't move that setting to `configuration.yaml`: core treats it there as a five-minute trial, then restarts without it. Sign-in through core's page still works then, but the pages that use REST don't.
++- **After onboarding and a restart, `/api/onboarding` answers 404.** Core is fine. Use `/manifest.json` to see whether it is up.
++- **`pixie-env exec` has three limits.** It passes on no standard input, it cuts output at 64 KB, and it stops waiting after two minutes. That is why the driver sends its script as an argument and fetches the screenshots from the frontend's own address.
++- **The site is in English only.** Other languages need a GitHub token at build time.
++
++## Troubleshooting
++
++- The driver prints nothing after its first `ok` line, then a long `Command failed: ssh …` after two minutes: the script hung in the container and its output was lost. Give a step you added a time limit under two minutes.
++- `no frontend route in pixie-env status`: this worktree has no environment. Launch it.
+diff --git a/.ouroboros/skills/run-gallery/SKILL.md b/.ouroboros/skills/run-gallery/SKILL.md
+new file mode 100644
+index 0000000..3f168bd
+--- /dev/null
++++ b/.ouroboros/skills/run-gallery/SKILL.md
+@@ -0,0 +1,46 @@
++---
++name: run-gallery
++description: Launch, open, drive and screenshot the Home Assistant design gallery (gallery/**) in a real browser. Use when asked to run, start, open, screenshot or try the gallery or one of its pages, or to test a gallery change on the running site.
++---
++
++## Run (agent path)
++
++The gallery runs as the `gallery` service of this worktree's environment on Pixie. From the worktree root:
++
++```bash
++{{profile:units.gallery.run.launch}}
++{{profile:units.gallery.run.driver.command}}                       # about 15 s
++{{profile:units.gallery.run.driver.command}} components/ha-switch  # the same, then the page you changed
++```
++
++The launch takes about 10 s when the environment is already up and unchanged; a cold one builds the images first, and was not timed. It brings up every unit of the repo, not the gallery alone. When you are done, take it down with `pixie-env down <env> --wait 600`, where `<env>` is the first word of `pixie-env status`.
++
++The driver prints one `ok` line a step, ends with `run-gallery: driven; screenshots in …` and exits 0. A failed step prints `FAIL` with the reason, and the driver exits 1. It checks that:
++
++- the gallery's address, as `pixie-env status` gives it, serves the gallery;
++- the home page shows the sidebar and its sections;
++- dismissing an alert on the alert page shows its notification;
++- the tile card and the light's more-info controls render;
++- the right-to-left setting survives a reload;
++- the alert page renders on a phone-sized screen;
++- each page id you name, such as `lovelace/tile-card`, renders its demo.
++
++A step also fails on a page error, apart from those the team's own browser tests ignore. **Read the screenshots**: a page can render and still look wrong. A page with only markdown has no demo element, so don't name one.
++
++To test your own change, add a step to `pages.mjs` beside the driver, or run the team's browser tests in the container, which use the gallery already running there:
++
++```bash
++pixie-env exec <env> gallery -- pnpm run test:e2e:gallery -g "Gallery shell" --project=chromium   # 2 passed, 3 s
++```
++
++## Gotchas
++
++- **The site is the production build made with the image**, served from `/srv/gallery`. Neither an edit on this machine nor the build check changes it; only a launch that rebuilds the image does.
++- **`pixie-env exec` has three limits.** It passes on no standard input, it cuts output at 64 KB, and it stops waiting after two minutes. That is why the driver sends its script as an argument and fetches the screenshots from the gallery's own address.
++- **The gallery is in English only.** Other languages need a GitHub sign-in at build time.
++- **Icons arrive after the elements that show them.** A screenshot taken as soon as a card appears has empty circles, so the driver waits for the network to go quiet first.
++
++## Troubleshooting
++
++- `gulp build-gallery` stops at `Enter user code`: it is waiting for a GitHub sign-in. Set `SKIP_FETCH_NIGHTLY_TRANSLATIONS=1`.
++- `pixie-env exec` exits 124: its two minutes ran out and the command is still running in the container. Look for it with `ps` before you start it again.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..b9e2240
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,34 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow its commit and pull request conventions. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++
++## Before anything is published
++
++`AI_POLICY.md` and `AGENTS.md` accept no autonomous contributions. Show the person the change and the pull request text, and open the pull request only after they have reviewed both and said yes. The same holds for issues and comments.
++
++## Commits
++
++- Write a plain subject in the imperative, with a capital first letter, no type prefix and no full stop, such as `Fix media control card cut off for off players without turn on`.
++- The last 100 subjects are at most 89 characters long, counting the ` (#54904)` suffix that names the pull request.
++- Each pull request is one commit on the trunk: the last 100 commits hold no merge commit.
++- The pre-commit hook, `.husky/pre-commit`, runs lint-staged on the staged files (`lint-staged.config.js`). It exists only after a dependency install.
++- Add translations only to `src/translations/en.json`. The hook refuses a commit that touches `translations/`.
++
++## Pull requests
++
++- Target {{profile:source_control.trunk}}, and merge by squash.
++- Fill in `.github/PULL_REQUEST_TEMPLATE.md` without deleting its text, check exactly one type of change, and leave the checklist for the person.
++- Remind the person to add screenshots or a short video when the change is visible.
++- The workflows in `.github/workflows/` start on pull requests to `dev`, or on pushes to `dev` and `master`. A pull request to another branch starts none of them, so run the checks yourself first.
++
++## Which part a path belongs to
++
++| Path                                                              | Part           |
++| ----------------------------------------------------------------- | -------------- |
++| `demo/**`                                                         | demo           |
++| `gallery/**`                                                      | gallery        |
++| `src/**`, `public/**`, `test/**`, `script/**`, `build-scripts/**` | frontend       |
++| `cast/**`, `landing-page/**`                                      | Not set up yet |
++
++`demo` and `gallery` import from `src/`, so a change there can break them too. The part's `check-` skill holds its lint and format commands.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..36a8e5d
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,108 @@
++x-env:
++  version: 1
++  project: home-assistant-frontend
++  build:
++    frontend:
++      paths: &source
++        - "*"
++        - ".github/scripts/**"
++        - "build-scripts/**"
++        - "cast/**"
++        - "demo/**"
++        - "env/Dockerfile"
++        - "gallery/**"
++        - "landing-page/**"
++        - "patches/**"
++        - "public/**"
++        - "script/**"
++        - "src/**"
++        - "test/**"
++      resources: { memory_gb: 8, disk_gb: 40 }
++    demo:
++      share_with: frontend
++    gallery:
++      paths: *source
++      resources: { memory_gb: 8, disk_gb: 40 }
++  expose:
++    frontend: { service: frontend, port: 8124 }
++    demo: { service: demo, port: 8090, websocket: true }
++    gallery: { service: gallery, port: 8100 }
++  ready:
++    healthy: [core, frontend, demo, gallery]
++    timeout: 30m
++    probes:
++      - { route: frontend, path: /, expect: 200 }
++      - { route: gallery, path: /, expect: 200 }
++  runtime: { resources: { cpus: 8, memory_gb: 32, disk_gb: 40 } }
++
++services:
++  core:
++    build: { context: env/core }
++    healthcheck:
++      test:
++        [
++          "CMD-SHELL",
++          "curl -fsS -o /dev/null http://localhost:8123/manifest.json",
++        ]
++      interval: 5s
++      timeout: 5s
++      retries: 6
++      start_period: 300s
++
++  frontend:
++    build: { context: ., dockerfile: env/Dockerfile, target: app }
++    init: true
++    shm_size: 1gb
++    environment:
++      HA_DEV_SERVER_TIMEOUT: "900"
++      OB_REMOTE_ENV: "1"
++    command:
++      [
++        "sh",
++        "-c",
++        "pnpm dev:serve --background -c http://core:8123 -p 8124 && exec tail -F node_modules/.cache/ha-dev-server/app-serve.log",
++      ]
++    healthcheck:
++      test:
++        [
++          "CMD-SHELL",
++          "test -s hass_frontend/frontend_latest/manifest.json && curl -fsS -o /dev/null http://localhost:8124/",
++        ]
++      interval: 5s
++      timeout: 5s
++      retries: 6
++      start_period: 900s
++
++  demo:
++    build: { context: ., dockerfile: env/Dockerfile, target: app }
++    init: true
++    shm_size: 1gb
++    environment:
++      DEV_CONTAINER: "1"
++      HA_DEV_SERVER_TIMEOUT: "900"
++      # Without [::1] a web proxy answers the dev server's port test.
++      NO_PROXY: "localhost,127.0.0.1,::1,[::1],.localhost,core,frontend,demo,gallery"
++      no_proxy: "localhost,127.0.0.1,::1,[::1],.localhost,core,frontend,demo,gallery"
++      SKIP_FETCH_NIGHTLY_TRANSLATIONS: "1"
++    command:
++      [
++        "sh",
++        "-c",
++        'export NO_PROXY="$${NO_PROXY},[::1]" no_proxy="$${no_proxy},[::1]"; pnpm dev:demo --background && exec tail -F node_modules/.cache/ha-dev-server/demo.log',
++      ]
++    healthcheck:
++      test: ["CMD", "curl", "-fsS", "http://localhost:8090/__ha_dev_status"]
++      interval: 5s
++      timeout: 5s
++      retries: 6
++      start_period: 900s
++
++  gallery:
++    build: { context: ., dockerfile: env/Dockerfile, target: gallery }
++    init: true
++    shm_size: 1gb
++    healthcheck:
++      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8100/"]
++      interval: 5s
++      timeout: 5s
++      retries: 24
+diff --git a/env/Dockerfile b/env/Dockerfile
+new file mode 100644
+index 0000000..7c19922
+--- /dev/null
++++ b/env/Dockerfile
+@@ -0,0 +1,16 @@
++FROM node:24.21.0-bookworm AS app
++ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NODE_OPTIONS=--max_old_space_size=6144
++WORKDIR /app
++COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .nvmrc ./
++COPY patches ./patches
++RUN corepack enable && pnpm install --frozen-lockfile
++RUN pnpm exec playwright install --with-deps chromium
++COPY . .
++RUN ./node_modules/.bin/gulp gen-icons-json build-translations build-locale-data gather-gallery-pages
++CMD ["sleep", "infinity"]
++
++# The gallery is served from a copy, because its build check deletes gallery/dist first.
++FROM app AS gallery
++RUN IS_TEST=true SKIP_FETCH_NIGHTLY_TRANSLATIONS=1 ./node_modules/.bin/gulp build-gallery && cp -r gallery/dist /srv/gallery
++EXPOSE 8100
++CMD ["./node_modules/.bin/serve", "/srv/gallery", "-p", "8100", "--no-clipboard", "-s"]
+diff --git a/env/core/Dockerfile b/env/core/Dockerfile
+new file mode 100644
+index 0000000..9435ae8
+--- /dev/null
++++ b/env/core/Dockerfile
+@@ -0,0 +1,3 @@
++FROM ghcr.io/home-assistant/home-assistant:2026.11.0
++COPY configuration.yaml /config/configuration.yaml
++COPY http.json /config/.storage/http
+diff --git a/env/core/configuration.yaml b/env/core/configuration.yaml
+new file mode 100644
+index 0000000..52c5625
+--- /dev/null
++++ b/env/core/configuration.yaml
+@@ -0,0 +1,3 @@
++default_config:
++
++demo:
+diff --git a/env/core/http.json b/env/core/http.json
+new file mode 100644
+index 0000000..d1baf20
+--- /dev/null
++++ b/env/core/http.json
+@@ -0,0 +1,20 @@
++{
++  "version": 2,
++  "minor_version": 2,
++  "key": "http",
++  "data": {
++    "stable": {
++      "server_port": 8123,
++      "cors_allowed_origins": ["http://localhost:8124"],
++      "login_attempts_threshold": -1,
++      "ip_ban_enabled": true,
++      "ssl_profile": "modern",
++      "use_x_frame_options": true,
++      "created_at": "2026-12-26T00:00:00+00:00",
++      "error": null,
++      "error_message": null
++    },
++    "pending": null,
++    "yaml_migration_done": true
++  }
++}

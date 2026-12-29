@@ -1,0 +1,11 @@
+# The v8 fixture as version 9 holds it: unchanged, since it held no queue.commands.
+# Kept unchanged so every later schema version proves it can migrate it.
+schema_version: 9
+project:
+  name: shop
+  repo: acme/shop
+source_control:
+  trunk: main
+units:
+  shop:
+    paths: ['**']

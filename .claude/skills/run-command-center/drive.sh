@@ -187,7 +187,7 @@ B1="e2e-blocker-$NONCE-1"; B2="e2e-blocker-$NONCE-2"
 said_is "Staging" || fail "the pick reached build $NONCE-1's session as something other than \"Staging\""
 echo "build $NONCE-1's session got exactly: Staging"
 shows "$B1" card "Answered: “Staging”" || fail "build $NONCE-1's status message doesn't show the blocker answered with Staging"
-if slack_of "$B1" | grep "^reply " | grep -qF "stopped and needs you"; then
+if slack_of "$B1" | grep "^reply " | grep -qF "needs you"; then
   shows "$B1" reply "Answered: “Staging”" || fail "build $NONCE-1's blockers reply doesn't show the blocker answered with Staging"
   echo "build $NONCE-1's blockers reply: answered with Staging"
 fi

@@ -10,7 +10,8 @@ profile-reads:
   - tickets.adapter
   - docs.check.call
   - docs.check.expect
-  - queue.commands
+  - heavy.place
+  - shared.resources
   - units
   - communication.reader
   - communication.reader_knows
@@ -278,7 +279,7 @@ engineer wants and leaves the rest as it is:
    | Item | Working | Missing | Not tried here | Not set up |
    | --- | --- | --- | --- | --- |
    | Source control, work tracking, document sharing | Recorded and its check passes | Recorded and its check fails, or its plugin or program is not installed here | | Not recorded |
-   | Slack | The command center is `running` | `stopped`, `outdated`, `legacy` or `old-node` | | `absent` |
+   | Slack or Discord | The command center is `running` | `stopped`, `outdated`, `legacy` or `old-node` | | `absent` |
    | Each unit's activity | Its skill is in sync, and its proof passed: within a day for run. Checks has no proof: its `check-<unit>` skill is there | Its skill is missing or stale, or its recorded check fails | Run, recorded but not proven here within a day | Not recorded, or for Checks no `check-<unit>` skill |
    | Sign-ins | Each program the recorded tools and places need is signed in (`gh`, `pixie-env`, `aws`, a vendor's own), and each unit's recorded test browser check (`ob access check test_browser --part <unit>`) passes | One is signed out, or a test browser check fails | | |
    | Credentials | The store lists each one | The store lacks one, or can't be read until a sign-in | | |
@@ -358,7 +359,7 @@ Set up what the whole team shares.
      `OB_ACCESS_DETACH=1 ob access prove docs --try docs.check.call='<its call>' --try docs.check.expect='<pattern>'`
      and `ob access wait docs`. Claude artifact pages also publish a private test page with the Artifact
      tool and read it back.
-   - **Slack**: start `command-center.md` at its state check. The pick is its yes, so it offers nothing
+   - **Slack** or **Discord**: start `command-center.md` at its state check, with the chat app picked. The pick is its yes, so it offers nothing
      more, and its install runs in the background while the questions go on. With `node.version` below
      24, the engineer's step comes first: the `sign-in` template with `! nvm install 24`, Done and Skip.
 4. **Context graph, unasked.** Every project gets it: `/ob:build` looks context up in it, and the
@@ -406,8 +407,10 @@ When any unit picked Checks or Run, ask where the project's heavy work happens, 
    ask the `pixie-sign-in` question, whose second option takes the work back to this machine. Show any
    other step only the engineer can do as the `sign-in` template with Done and Skip. Then run the check.
 
-A typed answer is the place in the engineer's words, passed to each lane as `place.typed`. The pick holds
-for every unit of the repo, and the lanes never move a unit or its checks to another place on their own.
+Record the pick with `ob profile set heavy.place local` for this machine or `pixie` for Pixie, right after
+it: ob's heavy hook reads it, and a later review reads it instead of asking again. A typed answer is the
+place in the engineer's words, passed to each lane as `place.typed`. The pick holds for every unit of the
+repo, and the lanes never move a unit or its checks to another place on their own.
 
 ### 7. Start
 
@@ -509,8 +512,8 @@ the shared files' one writer:
    the environment as soon as the early build is ready, as step 3 sends it.
 3. Send every lane `{"environment": {"name": "<env>", "state": "ready"}}` with `SendMessage`, or the
    failed launch's last lines as `state`, so the lanes run their checks and drivers in parallel. Never
-   hold lanes back to run them one at a time: checks in an environment or on CI don't load this machine,
-   and checks on this machine already wait their turn in its heavy-run queue (`lanes.md`, Heavy runs).
+   hold lanes back to run them one at a time: ob caps no machine's use, and the engineer's place for heavy
+   work says where it runs.
 4. That build is the sitting's last. A program a lane reports missing after it is an open issue for the
    close, with the line that adds it; never edit the spec or a container build again in this sitting.
 
@@ -521,8 +524,8 @@ its check found: put it in the close as the finding's fix.
 **On each lane's return** (its last message, the `LaneReturn` that `<run>/<lane>.json` also holds):
 
 1. Record each `proven` setting with `ob profile set <setting> '<value>'`, as the lane gave it.
-   Add each of its `heavy` patterns with `ob profile set queue.commands '+<pattern>'`: the queue hook
-   refuses a command matching one unless it runs through `ob queue run`, so parallel sessions take turns.
+   Record each of its `shared` resources with `ob profile set shared.resources.<name> '<what>'`, so the
+   next build that runs it knows runs take turns on it.
 2. Copy each of its `files` that belongs to an activity in scope, and every shared file you wrote, from
    the worktree into this checkout at the same path, then run
    `ob skills sync`, which renders each template the lane wrote into `.claude/skills/`, with the generated
@@ -592,7 +595,7 @@ Skip needs no lane, since the lane's return already holds its state; any other a
 
 Start one `Agent` with `run_in_background: true` whose brief runs `/ob:build` for the fix, through a ready
 pull request whose proof was taken where the where-to-check answer said. The brief names the broken command and its output, the
-unit, the where-to-check answer, and that every gate runs through `ob queue run`. When it reports the ready
+unit and the where-to-check answer. When it reports the ready
 pull request, resume the unit's lane with `SendMessage`, naming the fix's branch and its head commit.
 
 Then wait for each resumed lane's return and each fix agent's ready pull request, asking nothing. Record

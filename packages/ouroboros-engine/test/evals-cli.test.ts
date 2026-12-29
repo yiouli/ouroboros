@@ -24,7 +24,7 @@ beforeEach(() => {
   process.env.MAX_PARALLEL = "2";
   delete process.env.OB_EVAL_TARGETS_DIR;
 });
-afterEach(() => { process.env = { ...saved }; });
+afterEach(() => { for (const k of Object.keys(process.env)) delete process.env[k]; Object.assign(process.env, saved); });
 
 async function cli(...argv: string[]) {
   const out: string[] = [];

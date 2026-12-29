@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import {
-  dropLegacySlack,
+  dropLegacyChat,
   Inbox,
-  legacySlack,
+  legacyChat,
   openChatDb,
   relaySessionIds,
   TakeoverPrompts,
@@ -86,17 +86,17 @@ describe("an earlier build's dashboards and session channels (quiet-slack)", () 
     `);
     old.close();
     const db = openChatDb(file);
-    expect(legacySlack(db)).toEqual({
+    expect(legacyChat(db)).toEqual({
       dashboards: [{ channel: "C1", message_id: "1.1" }],
       channels: ["G1"],
     });
-    dropLegacySlack(db);
-    expect(legacySlack(openChatDb(file))).toEqual({ dashboards: [], channels: [] });
+    dropLegacyChat(db);
+    expect(legacyChat(openChatDb(file))).toEqual({ dashboards: [], channels: [] });
   });
 
   it("finds none in a new file", () => {
     const db = openChatDb(join(mkdtempSync(join(tmpdir(), "cc-chatdb-")), "chat.db"));
-    expect(legacySlack(db)).toEqual({ dashboards: [], channels: [] });
+    expect(legacyChat(db)).toEqual({ dashboards: [], channels: [] });
   });
 });
 

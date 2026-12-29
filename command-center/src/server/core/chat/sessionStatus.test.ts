@@ -233,3 +233,21 @@ describe("sessionStatus", () => {
     expect(usageLimitChanged(null, { usageLimit: null })).toBe(false);
   });
 });
+
+describe("a session that waits although background work is open (GH-98)", () => {
+  const s = { id: "a", lastEntryKind: "assistant_end" as const, backgroundSinceMs: 200 };
+  const waits = () => true;
+
+  it("counts as waiting once its turn ended, run by the command center or by a terminal", () => {
+    expect(sessionStatus(s, live({ runner: { a: idle } }))).toBe("working");
+    expect(sessionStatus(s, { ...live({ runner: { a: idle } }), waits })).toBe("waiting_for_input");
+    const terminal = live({ terminal: { a: "idle" }, startedAt: { a: 100 } });
+    expect(sessionStatus(s, terminal)).toBe("working");
+    expect(sessionStatus(s, { ...terminal, waits })).toBe("waiting_for_input");
+  });
+
+  it("counts as working while a turn runs", () => {
+    expect(sessionStatus(s, { ...live({ runner: { a: turn } }), waits })).toBe("working");
+    expect(sessionStatus(s, { ...live({ terminal: { a: "busy" } }), waits })).toBe("working");
+  });
+});

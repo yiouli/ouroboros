@@ -158,6 +158,16 @@ const setup = (
       },
       busy: () => busy,
     },
+    chatLogin: {
+      ticket: () =>
+        Promise.resolve(
+          "Send `/slackauthticket T2` in any Slack message box within about 10 minutes and confirm it, then reply with the code Slack shows you.",
+        ),
+      code: (text) =>
+        Promise.resolve(
+          text === "GOOD" ? "Signed in. Pushed the app settings." : "That code wasn't accepted.",
+        ),
+    },
   };
   const app = agentRoutes({
     sessionOfToken: (token) => (token === TOKEN ? AGENT : token === "build-token" ? "s1" : null),
@@ -188,7 +198,7 @@ const setup = (
   /** The direct messages posted, as text, thread root and buttons. */
   const dms = () =>
     messenger.posts.flatMap((p) =>
-      p.message.kind === "mrkdwn"
+      p.message.kind === "markdown"
         ? [{ text: p.message.text, thread: p.thread.root, buttons: p.message.buttons }]
         : [],
     );
@@ -207,12 +217,14 @@ describe("the supervisor agent's tools (GH-1099)", () => {
         "ask_choice",
         "check_updates",
         "update",
+        "chat_login",
         "dive",
         "cancel_watch",
         "list_projects",
         "list_watches",
         "list_work",
         "reply",
+        "read_thread",
         "ask_session",
         "send_to_session",
         "show_overview",
@@ -287,6 +299,29 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     ]);
   });
 
+  it("reads its whole thread as Slack holds it, posts the agent was never handed included", async () => {
+    const { call, messenger } = setup();
+    const channel = (await messenger.ownerDm()).id;
+    const asked = "Uploads give up too early (GH-812). Option 1: more retries. Option 2: backoff.";
+    const answer = "The session working on GH-717 answered:\n> Cap the backoff at 5 minutes.";
+    messenger.incoming.push({
+      thread: { channel },
+      at: { channel, id: ROOT },
+      person: { id: "U0OWNER" },
+      text: asked,
+      sentAt: T0,
+    });
+    await messenger.postDm(answer, ROOT);
+    messenger.say({ channel, root: ROOT }, { id: "U0OWNER" }, "go with option 2");
+    const { text, isError } = await call("read_thread");
+    expect(isError).toBe(false);
+    expect(JSON.parse(text)).toEqual([
+      { from: "owner", text: asked },
+      { from: "supervisor", text: answer },
+      { from: "owner", text: "go with option 2" },
+    ]);
+  });
+
   it("starts a build in a named project, with /ob:build and the task as its first message", async () => {
     const { call, started, dms } = setup();
     const { text } = await call("start_session", {
@@ -299,7 +334,9 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     ]);
     expect(text).toContain("new-session");
     expect(
-      dms().some((d) => d.thread === ROOT && d.text.startsWith("I started a build in *ouroboros*")),
+      dms().some(
+        (d) => d.thread === ROOT && d.text.startsWith("I started a build in **ouroboros**"),
+      ),
     ).toBe(true);
   });
 
@@ -316,7 +353,7 @@ describe("the supervisor agent's tools (GH-1099)", () => {
     ]);
     expect(
       dms().some(
-        (d) => d.thread === ROOT && d.text.startsWith("I started a session in *ouroboros*"),
+        (d) => d.thread === ROOT && d.text.startsWith("I started a session in **ouroboros**"),
       ),
     ).toBe(true);
   });
@@ -418,6 +455,16 @@ describe("the supervisor agent's tools (GH-1099)", () => {
 });
 
 describe("the supervisor agent's update tools", () => {
+  it("chat_login posts a new ticket, then the outcome of the code, in the agent's thread (GH-88)", async () => {
+    const { call, dms } = setup();
+    expect((await call("chat_login")).isError).toBe(false);
+    expect(dms().at(-1)?.text).toContain("`/slackauthticket T2`");
+    expect((await call("chat_login", { code: "GOOD" })).text).toContain(
+      "Signed in. Pushed the app settings.",
+    );
+    expect(dms().at(-1)?.text).toBe("Signed in. Pushed the app settings.");
+  });
+
   it("check_updates gives ob's own status", async () => {
     const { call } = setup();
     expect((await call("check_updates")).text).toContain('"latest":"bbb"');

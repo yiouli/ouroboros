@@ -1,3 +1,4 @@
+import type { BackgroundFacts } from "./backgroundWork.ts";
 import { isWorkKey, lastActive } from "./common.ts";
 import type { SupervisorSettings } from "./settings.ts";
 import {
@@ -66,6 +67,14 @@ export type SupervisorEvent =
   /** A review, blocker or stop ended: its message closes. `cause` as in `sent.cause`. */
   | { kind: "closed"; key: WorkKey; cause: string }
   | { kind: "no_movement"; key: WorkKey; sessionId: string; since: number }
+  /** A session whose turn ended has a background command to check on (GH-98): one that can't end, or one open for long. */
+  | {
+      kind: "background";
+      key: WorkKey;
+      sessionId: string;
+      reason: "background_stuck" | "background_open";
+      task: BackgroundFacts;
+    }
   /** An owner's question the session didn't answer. */
   | { kind: "no_answer"; key: WorkKey; checkId: number }
   | { kind: "no_record"; sessionId: string }
@@ -123,10 +132,14 @@ const STOPPED_MS = 2 * MINUTE;
 const NO_RECORD_MS = 10 * MINUTE;
 /** A build's turn that ended this long ago, with its process idle and nothing blocking it, is checked (GH-1017). */
 const TURN_END_MS = 3 * MINUTE;
+/** A background command that only waits is asked about after this long (GH-98). */
+const QUIET_MS = 15 * MINUTE;
 /** How many nudges with nothing new on the work since come before the owner is told it can't be got going. */
 const NUDGES_BEFORE_OWNER = 2;
 /** The checks that are nudges: a session that doesn't move after one can't be got going. */
 const NUDGES: ReadonlySet<string> = new Set(["no_movement", "stopped"]);
+/** The checks a session must answer, or the owner is told it can't be got going. */
+const ANSWERED: ReadonlySet<string> = new Set([...NUDGES, "background_stuck", "background_open"]);
 
 /** Whether the supervisor can nudge the session: one the command center started. */
 /** The causes code reads from the pieces themselves; the nudge outcomes are raised by their rules. */
@@ -178,7 +191,7 @@ export const sessionOf = (piece: Piece): SessionFacts | undefined => {
 export type Stop =
   | { kind: "need"; blocker: Blocker }
   | { kind: "request"; session: SessionFacts }
-  | { kind: "cannot_resume" };
+  | { kind: "cannot_resume"; blocker: Blocker };
 
 /** Whether a blocker is the one the supervisor records when its nudges don't get the session going (GH-38). */
 export const isManualDive = (b: Blocker): boolean => b.by === "supervisor";
@@ -190,7 +203,7 @@ export const isManualDive = (b: Blocker): boolean => b.by === "supervisor";
 export const stopsOf = (piece: Piece): Stop[] => [
   ...openBlockers(piece.work).map(
     (blocker): Stop =>
-      isManualDive(blocker) ? { kind: "cannot_resume" } : { kind: "need", blocker },
+      isManualDive(blocker) ? { kind: "cannot_resume", blocker } : { kind: "need", blocker },
   ),
   ...piece.sessions
     .filter(
@@ -392,24 +405,29 @@ const cannotResume = (key: WorkKey): SupervisorEvent => ({
 });
 
 /**
- * Can't be got going ends once a session of the build works with a process running it (GH-38): its
- * message closes, and the supervisor's blocker in the record is cleared. A change to the record alone
- * never ends it, since recording the blocker changes the record.
+ * Can't be got going ends once a session of the build works with a process running it (GH-38) and has
+ * written something since it was raised (GH-98), as a session can count as working while it answers
+ * nothing: its message closes, and the supervisor's blocker in the record is cleared. A change to the
+ * record alone never ends it, since recording the blocker changes the record.
  */
 export const resumed = ({ db, all }: Rule): SupervisorEvent[] => {
-  const open = new Set(
+  const open = new Map(
     db
       .openSent("action")
       .filter((r) => r.cause === "blocker:cannot_resume")
-      .map((r) => r.work_key),
+      .map((r) => [r.work_key, r.sent_at]),
   );
-  for (const [key, piece] of all) if (openBlockers(piece.work).some(isManualDive)) open.add(key);
-  return [...open].flatMap((key): SupervisorEvent[] => {
+  for (const [key, piece] of all)
+    for (const b of openBlockers(piece.work).filter(isManualDive))
+      if (!open.has(key)) open.set(key, ms(b.opened_at));
+  return [...open].flatMap(([key, since]): SupervisorEvent[] => {
     if (!isWorkKey(key)) return [];
     const piece = all.get(key);
     const moved =
       piece === undefined ||
-      buildSessions(key, all).some((s) => s.status === "working" && s.process !== null);
+      buildSessions(key, all).some(
+        (s) => s.status === "working" && s.process !== null && (s.lastEntryAt ?? 0) > since,
+      );
     return moved ? [{ kind: "closed", key, cause: "blocker:cannot_resume" }] : [];
   });
 };
@@ -669,13 +687,54 @@ export const stopped = ({ prev, next, db, all }: Rule): SupervisorEvent[] => {
   return [...out.values()];
 };
 
+/** The background command of a session whose turn ended that is due a check, and why; undefined for none. */
+const toCheck = (
+  s: SessionFacts,
+  piece: Piece | undefined,
+  now: number,
+  settings: SupervisorSettings,
+  db: SupervisorRecords,
+): { reason: "background_stuck" | "background_open"; task: BackgroundFacts } | undefined => {
+  if (s.turnOver !== true || s.status === "needs_approval" || s.status === "usage_limit")
+    return undefined;
+  const checks = db.checksOf(s.id);
+  const unasked = (reason: CheckRow["reason"]) =>
+    (s.background ?? []).filter(
+      (b) => !checks.some((c) => c.reason === reason && c.text.includes(b.id)),
+    );
+  const stuck = unasked("background_stuck").find((b) => b.state === "stuck");
+  if (stuck !== undefined) return { reason: "background_stuck", task: stuck };
+  if (!nothingBlocks(s, piece, db)) return undefined;
+  const open = unasked("background_open").find(
+    (b) =>
+      (b.state === "quiet" && now - b.since >= QUIET_MS) ||
+      ((b.state === "running" || b.state === "quiet") &&
+        now - b.startedAt >= settings.stallHours * HOUR),
+  );
+  return open === undefined ? undefined : { reason: "background_open", task: open };
+};
+
+/**
+ * Background commands (GH-98), of a session whose turn ended: one that waits on itself is raised at
+ * once; one that only waits for something after 15 minutes, and one that does work after
+ * `stall_hours`, each once.
+ */
+export const backgroundChecks = ({ next, now, settings, db, all }: Rule): SupervisorEvent[] =>
+  Object.values(next.sessions).flatMap((s): SupervisorEvent[] => {
+    if (s.process === "elsewhere" && s.workId === null) return [];
+    const key = keyOf(s);
+    if (db.hasOpenCause(key, "blocker:cannot_resume")) return [];
+    const due = toCheck(s, all.get(key), now, settings, db);
+    return due === undefined ? [] : [{ kind: "background", key, sessionId: s.id, ...due }];
+  });
+
 /**
  * Turn ended (GH-1017): a build's session whose process, the command center's or a terminal's, waits
  * for its next message, whose transcript hasn't moved for 3 minutes, with nothing in the work record
  * blocking it and no nudge since its turn ended. The supervisor tells it to carry on, taking a
  * terminal's session over first; after two nudges with nothing new on the work, the owner is told.
  */
-export const turnEnded = ({ next, now, db, all }: Rule): SupervisorEvent[] => {
+export const turnEnded = ({ next, now, settings, db, all }: Rule): SupervisorEvent[] => {
   const out = new Map<WorkKey, SupervisorEvent>();
   for (const s of Object.values(next.sessions)) {
     if (s.workId === null || s.process === null) continue;
@@ -686,6 +745,8 @@ export const turnEnded = ({ next, now, db, all }: Rule): SupervisorEvent[] => {
     const key = keyOf(s);
     const piece = all.get(key);
     if (!nothingBlocks(s, piece, db) || db.hasOpenCause(key, "blocker:cannot_resume")) continue;
+    // Its stuck command is what it is told about first.
+    if (toCheck(s, piece, now, settings, db)?.reason === "background_stuck") continue;
     const since = s.lastEntryAt;
     if (db.checksOf(s.id).some((c) => NUDGES.has(c.reason) && c.due_at >= since)) continue;
     out.set(
@@ -740,12 +801,20 @@ export const movedSince = (
  * No movement: nothing new on the work record, its ticket or its pull requests, and no answered
  * check, for `stall_hours`, while a process runs the session and it is working: the runner's, or
  * another program's, whose session moves as its transcript does and gets the check as a message
- * between sessions (SV-R53). A stall a check was already raised for is not raised again.
+ * between sessions (SV-R53). A stall a check was already raised for is not raised again. A session whose
+ * turn ended and whose background commands are all read is checked by `backgroundChecks` instead (GH-98).
  */
 export const noMovement = ({ next, now, settings, db, all }: Rule): SupervisorEvent[] =>
   Object.values(next.sessions).flatMap((s): SupervisorEvent[] => {
     if (s.status !== "working" || s.process === null) return [];
     if (s.process === "elsewhere" && s.workId === null) return [];
+    const background = s.background ?? [];
+    if (
+      s.turnOver === true &&
+      background.length > 0 &&
+      background.every((b) => b.state !== "unknown")
+    )
+      return [];
     const key = keyOf(s);
     const since = movedSince(next, key, db, all);
     if (now - since < settings.stallHours * HOUR) return [];
@@ -769,7 +838,7 @@ export const noAnswer = ({ prev, now, settings, db }: Rule): SupervisorEvent[] =
     const key: WorkKey = c.work_id === null ? `session:${c.session_id}` : `work:${c.work_id}`;
     if (c.reason === "owner_question" || c.reason === "owner_decision")
       return [{ kind: "no_answer", key, checkId: c.id }];
-    if (!NUDGES.has(c.reason) || db.hasOpenCause(key, "blocker:cannot_resume")) return [];
+    if (!ANSWERED.has(c.reason) || db.hasOpenCause(key, "blocker:cannot_resume")) return [];
     return [cannotResume(key)];
   });
 
@@ -829,6 +898,7 @@ export const diff = (
     ...stopped(rule),
     ...turnEnded(rule),
     ...limitReset(rule),
+    ...backgroundChecks(rule),
     ...noMovement(rule),
     ...noAnswer(rule),
     ...noRecord(rule),
@@ -874,6 +944,8 @@ export const describeEvent = (e: SupervisorEvent): string => {
       return `stopped ${e.key} session=${e.sessionId}`;
     case "no_movement":
       return `no_movement ${e.key} session=${e.sessionId} since=${new Date(e.since).toISOString()}`;
+    case "background":
+      return `background ${e.key} session=${e.sessionId} task=${e.task.id} ${e.task.state}`;
     case "no_answer":
       return `no_answer ${e.key} check=${e.checkId}`;
     case "no_record":

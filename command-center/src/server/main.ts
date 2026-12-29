@@ -38,16 +38,16 @@ program
 
     // Before any service opens the index, so it opens the one in this service's state folder.
     chooseIndexDir(options.settings);
-    // Read before the server starts anything, so no session or terminal inherits the Slack tokens.
+    // Read before the server starts anything, so no session or terminal inherits the chat tokens.
     await startServer(options, readChatLaunch(options.settings));
   });
 
-/** No settings or tokens: the web app serves without its Slack side, and says why. */
+/** No settings or tokens: the web app serves without its chat side, and says why. */
 const readChatLaunch = (configPath: string | undefined): ChatLaunch | undefined => {
   try {
     return loadChatLaunch(configPath);
   } catch (error) {
-    process.stderr.write(`Serving without Slack: ${String(error)}\n`);
+    process.stderr.write(`Serving without the chat: ${String(error)}\n`);
     return undefined;
   }
 };

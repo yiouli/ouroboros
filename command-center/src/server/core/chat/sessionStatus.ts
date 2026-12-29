@@ -81,6 +81,8 @@ export type LiveSessions = {
   request?: (sessionId: string) => RunnerRequest | null;
   /** Whether the chat database records the session's last runner turn as cut off. */
   cutOff: (sessionId: string) => boolean;
+  /** Whether a session whose turn ended waits although background work it started is open (GH-98). */
+  waits?: (sessionId: string) => boolean;
   /** The time now, for whether a usage limit has reset; the clock when not given. */
   now?: () => number;
 };
@@ -91,7 +93,8 @@ export type LiveSessions = {
  * can be a question or a permission prompt waiting on the person (GH-380); only when it reports
  * nothing is the turn read from the transcript's last entry. A finished turn, the runner's or a
  * terminal's, still counts as working while background work its process started runs, which
- * `claude agents` reports as idle (GH-386); work an earlier process started ended with it. A session nothing runs is interrupted
+ * `claude agents` reports as idle (GH-386), unless the session waits on the owner or none of that work
+ * can end by itself (GH-98); work an earlier process started ended with it. A session nothing runs is interrupted
  * when its last turn was cut off, by the chat database's record or by a transcript that ends
  * partway through a turn, whatever ran it (B.20).
  */
@@ -108,19 +111,20 @@ export const sessionStatus = (
   const limit = s.usageLimit ?? null;
   const limited =
     limit !== null && (limit.resetsAtMs === null || (live.now ?? Date.now)() < limit.resetsAtMs);
+  const worksOn = (processStartedAt: number | null) =>
+    startedSince(s.backgroundSinceMs, processStartedAt) && live.waits?.(s.id) !== true;
   const run = live.runner(s.id);
   if (run !== null && live.waiting.has(s.id)) return "needs_approval";
   if (run !== null) {
     if (run.phase !== "idle") return "working";
-    if (startedSince(s.backgroundSinceMs, run.startedAt)) return "working";
+    if (worksOn(run.startedAt)) return "working";
     return limited ? "usage_limit" : "waiting_for_input";
   }
   const midTurn = s.lastEntryKind === "user" || s.lastEntryKind === "assistant_tool";
   const terminal = live.terminal.get(s.id);
   if (terminal !== undefined) {
     if (terminal.state === "busy") return "working";
-    if (terminal.state === "idle" && startedSince(s.backgroundSinceMs, terminal.startedAt))
-      return "working";
+    if (terminal.state === "idle" && worksOn(terminal.startedAt)) return "working";
     if (terminal.state === "waiting") return "waiting_for_input";
     if (terminal.state === null && midTurn) return "working";
     return limited ? "usage_limit" : "waiting_for_input";

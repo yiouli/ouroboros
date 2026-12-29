@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Switches a test copy to Discord and back, through `pixie-env exec <env> command-center -- bash env/cc-discord <on|off|status>`.
+# on and off restart the server (env/serve.sh), which ends the sessions running in this copy. On Discord the copy owns
+# the test bot's connection, so on switches Slack off.
+set -euo pipefail
+DISCORD_ON=/tmp/ccv-discord-on
+PID_FILE=/tmp/ccv-server.pid
+case "${1:-}" in
+  status) [ -e "$DISCORD_ON" ] && echo on || echo off ;;
+  on|off)
+    if [ "$1" = on ]; then
+      [ -e /tmp/ccv/home/.pixie-relay/config-discord.yaml ] || { echo "cc-discord: DISCORD_TEST_GUILD_ID and DISCORD_TEST_USER_ID are not set in this environment" >&2; exit 1; }
+      rm -f /tmp/ccv-slack-on
+      touch "$DISCORD_ON"
+    else
+      rm -f "$DISCORD_ON"
+    fi
+    kill "$(cat "$PID_FILE")" 2>/dev/null || true
+    echo "$1" ;;
+  *) echo "usage: cc-discord <on|off|status>" >&2; exit 64 ;;
+esac

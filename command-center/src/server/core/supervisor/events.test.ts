@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { BackgroundFacts } from "./backgroundWork.ts";
 import { diff, type SupervisorEvent } from "./events.ts";
 import { DEFAULT_SETTINGS, type SupervisorSettings } from "./settings.ts";
 import {
@@ -743,6 +744,15 @@ describe("the manual-dive blocker (GH-38)", () => {
     }
   });
 
+  it("keeps it open while a session counts as working and writes nothing since (GH-98)", () => {
+    const db = openDb();
+    sent(db, T0 - 10 * MINUTE);
+    const stuck = work({ blockers: [manualDive({ opened_at: ISO(T0 - 10 * MINUTE) })] });
+    const silent = session({ lastEntryAt: T0 - 40 * MINUTE });
+    const next = snap(T0, [silent], [stuck]);
+    expect(cannotResume(diff(next, next, T0, settings(), db))).toEqual([]);
+  });
+
   it("closes it once a session of the build works with a process", () => {
     const db = openDb();
     sent(db, T0 - 10 * MINUTE);
@@ -1399,5 +1409,103 @@ describe("stopped on blockers (quiet-slack design)", () => {
     db.closeCause("work:w1", `halted:${T0}`);
     const later = snap(T0 + HOUR, [session({ status: "idle" })], [work({ blockers: [blocker()] })]);
     expect(halted(db, again, later)).toEqual([{ kind: "halted", key: "work:w1", at: T0 + HOUR }]);
+  });
+});
+
+describe("background commands of a session whose turn ended (GH-98)", () => {
+  const task = (over: Partial<BackgroundFacts> = {}): BackgroundFacts => ({
+    id: "b1",
+    command: "until curl -sf localhost:3000; do sleep 60; done",
+    startedAt: T0,
+    state: "quiet",
+    since: T0,
+    used: 0,
+    ...over,
+  });
+  const over = (b: BackgroundFacts, more: Partial<SessionFacts> = {}) =>
+    session({ turnOver: true, lastEntryAt: T0, background: [b], ...more });
+  const at = (
+    db: SupervisorDb,
+    now: number,
+    s: SessionFacts,
+    w: WorkFacts = work({ updatedAt: T0 }),
+  ) => {
+    const next = snap(now, [s], [w]);
+    return diff({ ...next, at: now - MINUTE }, next, now, settings(), db).filter(
+      (e) => e.kind !== "halted",
+    );
+  };
+  const asked = (
+    db: SupervisorDb,
+    sentAt: number,
+    reason: "background_stuck" | "background_open",
+    answered = true,
+  ) => {
+    const id = db.addCheck({
+      sessionId: "s1",
+      workId: "w1",
+      reason,
+      text: "your background command b1",
+      dueAt: sentAt,
+    });
+    db.markSent(id, sentAt);
+    if (answered) db.answer(id, "Still worth it", sentAt + MINUTE);
+  };
+  const raised = (reason: "background_stuck" | "background_open", b: BackgroundFacts) => [
+    { kind: "background", key: "work:w1", sessionId: "s1", reason, task: b },
+  ];
+
+  it("raises one that only waits after 15 minutes, once", () => {
+    const db = openDb();
+    expect(at(db, T0 + 14 * MINUTE, over(task()))).toEqual([]);
+    expect(at(db, T0 + 15 * MINUTE, over(task()))).toEqual(raised("background_open", task()));
+    asked(db, T0 + 15 * MINUTE, "background_open");
+    expect(at(db, T0 + 10 * HOUR, over(task()))).toEqual([]);
+  });
+
+  it("leaves one that works alone for 2 hours, asks once, and never asks about a plain sleep", () => {
+    const db = openDb();
+    const running = task({ state: "running" });
+    expect(at(db, T0 + 119 * MINUTE, over(running))).toEqual([]);
+    expect(at(db, T0 + 2 * HOUR, over(running))).toEqual(raised("background_open", running));
+    asked(db, T0 + 2 * HOUR, "background_open");
+    expect(at(db, T0 + 10 * HOUR, over(running))).toEqual([]);
+    expect(at(openDb(), T0 + 10 * HOUR, over(task({ state: "timed" })))).toEqual([]);
+  });
+
+  it("raises one that can't end at once, once, also after it was asked about and with a blocker open", () => {
+    const db = openDb();
+    asked(db, T0 - HOUR, "background_open");
+    const stuck = task({ state: "stuck" });
+    const s = over(stuck, { status: "waiting_for_input", lastEntryAt: T0 - 5 * MINUTE });
+    expect(at(db, T0, s)).toEqual(raised("background_stuck", stuck));
+    const blocked = work({ blockers: [blocker()] });
+    expect(only(at(db, T0, s, blocked), "background")).toHaveLength(1);
+    asked(db, T0, "background_stuck");
+    expect(only(at(db, T0 + MINUTE, s), "background")).toEqual([]);
+  });
+
+  it("asks nothing else while the build waits on the owner, or while a turn runs", () => {
+    const db = openDb();
+    const now = T0 + 3 * HOUR;
+    const blocked = work({ blockers: [blocker()], updatedAt: now });
+    expect(only(at(db, now, over(task()), blocked), "background")).toEqual([]);
+    expect(only(at(db, now, over(task(), { turnOver: false })), "background")).toEqual([]);
+  });
+
+  it("keeps the 2-hour check for a session with a task nothing tells about", () => {
+    const db = openDb();
+    const now = T0 + 2 * HOUR + MINUTE;
+    expect(kinds(at(db, now, over(task({ state: "unknown" }))))).toEqual(["no_movement"]);
+  });
+
+  it("tells the owner when the session doesn't answer in 30 minutes, though it counts as working", () => {
+    const db = openDb();
+    asked(db, T0, "background_open", false);
+    expect(at(db, T0 + 29 * MINUTE, over(task({ state: "running" })))).toEqual([]);
+    expect(at(db, T0 + 30 * MINUTE, over(task({ state: "running" })))).toEqual([
+      { kind: "blocker", key: "work:w1", cause: "cannot_resume", lastMessage: "" },
+    ]);
+    expect(at(db, T0 + 31 * MINUTE, over(task({ state: "running" })))).toEqual([]);
   });
 });

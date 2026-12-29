@@ -1,0 +1,1864 @@
+diff --git a/.claude/skills/check-app/SKILL.md b/.claude/skills/check-app/SKILL.md
+new file mode 100644
+index 00000000000..1ab3ecf9076
+--- /dev/null
++++ b/.claude/skills/check-app/SKILL.md
+@@ -0,0 +1,131 @@
++---
++name: check-app
++description: Lint, type-check, unit-test, format-check, spell-check, build and performance-test the app unit (src, web, ios, android, modules, tests, scripts, patches), whole or one file. Use when asked to lint, typecheck, test, format, build or check the app, or before pushing a change to it.
++---
++
++## The checks
++
++Pick the checks that suit your change; each stands on its own. `patches` and `new-javascript` need only git and
++run on this machine. The rest need the npm install, so they run on Pixie, in the `app` service of the
++environment the run-app skill launches. Launch it, or update it to your latest edit, first:
++
++```bash
++pixie-env up --wait 1800
++```
++
++`pixie-env exec` gives up after 120 s and returns at most 64 KB, so each Pixie command below goes through a helper that
++starts it in the container, waits, prints its output and exits with its exit code:
++
++```bash
++bash .claude/skills/check-app/in-env.sh <name> '<command>'
++```
++
++The table gives `<command>`. `<name>` is any label; the whole log stays in the container under `/tmp/checks/`.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| prettier | Unformatted code | `npm run prettier -- --log-level error && git diff --name-only --exit-code` | `npx prettier --check <files>` | 21 s; 2 s for a file |
++| typecheck | Type errors | `CI=true npm run typecheck` | The command below | 4 min, 5 GB; 70 s for a file |
++| lint | ESLint errors, or more than 425 warnings | `CI=true taskset -c 0-3 npm run lint` | `npx eslint <files> --max-warnings=0` | 8 min, over 13 GB; 26 s for a file |
++| lint-changed | Deprecated calls and stricter rules in changed files | The command below | `npx eslint --config ./eslint.changed.config.mjs <files>` | 24 to 38 s for one or two files |
++| test | Broken behaviour (Jest) | The command below | `CI=true npm test -- <path>` | 8.5 min in 8 parts; 7 s for a file |
++| react-compiler | Components the React Compiler can't compile | The command below | `npm run react-compiler-compliance-check check <path>` | 2 to 4 s a file |
++| unused-styles | Styles nothing uses | `npx ts-node scripts/findUnusedStyles.ts` | None | 8 s |
++| lazy-loading | Icons and illustrations imported eagerly | `npm run check-lazy-loading` | None | 9 s |
++| spelling | Words cspell doesn't know, in the whole repo | `npm run spell` | `npm run spell-changed -- <files>` | 61 s; 2 s for a file |
++| search-parsers | Search parser files that don't match their `.peggy` source | `./.github/scripts/checkParser.sh` | None | 9 s |
++| translations-dry-run | An import that breaks `scripts/generateTranslations.ts` | `npx ts-node ./scripts/generateTranslations.ts --dry-run` | None | 24 s |
++| svg-compression | Uncompressed SVGs in `assets/images` | `npx ts-node scripts/compressSvg.ts --dir assets/images; git diff --stat --exit-code -- assets/images` | `npx ts-node scripts/compressSvg.ts --files <files>; git diff --stat --exit-code -- <files>` | 9 s; 2 s for a file |
++| shellcheck | Shell script mistakes | `CI=true npm run shellcheck` | `shellcheck -e SC1091 <path>` | 3 s |
++| podfile | `ios/Podfile.lock` out of step with the Podfile or the npm packages | `./.github/scripts/verifyPodfile.sh` | None | 8 s |
++| github-actions-build | Compiled GitHub Actions that don't match their source, which imports from `scripts/` | `./.github/scripts/verifyActions.sh` | `npx ncc build --transpile-only --external encoding .github/actions/javascript/<name>/<name>.ts -o /tmp/<name>` (only that it compiles) | 41 s, all cores; 2 s for one |
++| e2e-runner-build | An end-to-end test runner that doesn't compile | `npm run e2e-test-runner-build` | None | 4 min, 7 GB |
++| storybook-smoke | A Storybook that doesn't build | `npm run storybook -- --smoke-test --ci` | None | 3.5 min |
++| web-build | A production web bundle that doesn't build | `npm run build` | None | 5 min |
++| perf-test | A performance test that crashes; compares only with a baseline | `npm run perf-test -- --baseline` | `npm run perf-test -- --baseline --testMatch "**/tests/perf-test/<name>.perf-test.ts*"` | 8.5 min; 66 s for a file |
++| patches | A changed patch missing from its `details.md` | `./scripts/validatePatches.sh` on this machine | The same: it reads the branch's diff | 1 s |
++| new-javascript | A new `.js` file where TypeScript is required | The command below, on this machine | The same | 1 s |
++
++Costs are from an 8-core, 32 GB environment whose dev server already held about 5 GB, and leave out the launch.
++
++One file through the type checker, which still reads everything the file imports:
++
++```bash
++bash .claude/skills/check-app/in-env.sh typecheck-one 'printf "{\"extends\":\"./tsconfig.json\",\"include\":[\"src/types/**/*.d.ts\",\"src/libs/Fullstory/index.native.ts\",\"<path>\"]}" > tsconfig.one.json; npx tsc -p tsconfig.one.json --incremental false; C=$?; rm tsconfig.one.json; exit $C'
++```
++
++All unit tests, in the 8 parts and with the 2 workers CI uses:
++
++```bash
++bash .claude/skills/check-app/in-env.sh test 'C=0; for S in 1 2 3 4 5 6 7 8; do CI=true npm test -- --silent --shard=$S/8 --maxWorkers=2 || C=1; done; exit $C'
++```
++
++The container has no git history, so list your committed changes here and hand them to the tools. With nothing changed, skip both.
++`lint-changed` matches CI's command without its cache; `react-compiler` checks whole files, where CI checks the changed lines.
++
++```bash
++FILES=$(git diff --diff-filter=AMR --name-only $(git merge-base origin/main HEAD) -- '*.ts' '*.tsx' | tr '\n' ' ')
++bash .claude/skills/check-app/in-env.sh lint-changed "NODE_OPTIONS=--max_old_space_size=8192 npx eslint --concurrency=auto --max-warnings=145 --config ./eslint.changed.config.mjs $FILES"
++FILES=$(git diff --diff-filter=AMR --name-only $(git merge-base origin/main HEAD) -- '*.tsx' | tr '\n' ' ')
++bash .claude/skills/check-app/in-env.sh react-compiler "for F in $FILES; do npm run react-compiler-compliance-check check \$F || exit 1; done"
++```
++
++New JavaScript files, on this machine:
++
++```bash
++test -z "$(git diff --name-only --diff-filter=A origin/main HEAD -- 'src/*.js' '__mocks__/*.js' '.storybook/*.js' 'assets/*.js' 'config/*.js' 'jest/*.js' 'scripts/*.js' 'tests/*.js' '.github/libs/*.js' '.github/scripts/*.js' ':!src/libs/SearchParser/*.js')"
++```
++
++## Which to run
++
++- After each edit: `prettier`, `lint` and `test` in their one-file forms.
++- Before a push that changes TypeScript: `typecheck`, `prettier`, `lint-changed`, `react-compiler` and
++  `unused-styles` whole, and the tests of what you touched. `lint` and `test` whole when you have 20 minutes.
++- For one area: `patches` for `patches/`; `podfile` for `ios/` or `package.json`; `search-parsers` for
++  `src/libs/SearchParser/`; `svg-compression` for SVGs; `shellcheck` for shell scripts; `github-actions-build` for
++  `scripts/` or `package.json`; `e2e-runner-build` for `tests/e2e/` or `src/libs/E2E/`; `web-build` for `config/webpack/`.
++- CI runs all of these on pull requests to main, by the paths they touch, except `lazy-loading`
++  and `web-build`. It spell-checks only the changed files, and runs `perf-test` on both branches to compare them.
++
++## Running them safely
++
++- **Run the big ones one at a time**: `typecheck`, `lint`, `test`, `e2e-runner-build`, `storybook-smoke`, `web-build`
++  and `perf-test`. The machine has no swap. Running all the tests with 4 workers filled its memory and made the
++  environment unreachable for about 45 minutes.
++- **Keep `taskset -c 0-3` on the whole lint.** ESLint starts one worker for every two cores. With all 8 cores it passed
++  24 GB and was killed; with 4, as in CI, it starts 2.
++- **Some checks rewrite files in the container**: `prettier`, `search-parsers`, `svg-compression`,
++  `translations-dry-run` (despite its name, it overwrites eight files in `src/languages`) and `github-actions-build`. The next
++  check then reads the changed files; a broken parser file left behind once failed `e2e-runner-build`. Put them back after each:
++
++  ```bash
++  bash .claude/skills/check-app/in-env.sh restore 'git checkout -- . && rm -f src/libs/SearchParser/*.bak'
++  ```
++
++## Reading a failure
++
++- Exit 137, or `Killed`: out of memory, not a finding. Run the check alone.
++- `lost the environment`: the machine stopped answering. Check `pixie-env status`; the command may still be running.
++- `git fetch origin main` failed: the script wanted git history. Use the command above, and leave `CI=true` off `react-compiler`.
++- Anything else that names a file and a line is a finding in the code.
++
++## What fails on the trunk today
++
++- `test`: 2 tests in `tests/unit/Search/SearchUIUtilsTest.ts` ("should intersect date preset ..."). They
++  expect "last month" to be January 2026, so they pass only in February 2026. The rest passed.
++- `lazy-loading`: 95 eager icon or illustration imports in 94 files.
++- `shellcheck`: 1 warning (SC2337) at `scripts/check-elf-alignment.sh` line 53, with version 0.9.0.
++- `spelling`: 13 unknown words in two documents: `docs/articles/expensify-classic/connect-credit-cards/Special-Feeds.md` and
++  `contributingGuides/HOW_TO_BECOME_A_BACKEND_CONTRIBUTOR.md`, plus words in the files under `config/env/`.
++- `search-parsers`: fails here on every branch, though the parser files are current. The container's `awk` (mawk) writes
++  `class peg\$SyntaxError{}` where the committed file has no backslash. CI runs it on macOS. Read
++  `git diff src/libs/SearchParser` in the container: that one line is not a finding, anything else is.
++- `lint`: exits 1 with 31 errors and 398 warnings. All the errors are in `modules/ExpensifyNitroUtils/lib/`, compiled output that
++  `npm ci` makes and git ignores. An error in any other file is yours to look at.
++- `perf-test` passes, but every rendering test records a duration of 0, so only its function timings say anything about speed.
++
++## Not checks
++
++- `npm run test:e2e` runs the app on Android devices to measure its speed: it runs where the app runs.
++- CI's Android and iOS HybridApp builds (`verifyHybridApp.yml`) are not set up here. Both need the private
++  Mobile-Expensify submodule; iOS also needs macOS, and Android a Mapbox token and the Android SDK.
+diff --git a/.claude/skills/check-app/in-env.sh b/.claude/skills/check-app/in-env.sh
+new file mode 100755
+index 00000000000..f71d2ef7e5e
+--- /dev/null
++++ b/.claude/skills/check-app/in-env.sh
+@@ -0,0 +1,35 @@
++#!/bin/bash
++# Runs a command in the app service of this worktree's environment, however long it takes, prints its
++# output and exits with its exit code. `pixie-env exec` gives up after 120 s and leaves the command
++# running, so this starts the command detached and polls it. exec also returns at most 64 KB, so a longer
++# log prints only its end; the whole of it stays in the container under /tmp/checks/.
++# Usage: in-env.sh <name> '<command>'
++set -euo pipefail
++NAME=$1
++COMMAND=$2
++cd "$(git rev-parse --show-toplevel)"
++ENV_NAME=$(pixie-env status | awk 'NR==1{print $1}')
++RUN="/tmp/checks/$NAME-$(date +%s)-$$"
++
++in_app() {
++  pixie-env exec "$ENV_NAME" app -- bash -c "$@"
++}
++
++# shellcheck disable=SC2016 # expanded in the container
++in_app 'mkdir -p "$1"; printf "%s" "$2" >"$1/command.sh"; (setsid bash -c "cd /app; bash \"\$0/command.sh\" >\"\$0/log\" 2>&1; echo \$? >\"\$0/exit\"" "$1" >/dev/null 2>&1 </dev/null &)' _ "$RUN" "$COMMAND"
++
++LOST=0
++while true; do
++  # shellcheck disable=SC2016
++  if STATE=$(in_app 'cat "$1/exit" 2>/dev/null || echo running' _ "$RUN" 2>/dev/null); then
++    LOST=0
++    [[ "$STATE" == running ]] || break
++  elif (( ++LOST == 12 )); then
++    echo "in-env.sh: lost the environment $ENV_NAME while $NAME ran" >&2
++    exit 1
++  fi
++  sleep 5
++done
++# shellcheck disable=SC2016
++in_app 'tail -c 60000 "$1/log"' _ "$RUN"
++exit "$STATE"
+diff --git a/.claude/skills/check-docs/SKILL.md b/.claude/skills/check-docs/SKILL.md
+new file mode 100644
+index 00000000000..82116c222f8
+--- /dev/null
++++ b/.claude/skills/check-docs/SKILL.md
+@@ -0,0 +1,73 @@
++---
++name: check-docs
++description: Check, lint, spell-check, format-check, validate and build the docs unit (docs/, the help.expensify.com site), whole or one file. Covers article routes, redirects.csv, video embeds, spelling, Prettier and the production Jekyll build. Use when asked to check, lint, test, format, spell-check or build docs, or before pushing a change under docs/.
++---
++
++## The checks
++
++Pick the checks that suit your change; each stands on its own. `redirect-added` runs on this machine. The
++rest need the root npm install or a Ruby toolchain, so they run on Pixie, in the environment the run-docs
++skill launches. Launch it, or update it to your latest edit, then name it once:
++
++```bash
++pixie-env up --wait 1800
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++```
++
++| Check | Catches | Needs first | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| redirect-added | An article renamed, moved or deleted without a change to `docs/redirects.csv` | `origin/main` fetched, your change committed | This machine | `./.github/scripts/enforceRedirect.sh` | The same: it reads the branch's diff | Light: under 1 s |
++| routes | A hub folder missing from `docs/_data/_routes.yml`, or unreadable front matter in an article inside a section folder | The environment | Pixie, service `docs` | `pixie-env exec "$E" docs -- ./.github/scripts/createDocsRoutes.sh` | The same: it reads the whole tree | 5 s |
++| redirects | Duplicates, cycles and disallowed addresses in `docs/redirects.csv` | The environment | Pixie, service `docs` | `pixie-env exec "$E" docs -- ./.github/scripts/verifyRedirect.sh` | The same: it reads one file | 7 s for 902 redirects |
++| video-embeds | An iframe, or a video that is not on Cloudflare's CDN | The environment | Pixie, service `docs` | The command below, with `docs` | The command below, with the article's path | 4 s whole, 3 s for one file |
++| spelling | Words cspell doesn't know | The environment | Pixie, service `docs` | `pixie-env exec "$E" docs -- npm run spell-changed -- 'docs/**'` | `pixie-env exec "$E" docs -- npm run spell-changed -- <path>` | 9 s for 506 files, 1 s for one |
++| format | Unformatted JavaScript in `docs/assets/js`; Prettier skips the unit's Markdown, HTML and styles | The environment | Pixie, service `docs` | `pixie-env exec "$E" docs -- npx prettier --experimental-cli --check docs` | `pixie-env exec "$E" docs -- npx prettier --experimental-cli --check <path>` | 3 s |
++| production-build | A site the deploy workflow can't build: it uses that workflow's own image, github-pages 228 | The environment, and access to api.github.com | Pixie, service `docs-pages` | `pixie-env exec "$E" docs-pages -- /entrypoint.sh` | None: it builds the whole site | Not known: see below |
++
++The times leave out the launch. The checks use little once the environment is up; the environment itself is
++heavy.
++
++`production-build` has not finished here yet. The network it was tried on refuses this repository on
++api.github.com, and the build stops there with `Octokit::Forbidden`.
++
++The video script compares the branch with `origin/main`, and the container has no git history. This command
++makes a history inside the container in which the paths you name are the change, then runs the script as it
++is:
++
++```bash
++pixie-env exec "$E" docs -- bash -c 'g="git -c user.name=check -c user.email=check@localhost"; rm -rf .git; git init -q; git add docs; if [ $# -gt 0 ]; then git rm -rq --cached -- "$@"; fi; $g commit -qm base --allow-empty; git update-ref refs/remotes/origin/main HEAD; git add docs; $g commit -qm change --allow-empty; ./.github/scripts/enforceVideoFormats.sh' _ docs
++```
++
++ESLint ignores `docs/assets`, and the unit has no TypeScript and no unit tests.
++
++## Which to run
++
++- After editing an article: `spelling` and `video-embeds` on that file.
++- After adding, moving, renaming or deleting an article or a hub: `routes`, `redirect-added` and `redirects`.
++- After editing `docs/assets/js`: `format`, then the run-docs driver.
++- After editing a layout, an include, a plugin, `_config.yml` or front matter: `production-build` and the
++  run-docs driver. Production ignores `docs/_plugins`, and it builds with an older Jekyll than the local site.
++- Before a merge, CI runs all of them on a pull request that touches `docs/`, `spelling` on the changed
++  files only and `format` only when JavaScript, TypeScript or JSON changed.
++
++## Reading a failure
++
++- `routes` prints `Number of hubs in _routes.yml does not match`: add the hub to `_routes.yml`, never to
++  the generated `routes.yml`.
++- `video-embeds` prints the file, the line and `Do not use iframes for video embeds` or
++  `Video URL must be from Cloudflare CDN`.
++- `spelling` prints `Unknown word` with its place. A correct name goes in `cspell.json`.
++- A file you just changed that a check doesn't see means the environment is behind: launch it again.
++- `pixie-env exec` keeps only about the last 64 KB of output, so the start of the `redirects` list is cut off.
++
++## What fails on main today
++
++- spelling: 11 unknown words, all in
++  `docs/articles/expensify-classic/connect-credit-cards/Special-Feeds.md`, such as `CCTRANSXML`.
++- production-build prints a `YAML Exception` for
++  `docs/articles/expensify-classic/domains/Set-Up-SAML-SSO.md`: `internalScope: Audience: …` holds a second
++  colon and is not quoted, so Jekyll drops the page's title and description. No check fails on it.
++
++## Not checks
++
++- The run-docs driver opens the running site in a browser. It runs where the site runs.
+diff --git a/.claude/skills/check-help/SKILL.md b/.claude/skills/check-help/SKILL.md
+new file mode 100644
+index 00000000000..12cf547376f
+--- /dev/null
++++ b/.claude/skills/check-help/SKILL.md
+@@ -0,0 +1,53 @@
++---
++name: check-help
++description: Build, lint, check the format of and spell-check the help unit (help/**, the newhelp.expensify.com Jekyll site), whole or one file. Use when asked to build, lint, format, spell-check, test or check help, or before pushing a change to it.
++---
++
++## The checks
++
++They run in the `help` service of the repo's environment on Pixie, because each needs an install this machine
++lacks. From the worktree root, bring the environment up with your current files, then run the ones that suit
++your change:
++
++```bash
++pixie-env up --wait 1800
++ENV_NAME="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env exec "$ENV_NAME" help -- sh -c '<command>'
++```
++
++| Check | Catches | Needs first | Whole unit | One file | Time |
++| --- | --- | --- | --- | --- | --- |
++| build | Broken templates, front matter, plugins or search index | Ruby gems and `help/node_modules`, in the image | `cd /app/help && bundle exec jekyll build --source ./ --destination ./_site` | None: it always builds the whole site | 4 s |
++| lint | ESLint errors in `help/default.js`, the one file of the unit ESLint reads | The root `npm ci`, in the image | `cd /app && NODE_OPTIONS=--max_old_space_size=8192 npx eslint help --ignore-pattern "help/_site/**" --ignore-pattern "help/_src/**" --max-warnings=0` | `cd /app && npx eslint <path> --max-warnings=0` | 4 s |
++| format | JavaScript and JSON that Prettier would change | The root `npm ci`, in the image | `cd /app && npx prettier --experimental-cli --check help` | `cd /app && npx prettier --experimental-cli --check <path>` | 3 s |
++| spell | Unknown words, in Markdown and code | The root `npm ci`, in the image | `cd /app && npx cspell --color --no-must-find-files "help/**"` | `cd /app && npx cspell --color --no-must-find-files <path>` | 5 s |
++
++`<path>` is from the repo root, such as `help/travel.md`. The times leave out the launch, which takes a second
++when the environment is up and current, and rebuilds images after a change.
++
++## Which to run
++
++- After editing Markdown: spell on the file, then build. ESLint and Prettier don't read Markdown.
++- After editing `help/default.js`: lint and format on the file.
++- After editing `_layouts`, `_plugins` or `_scripts`: build, then drive the site (the run-help skill).
++- CI runs all four on a pull request: the build in `deployNewHelp.yml`, spelling on the changed files, and
++  ESLint and Prettier over the whole repo when it changes JavaScript, TypeScript or JSON.
++
++## Reading a failure
++
++- build: Jekyll exits 1 with the file named. `Search index generation failed` comes from
++  `help/_scripts/generateSearchIndex.js`; its own error is in the lines above. The `csv` and `base64` warnings
++  are harmless.
++- lint: `Parsing error: "parserOptions.project"` on `help/_src/helpContentMap.tsx` is not a finding. The
++  running site generates that file, git ignores it, and CI's lint never sees it. The two ignore patterns above
++  leave the generated files out.
++- spell: a real word that is unknown goes in `cspell.json`.
++- `pixie-env exec` keeps only the last 64 KB of output, so the start of a build's log is missing.
++
++## What fails on the trunk today
++
++Nothing: all four passed.
++
++## Not checks
++
++- Driving the site in a browser starts it: use the run-help skill.
+diff --git a/.claude/skills/run-app/SKILL.md b/.claude/skills/run-app/SKILL.md
+new file mode 100644
+index 00000000000..3d5fd2cf4d0
+--- /dev/null
++++ b/.claude/skills/run-app/SKILL.md
+@@ -0,0 +1,65 @@
++---
++name: run-app
++description: Launch, start, serve, open, drive and screenshot the app unit (New Expensify's web app) in this worktree's environment on Pixie. Use when asked to run, start, open, test or screenshot the web app, or to verify a change under src/ or web/ in a browser.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.app.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" app -- curl -ksf --noproxy '*' -o /dev/null https://dev.new.expensify.com:8082/` |
++| Surface | `gui` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The web app runs its dev server (`npm run web`) in the `app` service of this worktree's one environment on Pixie, beside the
++two help sites. From the worktree root, run the Launch command above, then the driver:
++
++```bash
++bash .claude/skills/run-app/drive.sh     # exits 1 today after 15 s, at its first step: see What does not work yet
++```
++
++The first launch builds the images and took about 9 minutes. The container holds a copy of the source, so run the Launch
++command again after an edit. The environment outlives the launch: when you are done with it, take it down with
++`pixie-env down <env> --wait 600`, where `<env>` is the first word `pixie-env status` prints.
++
++The driver opens the app in headless Chromium inside the service, against Expensify's **staging** API, and prints one line a
++step. When every step passes it ends "run-app: driven; screenshots in ..." and exits 0.
++
++- `api-accepts-app`: staging answers and accepts this version of the app. If not, the driver stops here;
++- `sign-in`: the sign-in page renders and the app is online, so Continue is enabled;
++- `invalid-email`: a malformed address shows its error message;
++- `signed-out-deep-link`: `/settings/profile` shows the sign-in page when signed out;
++- `sign-in-narrow`: the sign-in page renders at a phone's width.
++
++It then lists page errors and the staging calls, and fails if the page tried to call a production API address directly. Each
++step's screenshot is in `${TMPDIR:-/tmp}/run-app-shots/`. Look at them: the steps check content, not layout.
++
++## What does not work yet
++
++- **Staging refuses this version of the app.** For version 9.3.19-5 it answers `426 Deprecated app version`, and the app
++  replaces every page with "Update required". The way past it is a branch with a newer trunk; don't fake the version or hide the
++  answer. The four steps after it have not run against staging. They passed only in an earlier form of the driver, with the
++  app offline, where `sign-in` did not check that Continue is enabled.
++- **The signed-in pages are untried**, and the driver has no steps for them. They need a test address stored with
++  `pixie-env secret set EXPENSIFY_TEST_EMAIL`: a mailbox you own, not an employee or customer account.
++
++## Gotchas
++
++- **By default the app talks to production**, where a valid email address starts a real sign-in and joining creates a real account.
++  Cloudflare answers production calls from this environment with a bot challenge (403), and the app then shows "You appear to be
++  offline". Don't try to get past the challenge.
++- **The app's own staging switch is not enough.** It is the stored value `shouldUseStagingServer`. The online check (`api/Ping`) and
++  the Pusher sign-in ignore it and use production, so the driver also redirects its browser's `/api/` calls to `/staging/api/`.
++  A browser you open yourself does not do that.
++- **The dev server answers only to `dev.new.expensify.com`**, over https with a self-signed certificate, on port 8082. Inside the
++  container that name points at the container itself. From another machine it needs `pixie-env forward <env> app` and
++  a hosts entry; that path has not been tried.
++- **An outside proxy catches the app's own address.** Where the container has `HTTPS_PROXY` set, a request to
++  `dev.new.expensify.com` through it answers 502. Use `curl -k --noproxy '*'`; the driver bypasses the proxy for that name only.
++- **The splash screen covers the page** for a moment after the form exists, so the driver waits for it to go.
++- **`pixie-env exec` returns at most 64 KB**, which cuts a screenshot short. The driver copies them in pieces.
++
++## Troubleshooting
++
++- `can't reach ... over SSH` from `pixie-env status`: the machine is out of memory, most likely from a big check. See the
++  check-app skill for which to run alone.
+diff --git a/.claude/skills/run-app/drive.js b/.claude/skills/run-app/drive.js
+new file mode 100644
+index 00000000000..b60cb63404b
+--- /dev/null
++++ b/.claude/skills/run-app/drive.js
+@@ -0,0 +1,117 @@
++// Drives the running web app's signed-out pages in headless Chromium. drive.sh runs it inside the app service.
++// Every API call goes to Expensify's staging API. The app's own staging switch covers most calls, but its online check and its
++// Pusher sign-in always use the default address, which is production, so the browser sends those to staging too.
++import {createRequire} from 'node:module';
++import {mkdirSync} from 'node:fs';
++
++const {chromium} = createRequire('/opt/playwright/')('playwright');
++const APP = 'https://dev.new.expensify.com:8082';
++const SHOTS = process.argv[2];
++mkdirSync(SHOTS, {recursive: true});
++
++function print(line) {
++    process.stdout.write(`${line}\n`);
++}
++
++const outsideProxy = process.env.HTTPS_PROXY;
++const browser = await chromium.launch({
++    args: ['--host-resolver-rules=MAP dev.new.expensify.com 127.0.0.1'],
++    ...(outsideProxy ? {proxy: {server: outsideProxy, bypass: 'dev.new.expensify.com,127.0.0.1'}} : {}),
++});
++const context = await browser.newContext({ignoreHTTPSErrors: true, locale: 'en-US', viewport: {width: 1280, height: 900}});
++const page = await context.newPage();
++const pageErrors = [];
++const stagingCalls = new Set();
++const productionCalls = [];
++page.on('pageerror', (error) => pageErrors.push(error.message));
++page.on('response', (response) => {
++    const url = new URL(response.url());
++    if (url.origin === APP && /^\/staging(-secure)?\/api\//.test(url.pathname)) {
++        stagingCalls.add(`${url.pathname} ${response.status()}`);
++    }
++});
++await context.route(
++    (url) => url.origin === APP && url.pathname.startsWith('/api/'),
++    (route) => {
++        const url = new URL(route.request().url());
++        url.pathname = `/staging${url.pathname}`;
++        stagingCalls.add(`${url.pathname} (redirected)`);
++        return route.continue({url: url.href});
++    },
++);
++await context.route(
++    (url) => /(^|\.)expensify\.com$/.test(url.hostname) && url.origin !== APP && !url.hostname.startsWith('staging') && url.pathname.startsWith('/api'),
++    (route) => {
++        productionCalls.push(route.request().url());
++        return route.abort();
++    },
++);
++
++const emailInput = page.getByTestId('username');
++const continueButton = page.getByRole('button', {name: 'Continue', exact: true});
++
++async function openSignIn(path) {
++    await page.goto(`${APP}${path}`, {waitUntil: 'domcontentloaded', timeout: 60000});
++    await emailInput.waitFor({timeout: 60000});
++    await page.locator('#splash').waitFor({state: 'detached', timeout: 10000});
++}
++
++async function step(name, action) {
++    try {
++        await action();
++        await page.screenshot({path: `${SHOTS}/${name}.png`});
++        print(`ok    ${name}`);
++    } catch (error) {
++        await page.screenshot({path: `${SHOTS}/${name}-failed.png`}).catch(() => {});
++        print(`FAIL  ${name}: ${error.message}`);
++        process.exitCode = 1;
++    }
++}
++
++async function finish() {
++    print(`page errors: ${pageErrors.length ? pageErrors.join(' | ') : 'none'}`);
++    print(`staging API calls: ${[...stagingCalls].join(', ') || 'none'}`);
++    if (productionCalls.length) {
++        print(`FAIL  blocked production API calls: ${productionCalls.join(', ')}`);
++        process.exitCode = 1;
++    }
++    await browser.close();
++    process.exit();
++}
++
++await step('api-accepts-app', async () => {
++    const ping = await page.request.post(`${APP}/staging/api/Ping`);
++    if (ping.status() !== 200) {
++        throw new Error(`staging's Ping answered ${ping.status()}${ping.headers()['cf-mitigated'] ? ', a Cloudflare challenge' : ''}`);
++    }
++    await openSignIn('/');
++    await page.evaluate(() => window.Onyx.set('shouldUseStagingServer', true));
++    const log = page.waitForResponse((response) => new URL(response.url()).pathname === '/staging/api/Log', {timeout: 45000});
++    await page.goto(APP, {waitUntil: 'domcontentloaded', timeout: 60000});
++    const {jsonCode, message} = await (await log).json();
++    if (jsonCode === 426) {
++        await page.getByText('Update required').waitFor({timeout: 10000});
++        throw new Error(`staging refuses this version of the app (${jsonCode} ${message}), so every page shows "Update required". The branch needs a newer trunk.`);
++    }
++});
++if (process.exitCode) {
++    await finish();
++}
++await step('sign-in', async () => {
++    await openSignIn('/');
++    await continueButton.and(page.locator(':enabled')).waitFor({timeout: 20000});
++});
++await step('invalid-email', async () => {
++    await emailInput.fill('not-an-email');
++    await emailInput.blur();
++    await page.getByText('The email entered is invalid. Please fix the format and try again.').waitFor({timeout: 10000});
++});
++await step('signed-out-deep-link', async () => {
++    await openSignIn('/settings/profile');
++});
++await step('sign-in-narrow', async () => {
++    await page.setViewportSize({width: 390, height: 844});
++    await openSignIn('/');
++});
++
++await finish();
+diff --git a/.claude/skills/run-app/drive.sh b/.claude/skills/run-app/drive.sh
+new file mode 100644
+index 00000000000..c9d7e53c9af
+--- /dev/null
++++ b/.claude/skills/run-app/drive.sh
+@@ -0,0 +1,38 @@
++#!/bin/bash
++# Drives the web app in this worktree's environment and copies the screenshots here.
++# Exits 0 only when every step passed.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++HERE=.claude/skills/run-app
++SHOTS="${TMPDIR:-/tmp}/run-app-shots"
++RUN="/tmp/run-app-$(date +%s)-$$"
++ENV_NAME=$(pixie-env status | awk 'NR==1{print $1}')
++
++in_app() {
++  pixie-env exec "$ENV_NAME" app -- bash -c "$@"
++}
++
++CODE=0
++# shellcheck disable=SC2016 # expanded in the container
++in_app 'mkdir -p "$1" && echo "$2" | base64 -d >"$1/drive.mjs" && timeout 110 node "$1/drive.mjs" "$1/shots"' _ "$RUN" "$(base64 -w0 "$HERE/drive.js")" || CODE=$?
++
++rm -rf "$SHOTS"
++mkdir -p "$SHOTS"
++# `pixie-env exec` returns at most 64 KB, so each screenshot comes over in 45 KB pieces.
++# shellcheck disable=SC2016
++for SHOT in $(in_app 'cd "$1/shots" && stat -c "%n:%s" -- *.png' _ "$RUN"); do
++  NAME=${SHOT%%:*}
++  SIZE=${SHOT##*:}
++  for (( PART = 0; PART * 45000 < SIZE; PART++ )); do
++    in_app 'dd if="$1/shots/$2" bs=45000 skip="$3" count=1 status=none | base64 -w0' _ "$RUN" "$NAME" "$PART" | base64 -d >>"$SHOTS/$NAME"
++  done
++done
++# shellcheck disable=SC2016
++in_app 'rm -rf "$1"' _ "$RUN"
++
++if [[ $CODE -eq 0 ]]; then
++  echo "run-app: driven; screenshots in $SHOTS"
++else
++  echo "run-app: FAILED; screenshots in $SHOTS"
++fi
++exit "$CODE"
+diff --git a/.claude/skills/run-docs/SKILL.md b/.claude/skills/run-docs/SKILL.md
+new file mode 100644
+index 00000000000..9eae9e8c12a
+--- /dev/null
++++ b/.claude/skills/run-docs/SKILL.md
+@@ -0,0 +1,69 @@
++---
++name: run-docs
++description: Launch, start, serve, open, drive and screenshot the docs unit (docs/, the help.expensify.com Jekyll site) in this worktree's environment on Pixie. Use when asked to run, start, preview, test or screenshot the help site, or to verify a change under docs/ in a browser.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.docs.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS -o /dev/null "$(pixie-env status \| awk '$1=="docs" && $2 ~ /^http/{print $2}')/"` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-docs/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The site runs in this worktree's one environment on Pixie, beside the app and the newer help site. From the
++worktree root, run the Launch command above, then the driver:
++
++```bash
++bash .claude/skills/run-docs/drive.sh     # about 30 s; ends "run-docs: driven; screenshots in ...", exit 0
++```
++
++The launch took about 9 minutes when images had to be built. It prints the environment's name and the
++addresses of its services, and the site is the `docs` one. The environment outlives the launch: when you are
++done with it, take it down with `pixie-env down <env> --wait 600`.
++
++The driver prints one `ok` line a step:
++
++- the homepage answers at its address from this machine, with its title and Getting Started cards;
++- a hub page lists the articles generated from the routes file;
++- a New Expensify and an Expensify Classic article each show their tab and their table of contents;
++- a search from the homepage opens the search page, which calls the search and AI services;
++- a missing page answers 404, and no page threw a script error.
++
++It saves `home`, `hub`, `search` and both articles as `.jpg` files in
++`${TMPDIR:-/tmp}/run-docs-shots/<env>/`. Look at them: the steps check content, not layout.
++
++The site has no sign-in and needs no credential.
++
++## Look at the page you changed
++
++Run the Launch command again after an edit, since the container holds a copy of the source. An article's
++address is its path without `.md`:
++
++```bash
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env exec "$E" docs -- curl -fsS http://localhost:4000/articles/new-expensify/reports-and-expenses/Create-an-Expense
++```
++
++For a screenshot of it, add its path to the driver's list of articles.
++
++## Gotchas
++
++- **Search never returns results in the driver.** It blocks the calls to `www.expensify.com/api`, which are
++  the production search and AI services, and checks that the page made them and shows its error text. It also
++  blocks Google Tag Manager, so its visits stay out of the analytics.
++- **Images can break outside the container.** Articles that write Jekyll's `site.url` get
++  `http://0.0.0.0:4000` from `jekyll serve`, which only works inside it. The driver's browser runs there.
++- **The site needs its CDNs.** Without cdnjs, `main.js` throws `Cannot read properties of undefined (reading
++  'refresh')` and articles have no table of contents.
++- **This is not the production build.** It uses the README's Jekyll 4; the deploy workflow uses github-pages.
++  The check-docs skill has that build.
++
++## Troubleshooting
++
++- **Every page in Chromium is a 403 behind a proxy**: Playwright's `proxy` launch option sends localhost
++  through the proxy too, whatever `bypass` says. Leave the option out, and Chromium reads the container's
++  proxy variables.
++- **`ERR_CERT_AUTHORITY_INVALID` on the CDN scripts**: the proxy has its own certificate authority. The driver
++  skips certificate checks only when the container sets `NODE_EXTRA_CA_CERTS`.
+diff --git a/.claude/skills/run-docs/drive.sh b/.claude/skills/run-docs/drive.sh
+new file mode 100755
+index 00000000000..cdf46fbd448
+--- /dev/null
++++ b/.claude/skills/run-docs/drive.sh
+@@ -0,0 +1,127 @@
++#!/bin/bash
++# Drives the help site running in this worktree's environment with headless Chromium, inside the docs service.
++# Exits 0 only when every step passed. Screenshots land in ${TMPDIR:-/tmp}/run-docs-shots/<environment>/.
++set -euo pipefail
++
++cd "$(git rev-parse --show-toplevel)"
++STATUS="$(pixie-env status)"
++ENV_NAME="$(awk 'NR==1{print $1}' <<<"$STATUS")"
++SITE_URL="$(awk '$1=="docs" && $2 ~ /^http/{print $2}' <<<"$STATUS")"
++SHOTS="${TMPDIR:-/tmp}/run-docs-shots/$ENV_NAME"
++REMOTE_SHOTS="/tmp/run-docs-shots-$$"
++readonly STATUS ENV_NAME SITE_URL SHOTS REMOTE_SHOTS
++
++if [[ -z "$SITE_URL" ]]; then
++    echo "run-docs: no docs address in pixie-env status; launch the environment first" >&2
++    exit 1
++fi
++
++in_docs() {
++    pixie-env exec "$ENV_NAME" docs -- "$@"
++}
++
++trap 'in_docs rm -rf "$REMOTE_SHOTS" >/dev/null 2>&1 || true' EXIT
++
++grep -q 'Welcome to ExpensifyHelp!' <<<"$(curl -fsS "$SITE_URL/")"
++echo "ok   the homepage answers at $SITE_URL"
++
++STEPS="$(cat <<'JS'
++const {chromium} = require('/usr/local/lib/node_modules/playwright');
++const {mkdirSync} = require('fs');
++const [shots] = process.argv.slice(1);
++const site = 'http://localhost:4000';
++
++function check(ok, what) {
++    if (!ok) {
++        throw new Error(`failed: ${what}`);
++    }
++    console.log(`ok   ${what}`);
++}
++
++(async () => {
++    mkdirSync(shots, {recursive: true});
++    const browser = await chromium.launch();
++    try {
++        const page = await browser.newPage({
++            viewport: {width: 1280, height: 900},
++            // Behind a proxy with its own certificate authority, which only Node and curl are told to trust, Chromium would refuse the site's CDN scripts.
++            ignoreHTTPSErrors: Boolean(process.env.NODE_EXTRA_CA_CERTS),
++        });
++        const pageErrors = [];
++        page.on('pageerror', (error) => pageErrors.push(error.message));
++        // Keep test visits out of the team's analytics, and test searches off the production search and AI services.
++        await page.route(/googletagmanager\.com/, (route) => route.abort());
++        const searches = [];
++        await page.route('https://www.expensify.com/api/**', (route) => {
++            searches.push(route.request().url());
++            return route.abort();
++        });
++        const shot = (name) => page.screenshot({path: `${shots}/${name}.jpg`, type: 'jpeg', quality: 60});
++
++        await page.goto(`${site}/`);
++        check((await page.textContent('h1.homepage-title')).trim() === 'Welcome to ExpensifyHelp!', 'home: the title');
++        check((await page.locator('.getting-started-cards a.hub-card').count()) >= 3, 'home: the Getting Started cards');
++        await shot('home');
++
++        await page.goto(`${site}/new-expensify/hubs/reports-and-expenses/`);
++        check((await page.locator('.cards-group a').count()) > 5, 'hub: the article cards generated from routes.yml');
++        await shot('hub');
++
++        for (const [platform, path] of [
++            ['New Expensify', 'new-expensify/reports-and-expenses/Create-an-Expense'],
++            ['Expensify Classic', 'expensify-classic/domains/Claim-And-Verify-A-Domain'],
++        ]) {
++            await page.goto(`${site}/articles/${path}`);
++            check((await page.textContent('#platform-tabs')).includes(platform), `article: the ${platform} tab`);
++            await page.locator('.article-toc a').first().waitFor();
++            check((await page.locator('.article-toc a').count()) > 1, `article: ${path} has its table of contents`);
++            await shot(path.split('/').pop());
++        }
++
++        await page.goto(`${site}/`);
++        await page.fill('#homepage-search-input', 'create an expense');
++        await page.press('#homepage-search-input', 'Enter');
++        await page.waitForURL(/\/search\?q=create/);
++        await page.locator('#search-page-results .search-error').waitFor();
++        check((await page.inputValue('#search-page-input')) === 'create an expense', 'search: the search page takes the query');
++        check(
++            ['SearchHelpsite', 'AskHelpsiteAI'].every((api) => searches.some((url) => url.endsWith(api))),
++            'search: it calls the search and AI services, and shows its error text when they fail',
++        );
++        await shot('search');
++
++        const missing = await page.goto(`${site}/no-such-page`);
++        check(missing.status() === 404, 'a missing page answers 404');
++        check(pageErrors.length === 0, `no script errors ${pageErrors.join('; ')}`);
++    } finally {
++        await browser.close();
++    }
++})().catch((error) => {
++    console.error(error.message);
++    process.exit(1);
++});
++JS
++)"
++in_docs node -e "$STEPS" "$REMOTE_SHOTS"
++
++# pixie-env exec keeps only the end of a long output and redacts token-like text, so each file comes back as short hex lines, in parts.
++rm -rf "$SHOTS"
++mkdir -p "$SHOTS"
++FETCH="$(cat <<'JS'
++const {readFileSync} = require('fs');
++const [file, part] = process.argv.slice(1);
++const size = 20000;
++console.log(readFileSync(file).subarray(part * size, (Number(part) + 1) * size).toString('hex').replace(/.{32}/g, '$&\n'));
++JS
++)"
++for name in $(in_docs ls "$REMOTE_SHOTS"); do
++    part=0
++    while hex="$(in_docs node -e "$FETCH" "$REMOTE_SHOTS/$name" "$part")" && [[ -n "$hex" ]]; do
++        node -e 'process.stdout.write(Buffer.from(process.argv[1].replace(/\s/g, ""), "hex"))' "$hex" >>"$SHOTS/$name"
++        part=$((part + 1))
++    done
++    want="$(in_docs sha256sum "$REMOTE_SHOTS/$name" | cut -d' ' -f1)"
++    [[ "$(node -e 'console.log(require("crypto").createHash("sha256").update(require("fs").readFileSync(process.argv[1])).digest("hex"))' "$SHOTS/$name")" == "$want" ]]
++done
++
++echo "run-docs: driven; screenshots in $SHOTS"
+diff --git a/.claude/skills/run-help/SKILL.md b/.claude/skills/run-help/SKILL.md
+new file mode 100644
+index 00000000000..1e99e88e76b
+--- /dev/null
++++ b/.claude/skills/run-help/SKILL.md
+@@ -0,0 +1,67 @@
++---
++name: run-help
++description: Launch, open, drive and screenshot the help site (help/**, newhelp.expensify.com) in a browser. Use when asked to run, start, preview, screenshot or test help, or to confirm a change to it works.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.help.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" help -- sh -c 'cd /app/help && bundle exec jekyll build --source ./ --destination ./_site'` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS -o /dev/null "$(pixie-env status \| awk '$1=="help"{print $2}')/"` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-help/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The site runs in this worktree's environment on Pixie. From the worktree root, run the Launch command above,
++then the driver:
++
++```bash
++bash .claude/skills/run-help/drive.sh    # about 50 s; ends "run-help: driven; screenshots in ...", exit 0
++```
++
++The launch takes a second when the environment is up and current, and rebuilds images after a change. The
++environment holds every unit of the repo and stays up after the driver: take it down with `pixie-env down` when
++nobody else needs it.
++
++The driver opens a browser inside the `help` service and checks that:
++
++- the home page and the six product pages open, and every contents link has its heading;
++- searching "superapp" finds sections, and a result opens its section;
++- the menu button opens the contents on a phone-sized screen;
++- an unknown address answers 404 with the site's own page;
++- no page raises a script error.
++
++It saves a screenshot of each page, the search and the phone view in `${TMPDIR:-/tmp}/run-help-shots/`. Read
++them. Its steps are in `pages.js`: add one for what your change does.
++
++To read one page without a browser:
++
++```bash
++curl -s "$(pixie-env status | awk '$1=="help"{print $2}')/expense"
++```
++
++There is no sign-in, no test data and no credential.
++
++## Gotchas
++
++- **Edits don't show until you launch again.** The site is built from the copy in the image, and the server
++  doesn't watch files.
++- **Don't run the build check while the driver runs**: both use the same `_site` folder.
++- **The pages need the internet.** The contents list and the search load from public CDNs. In the browser they
++  are fetched through Node, because Chromium doesn't read the certificate authority the container is given.
++- **Playwright sends localhost through a proxy whatever `bypass` says**, which answered 403. `pages.js` sets
++  `PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK` to stop that.
++- **`pixie-env exec` keeps only 64 KB of output**, so `drive.sh` copies each screenshot in pieces.
++- **Pages under `/ref/` have no styles.** They load `default.css` relative to their own folder, which is a 404.
++  They feed the app's help panel instead.
++- **The build writes `help/_src/helpContentMap.tsx`, and nothing copies it to the app**, whose own copy is
++  `src/components/SidePanel/HelpContent/helpContentMap.tsx`.
++- **Every file in `help/` that Jekyll doesn't skip is published**, `package.json` included, and any change
++  under `help/` redeploys the site on merge. Keep tooling out of that folder.
++
++## Troubleshooting
++
++- `not_found: no env for this worktree`: you are outside the worktree, or haven't launched.
++- `waiting for locator('.js-toc a.toc-link')` times out: the CDN scripts didn't load. Check that the `help`
++  service reaches `https://cdnjs.cloudflare.com`.
+diff --git a/.claude/skills/run-help/drive.sh b/.claude/skills/run-help/drive.sh
+new file mode 100755
+index 00000000000..92c051ced56
+--- /dev/null
++++ b/.claude/skills/run-help/drive.sh
+@@ -0,0 +1,36 @@
++#!/bin/bash
++# Drives the help site running in this worktree's environment: opens its pages in a browser inside the help service.
++# Exits 0 only when every step passed.
++set -euo pipefail
++
++HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++cd "$(git rev-parse --show-toplevel)"
++OUT="${TMPDIR:-/tmp}/run-help-shots"
++mkdir -p "$OUT"
++
++ENV_NAME="$(pixie-env status | awk 'NR==1{print $1}')"
++help() { pixie-env exec "$ENV_NAME" help -- "$@"; }
++
++LOG="$(mktemp)"
++trap 'rm -f "$LOG"' EXIT
++CODE=0
++# shellcheck disable=SC2016 # expanded in the container
++help sh -c 'cd /opt/driver && exec node -e "$1"' sh "$(cat "$HERE/pages.js")" > "$LOG" || CODE=$?
++cat "$LOG"
++if [[ "$CODE" -ne 0 ]]; then
++    exit "$CODE"
++fi
++
++# pixie-env exec keeps only 64 KB of a command's output, so each screenshot comes over in pieces.
++SHOTS="$(awk '$1=="shots"{print $2}' "$LOG")"
++CHUNK=45000
++for name in $(help ls "$SHOTS"); do
++    size="$(help stat -c %s "$SHOTS/$name")"
++    : > "$OUT/$name"
++    for ((at = 1; at <= size; at += CHUNK)); do
++        help sh -c "tail -c +$at '$SHOTS/$name' | head -c $CHUNK | base64" | base64 -d >> "$OUT/$name"
++    done
++    [[ "$(help sha256sum "$SHOTS/$name" | cut -d' ' -f1)" == "$(sha256sum < "$OUT/$name" | cut -d' ' -f1)" ]]
++done
++help rm -r "$SHOTS"
++echo "run-help: driven; screenshots in $OUT"
+diff --git a/.claude/skills/run-help/pages.js b/.claude/skills/run-help/pages.js
+new file mode 100644
+index 00000000000..0d397e7e652
+--- /dev/null
++++ b/.claude/skills/run-help/pages.js
+@@ -0,0 +1,90 @@
++/* eslint-disable no-await-in-loop -- the steps share one browser tab, so they run in turn */
++// Runs inside the help service, against the site it serves. Prints one line a step, then the folder that holds the screenshots.
++const fs = require('fs');
++const {chromium} = require('playwright');
++
++const BASE = 'http://localhost:4000';
++const SHOTS = fs.mkdtempSync('/tmp/run-help-');
++
++function print(line) {
++    process.stdout.write(`${line}\n`);
++}
++
++function check(ok, what) {
++    if (!ok) {
++        throw new Error(what);
++    }
++    print(`ok    ${what}`);
++}
++
++async function main() {
++    // The pages load tocbot and flexsearch from public CDNs, so the browser needs the container's proxy when it has one.
++    // Playwright sends localhost through a proxy too, whatever the bypass says, unless this variable is set.
++    process.env.PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK = '1';
++    const proxy = process.env.HTTPS_PROXY ? {server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1'} : undefined;
++    const browser = await chromium.launch({proxy});
++    const page = await browser.newPage({viewport: {width: 1280, height: 900}});
++    // Fetched through Node, which verifies certificates with NODE_EXTRA_CA_CERTS; Chromium doesn't read the CA the container is given.
++    await page.route(
++        (url) => url.origin !== BASE,
++        async (route) => route.fulfill({response: await route.fetch()}),
++    );
++    const errors = [];
++    page.on('pageerror', (error) => errors.push(`${page.url()}: ${error.message}`));
++    const shot = (name) => page.screenshot({path: `${SHOTS}/${name}.jpg`, type: 'jpeg', quality: 60});
++
++    await page.goto(BASE);
++    check((await page.title()) === 'Help', 'home page opens');
++    await page.waitForSelector('.js-toc a.toc-link');
++    check((await page.locator('.js-toc a', {hasText: 'Main uses'}).count()) > 0, 'the contents list shows the short titles written in [brackets]');
++    await shot('home');
++
++    for (const [path, title] of [
++        ['expense', 'Expensify Expense'],
++        ['card', 'Expensify Cards'],
++        ['travel', 'Expensify Travel'],
++        ['chat', 'Expensify Chat'],
++        ['invoice', 'Expensify Invoice'],
++        ['billpay', 'Expensify Billpay'],
++    ]) {
++        await page.goto(BASE);
++        await page.hover('.dropdown');
++        await page.click(`.dropdown-content a[href="/${path}"]`);
++        await page.waitForURL(`${BASE}/${path}`);
++        await page.waitForSelector('.js-toc a.toc-link');
++        const broken = await page.$$eval('.js-toc a.toc-link', (links) => links.filter((a) => !document.getElementById(decodeURIComponent(a.hash.slice(1)))).length);
++        check((await page.title()) === title && broken === 0, `/${path} opens from the menu, and every contents link has its heading`);
++        await shot(path);
++    }
++
++    await page.goto(BASE);
++    await page.click('#search-icon');
++    await page.fill('#search-input', 'superapp');
++    await page.press('#search-input', 'Enter');
++    await page.waitForSelector('.search-result');
++    const found = await page.locator('.search-result').count();
++    check(found > 0, `searching "superapp" finds ${found} sections`);
++    await shot('search');
++    await page.click('.search-result a[href="expense.html#introduction"]');
++    await page.waitForURL(`${BASE}/expense.html#introduction`);
++    check(await page.locator('#introduction').isVisible(), 'a search result opens its section');
++
++    await page.setViewportSize({width: 390, height: 844});
++    await page.goto(BASE);
++    await page.click('#hamburger');
++    check(await page.locator('#toc-sidebar.open').isVisible(), 'on a phone-sized screen the menu button opens the contents');
++    await page.waitForTimeout(500);
++    await shot('phone');
++
++    const missing = await page.goto(`${BASE}/no-such-page`);
++    check(missing.status() === 404 && (await page.content()).includes('Page not found'), "an unknown address answers 404 with the site's own page");
++
++    check(errors.length === 0, errors.length ? `script errors: ${errors.join('; ')}` : 'no script errors');
++    await browser.close();
++    print(`shots ${SHOTS}`);
++}
++
++main().catch((error) => {
++    print(`FAIL  ${error.message}`);
++    process.exit(1);
++});
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 00000000000..6e21996a001
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,49 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow its branch, commit, pull request and merge conventions. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view Expensify/App --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++The repository is Expensify/App. Branch from `main` and open every
++pull request against it. `staging` and `production` are deploy branches: never target them.
++
++- **Commits**: a short plain sentence with no required type. `fix:` and `feat:` appear in the history but
++  nothing enforces them, and there is no commit hook or header limit. Recent subjects run up to 120
++  characters.
++- **Signing**: every commit must be signed. The `verifySignedCommits` workflow fails a pull request with an
++  unsigned one. `git config --get commit.gpgsign` prints `true` when this machine signs by default.
++- **Branches**: no enforced form. People use `fix/<issue number>` or `<name>/<topic>`.
++- **Merging**: a merge commit, as the `main` history shows ("Merge pull request
++  #82118 from …"). GitHub also allows squash and rebase here, but the team doesn't use them.
++- **Never force push once a review has started** (`contributingGuides/CONTRIBUTING.md`).
++
++## Pull requests
++
++Fill in `.github/PULL_REQUEST_TEMPLATE.md` whole, its author checklist included.
++
++- Under Fixed Issues, put `$` and the full issue URL, such as `$ https://github.com/Expensify/App/issues/82201`.
++  A bare issue number or a GitHub keyword such as `fixes` breaks the team's automation.
++- Fill in QA Steps, or put `[No QA]` in the title when there is nothing to test.
++
++## Format before a commit
++
++CI rejects unformatted code. The check-app skill has the format, lint and type check commands.
++
++## Which part a path belongs to
++
++`docs/` is the help.expensify.com site, `help/` is the newhelp.expensify.com site, and the app is nearly
++everything else. `Mobile-Expensify/` is a submodule of a private repository, and automation updates it:
++leave its pointer out of your commits.
++
++## Gotchas
++
++- `git config --get commit.gpgsign` printing nothing means commits made here are unsigned, so the
++  `verifySignedCommits` check will fail.
++
++## Troubleshooting
+diff --git a/.gitignore b/.gitignore
+index db9f569a092..131dbeebee2 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -162,3 +162,4 @@ modules/*/lib/
+ 
+ # cspell cache
+ .cspellcache
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 00000000000..49a71fad6dd
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,99 @@
++schema_version: 9
++project:
++  name: New Expensify
++  repo: Expensify/App
++source_control:
++  trunk: main
++  check:
++    call: gh repo view Expensify/App --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  docs:
++    paths:
++      - docs/**
++      - config/env/docs.Dockerfile
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 32
++      builder:
++        memory_gb: 6
++        disk_gb: 30
++    run:
++      launch: pixie-env up --wait 1800
++      ready:
++        check: curl -fsS -o /dev/null "$(pixie-env status | awk '$1=="docs" && $2 ~
++          /^http/{print $2}')/"
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-docs/drive.sh
++  help:
++    paths:
++      - help/**
++      - config/env/help.Dockerfile
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 32
++      builder:
++        memory_gb: 12
++        disk_gb: 31
++    run:
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" help -- sh
++        -c 'cd /app/help && bundle exec jekyll build --source ./ --destination
++        ./_site'
++      launch: pixie-env up --wait 1800
++      ready:
++        check: curl -fsS -o /dev/null "$(pixie-env status | awk '$1=="help"{print
++          $2}')/"
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-help/drive.sh
++  app:
++    paths:
++      - src/**
++      - web/**
++      - ios/**
++      - android/**
++      - modules/**
++      - assets/**
++      - tests/**
++      - __mocks__/**
++      - jest/**
++      - config/**
++      - scripts/**
++      - patches/**
++      - .storybook/**
++      - fastlane/**
++      - index.js
++      - package.json
++      - package-lock.json
++      - tsconfig.json
++      - babel.config.js
++      - metro.config.js
++      - jest.config.js
++      - eslint.config.mjs
++      - eslint.changed.config.mjs
++    footprint:
++      runner:
++        cpus: 8
++        memory_gb: 32
++        disk_gb: 60
++      builder:
++        cpus: 8
++        memory_gb: 16
++        disk_gb: 60
++    run:
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" app -- curl
++          -ksf --noproxy '*' -o /dev/null https://dev.new.expensify.com:8082/
++      driver:
++        surface: gui
++heavy:
++  place: pixie
+diff --git a/.ouroboros/skills/check-app/SKILL.md b/.ouroboros/skills/check-app/SKILL.md
+new file mode 100644
+index 00000000000..7d1d84e8c76
+--- /dev/null
++++ b/.ouroboros/skills/check-app/SKILL.md
+@@ -0,0 +1,131 @@
++---
++name: check-app
++description: Lint, type-check, unit-test, format-check, spell-check, build and performance-test the app unit (src, web, ios, android, modules, tests, scripts, patches), whole or one file. Use when asked to lint, typecheck, test, format, build or check the app, or before pushing a change to it.
++---
++
++## The checks
++
++Pick the checks that suit your change; each stands on its own. `patches` and `new-javascript` need only git and
++run on this machine. The rest need the npm install, so they run on Pixie, in the `app` service of the
++environment the run-app skill launches. Launch it, or update it to your latest edit, first:
++
++```bash
++pixie-env up --wait 1800
++```
++
++`pixie-env exec` gives up after 120 s and returns at most 64 KB, so each Pixie command below goes through a helper that
++starts it in the container, waits, prints its output and exits with its exit code:
++
++```bash
++bash .claude/skills/check-app/in-env.sh <name> '<command>'
++```
++
++The table gives `<command>`. `<name>` is any label; the whole log stays in the container under `/tmp/checks/`.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| prettier | Unformatted code | `npm run prettier -- --log-level error && git diff --name-only --exit-code` | `npx prettier --check <files>` | 21 s; 2 s for a file |
++| typecheck | Type errors | `CI=true npm run typecheck` | The command below | 4 min, 5 GB; 70 s for a file |
++| lint | ESLint errors, or more than 425 warnings | `CI=true taskset -c 0-3 npm run lint` | `npx eslint <files> --max-warnings=0` | 8 min, over 13 GB; 26 s for a file |
++| lint-changed | Deprecated calls and stricter rules in changed files | The command below | `npx eslint --config ./eslint.changed.config.mjs <files>` | 24 to 38 s for one or two files |
++| test | Broken behaviour (Jest) | The command below | `CI=true npm test -- <path>` | 8.5 min in 8 parts; 7 s for a file |
++| react-compiler | Components the React Compiler can't compile | The command below | `npm run react-compiler-compliance-check check <path>` | 2 to 4 s a file |
++| unused-styles | Styles nothing uses | `npx ts-node scripts/findUnusedStyles.ts` | None | 8 s |
++| lazy-loading | Icons and illustrations imported eagerly | `npm run check-lazy-loading` | None | 9 s |
++| spelling | Words cspell doesn't know, in the whole repo | `npm run spell` | `npm run spell-changed -- <files>` | 61 s; 2 s for a file |
++| search-parsers | Search parser files that don't match their `.peggy` source | `./.github/scripts/checkParser.sh` | None | 9 s |
++| translations-dry-run | An import that breaks `scripts/generateTranslations.ts` | `npx ts-node ./scripts/generateTranslations.ts --dry-run` | None | 24 s |
++| svg-compression | Uncompressed SVGs in `assets/images` | `npx ts-node scripts/compressSvg.ts --dir assets/images; git diff --stat --exit-code -- assets/images` | `npx ts-node scripts/compressSvg.ts --files <files>; git diff --stat --exit-code -- <files>` | 9 s; 2 s for a file |
++| shellcheck | Shell script mistakes | `CI=true npm run shellcheck` | `shellcheck -e SC1091 <path>` | 3 s |
++| podfile | `ios/Podfile.lock` out of step with the Podfile or the npm packages | `./.github/scripts/verifyPodfile.sh` | None | 8 s |
++| github-actions-build | Compiled GitHub Actions that don't match their source, which imports from `scripts/` | `./.github/scripts/verifyActions.sh` | `npx ncc build --transpile-only --external encoding .github/actions/javascript/<name>/<name>.ts -o /tmp/<name>` (only that it compiles) | 41 s, all cores; 2 s for one |
++| e2e-runner-build | An end-to-end test runner that doesn't compile | `npm run e2e-test-runner-build` | None | 4 min, 7 GB |
++| storybook-smoke | A Storybook that doesn't build | `npm run storybook -- --smoke-test --ci` | None | 3.5 min |
++| web-build | A production web bundle that doesn't build | `npm run build` | None | 5 min |
++| perf-test | A performance test that crashes; compares only with a baseline | `npm run perf-test -- --baseline` | `npm run perf-test -- --baseline --testMatch "**/tests/perf-test/<name>.perf-test.ts*"` | 8.5 min; 66 s for a file |
++| patches | A changed patch missing from its `details.md` | `./scripts/validatePatches.sh` on this machine | The same: it reads the branch's diff | 1 s |
++| new-javascript | A new `.js` file where TypeScript is required | The command below, on this machine | The same | 1 s |
++
++Costs are from an 8-core, 32 GB environment whose dev server already held about 5 GB, and leave out the launch.
++
++One file through the type checker, which still reads everything the file imports:
++
++```bash
++bash .claude/skills/check-app/in-env.sh typecheck-one 'printf "{\"extends\":\"./tsconfig.json\",\"include\":[\"src/types/**/*.d.ts\",\"src/libs/Fullstory/index.native.ts\",\"<path>\"]}" > tsconfig.one.json; npx tsc -p tsconfig.one.json --incremental false; C=$?; rm tsconfig.one.json; exit $C'
++```
++
++All unit tests, in the 8 parts and with the 2 workers CI uses:
++
++```bash
++bash .claude/skills/check-app/in-env.sh test 'C=0; for S in 1 2 3 4 5 6 7 8; do CI=true npm test -- --silent --shard=$S/8 --maxWorkers=2 || C=1; done; exit $C'
++```
++
++The container has no git history, so list your committed changes here and hand them to the tools. With nothing changed, skip both.
++`lint-changed` matches CI's command without its cache; `react-compiler` checks whole files, where CI checks the changed lines.
++
++```bash
++FILES=$(git diff --diff-filter=AMR --name-only $(git merge-base origin/main HEAD) -- '*.ts' '*.tsx' | tr '\n' ' ')
++bash .claude/skills/check-app/in-env.sh lint-changed "NODE_OPTIONS=--max_old_space_size=8192 npx eslint --concurrency=auto --max-warnings=145 --config ./eslint.changed.config.mjs $FILES"
++FILES=$(git diff --diff-filter=AMR --name-only $(git merge-base origin/main HEAD) -- '*.tsx' | tr '\n' ' ')
++bash .claude/skills/check-app/in-env.sh react-compiler "for F in $FILES; do npm run react-compiler-compliance-check check \$F || exit 1; done"
++```
++
++New JavaScript files, on this machine:
++
++```bash
++test -z "$(git diff --name-only --diff-filter=A origin/main HEAD -- 'src/*.js' '__mocks__/*.js' '.storybook/*.js' 'assets/*.js' 'config/*.js' 'jest/*.js' 'scripts/*.js' 'tests/*.js' '.github/libs/*.js' '.github/scripts/*.js' ':!src/libs/SearchParser/*.js')"
++```
++
++## Which to run
++
++- After each edit: `prettier`, `lint` and `test` in their one-file forms.
++- Before a push that changes TypeScript: `typecheck`, `prettier`, `lint-changed`, `react-compiler` and
++  `unused-styles` whole, and the tests of what you touched. `lint` and `test` whole when you have 20 minutes.
++- For one area: `patches` for `patches/`; `podfile` for `ios/` or `package.json`; `search-parsers` for
++  `src/libs/SearchParser/`; `svg-compression` for SVGs; `shellcheck` for shell scripts; `github-actions-build` for
++  `scripts/` or `package.json`; `e2e-runner-build` for `tests/e2e/` or `src/libs/E2E/`; `web-build` for `config/webpack/`.
++- CI runs all of these on pull requests to {{profile:source_control.trunk}}, by the paths they touch, except `lazy-loading`
++  and `web-build`. It spell-checks only the changed files, and runs `perf-test` on both branches to compare them.
++
++## Running them safely
++
++- **Run the big ones one at a time**: `typecheck`, `lint`, `test`, `e2e-runner-build`, `storybook-smoke`, `web-build`
++  and `perf-test`. The machine has no swap. Running all the tests with 4 workers filled its memory and made the
++  environment unreachable for about 45 minutes.
++- **Keep `taskset -c 0-3` on the whole lint.** ESLint starts one worker for every two cores. With all 8 cores it passed
++  24 GB and was killed; with 4, as in CI, it starts 2.
++- **Some checks rewrite files in the container**: `prettier`, `search-parsers`, `svg-compression`,
++  `translations-dry-run` (despite its name, it overwrites eight files in `src/languages`) and `github-actions-build`. The next
++  check then reads the changed files; a broken parser file left behind once failed `e2e-runner-build`. Put them back after each:
++
++  ```bash
++  bash .claude/skills/check-app/in-env.sh restore 'git checkout -- . && rm -f src/libs/SearchParser/*.bak'
++  ```
++
++## Reading a failure
++
++- Exit 137, or `Killed`: out of memory, not a finding. Run the check alone.
++- `lost the environment`: the machine stopped answering. Check `pixie-env status`; the command may still be running.
++- `git fetch origin main` failed: the script wanted git history. Use the command above, and leave `CI=true` off `react-compiler`.
++- Anything else that names a file and a line is a finding in the code.
++
++## What fails on the trunk today
++
++- `test`: 2 tests in `tests/unit/Search/SearchUIUtilsTest.ts` ("should intersect date preset ..."). They
++  expect "last month" to be January 2026, so they pass only in February 2026. The rest passed.
++- `lazy-loading`: 95 eager icon or illustration imports in 94 files.
++- `shellcheck`: 1 warning (SC2337) at `scripts/check-elf-alignment.sh` line 53, with version 0.9.0.
++- `spelling`: 13 unknown words in two documents: `docs/articles/expensify-classic/connect-credit-cards/Special-Feeds.md` and
++  `contributingGuides/HOW_TO_BECOME_A_BACKEND_CONTRIBUTOR.md`, plus words in the files under `config/env/`.
++- `search-parsers`: fails here on every branch, though the parser files are current. The container's `awk` (mawk) writes
++  `class peg\$SyntaxError{}` where the committed file has no backslash. CI runs it on macOS. Read
++  `git diff src/libs/SearchParser` in the container: that one line is not a finding, anything else is.
++- `lint`: exits 1 with 31 errors and 398 warnings. All the errors are in `modules/ExpensifyNitroUtils/lib/`, compiled output that
++  `npm ci` makes and git ignores. An error in any other file is yours to look at.
++- `perf-test` passes, but every rendering test records a duration of 0, so only its function timings say anything about speed.
++
++## Not checks
++
++- `npm run test:e2e` runs the app on Android devices to measure its speed: it runs where the app runs.
++- CI's Android and iOS HybridApp builds (`verifyHybridApp.yml`) are not set up here. Both need the private
++  Mobile-Expensify submodule; iOS also needs macOS, and Android a Mapbox token and the Android SDK.
+diff --git a/.ouroboros/skills/check-docs/SKILL.md b/.ouroboros/skills/check-docs/SKILL.md
+new file mode 100644
+index 00000000000..168836e4563
+--- /dev/null
++++ b/.ouroboros/skills/check-docs/SKILL.md
+@@ -0,0 +1,73 @@
++---
++name: check-docs
++description: Check, lint, spell-check, format-check, validate and build the docs unit (docs/, the help.expensify.com site), whole or one file. Covers article routes, redirects.csv, video embeds, spelling, Prettier and the production Jekyll build. Use when asked to check, lint, test, format, spell-check or build docs, or before pushing a change under docs/.
++---
++
++## The checks
++
++Pick the checks that suit your change; each stands on its own. `redirect-added` runs on this machine. The
++rest need the root npm install or a Ruby toolchain, so they run on Pixie, in the environment the run-docs
++skill launches. Launch it, or update it to your latest edit, then name it once:
++
++```bash
++pixie-env up --wait 1800
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++```
++
++| Check | Catches | Needs first | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| redirect-added | An article renamed, moved or deleted without a change to `docs/redirects.csv` | `origin/main` fetched, your change committed | This machine | `./.github/scripts/enforceRedirect.sh` | The same: it reads the branch's diff | Light: under 1 s |
++| routes | A hub folder missing from `docs/_data/_routes.yml`, or unreadable front matter in an article inside a section folder | The environment | Pixie, service `docs` | `pixie-env exec "$E" docs -- ./.github/scripts/createDocsRoutes.sh` | The same: it reads the whole tree | 5 s |
++| redirects | Duplicates, cycles and disallowed addresses in `docs/redirects.csv` | The environment | Pixie, service `docs` | `pixie-env exec "$E" docs -- ./.github/scripts/verifyRedirect.sh` | The same: it reads one file | 7 s for 902 redirects |
++| video-embeds | An iframe, or a video that is not on Cloudflare's CDN | The environment | Pixie, service `docs` | The command below, with `docs` | The command below, with the article's path | 4 s whole, 3 s for one file |
++| spelling | Words cspell doesn't know | The environment | Pixie, service `docs` | `pixie-env exec "$E" docs -- npm run spell-changed -- 'docs/**'` | `pixie-env exec "$E" docs -- npm run spell-changed -- <path>` | 9 s for 506 files, 1 s for one |
++| format | Unformatted JavaScript in `docs/assets/js`; Prettier skips the unit's Markdown, HTML and styles | The environment | Pixie, service `docs` | `pixie-env exec "$E" docs -- npx prettier --experimental-cli --check docs` | `pixie-env exec "$E" docs -- npx prettier --experimental-cli --check <path>` | 3 s |
++| production-build | A site the deploy workflow can't build: it uses that workflow's own image, github-pages 228 | The environment, and access to api.github.com | Pixie, service `docs-pages` | `pixie-env exec "$E" docs-pages -- /entrypoint.sh` | None: it builds the whole site | Not known: see below |
++
++The times leave out the launch. The checks use little once the environment is up; the environment itself is
++heavy.
++
++`production-build` has not finished here yet. The network it was tried on refuses this repository on
++api.github.com, and the build stops there with `Octokit::Forbidden`.
++
++The video script compares the branch with `origin/main`, and the container has no git history. This command
++makes a history inside the container in which the paths you name are the change, then runs the script as it
++is:
++
++```bash
++pixie-env exec "$E" docs -- bash -c 'g="git -c user.name=check -c user.email=check@localhost"; rm -rf .git; git init -q; git add docs; if [ $# -gt 0 ]; then git rm -rq --cached -- "$@"; fi; $g commit -qm base --allow-empty; git update-ref refs/remotes/origin/main HEAD; git add docs; $g commit -qm change --allow-empty; ./.github/scripts/enforceVideoFormats.sh' _ docs
++```
++
++ESLint ignores `docs/assets`, and the unit has no TypeScript and no unit tests.
++
++## Which to run
++
++- After editing an article: `spelling` and `video-embeds` on that file.
++- After adding, moving, renaming or deleting an article or a hub: `routes`, `redirect-added` and `redirects`.
++- After editing `docs/assets/js`: `format`, then the run-docs driver.
++- After editing a layout, an include, a plugin, `_config.yml` or front matter: `production-build` and the
++  run-docs driver. Production ignores `docs/_plugins`, and it builds with an older Jekyll than the local site.
++- Before a merge, CI runs all of them on a pull request that touches `docs/`, `spelling` on the changed
++  files only and `format` only when JavaScript, TypeScript or JSON changed.
++
++## Reading a failure
++
++- `routes` prints `Number of hubs in _routes.yml does not match`: add the hub to `_routes.yml`, never to
++  the generated `routes.yml`.
++- `video-embeds` prints the file, the line and `Do not use iframes for video embeds` or
++  `Video URL must be from Cloudflare CDN`.
++- `spelling` prints `Unknown word` with its place. A correct name goes in `cspell.json`.
++- A file you just changed that a check doesn't see means the environment is behind: launch it again.
++- `pixie-env exec` keeps only about the last 64 KB of output, so the start of the `redirects` list is cut off.
++
++## What fails on {{profile:source_control.trunk}} today
++
++- spelling: 11 unknown words, all in
++  `docs/articles/expensify-classic/connect-credit-cards/Special-Feeds.md`, such as `CCTRANSXML`.
++- production-build prints a `YAML Exception` for
++  `docs/articles/expensify-classic/domains/Set-Up-SAML-SSO.md`: `internalScope: Audience: …` holds a second
++  colon and is not quoted, so Jekyll drops the page's title and description. No check fails on it.
++
++## Not checks
++
++- The run-docs driver opens the running site in a browser. It runs where the site runs.
+diff --git a/.ouroboros/skills/check-help/SKILL.md b/.ouroboros/skills/check-help/SKILL.md
+new file mode 100644
+index 00000000000..f8f1eb13e13
+--- /dev/null
++++ b/.ouroboros/skills/check-help/SKILL.md
+@@ -0,0 +1,53 @@
++---
++name: check-help
++description: Build, lint, check the format of and spell-check the help unit (help/**, the newhelp.expensify.com Jekyll site), whole or one file. Use when asked to build, lint, format, spell-check, test or check help, or before pushing a change to it.
++---
++
++## The checks
++
++They run in the `help` service of the repo's environment on Pixie, because each needs an install this machine
++lacks. From the worktree root, bring the environment up with your current files, then run the ones that suit
++your change:
++
++```bash
++{{profile:units.help.run.launch}}
++ENV_NAME="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env exec "$ENV_NAME" help -- sh -c '<command>'
++```
++
++| Check | Catches | Needs first | Whole unit | One file | Time |
++| --- | --- | --- | --- | --- | --- |
++| build | Broken templates, front matter, plugins or search index | Ruby gems and `help/node_modules`, in the image | `cd /app/help && bundle exec jekyll build --source ./ --destination ./_site` | None: it always builds the whole site | 4 s |
++| lint | ESLint errors in `help/default.js`, the one file of the unit ESLint reads | The root `npm ci`, in the image | `cd /app && NODE_OPTIONS=--max_old_space_size=8192 npx eslint help --ignore-pattern "help/_site/**" --ignore-pattern "help/_src/**" --max-warnings=0` | `cd /app && npx eslint <path> --max-warnings=0` | 4 s |
++| format | JavaScript and JSON that Prettier would change | The root `npm ci`, in the image | `cd /app && npx prettier --experimental-cli --check help` | `cd /app && npx prettier --experimental-cli --check <path>` | 3 s |
++| spell | Unknown words, in Markdown and code | The root `npm ci`, in the image | `cd /app && npx cspell --color --no-must-find-files "help/**"` | `cd /app && npx cspell --color --no-must-find-files <path>` | 5 s |
++
++`<path>` is from the repo root, such as `help/travel.md`. The times leave out the launch, which takes a second
++when the environment is up and current, and rebuilds images after a change.
++
++## Which to run
++
++- After editing Markdown: spell on the file, then build. ESLint and Prettier don't read Markdown.
++- After editing `help/default.js`: lint and format on the file.
++- After editing `_layouts`, `_plugins` or `_scripts`: build, then drive the site (the run-help skill).
++- CI runs all four on a pull request: the build in `deployNewHelp.yml`, spelling on the changed files, and
++  ESLint and Prettier over the whole repo when it changes JavaScript, TypeScript or JSON.
++
++## Reading a failure
++
++- build: Jekyll exits 1 with the file named. `Search index generation failed` comes from
++  `help/_scripts/generateSearchIndex.js`; its own error is in the lines above. The `csv` and `base64` warnings
++  are harmless.
++- lint: `Parsing error: "parserOptions.project"` on `help/_src/helpContentMap.tsx` is not a finding. The
++  running site generates that file, git ignores it, and CI's lint never sees it. The two ignore patterns above
++  leave the generated files out.
++- spell: a real word that is unknown goes in `cspell.json`.
++- `pixie-env exec` keeps only the last 64 KB of output, so the start of a build's log is missing.
++
++## What fails on the trunk today
++
++Nothing: all four passed.
++
++## Not checks
++
++- Driving the site in a browser starts it: use the run-help skill.
+diff --git a/.ouroboros/skills/run-app/SKILL.md b/.ouroboros/skills/run-app/SKILL.md
+new file mode 100644
+index 00000000000..9fb00ddd406
+--- /dev/null
++++ b/.ouroboros/skills/run-app/SKILL.md
+@@ -0,0 +1,59 @@
++---
++name: run-app
++description: Launch, start, serve, open, drive and screenshot the app unit (New Expensify's web app) in this worktree's environment on Pixie. Use when asked to run, start, open, test or screenshot the web app, or to verify a change under src/ or web/ in a browser.
++---
++
++## Run (agent path)
++
++The web app runs its dev server (`npm run web`) in the `app` service of this worktree's one environment on Pixie, beside the
++two help sites. From the worktree root, run the Launch command above, then the driver:
++
++```bash
++bash .claude/skills/run-app/drive.sh     # exits 1 today after 15 s, at its first step: see What does not work yet
++```
++
++The first launch builds the images and took about 9 minutes. The container holds a copy of the source, so run the Launch
++command again after an edit. The environment outlives the launch: when you are done with it, take it down with
++`pixie-env down <env> --wait 600`, where `<env>` is the first word `pixie-env status` prints.
++
++The driver opens the app in headless Chromium inside the service, against Expensify's **staging** API, and prints one line a
++step. When every step passes it ends "run-app: driven; screenshots in ..." and exits 0.
++
++- `api-accepts-app`: staging answers and accepts this version of the app. If not, the driver stops here;
++- `sign-in`: the sign-in page renders and the app is online, so Continue is enabled;
++- `invalid-email`: a malformed address shows its error message;
++- `signed-out-deep-link`: `/settings/profile` shows the sign-in page when signed out;
++- `sign-in-narrow`: the sign-in page renders at a phone's width.
++
++It then lists page errors and the staging calls, and fails if the page tried to call a production API address directly. Each
++step's screenshot is in `${TMPDIR:-/tmp}/run-app-shots/`. Look at them: the steps check content, not layout.
++
++## What does not work yet
++
++- **Staging refuses this version of the app.** For version 9.3.19-5 it answers `426 Deprecated app version`, and the app
++  replaces every page with "Update required". The way past it is a branch with a newer trunk; don't fake the version or hide the
++  answer. The four steps after it have not run against staging. They passed only in an earlier form of the driver, with the
++  app offline, where `sign-in` did not check that Continue is enabled.
++- **The signed-in pages are untried**, and the driver has no steps for them. They need a test address stored with
++  `pixie-env secret set EXPENSIFY_TEST_EMAIL`: a mailbox you own, not an employee or customer account.
++
++## Gotchas
++
++- **By default the app talks to production**, where a valid email address starts a real sign-in and joining creates a real account.
++  Cloudflare answers production calls from this environment with a bot challenge (403), and the app then shows "You appear to be
++  offline". Don't try to get past the challenge.
++- **The app's own staging switch is not enough.** It is the stored value `shouldUseStagingServer`. The online check (`api/Ping`) and
++  the Pusher sign-in ignore it and use production, so the driver also redirects its browser's `/api/` calls to `/staging/api/`.
++  A browser you open yourself does not do that.
++- **The dev server answers only to `dev.new.expensify.com`**, over https with a self-signed certificate, on port 8082. Inside the
++  container that name points at the container itself. From another machine it needs `pixie-env forward <env> app` and
++  a hosts entry; that path has not been tried.
++- **An outside proxy catches the app's own address.** Where the container has `HTTPS_PROXY` set, a request to
++  `dev.new.expensify.com` through it answers 502. Use `curl -k --noproxy '*'`; the driver bypasses the proxy for that name only.
++- **The splash screen covers the page** for a moment after the form exists, so the driver waits for it to go.
++- **`pixie-env exec` returns at most 64 KB**, which cuts a screenshot short. The driver copies them in pieces.
++
++## Troubleshooting
++
++- `can't reach ... over SSH` from `pixie-env status`: the machine is out of memory, most likely from a big check. See the
++  check-app skill for which to run alone.
+diff --git a/.ouroboros/skills/run-docs/SKILL.md b/.ouroboros/skills/run-docs/SKILL.md
+new file mode 100644
+index 00000000000..cbf3067a3b1
+--- /dev/null
++++ b/.ouroboros/skills/run-docs/SKILL.md
+@@ -0,0 +1,62 @@
++---
++name: run-docs
++description: Launch, start, serve, open, drive and screenshot the docs unit (docs/, the help.expensify.com Jekyll site) in this worktree's environment on Pixie. Use when asked to run, start, preview, test or screenshot the help site, or to verify a change under docs/ in a browser.
++---
++
++## Run (agent path)
++
++The site runs in this worktree's one environment on Pixie, beside the app and the newer help site. From the
++worktree root, run the Launch command above, then the driver:
++
++```bash
++bash .claude/skills/run-docs/drive.sh     # about 30 s; ends "run-docs: driven; screenshots in ...", exit 0
++```
++
++The launch took about 9 minutes when images had to be built. It prints the environment's name and the
++addresses of its services, and the site is the `docs` one. The environment outlives the launch: when you are
++done with it, take it down with `pixie-env down <env> --wait 600`.
++
++The driver prints one `ok` line a step:
++
++- the homepage answers at its address from this machine, with its title and Getting Started cards;
++- a hub page lists the articles generated from the routes file;
++- a New Expensify and an Expensify Classic article each show their tab and their table of contents;
++- a search from the homepage opens the search page, which calls the search and AI services;
++- a missing page answers 404, and no page threw a script error.
++
++It saves `home`, `hub`, `search` and both articles as `.jpg` files in
++`${TMPDIR:-/tmp}/run-docs-shots/<env>/`. Look at them: the steps check content, not layout.
++
++The site has no sign-in and needs no credential.
++
++## Look at the page you changed
++
++Run the Launch command again after an edit, since the container holds a copy of the source. An article's
++address is its path without `.md`:
++
++```bash
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env exec "$E" docs -- curl -fsS http://localhost:4000/articles/new-expensify/reports-and-expenses/Create-an-Expense
++```
++
++For a screenshot of it, add its path to the driver's list of articles.
++
++## Gotchas
++
++- **Search never returns results in the driver.** It blocks the calls to `www.expensify.com/api`, which are
++  the production search and AI services, and checks that the page made them and shows its error text. It also
++  blocks Google Tag Manager, so its visits stay out of the analytics.
++- **Images can break outside the container.** Articles that write Jekyll's `site.url` get
++  `http://0.0.0.0:4000` from `jekyll serve`, which only works inside it. The driver's browser runs there.
++- **The site needs its CDNs.** Without cdnjs, `main.js` throws `Cannot read properties of undefined (reading
++  'refresh')` and articles have no table of contents.
++- **This is not the production build.** It uses the README's Jekyll 4; the deploy workflow uses github-pages.
++  The check-docs skill has that build.
++
++## Troubleshooting
++
++- **Every page in Chromium is a 403 behind a proxy**: Playwright's `proxy` launch option sends localhost
++  through the proxy too, whatever `bypass` says. Leave the option out, and Chromium reads the container's
++  proxy variables.
++- **`ERR_CERT_AUTHORITY_INVALID` on the CDN scripts**: the proxy has its own certificate authority. The driver
++  skips certificate checks only when the container sets `NODE_EXTRA_CA_CERTS`.
+diff --git a/.ouroboros/skills/run-help/SKILL.md b/.ouroboros/skills/run-help/SKILL.md
+new file mode 100644
+index 00000000000..32d60b8740d
+--- /dev/null
++++ b/.ouroboros/skills/run-help/SKILL.md
+@@ -0,0 +1,59 @@
++---
++name: run-help
++description: Launch, open, drive and screenshot the help site (help/**, newhelp.expensify.com) in a browser. Use when asked to run, start, preview, screenshot or test help, or to confirm a change to it works.
++---
++
++## Run (agent path)
++
++The site runs in this worktree's environment on Pixie. From the worktree root, run the Launch command above,
++then the driver:
++
++```bash
++bash .claude/skills/run-help/drive.sh    # about 50 s; ends "run-help: driven; screenshots in ...", exit 0
++```
++
++The launch takes a second when the environment is up and current, and rebuilds images after a change. The
++environment holds every unit of the repo and stays up after the driver: take it down with `pixie-env down` when
++nobody else needs it.
++
++The driver opens a browser inside the `help` service and checks that:
++
++- the home page and the six product pages open, and every contents link has its heading;
++- searching "superapp" finds sections, and a result opens its section;
++- the menu button opens the contents on a phone-sized screen;
++- an unknown address answers 404 with the site's own page;
++- no page raises a script error.
++
++It saves a screenshot of each page, the search and the phone view in `${TMPDIR:-/tmp}/run-help-shots/`. Read
++them. Its steps are in `pages.js`: add one for what your change does.
++
++To read one page without a browser:
++
++```bash
++curl -s "$(pixie-env status | awk '$1=="help"{print $2}')/expense"
++```
++
++There is no sign-in, no test data and no credential.
++
++## Gotchas
++
++- **Edits don't show until you launch again.** The site is built from the copy in the image, and the server
++  doesn't watch files.
++- **Don't run the build check while the driver runs**: both use the same `_site` folder.
++- **The pages need the internet.** The contents list and the search load from public CDNs. In the browser they
++  are fetched through Node, because Chromium doesn't read the certificate authority the container is given.
++- **Playwright sends localhost through a proxy whatever `bypass` says**, which answered 403. `pages.js` sets
++  `PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK` to stop that.
++- **`pixie-env exec` keeps only 64 KB of output**, so `drive.sh` copies each screenshot in pieces.
++- **Pages under `/ref/` have no styles.** They load `default.css` relative to their own folder, which is a 404.
++  They feed the app's help panel instead.
++- **The build writes `help/_src/helpContentMap.tsx`, and nothing copies it to the app**, whose own copy is
++  `src/components/SidePanel/HelpContent/helpContentMap.tsx`.
++- **Every file in `help/` that Jekyll doesn't skip is published**, `package.json` included, and any change
++  under `help/` redeploys the site on merge. Keep tooling out of that folder.
++
++## Troubleshooting
++
++- `not_found: no env for this worktree`: you are outside the worktree, or haven't launched.
++- `waiting for locator('.js-toc a.toc-link')` times out: the CDN scripts didn't load. Check that the `help`
++  service reaches `https://cdnjs.cloudflare.com`.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 00000000000..a04f02d7c7d
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,44 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow its branch, commit, pull request and merge conventions. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++
++## Work with the repository
++
++The repository is {{profile:project.repo}}. Branch from `{{profile:source_control.trunk}}` and open every
++pull request against it. `staging` and `production` are deploy branches: never target them.
++
++- **Commits**: a short plain sentence with no required type. `fix:` and `feat:` appear in the history but
++  nothing enforces them, and there is no commit hook or header limit. Recent subjects run up to 120
++  characters.
++- **Signing**: every commit must be signed. The `verifySignedCommits` workflow fails a pull request with an
++  unsigned one. `git config --get commit.gpgsign` prints `true` when this machine signs by default.
++- **Branches**: no enforced form. People use `fix/<issue number>` or `<name>/<topic>`.
++- **Merging**: a merge commit, as the `{{profile:source_control.trunk}}` history shows ("Merge pull request
++  #82118 from …"). GitHub also allows squash and rebase here, but the team doesn't use them.
++- **Never force push once a review has started** (`contributingGuides/CONTRIBUTING.md`).
++
++## Pull requests
++
++Fill in `.github/PULL_REQUEST_TEMPLATE.md` whole, its author checklist included.
++
++- Under Fixed Issues, put `$` and the full issue URL, such as `$ https://github.com/Expensify/App/issues/82201`.
++  A bare issue number or a GitHub keyword such as `fixes` breaks the team's automation.
++- Fill in QA Steps, or put `[No QA]` in the title when there is nothing to test.
++
++## Format before a commit
++
++CI rejects unformatted code. The check-app skill has the format, lint and type check commands.
++
++## Which part a path belongs to
++
++`docs/` is the help.expensify.com site, `help/` is the newhelp.expensify.com site, and the app is nearly
++everything else. `Mobile-Expensify/` is a submodule of a private repository, and automation updates it:
++leave its pointer out of your commits.
++
++## Gotchas
++
++- `git config --get commit.gpgsign` printing nothing means commits made here are unsigned, so the
++  `verifySignedCommits` check will fail.
++
++## Troubleshooting
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 00000000000..eb4a2a8e098
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,67 @@
++# The environment ob runs this repo's units in: the web app and the two help sites.
++x-env:
++  version: 1
++  project: expensify-app
++  expose:
++    app: { service: app, port: 8082, kind: tcp }
++    docs: { service: docs, port: 4000 }
++    help: { service: help, port: 4000 }
++  build:
++    app:
++      paths: ["**"]
++      resources: { cpus: 8, memory_gb: 16, disk_gb: 60 }
++    docs:
++      paths: &docs_paths [docs/**, config/env/docs.Dockerfile, .github/scripts/**, scripts/**, patches/**, modules/**, package.json, package-lock.json, .npmrc, tsconfig.json, .prettierrc.js, .prettierignore, .gitignore, cspell.json]
++      resources: { memory_gb: 6, disk_gb: 30 }
++    docs-pages:
++      paths: *docs_paths
++      resources: { memory_gb: 6, disk_gb: 30 }
++    help:
++      paths: ["."]
++      resources: { memory_gb: 12, disk_gb: 31 }
++  runtime:
++    resources: { memory_gb: 32, disk_gb: 60, cpus: 8 }
++  secrets:
++    EXPENSIFY_TEST_EMAIL: { target: app, as_env: true, required: false }
++  ready:
++    healthy: [app, docs, help]
++    timeout: 45m
++    probes:
++      - { route: docs, path: /, expect: [200] }
++      - { route: help, path: /, expect: [200] }
++
++services:
++  app:
++    build: { context: ., dockerfile: config/env/Dockerfile }
++    command: npm run web
++    init: true
++    shm_size: 2gb
++    extra_hosts: ["dev.new.expensify.com:0.0.0.0"]
++    sysctls: { net.ipv6.conf.all.disable_ipv6: "0" }
++    healthcheck:
++      test: ["CMD", "curl", "-ksf", "-o", "/dev/null", "https://127.0.0.1:8082/"]
++      interval: 15s
++      timeout: 60s
++      retries: 10
++      start_period: 900s
++  docs:
++    build: { context: ., dockerfile: config/env/docs.Dockerfile, target: site }
++    init: true
++    healthcheck:
++      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:4000/"]
++      interval: 5s
++      timeout: 5s
++      retries: 60
++      start_period: 180s
++  docs-pages:
++    build: { context: ., dockerfile: config/env/docs.Dockerfile, target: pages }
++    init: true
++  help:
++    build: { context: ., dockerfile: config/env/help.Dockerfile }
++    init: true
++    healthcheck:
++      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:4000/"]
++      interval: 10s
++      timeout: 5s
++      retries: 12
++      start_period: 60s
+diff --git a/config/env/Dockerfile b/config/env/Dockerfile
+new file mode 100644
+index 00000000000..a195895a3ee
+--- /dev/null
++++ b/config/env/Dockerfile
+@@ -0,0 +1,29 @@
++FROM node:20.19.5-bookworm AS node
++
++FROM ruby:3.3.4-bookworm
++COPY --from=node /usr/local/ /usr/local/
++
++RUN apt-get update \
++ && apt-get install -y --no-install-recommends jq less libnss3-tools mkcert procps shellcheck \
++ && rm -rf /var/lib/apt/lists/* \
++ && curl -fsSL -o /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/v4.44.3/yq_linux_$(dpkg --print-architecture)" \
++ && chmod +x /usr/local/bin/yq \
++ && gem install --no-document cocoapods -v 1.16.2 \
++ && git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/" \
++ && git config --global --add url."https://github.com/".insteadOf "git@github.com:"
++
++ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
++RUN npm install --prefix /opt/playwright playwright@1.66.1 \
++ && cd /opt/playwright && npx playwright install --with-deps chromium
++
++WORKDIR /app
++COPY package.json package-lock.json .npmrc .nvmrc ./
++COPY patches patches
++COPY modules modules
++COPY scripts/postInstall.sh scripts/applyPatches.sh scripts/is-hybrid-app.sh scripts/shellUtils.sh scripts/
++RUN npm ci
++
++COPY . .
++RUN npm run setup-https \
++ && git init -q -b main . && git add -A \
++ && git -c user.name=env -c user.email=env@localhost commit -qm "Source of this environment"
+diff --git a/config/env/docs.Dockerfile b/config/env/docs.Dockerfile
+new file mode 100644
+index 00000000000..935781b5d1c
+--- /dev/null
++++ b/config/env/docs.Dockerfile
+@@ -0,0 +1,46 @@
++# The help site's toolchain: the root npm install its scripts run on, as CI does, and docs/Gemfile's Jekyll.
++FROM node:20.19.5-bookworm AS node_modules
++RUN apt-get update && apt-get install -y --no-install-recommends jq && rm -rf /var/lib/apt/lists/*
++RUN git config --global url."https://github.com/".insteadOf ssh://git@github.com/
++WORKDIR /app
++COPY package.json package-lock.json .npmrc ./
++COPY scripts/postInstall.sh scripts/is-hybrid-app.sh scripts/applyPatches.sh scripts/shellUtils.sh scripts/
++COPY patches patches
++COPY modules modules
++RUN npm ci
++
++FROM ruby:3.3.4-bookworm AS site
++RUN apt-get update && apt-get install -y --no-install-recommends git jq pcregrep && rm -rf /var/lib/apt/lists/*
++COPY --from=node_modules /usr/local/bin/node /usr/local/bin/node
++COPY --from=node_modules /usr/local/lib/node_modules /usr/local/lib/node_modules
++RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
++    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
++    && npm install -g playwright@1.56.1 \
++    && playwright install --with-deps chromium
++WORKDIR /app
++COPY --from=node_modules /app ./
++COPY docs/Gemfile docs/Gemfile.lock docs/
++RUN cd docs && bundle install
++COPY tsconfig.json .prettierrc.js .prettierignore .gitignore cspell.json ./
++COPY scripts scripts
++COPY .github/scripts .github/scripts
++COPY docs docs
++# The committed lockfile lists only macOS platforms, so bundler adds Linux to this copy.
++RUN cd docs && bundle install
++# A failure here is the routes check's to report, not a reason to stop the environment from building.
++RUN npm run createDocsRoutes || true
++EXPOSE 4000
++CMD ["bash", "-c", "npm run createDocsRoutes && cd docs && exec bundle exec jekyll serve --host 0.0.0.0 --port 4000"]
++
++# The image the deploy workflow's actions/jekyll-build-pages step runs, for the production build check.
++FROM ghcr.io/actions/jekyll-build-pages:v1.0.7 AS pages
++ENV GITHUB_WORKSPACE=/github/workspace \
++    GITHUB_REPOSITORY=Expensify/App \
++    INPUT_SOURCE=./docs/ \
++    INPUT_DESTINATION=./docs/_site \
++    INPUT_VERBOSE=true \
++    INPUT_FUTURE=false
++WORKDIR /github/workspace
++COPY --from=site /app/docs docs
++ENTRYPOINT []
++CMD ["sleep", "infinity"]
+diff --git a/config/env/help.Dockerfile b/config/env/help.Dockerfile
+new file mode 100644
+index 00000000000..c8ce5ca20c9
+--- /dev/null
++++ b/config/env/help.Dockerfile
+@@ -0,0 +1,33 @@
++FROM node:20.19.5-bookworm AS node
++
++FROM ruby:3.3.4-bookworm
++COPY --from=node /usr/local/bin/node /usr/local/bin/node
++COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
++RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
++ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
++ && apt-get update \
++ && apt-get install -y --no-install-recommends curl git jq python3 \
++ && rm -rf /var/lib/apt/lists/* \
++ && git config --system url."https://github.com/".insteadOf "ssh://git@github.com/"
++
++# The run driver's browser, outside the repo's own dependencies.
++ENV PLAYWRIGHT_BROWSERS_PATH=/opt/driver/browsers
++RUN mkdir -p /opt/driver && cd /opt/driver && npm init -y >/dev/null \
++ && npm install playwright@1.57.0 \
++ && npx playwright install --with-deps chromium
++
++# The root install, which holds eslint, prettier and cspell.
++WORKDIR /app
++COPY package.json package-lock.json .npmrc ./
++COPY scripts ./scripts
++COPY patches ./patches
++COPY modules ./modules
++RUN npm ci
++
++# The site's own install, as deployNewHelp.yml does it.
++WORKDIR /app/help
++COPY help/.ruby-version help/Gemfile help/Gemfile.lock help/package.json help/package-lock.json ./
++RUN gem install bundler -v 2.5.19 && BUNDLE_FROZEN=true bundle install && npm install
++
++COPY . /app
++CMD ["bundle", "exec", "jekyll", "serve", "--source", "./", "--destination", "./_site", "--host", "0.0.0.0", "--port", "4000", "--no-watch"]

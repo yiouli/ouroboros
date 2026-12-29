@@ -1,0 +1,12 @@
+testing/acceptance_test.py::test_warning_on_sync_test_async_fixture
+testing/acceptance_test.py::test_warning_on_sync_test_async_fixture_gen
+testing/acceptance_test.py::test_warning_on_sync_test_async_autouse_fixture
+testing/deprecated_test.py::test_hookproxy_warnings_for_pathlib
+testing/deprecated_test.py::test_hookimpl_warnings_for_pathlib
+testing/deprecated_test.py::test_node_ctor_fspath_argument_is_deprecated
+testing/deprecated_test.py::test_fixture_disallow_on_marked_functions
+testing/deprecated_test.py::test_fixture_disallow_marks_on_fixtures
+testing/deprecated_test.py::test_fixture_disallowed_between_marks
+testing/test_nodes.py::test_subclassing_both_item_and_collector_deprecated
+testing/test_runner.py::TestImportOrSkipExcType
+testing/test_warnings.py::test_removed_in_x_warning_as_error

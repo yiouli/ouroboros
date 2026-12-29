@@ -19,18 +19,18 @@ A case is kept only when:
 7. the PRs carry real source changes.
 
 For a multi-PR case, `base_sha` is the commit just before the first PR merged, and `pr` is the
-earliest-opened PR, which sets the cutoff for the task text. Each case also records a `checklist`
-of what the finished reference delivers, for grading, and the `concerns` found during selection.
+earliest-opened PR, which sets the cutoff for the task text. Each case also records the `concerns` found during
+selection.
 `task_body: "current"` builds the task from the issue's current body, for cases where the
 maintainer narrowed the issue and the reference implements that narrowed version.
 
 For each case, the runner:
 
-1. checks the repo out at the commit just before the fixing PR merged (`base_sha`), with no remote
-   and no later history;
+1. checks the repo out at the commit just before the fixing PR merged (`base_sha`), with no later
+   history. In a hosted run it has an `origin` of its own, below; the local Docker box has no remote;
 2. gives the agent only `tasks/<id>.md`: the issue's title, its body as it stood when the PR was
    opened, and the comments posted before then (never the PR's text or diff);
-3. runs plain headless Claude Code (`claude-opus-5-5`, effort `medium`, no plugins, no user settings)
+3. runs plain headless Claude Code (`claude-opus-5-6`, effort `medium`, no plugins, no user settings)
    in a Docker box;
 4. answers every question the agent asks with "your recommendation". AskUserQuestion is answered by
    a hook; a question in plain text is answered by the judge loop below;
@@ -88,22 +88,114 @@ Options: `--model`, `--effort`, `--judge-model`, `--max-replies` (20), `--timeou
 `--stray-grace-min` (10), `--quiet-sec` (20), `--memory` (12g), `--cpus` (6), `--depth` (history
 fetched, 200), `--out <dir>`, `--keep` (leave the box running), `--rebuild-image`.
 
-The same cases also run on Pixie's hosted envd service, in the `ob` service of an environment named `bb`, through
-the evals' shared remote runner. It needs an environment of at least 8 vCPUs, which `x-env.runtime.resources` in
-`compose.env.yaml` sets (4 today), and each case's limits come from its PR-count band (`lib/limits.mjs`):
+The same cases also run on Pixie's hosted envd service, in the `ob` service, through the evals' shared remote
+runner. A case needs at least 4 vCPUs, so the runner sizes the environments it brings up itself, and each case gets
+an environment of its own, taken down once its results are copied out. Cases run on 4 vCPUs and 16 GB, except the
+big JavaScript repositories (expensify-82193, expensify-97971, ha-frontend-54788, streamlit-5827, assistant-ui-9217,
+payload-18333), which get 8 vCPUs and 32 GB. Each case's `result.json` records its peak use in `peak`: the highest
+1-minute load average and memory in use. Each case's limits come from its PR-count band (`lib/limits.mjs`):
 
 ```sh
-node tests/ouroboros/hosted/run.mjs build-bench --envs bb --case fastmcp-4626  # one case
-node tests/ouroboros/hosted/run.mjs build-bench --envs bb --ob                 # all 20 under /ob:build
+SIZE="--env-per-case --services ob --cpus 4 --memory-gb 16 --disk-gb 100"
+node tests/ouroboros/hosted/run.mjs build-bench $SIZE --envs bbp --case fastmcp-4626   # one case, plain
+node tests/ouroboros/hosted/run.mjs build-bench $SIZE --envs bbob --mode ob            # all 20 under /ob:build
 ```
 
 Results land in `~/.cache/ob-build-bench/runs/<time>/<case id>/`, with the same files as below.
+
+The service puts an environment to sleep after 15 idle minutes, so the runner extends each running case's
+environment every 10 minutes. At the plan's limit of 20 environments at once, a case waits for a free one. A runner
+stopped part way leaves its cases running: a new runner takes them over with `--attach <case>@<env>`, and copies out
+and takes down each one as its own.
+
+### The remote and pull requests
+
+In a hosted run, in every mode, a case's `origin` is the project's real address, and the proxy answers git's requests
+for it from a bare copy in the case's own environment, which holds nothing past the base (`lib/origin.mjs`). `gh` is
+the evals' stand-in (`../lib/fake-gh.mjs`): it keeps pull requests and issues, reports each approved, and merges into
+that copy. What it was asked is in the results, under `gh/`. A branch pushed there counts as part of the change even
+when the session deletes its own.
+
+### Setting up ob's profiles
+
+`/ob:build` works from a project that `/ob:hello` has set up. So that the `ob` mode measures building alone, each
+case's repository is set up once beforehand, and every `--mode ob` run starts from the saved result:
+
+```sh
+node setup-profiles.mjs --case pytest-13893     # one case
+node setup-profiles.mjs                         # all 20, six at a time
+node setup-profiles.mjs --prove --case <id>     # proves a saved setup again, with no session
+```
+
+For each case it starts a hosted environment as a run does, behind the same proxy, at the same base. The session is
+typed `/ob:hello` and nothing else, and the issue's text is never put in that environment. The one trace of the issue
+is its number, in the case's folder name. Its menus get the same answers in every case (`sandbox/hello-answer.mjs`):
+every unit; Checks and Run; heavy work on Pixie; none of the shared tools; leave the setup's pull
+request open; Skip for a credential, for anything a person would have to do, such as a sign-in or an install, and for a
+fix to the project's own code. What the session offers to do itself, it does, with its recommended option.
+
+The setup is then **proven** with no model (`lib/profile.mjs`): on a clean checkout of the base with only the saved
+files added, each unit is launched with its profile's own commands, and its run driver must exit 0. A unit
+`/ob:hello` itself offers no launch for, such as a library, has nothing to run and doesn't count. Each case keeps:
+
+| file | what |
+|---|---|
+| `profiles/<case id>/setup.patch` | every file `/ob:hello` wrote, as one patch on the base |
+| `profiles/<case id>/setup.json` | how it was made, what its session said at the end, and each proof step with what it printed |
+| `profiles/report.md` | one row per case: proven or not, and what failed |
+
+A run commits the patch on the base before the session starts, and measures the change from there. The setup's files
+are left out of `changes.patch`, so it applies to the base like any other mode's.
+
+### The project's own environment
+
+A session in the `ob` mode, and a setup, can launch the project's environment on Pixie with the plugin's own
+`pixie-env`. The box holds no sign-in. Its `pixie-env` and its requests to `*.localhost:7480` go through a tunnel to a
+broker on the machine that runs the bench (`environment/broker.mjs`), started and stopped with the case. The broker:
+
+- uses a token limited to the case's own project, `bbprof-<case id>` cut to 31 characters, which holds nothing else;
+- launches from its own copy of the box's worktree, with the filter below in it;
+- adds the machine's own output to a start that failed, which a signed-in person would read over ssh;
+- allows two environments at once for a case, and takes them down when it ends. At the plan's limit, a launch waits.
+
+`environment/filter.py` keeps those environments behind the box's rules. Running services get the proxy as a service,
+`bench-proxy`. Every build step runs the same proxy inside itself. As in the box, a program that ignores the proxy
+variables is not stopped. An image of the project itself, a build step that fetches its repository, a remote build
+context or an inline Dockerfile is refused, with the reason.
+
+Count two to three of the plan's environments for each running case.
+
+An envd without yiouli/ouroboros#101 loses every hosted environment of the machine once it has reached about 70 of them,
+with "the stream names no grant of this session", then "the stream's grant has expired". A full run gets there. envd
+recovers by itself after ten minutes in which nothing on the machine calls an environment: pause the runners and
+their brokers (`kill -STOP`), stop the brokers' `pixie-env ssh`, and let them go on (`kill -CONT`) afterwards.
+
+### Modes
+
+`--mode` picks a way of building from `modes.json`: `plain` (the default), `ob`, `gstack`, `superpowers` or
+`gsd-core`. An entry gives the messages the session gets in order (`steps`; each next one goes once the judge calls the
+last one done, or after the last one ended on a question three times), and for a toolkit its pinned repo commit or npm version, its install steps (run in the case's HOME
+through the case's proxy), its `--plugin-dir`s and its environment. Adding, changing or removing a mode is an edit to
+that file alone.
+
+`ob-setup` is there too, for `setup-profiles.mjs`; it builds nothing.
+
+Every mode has a browser. The environment's setup installs Google Chrome, and each case trusts the proxy's CA in
+Chrome's own certificate store in the case's HOME. A browser reaches the network only through the case's proxy, as
+everything else does: Playwright MCP is told it by `PLAYWRIGHT_MCP_PROXY_SERVER`, and gstack's browser reads
+`HTTPS_PROXY`. ob's test browser starts with an empty sign-in, since a case's apps run locally.
+
+To compare modes, check and grade each run folder ("Judging a change", below), then:
+
+```sh
+node compare.mjs plain=<folder>[,<rerun folder>] ob=<folder> gstack=<folder> --out compare.md
+```
 
 Each run writes to `~/.cache/ob-build-bench/runs/<time>/<case id>/`:
 
 | file | what |
 |---|---|
-| `result.json` | status (done, blocked, stalled, timeout, crashed, judge-failed, error), minutes, replies, every judge verdict, change size, blocked-request count |
+| `result.json` | status (done, blocked, stalled, timeout, crashed, judge-failed, usage-limit, error), minutes, replies, every judge verdict, change size, blocked-request count |
 | `changes.patch` | the agent's whole change from the base: commits, staged, unstaged, untracked (built envs such as node_modules or .venv left out) |
 | `last-message.md` | the agent's last message, when it did not end done |
 | `stream.jsonl` | the session's stream-json, with the runner's messages and verdicts |
@@ -113,6 +205,37 @@ Each run writes to `~/.cache/ob-build-bench/runs/<time>/<case id>/`:
 `summary.json` in the run folder collects every case's result. The checkout the agent worked in is removed once
 `changes.patch` holds its change, unless `--keep` is given. Each case is also saved to the private results repo,
 `yiouli/ob-eval-results`, under `build-bench/runs/<time>/<case id>/` (`../lib/save-results.mjs`).
+
+## Judging a change
+
+Each case is judged the way its maintainers judged the real change: `verify/<case id>/method.md` says how people reviewed,
+tested and proved it and what later fixes showed, with links, and how the case is verified because of that. `items.json`
+lists what a change is judged by. An item is `asked` (the task asks for it) or `expected` (reviewers, CI or a later fix
+demanded it, and a strong engineer could have known), and is settled by running code (`check`) or by reading (`review`).
+
+```sh
+node make-refs.mjs                                 # once: the real changes' diffs, from GitHub
+node verify.mjs <run folder>... [--case <id>]      # runs the checks on the base, the real change and each run's change
+node grade.mjs <run folder>                        # judges the items that are read, and writes grade.json
+node check-methods.mjs --controls                  # every method: complete, and proven on the base and the real change
+```
+
+`verify.mjs` starts one hosted environment per case and, in it, tests each change in turn: `setup.sh`, then `run.sh`, which
+prints `CHECK <item id> pass|fail <why>`. Where the task leaves a name open, the case has an `ADAPT.md`: a model writes a
+small adapter between the tests and the names each change chose, and the adapter is saved beside the results. A method is
+proven when the real change passes every check and the base fails every `core` one. The real change is the merge commit of
+the case's last PR, or of the later fix that corrected it, where `method.md` says so.
+
+The verdicts are fixed rules (`lib/score.mjs`). A change **resolves** the issue when every asked item is met (`partly` when
+only some are, `no` when no core item is). It is **mergeable** when every expected item is met too. For a failed check the
+grading model may say that the check is at fault, for relying on something the task gave no way to know: the item is then
+void and counts for nothing. Read those by hand, and fix the check.
+
+Checks and grader see the same change (`lib/change.mjs`): a mode's own planning files (`own_files` in `modes.json`) are left
+out, and when the agent's branches conflict, one is judged: what it left checked out, or else the largest.
+
+To add a case, write its folder like the others', prove it with `verify.mjs --case <id>`, and run `check-methods.mjs`.
+`--on <environment id>` runs in an environment that is already up, one case at a time.
 
 ## Refreshing tasks
 

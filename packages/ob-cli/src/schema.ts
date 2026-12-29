@@ -10,7 +10,7 @@
  * last release, written by `pnpm --filter @pixie/ob-cli schema:baseline` when a release is cut.
  */
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 /** `counts` is a map of names to whole numbers, such as a limit for each named resource. */
 export type FieldType = "string" | "integer" | "boolean" | "string[]" | "map" | "units" | "counts" | { enum: readonly string[] };
@@ -49,7 +49,8 @@ const SETTINGS: Record<string, FieldDef> = {
 
   units: f("units", "Units", "The units of the project, keyed by a short name in lowercase letters, digits and dashes. A unit is one deployable thing: an app, a service or a library. Each unit has paths (globs from the repo root; a path belongs to the first unit whose globs match it), and may have run (prerequisites, setup, build, config, launch, ready, driver), deploy.check, observe.<logs|traces|metrics|flags>.check, and footprint.<runner|builder>.<cpus|memory_gb|disk_gb>: the whole vCPUs and GB the unit claims for its environment and its image builds on a hosted service, which ob skills sync writes into compose.env.yaml. A check is a call (a command, or a tool's name and its JSON arguments) and expect, the pattern its output must match. How to do the work step by step is not here: it is in the unit's per-project skills, and so are its checks (lint, type check, tests), which its check-<unit> skill holds. Set one value with ob profile set units.<name>.<path> <value>."),
 
-  "queue.commands": f("string[]", "Heavy commands", "Regular expressions for the project's heavy commands: whole builds, test suites, environment launches and evals, which take turns on the machine through the command center's queue. ob's queue hook refuses a Bash command matching one unless it runs through ob queue run. One file's test run is light and matches none."),
+  "heavy.place": f({ enum: ["local", "pixie"] }, "Where heavy work runs", "Where the engineer chose, in /ob:hello, to run the project's heavy work (builds, test suites, launches): local on this machine, or pixie in the unit's environment on Pixie's hosted service. With pixie, ob's hook stops an agent's first try at a command measured heavy on this machine and recommends the environment; the same command again runs here. With local, the hook does nothing."),
+  "shared.resources": f("map", "Shared resources", "Each resource that runs of the project could interfere on and that can't be copied per run, such as one chat app's test workspace, keyed by the name its lock uses (pixie-env lock <name>, or a flock under ~/.ouroboros/locks/), with what it is. A run that uses one takes the lock for its whole run, so runs on it take turns."),
 
   "tickets.adapter": f("string", "Ticket adapter", "The program that implements ob's ticket API (protocol 1: describe, get, setStage, setBlocked, linkPr, one JSON request on standard input and one JSON reply on standard output): builtin:github, or the command line of a program in the repo."),
   "docs.check.call": f("string", "Docs check", "A harmless call that shows this machine can read the team's documents: a command, or a tool's name and its JSON arguments."),

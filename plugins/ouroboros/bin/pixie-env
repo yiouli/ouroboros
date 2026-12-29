@@ -88807,13 +88807,21 @@ __export(client_exports5, {
   withHeader: () => withHeader
 });
 import { createServer as createServer3 } from "node:net";
+function sendGrants(s3, grants) {
+  for (const key of [...grants.at.keys()].slice(0, -MAX_GRANTS)) grants.at.delete(key);
+  const held = [...grants.at.values()];
+  held.forEach((g9, i9) => {
+    g9.index = i9;
+  });
+  s3.renew({ grants: held.map((g9) => g9.token) });
+}
 function withHeader(header, rest) {
   const h9 = Buffer.from(JSON.stringify(header));
   const len = Buffer.alloc(4);
   len.writeUInt32BE(h9.length);
   return Buffer.concat([len, h9, rest]);
 }
-var ENV_VERBS, PROJECT_VERBS, ADMIN_VERBS, SECRETS_VERBS, RENEW_BEFORE_MS, CODES2, toIpc, RelayClient;
+var ENV_VERBS, PROJECT_VERBS, ADMIN_VERBS, SECRETS_VERBS, RENEW_BEFORE_MS, MAX_GRANTS, CODES2, toIpc, RelayClient;
 var init_client7 = __esm({
   "src/relay/client.ts"() {
     "use strict";
@@ -88826,6 +88834,7 @@ var init_client7 = __esm({
     ADMIN_VERBS = ["ssh", "forward"];
     SECRETS_VERBS = ["secrets"];
     RENEW_BEFORE_MS = 3 * 6e4;
+    MAX_GRANTS = 60;
     CODES2 = ["unauthorized", "forbidden", "not_found", "invalid", "busy", "internal"];
     toIpc = (e9) => {
       if (e9 instanceof IpcError) return e9;
@@ -88890,7 +88899,7 @@ var init_client7 = __esm({
         const opening = (async () => {
           step("asking the control plane for a grant");
           const g9 = await this.grant(first.target, first.verbs);
-          const grants = { list: [g9.token], at: /* @__PURE__ */ new Map([[first.key, { index: 0, expiresAt: g9.expiresAt, target: first.target, verbs: first.verbs }]]), pending: /* @__PURE__ */ new Map() };
+          const grants = { at: /* @__PURE__ */ new Map([[first.key, { index: 0, token: g9.token, expiresAt: g9.expiresAt, target: first.target, verbs: first.verbs }]]), pending: /* @__PURE__ */ new Map() };
           const executorKey = Buffer.from(ex.relayKey, "base64");
           await this.d.sawKey?.(ex.id, fingerprint(executorKey));
           const wire = await this.dialWhenLinked(ex.brokerUrl, ex.id, step);
@@ -88899,7 +88908,7 @@ var init_client7 = __esm({
             key: this.d.key,
             executorKey,
             pinned: this.d.pinned(),
-            proofs: { grants: grants.list }
+            proofs: { grants: [g9.token] }
           });
           s3.onClose(() => {
             if (this.sessions.get(ex.id) === opening) this.sessions.delete(ex.id);
@@ -88947,17 +88956,18 @@ var init_client7 = __esm({
               p5 = (async () => {
                 step("asking the control plane for a grant");
                 const fresh = await this.grant(scope, verbs);
-                const old = grants.at.get(key);
-                const index = old ? old.index : grants.list.push(fresh.token) - 1;
-                grants.list[index] = fresh.token;
-                const at = { index, expiresAt: fresh.expiresAt, target: scope, verbs };
+                const at = { index: 0, token: fresh.token, expiresAt: fresh.expiresAt, target: scope, verbs };
+                grants.at.delete(key);
                 grants.at.set(key, at);
-                s3.renew({ grants: grants.list });
+                sendGrants(s3, grants);
                 return at;
               })().finally(() => grants.pending.delete(key));
               grants.pending.set(key, p5);
             }
             g9 = await p5;
+          } else {
+            grants.at.delete(key);
+            grants.at.set(key, g9);
           }
           return s3.open({ verb, grant: g9.index, env: scope.env ?? null, args: { project, ...args } });
         } catch (e9) {
@@ -89011,12 +89021,12 @@ var init_client7 = __esm({
           if (!got || got.s.closed) continue;
           const soon = [...got.grants.at.values()].some((g9) => g9.expiresAt - this.d.now() < RENEW_BEFORE_MS);
           if (!soon) continue;
-          for (const g9 of got.grants.at.values()) {
+          for (const g9 of [...got.grants.at.values()]) {
             const fresh = await this.grant(g9.target, g9.verbs);
-            got.grants.list[g9.index] = fresh.token;
+            g9.token = fresh.token;
             g9.expiresAt = fresh.expiresAt;
           }
-          got.s.renew({ grants: got.grants.list });
+          sendGrants(got.s, got.grants);
         }
       }
       exec(envId, t, req) {

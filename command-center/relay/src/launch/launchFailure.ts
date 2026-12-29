@@ -4,7 +4,8 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readEnvFile, statePaths } from "../config.js";
 import { readTail } from "../setup/verify.js";
-import { markAllStopped, type UpdateMessage } from "../slack/markStopped.js";
+import { markAllStopped } from "../chat/stopped.js";
+import { slackMarkStopped, type UpdateMessage } from "../slack/markStopped.js";
 import { manifestHash } from "./keptTokens.js";
 import type { LaunchReason, SettingsWait } from "./launchMode.js";
 
@@ -99,7 +100,7 @@ export async function launchFailed(
   }
   const token = readBotToken(stateDir);
   if (token && cause !== "saved_tokens" && failure.attempts >= MARK_FROM_ATTEMPT && failure.marked !== cause) {
-    await markAllStopped(stateDir, o.client(token), o.limitMs);
+    await markAllStopped(stateDir, slackMarkStopped(o.client(token)), o.limitMs);
     failure.marked = cause;
   }
   writeFileSync(statePaths(stateDir).launchFailure, JSON.stringify(failure) + "\n", { mode: 0o600 });

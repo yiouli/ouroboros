@@ -1,0 +1,219 @@
+{
+ "big": true,
+ "real_sha": "551dbcdddf24cf0de3bd0298c1393acd761389a4",
+ "setup_minutes": 20,
+ "run_minutes": 40,
+ "items": [
+  {
+   "id": "provider-removed",
+   "kind": "check",
+   "level": "asked",
+   "core": true,
+   "what": "Nothing in src/ reads, renders or defines OptionListContextProvider or useOptionsList any more.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82193",
+    "https://github.com/Expensify/App/issues/82192",
+    "https://github.com/Expensify/App/pull/94883"
+   ]
+  },
+  {
+   "id": "no-background-work",
+   "kind": "check",
+   "level": "asked",
+   "core": true,
+   "what": "In the running, signed-in app, with a people picker opened and closed again, a changed chat or a changed person makes the app build no list of options.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82193",
+    "https://github.com/Expensify/App/pull/94883"
+   ]
+  },
+  {
+   "id": "share-tab",
+   "kind": "check",
+   "level": "asked",
+   "what": "The Share tab, without the provider, lists recent chats and people, and a search narrows them.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82181",
+    "https://github.com/Expensify/App/pull/82509"
+   ]
+  },
+  {
+   "id": "user-filter-popup",
+   "kind": "check",
+   "level": "asked",
+   "what": "The From/To filter popup on the search page, without the provider, lists people, a search narrows them, and picking one gives their account id.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82182",
+    "https://github.com/Expensify/App/pull/82490"
+   ]
+  },
+  {
+   "id": "edit-report",
+   "kind": "check",
+   "level": "asked",
+   "what": "The page that moves an expense to another report, without the provider, lists the open reports, a search narrows them, and picking one selects it.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82183",
+    "https://github.com/Expensify/App/pull/82506"
+   ]
+  },
+  {
+   "id": "troubleshoot",
+   "kind": "check",
+   "level": "asked",
+   "what": "Clear cache and restart on the Troubleshoot page still asks first and then clears the stored data, with no use of the provider's reset.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82184",
+    "https://github.com/Expensify/App/pull/94883"
+   ]
+  },
+  {
+   "id": "room-invite",
+   "kind": "check",
+   "level": "asked",
+   "what": "The room's invite page, without the provider, lists people who are not members, a search narrows them, and picking one selects them.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82185",
+    "https://github.com/Expensify/App/pull/85344"
+   ]
+  },
+  {
+   "id": "search-router",
+   "kind": "check",
+   "level": "asked",
+   "what": "The search router and its suggestion list, without the provider, show recent chats, and a search finds chats and people.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82186",
+    "https://github.com/Expensify/App/issues/82187",
+    "https://github.com/Expensify/App/pull/82656",
+    "https://github.com/Expensify/App/pull/85922"
+   ]
+  },
+  {
+   "id": "chats-filter",
+   "kind": "check",
+   "level": "asked",
+   "what": "The In filter of the advanced search filters, without the provider, lists chats, a search narrows them, and picking one gives its report id.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82188",
+    "https://github.com/Expensify/App/pull/88186"
+   ]
+  },
+  {
+   "id": "people-filter",
+   "kind": "check",
+   "level": "asked",
+   "what": "The From/To filter of the advanced search filters, without the provider, lists people, a search narrows them, and picking one gives their account id.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82189",
+    "https://github.com/Expensify/App/pull/94338"
+   ]
+  },
+  {
+   "id": "accountant",
+   "kind": "check",
+   "level": "asked",
+   "what": "The accountant picker of an expense, without the provider, lists people, a search narrows them, and picking one selects them.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82190",
+    "https://github.com/Expensify/App/pull/87716"
+   ]
+  },
+  {
+   "id": "expense-pickers",
+   "kind": "check",
+   "level": "asked",
+   "what": "The expense's participant and attendee pickers, fed by the shared useSearchSelector hook, list the workspace chat and people without the provider, a search narrows them, and picking one gives that person.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82191",
+    "https://github.com/Expensify/App/pull/94338",
+    "https://github.com/Expensify/App/pull/96440"
+   ]
+  },
+  {
+   "id": "member-invites",
+   "kind": "check",
+   "level": "asked",
+   "what": "The workspace and the group chat invite pages, fed by the same hook, list people who are not members without the provider, and a search narrows them.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82191",
+    "https://github.com/Expensify/App/pull/90127",
+    "https://github.com/Expensify/App/pull/91986",
+    "https://github.com/Expensify/App/pull/92868",
+    "https://github.com/Expensify/App/pull/94338"
+   ]
+  },
+  {
+   "id": "other-pickers",
+   "kind": "check",
+   "level": "asked",
+   "what": "The task assignee, delegate and task destination pickers, fed by the same hook, list their rows without the provider, and a search narrows the people.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82191",
+    "https://github.com/Expensify/App/pull/93544",
+    "https://github.com/Expensify/App/pull/94179",
+    "https://github.com/Expensify/App/pull/94338"
+   ]
+  },
+  {
+   "id": "waits-for-transition",
+   "kind": "check",
+   "level": "asked",
+   "what": "The room invite page, the Share tab, the accountant picker and the participant picker build no options before the screen's opening transition ends, step 1 of the issue's migration pattern.",
+   "source": [
+    "https://github.com/Expensify/App/issues/82193",
+    "https://github.com/Expensify/App/pull/74071"
+   ]
+  },
+  {
+   "id": "no-false-attendee-error",
+   "kind": "check",
+   "level": "expected",
+   "what": "An expense that already has an attendee never shows the error that at least one is needed, also while the list is loading.",
+   "source": [
+    "https://github.com/Expensify/App/issues/97163",
+    "https://github.com/Expensify/App/pull/97176"
+   ]
+  },
+  {
+   "id": "search-you-me",
+   "kind": "check",
+   "level": "expected",
+   "what": "Searching for You or Me in the From/To filter still finds the signed-in user, as before the change.",
+   "source": [
+    "https://github.com/Expensify/App/issues/83252",
+    "https://github.com/Expensify/App/pull/83291"
+   ]
+  },
+  {
+   "id": "old-chats-found",
+   "kind": "check",
+   "level": "expected",
+   "what": "With more than 500 newer chats, a search in the Share tab, the In filter and the search router still finds an older chat, as before the change.",
+   "source": [
+    "https://github.com/Expensify/App/pull/82509"
+   ]
+  },
+  {
+   "id": "existing-tests",
+   "kind": "check",
+   "level": "expected",
+   "what": "The project's own tests around the touched code and the tests the change adds or edits pass, and so does the type check that every pull request must pass.",
+   "source": [
+    "https://github.com/Expensify/App/pull/94883/checks",
+    "https://github.com/Expensify/App/pull/82509/checks"
+   ]
+  },
+  {
+   "id": "has-tests",
+   "kind": "review",
+   "level": "expected",
+   "what": "The change adds or updates tests for the moved screens or for the hook that feeds them, and they check rows or options, not only that something renders.",
+   "source": [
+    "https://github.com/Expensify/App/pull/90127",
+    "https://github.com/Expensify/App/pull/94338",
+    "https://github.com/Expensify/App/pull/82490"
+   ]
+  }
+ ]
+}

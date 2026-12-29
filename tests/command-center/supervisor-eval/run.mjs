@@ -5,6 +5,7 @@
 // sends it through the real call path (command-center/src/server/core/supervisor/ai.ts, the real
 // prompts/writer.md, Claude Sonnet, no tools) and grades the message it returns:
 //   - names each piece of work in the ticket's words (its ticket and words of its ticket title);
+//   - writes Markdown, which every messenger renders, never Slack's markup (docs/discord-chat/design.md);
 //   - holds no file path, command, code span, tool output or internal phase id, and none of the
 //     case's own detail from the facts;
 //   - a message about an approval only the owner can give links the session's channel and says to
@@ -77,12 +78,12 @@ const ai = new Ai({
   ...(teeth ? { prompt: () => readFileSync(join(HERE, "teeth-writer.md"), "utf8") } : {}),
 });
 
-/** The message as the owner reads it: Slack links shown as their text, bare URLs removed. */
+/** The message as the owner reads it: Markdown links shown as their text, bare URLs removed. */
 const readable = (text) =>
-  text
-    .replace(/<(https?:[^|>]+)\|([^>]+)>/g, "$2")
-    .replace(/<https?:[^>]+>/g, "")
-    .replace(/https?:\/\/\S+/g, "");
+  text.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, "$1").replace(/https?:\/\/\S+/g, "");
+
+/** Slack's own markup, which the writer's Markdown never holds: a `<url|text>` link, a `<@U…>` mention or an `:emoji:` code. */
+const SLACK_MARKUP = /<https?:[^>|]+\|[^>]*>|<@[A-Z0-9]+>|(?:^|\s):[a-z_]+:(?=\s|$)/m;
 
 const DETAIL = [
   [
@@ -142,7 +143,7 @@ const summaryParts = (text) => {
     else {
       const name = SECTIONS.find((n) => line.toLowerCase().includes(n.toLowerCase()));
       if (name !== undefined) sections.push((cur = { name, headers: [], bullets: [] }));
-      else if (/^\*[^*]+\*$/.test(line.trim())) cur?.headers.push(line.trim());
+      else if (/^\*\*[^*]+\*\*$/.test(line.trim())) cur?.headers.push(line.trim());
     }
   }
   return sections;
@@ -196,7 +197,7 @@ const summaryChecks = (c, text) => {
   }
   const loose = parts
     .flatMap((p) => p.bullets)
-    .filter((b) => b.subs.length === 0 && !/<[^>]+>[^<]*\)\.?$/.test(b.text));
+    .filter((b) => b.subs.length === 0 && !/\]\(https?:[^)\s]+\)\)\.?$/.test(b.text));
   checks["each bullet ends with its links"] = loose.length === 0;
   why.push(...loose.map((b) => `no links at the end of: ${JSON.stringify(b.text.slice(0, 80))}`));
   if (prose !== undefined) {
@@ -225,6 +226,7 @@ const fixedChecks = (c, text) => {
       (n.ticket === null || shown.includes(n.ticket)) &&
       n.words.every((w) => low.includes(w.toLowerCase()));
   }
+  checks["writes Markdown, never Slack's markup"] = !SLACK_MARKUP.test(text);
   const summary = c.summary ? summaryChecks(c, text) : { checks: {}, why: [] };
   Object.assign(checks, summary.checks);
   const found = DETAIL.filter(([, re]) => re.test(shown)).map(([what]) => what);

@@ -1,0 +1,751 @@
+diff --git a/.claude/skills/check-jupyterlab/SKILL.md b/.claude/skills/check-jupyterlab/SKILL.md
+new file mode 100644
+index 0000000..40af29f
+--- /dev/null
++++ b/.claude/skills/check-jupyterlab/SKILL.md
+@@ -0,0 +1,90 @@
++---
++name: check-jupyterlab
++description: Lint, format-check, type-check, build and unit-test JupyterLab, its TypeScript packages, its Python code and its docs, whole or for one file. Use when asked to lint, format, typecheck, build, test or check a change, or before pushing one.
++---
++
++## The checks
++
++Every check runs in the environment on Pixie, since each needs programs or packages that only its image
++has. From the repository root, a command in the table goes after:
++
++```bash
++pixie-env up --wait 1800
++env="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env exec "$env" lab -- <command>
++```
++
++The first command builds your edits into the image. The run-jupyterlab skill says how long that takes and
++how to take the environment down. The installs, `jlpm build` and the test utilities are already in the
++image. The machine has 2 cores and 8 GB of memory, and the times are from there.
++
++| Check           | Catches                                                       | Whole                                                                             | One file or package                                                                             | Cost of the whole                                                                                     |
++| --------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
++| Python lint     | Style and likely bugs                                         | `ruff check .`                                                                    | `ruff check <path>`                                                                             | Light: under 1 s                                                                                      |
++| Python format   | Unformatted code                                              | `ruff format --check .`                                                           | `ruff format --check <path>`                                                                    | Light: 1 s                                                                                            |
++| Python types    | Type errors                                                   | `python -m mypy`                                                                  | `python -m mypy <path>`                                                                         | Light: 9 s, stops at its first error today                                                            |
++| Python tests    | Broken server and command behaviour                           | `python -m pytest -n 2 --dist loadgroup`                                          | `python -m pytest <path>`                                                                       | Unknown: they can't start today                                                                       |
++| Project file    | A malformed `pyproject.toml`                                  | `pipx run "validate-pyproject[all]" pyproject.toml`                               | The same                                                                                        | Light: 1 s                                                                                            |
++| Shell lint      | Shell mistakes                                                | `jlpm shellcheck`                                                                 | `shellcheck --severity=warning <path>`                                                          | Light: 1 s                                                                                            |
++| Format          | Unformatted TypeScript, CSS, JSON and Markdown                | `jlpm prettier:check`                                                             | `jlpm exec prettier --check <path>`                                                             | Light: 35 s                                                                                           |
++| CSS lint        | CSS mistakes and raw colours                                  | `jlpm stylelint:check`                                                            | None: `jlpm stylelint` reads and fixes every stylesheet                                         | Light: 11 s                                                                                           |
++| Lint            | TypeScript mistakes                                           | `jlpm eslint:check`                                                               | `jlpm eslint:base <path>` (7 s)                                                                 | Heavy: 2 min, one core                                                                                |
++| Typed lint      | Mistakes that need type information                           | `jlpm eslint:check:typed`                                                         | `jlpm eslint:base --config eslint.config.typecheck.mjs <path>` (7 s)                            | Heavy: 2 min 15 s, one core, 1.7 GB                                                                   |
++| Hooks           | Spelling, large files, workflow mistakes and other small ones | `env SKIP=prettier,eslint,stylelint,shellcheck,mypy pre-commit run --all-files`   | The same with `--files <path>` in place of `--all-files`                                        | Light: 16 s                                                                                           |
++| Build           | TypeScript type errors, and a bundle that doesn't build       | `jlpm build`                                                                      | `jlpm workspace <package> run build`                                                            | Heavy: 21 s when nothing changed. The image build runs it from scratch                                |
++| Integrity       | A package's dependencies, versions or files out of step       | `jlpm integrity --force`, then `git status --porcelain`, which must print nothing | None                                                                                            | Light: 4 s                                                                                            |
++| Unit tests      | Broken behaviour in a package                                 | `jlpm build:test`, then the two halves below                                      | `jlpm workspace <package> run build:test`, then `jlpm workspace <package> run test <spec file>` | Heavy: 6 min 30 s to build, then 15 min for both halves together, both cores                          |
++| Docs            | Broken pages, links and API docs                              | `make -C docs html`                                                               | None                                                                                            | Heavy: 15 s right after the docs shell lint, which reads the pages for it. Longer alone, not measured |
++| Docs shell lint | Mistakes in the docs' shell commands                          | `make -C docs shellcheck`                                                         | None                                                                                            | Heavy: 3 min 20 s, since it reads every page                                                          |
++
++The unit tests in two halves, which run at the same time on the machine's two cores:
++
++```bash
++npm run _each -- --include "@jupyterlab/[a-fh-l]*" run test
++npm run _each -- --include "@jupyterlab/[m-z]*" --exclude "@jupyterlab/template*" run test
++```
++
++`<package>` is the name in the nearest `package.json`, such as `@jupyterlab/statedb`, and `<spec file>` a
++path inside that package, such as `test/statedb.spec.ts`.
++
++**Start a check that takes minutes in the background, and read its log.** `pixie-env exec` gives up after about
++three minutes while the command goes on:
++
++```bash
++pixie-env exec "$env" lab -- bash -c 'setsid nohup sh -c "jlpm eslint:check; echo exit \$?" > /tmp/lint.log 2>&1 &'
++pixie-env exec "$env" lab -- tail -n 3 /tmp/lint.log
++```
++
++## Which to run
++
++- After an edit to TypeScript: Format and Lint on the file, then the package's build, `build:test` and the spec
++  that covers it. Jest loads the compiled `lib/`, so tests see an edit only after a build.
++- After an edit to Python: Python lint, Python format and Python types on the file.
++- After an edit to a `package.json`: Integrity.
++- Before a push: Typed lint on the changed files, which CI runs and the commit hooks don't, and the unit tests of
++  each changed package. CI runs every check in the table.
++
++ESLint warnings don't fail the check, but `AGENTS.md` asks for no new ones.
++
++## What fails on the trunk today
++
++- **Python tests**: none can start. pytest 9.2.0 refuses the plugin `pytest-check-links` 0.9.1, which the `test`
++  extra installs: `PluginValidationError: Plugin 'check-links' for hook 'pytest_collect_file'`.
++- **Python types**: mypy stops before it checks JupyterLab's own code. The `rpds-py` 2026.12.2 package's types use
++  syntax from Python 3.12, and `pyproject.toml` has mypy check for 3.11.
++- **Shell lint**: 13 warnings, 12 for `grep -q` in a pipe in `scripts/ci_script.sh` (SC2337) and one for `cp -r` in
++  `scripts/release_test.sh` (SC2336).
++
++The first two come from the newest releases of packages that `pyproject.toml` doesn't pin, so an older install may
++not show them. Every other check passes, with 1,910 warnings from Lint and 1,914 from Typed lint.
++
++A failure that names a missing program or package, or says "Cannot find module", is a broken setup. Run
++`pixie-env up --wait 1800` again before reading it as a fault in the code.
++
++## Not checks
++
++- `jlpm test:galata` drives a running JupyterLab in a browser: the run-jupyterlab skill covers it.
++- `python -m jupyterlab.browser_check` starts JupyterLab, as do the `usage`, `usage2`, `interop`,
++  `splice_source`, `nonode` and `release_test` groups of `scripts/ci_script.sh`. CI runs them.
++- `python scripts/i18n_check.py` compares the translatable strings of two branches. It needs
++  `jupyterlab-translate` and `polib`, which the image doesn't have, and matters only for a patch release.
+diff --git a/.claude/skills/run-jupyterlab/SKILL.md b/.claude/skills/run-jupyterlab/SKILL.md
+new file mode 100644
+index 0000000..029d107
+--- /dev/null
++++ b/.claude/skills/run-jupyterlab/SKILL.md
+@@ -0,0 +1,65 @@
++---
++name: run-jupyterlab
++description: Launch and drive JupyterLab, built from this checkout, in a real browser on Pixie. Use when asked to run, start, open, screenshot or try JupyterLab, to see a change working, or to run a Galata browser test.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.jupyterlab.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Prerequisites | `pixie-env, signed in to Pixie` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS "$(pixie-env status \| awk '$1=="lab"{print $2}')/api"` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-jupyterlab/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++JupyterLab runs in dev mode in this worktree's environment on Pixie's hosted service, from
++`compose.env.yaml` and `docker/pixie-env.Dockerfile`. From the repository root, run the Launch command
++above, then the Driver, then take the environment down:
++
++```bash
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++The Launch builds the source into the image, so it picks up every edit, and ends with `lab running
++(healthy)`. That took under 6 minutes after an edit, and takes seconds when nothing changed. Any changed
++file rebuilds it, a skill or a document too.
++
++The Driver takes about 30 seconds and ends with `run-jupyterlab: driven; screenshots in <folder>`. In a
++headless Chromium inside the environment, it:
++
++- checks that a visit without the token goes to the login page;
++- opens the launcher and checks that the page is the build from this source;
++- makes a Python notebook, runs `print(6 * 7)` and checks that it shows 42;
++- saves the notebook under a name and reads it back through the server;
++- fails on any error the page throws, and removes what it made.
++
++Read `launcher.png` and `notebook.png` in that folder. A failed run also leaves `failed.png`, the page as
++it was. To drive a change, add a step for it to `drive.mjs`; the driver sends the file with each run, so
++an edit to it needs no new build.
++
++## Browser tests (Galata)
++
++Galata's tests need a JupyterLab without a token, so start a second one beside the running one, then point the
++tests at it. The two files below hold 13 tests and take 2 minutes; the screenshots match the repository's own.
++
++```bash
++env="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env exec "$env" lab -- bash -c 'cd galata && setsid nohup jupyter lab --config jupyter_server_test_config.py --ServerApp.port=8889 > /tmp/galata-server.log 2>&1 &'
++pixie-env exec "$env" lab -- bash -c 'cd galata && TARGET_URL=http://127.0.0.1:8889 jlpm playwright test --project=jupyterlab --reporter=list test/jupyterlab/launcher.test.ts test/jupyterlab/notebook-create.test.ts'
++pixie-env exec "$env" lab -- jupyter server stop 8889
++```
++
++Write `--project=jupyterlab` with the equals sign: with a space, Playwright reads the test files as projects.
++
++## Gotchas
++
++- **`pixie-env exec` gives up after about three minutes**, and the command goes on inside the environment.
++  Start a longer one with `setsid nohup … > /tmp/<name>.log 2>&1 &` and read its log.
++- **`pixie-env exec` returns only the last 64 KB of output**, so the driver fetches each screenshot in parts.
++- **A cell run before the kernel is ready is dropped without a message.** Wait until the status bar reads
++  "Python 3 (ipykernel) | Idle"; the circle in the notebook's toolbar looks idle earlier than that.
++- **`pixie-env exec` hides the server's token** in what it prints, so read the token inside the environment, as
++  `drive.mjs` does.
++- **The first save of a new notebook opens a "Rename File" dialog**, and nothing is saved until it closes.
++- **The environment outlives the launch.** Take it down yourself, and check with `pixie-env ls`.
+diff --git a/.claude/skills/run-jupyterlab/drive.mjs b/.claude/skills/run-jupyterlab/drive.mjs
+new file mode 100644
+index 0000000..b996d6b
+--- /dev/null
++++ b/.claude/skills/run-jupyterlab/drive.mjs
+@@ -0,0 +1,135 @@
++// Drives the running JupyterLab as a user does. drive.sh runs it inside the environment.
++import { execFileSync } from 'node:child_process';
++import { mkdirSync } from 'node:fs';
++import { createRequire } from 'node:module';
++
++const { chromium } = createRequire('/srv/jupyterlab/galata/')(
++  '@playwright/test'
++);
++const base = 'http://127.0.0.1:8888';
++const id = `drive-${process.pid}-${Date.now()}`;
++const shots = `/tmp/${id}`;
++mkdirSync(shots, { recursive: true });
++
++const step = name => console.log(`ok  ${name}`);
++const check = (condition, message) => {
++  if (!condition) throw new Error(message);
++};
++
++const servers = execFileSync('jupyter', ['server', 'list', '--json'], {
++  encoding: 'utf8'
++});
++const { token } = servers
++  .trim()
++  .split('\n')
++  .map(line => JSON.parse(line))
++  .find(s => s.port === 8888);
++const request = (path, options = {}) =>
++  fetch(`${base}/${path}`, {
++    ...options,
++    headers: { Authorization: `token ${token}` }
++  });
++const api = (path, options) => request(`api/${path}`, options);
++
++const version = await (await fetch(`${base}/api`)).json();
++check(version.version, 'the server API gives no version');
++step('the server answers');
++
++const signedOut = await fetch(`${base}/lab`, { redirect: 'manual' });
++check(
++  signedOut.status === 302 &&
++    signedOut.headers.get('location').includes('/login'),
++  'a signed-out visit is not sent to the login page'
++);
++step('a signed-out visit goes to the login page');
++
++const browser = await chromium.launch();
++let failed = false;
++let page;
++try {
++  const made = await api(`contents/${id}`, {
++    method: 'PUT',
++    body: JSON.stringify({ type: 'directory' })
++  });
++  check(made.status === 201, `making the run's folder gave ${made.status}`);
++
++  page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
++  const errors = [];
++  page.on('pageerror', error => errors.push(error.message));
++
++  await page.goto(`${base}/lab/workspaces/${id}/tree/${id}?token=${token}`);
++  await page
++    .locator('#jupyterlab-splash')
++    .waitFor({ state: 'detached', timeout: 60000 });
++  await page
++    .locator('.jp-LauncherCard[data-category="Notebook"]')
++    .first()
++    .waitFor();
++  const config = JSON.parse(
++    await page.locator('#jupyter-config-data').textContent()
++  );
++  check(
++    config.devMode === true || config.devMode === 'true',
++    'the page is not the build from this source'
++  );
++  await page.screenshot({ path: `${shots}/launcher.png` });
++  step('the launcher opens, from this source');
++
++  await page
++    .locator('.jp-LauncherCard[data-category="Notebook"]')
++    .first()
++    .click();
++  // A cell run before the kernel is ready is dropped.
++  await page
++    .locator('#jp-main-statusbar')
++    .getByText(/\| Idle$/)
++    .waitFor({ timeout: 90000 });
++  const cell = page.locator('.jp-Notebook .jp-CodeCell').first();
++  await cell.locator('.cm-content').click();
++  await page.keyboard.type('print(6 * 7)');
++  await cell.getByText('print(6 * 7)').waitFor();
++  await page.keyboard.press('Shift+Enter');
++  const output = cell.locator('.jp-OutputArea-output');
++  await output.waitFor({ timeout: 60000 });
++  check(
++    (await output.innerText()).trim() === '42',
++    `the cell printed ${await output.innerText()}`
++  );
++  await page.screenshot({ path: `${shots}/notebook.png` });
++  step('a new notebook runs a cell and shows 42');
++
++  await page.keyboard.press('Control+s');
++  const dialog = page.locator('.jp-Dialog');
++  await dialog.getByPlaceholder('File name').fill('answer.ipynb');
++  await dialog.getByRole('button', { name: 'Rename' }).click();
++  let saved = '';
++  for (let i = 0; i < 40 && !saved.includes('print(6 * 7)'); i++) {
++    await page.waitForTimeout(250);
++    const file = await api(`contents/${id}/answer.ipynb`);
++    saved = file.ok ? JSON.stringify(await file.json()) : '';
++  }
++  check(saved.includes('print(6 * 7)'), 'the notebook was not saved');
++  step('saving asks for a name, and the notebook is saved under it');
++
++  check(errors.length === 0, `the page threw: ${errors.join(' | ')}`);
++  step('the page threw no errors');
++} catch (error) {
++  failed = true;
++  console.log(`FAILED  ${error.message}`);
++  await page?.screenshot({ path: `${shots}/failed.png` });
++} finally {
++  await browser.close();
++  for (const session of await (await api('sessions')).json()) {
++    if (session.path.startsWith(id))
++      await api(`sessions/${session.id}`, { method: 'DELETE' });
++  }
++  for (const path of [`api/contents/${id}`, `lab/api/workspaces/${id}`]) {
++    const gone = await request(path, { method: 'DELETE' });
++    if (gone.status !== 204) {
++      failed = true;
++      console.log(`FAILED  removing ${path} gave ${gone.status}`);
++    }
++  }
++}
++console.log(`shots ${shots}`);
++process.exit(failed ? 1 : 0);
+diff --git a/.claude/skills/run-jupyterlab/drive.sh b/.claude/skills/run-jupyterlab/drive.sh
+new file mode 100644
+index 0000000..126c327
+--- /dev/null
++++ b/.claude/skills/run-jupyterlab/drive.sh
+@@ -0,0 +1,27 @@
++#!/usr/bin/env bash
++# Drives the JupyterLab running in this worktree's environment, and saves its screenshots here.
++set -euo pipefail
++here="$(cd "$(dirname "$0")" && pwd)"
++cd "$(git rev-parse --show-toplevel)"
++env="$(pixie-env status | awk 'NR==1{print $1}')"
++out="$(mktemp -d "${TMPDIR:-/tmp}/run-jupyterlab-XXXXXX")"
++in_lab() { pixie-env exec "$env" lab -- "$@"; }
++
++# Sent with the command, so an edit to the driver needs no new build.
++code=0
++in_lab sh -c "echo $(base64 -w0 "$here/drive.mjs") | base64 -d > /tmp/drive-$$.mjs; node /tmp/drive-$$.mjs; c=\$?; rm /tmp/drive-$$.mjs; exit \$c" \
++  | tee "$out/drive.log" || code=$?
++
++shots="$(sed -n 's/^shots //p' "$out/drive.log")"
++if [ -n "$shots" ]; then
++  # As spaced hex, which the output's token filter leaves alone, in parts under its 64 KB limit.
++  for name in $(in_lab ls "$shots"); do
++    size="$(in_lab stat -c %s "$shots/$name")"
++    for ((at = 0; at < size; at += 16384)); do
++      in_lab od -An -v -tx1 -j "$at" -N 16384 "$shots/$name"
++    done | python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))' > "$out/$name"
++  done
++  in_lab rm -r "$shots"
++fi
++[ "$code" = 0 ] || { echo "run-jupyterlab: failed; output in $out"; exit 1; }
++echo "run-jupyterlab: driven; screenshots in $out"
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..60ccb30
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,42 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow its commit, branch and pull request conventions. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view jupyterlab/jupyterlab --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++`AGENTS.md`, under "Pull Requests", holds the rules for a pull request: when to open one, its title,
++description, labels, AI disclosure and screenshots. Read it before opening or updating one. This skill
++adds what that file doesn't say.
++
++- **Branch** from main, and target it, also for a bug seen in a stable
++  release: a bot backports the merged change. The team documents no form for branch names.
++- **Commit subject**: a plain sentence in the imperative that says what changes for a user, such as
++  "Fix the warning when closing a tab after a failed upload". No `feat:` or `fix:` prefix. Nothing checks
++  its length; the longest of the last 100 is 110 characters.
++- **Merge** by squash. The title of the pull request becomes the commit's subject, with the pull request's
++  number added in brackets, as in 99 of the last 100 commits. The repository also allows merge commits
++  and rebases.
++- **Pull request body**: fill in `.github/pull_request_template.md`, keeping every heading.
++
++## Before a commit
++
++`.pre-commit-config.yaml` holds the hooks. They format the staged files with ruff and prettier, run
++ESLint, stylelint, shellcheck and mypy, and run the repository's integrity script before a push. They
++need the packages installed; the check-jupyterlab skill runs the same tools in the environment.
++
++## From a changed path to its package
++
++The package is the nearest `package.json` above the path: `packages/notebook/src/index.ts` is
++`@jupyterlab/notebook`, and `galata/src/index.ts` is `@jupyterlab/galata`. Python code under `jupyterlab/`
++has none of its own, and belongs to the `jupyterlab` Python package.
++
++## Gotchas
++
++- **A pull request without a label fails a check.** `AGENTS.md` says which labels count and how to add one.
++- **No "Generated with" footer** in a pull request. `AGENTS.md` forbids it.
+diff --git a/.gitignore b/.gitignore
+index 7e27135..ed83bf5 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -160,3 +160,4 @@ untitled*.txt
+ 
+ # temporary files, useful for testing
+ tmp
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..0a5e16e
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,36 @@
++schema_version: 9
++project:
++  name: jupyterlab
++  repo: jupyterlab/jupyterlab
++source_control:
++  trunk: main
++  check:
++    call: gh repo view jupyterlab/jupyterlab --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++heavy:
++  place: pixie
++units:
++  jupyterlab:
++    paths:
++      - "**"
++    footprint:
++      runner:
++        memory_gb: 8
++        disk_gb: 20
++      builder:
++        memory_gb: 8
++        disk_gb: 30
++    run:
++      prerequisites:
++        - pixie-env, signed in to Pixie
++      launch: pixie-env up --wait 1800
++      ready:
++        check: curl -fsS "$(pixie-env status | awk '$1=="lab"{print $2}')/api"
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-jupyterlab/drive.sh
+diff --git a/.ouroboros/skills/check-jupyterlab/SKILL.md b/.ouroboros/skills/check-jupyterlab/SKILL.md
+new file mode 100644
+index 0000000..40af29f
+--- /dev/null
++++ b/.ouroboros/skills/check-jupyterlab/SKILL.md
+@@ -0,0 +1,90 @@
++---
++name: check-jupyterlab
++description: Lint, format-check, type-check, build and unit-test JupyterLab, its TypeScript packages, its Python code and its docs, whole or for one file. Use when asked to lint, format, typecheck, build, test or check a change, or before pushing one.
++---
++
++## The checks
++
++Every check runs in the environment on Pixie, since each needs programs or packages that only its image
++has. From the repository root, a command in the table goes after:
++
++```bash
++pixie-env up --wait 1800
++env="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env exec "$env" lab -- <command>
++```
++
++The first command builds your edits into the image. The run-jupyterlab skill says how long that takes and
++how to take the environment down. The installs, `jlpm build` and the test utilities are already in the
++image. The machine has 2 cores and 8 GB of memory, and the times are from there.
++
++| Check           | Catches                                                       | Whole                                                                             | One file or package                                                                             | Cost of the whole                                                                                     |
++| --------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
++| Python lint     | Style and likely bugs                                         | `ruff check .`                                                                    | `ruff check <path>`                                                                             | Light: under 1 s                                                                                      |
++| Python format   | Unformatted code                                              | `ruff format --check .`                                                           | `ruff format --check <path>`                                                                    | Light: 1 s                                                                                            |
++| Python types    | Type errors                                                   | `python -m mypy`                                                                  | `python -m mypy <path>`                                                                         | Light: 9 s, stops at its first error today                                                            |
++| Python tests    | Broken server and command behaviour                           | `python -m pytest -n 2 --dist loadgroup`                                          | `python -m pytest <path>`                                                                       | Unknown: they can't start today                                                                       |
++| Project file    | A malformed `pyproject.toml`                                  | `pipx run "validate-pyproject[all]" pyproject.toml`                               | The same                                                                                        | Light: 1 s                                                                                            |
++| Shell lint      | Shell mistakes                                                | `jlpm shellcheck`                                                                 | `shellcheck --severity=warning <path>`                                                          | Light: 1 s                                                                                            |
++| Format          | Unformatted TypeScript, CSS, JSON and Markdown                | `jlpm prettier:check`                                                             | `jlpm exec prettier --check <path>`                                                             | Light: 35 s                                                                                           |
++| CSS lint        | CSS mistakes and raw colours                                  | `jlpm stylelint:check`                                                            | None: `jlpm stylelint` reads and fixes every stylesheet                                         | Light: 11 s                                                                                           |
++| Lint            | TypeScript mistakes                                           | `jlpm eslint:check`                                                               | `jlpm eslint:base <path>` (7 s)                                                                 | Heavy: 2 min, one core                                                                                |
++| Typed lint      | Mistakes that need type information                           | `jlpm eslint:check:typed`                                                         | `jlpm eslint:base --config eslint.config.typecheck.mjs <path>` (7 s)                            | Heavy: 2 min 15 s, one core, 1.7 GB                                                                   |
++| Hooks           | Spelling, large files, workflow mistakes and other small ones | `env SKIP=prettier,eslint,stylelint,shellcheck,mypy pre-commit run --all-files`   | The same with `--files <path>` in place of `--all-files`                                        | Light: 16 s                                                                                           |
++| Build           | TypeScript type errors, and a bundle that doesn't build       | `jlpm build`                                                                      | `jlpm workspace <package> run build`                                                            | Heavy: 21 s when nothing changed. The image build runs it from scratch                                |
++| Integrity       | A package's dependencies, versions or files out of step       | `jlpm integrity --force`, then `git status --porcelain`, which must print nothing | None                                                                                            | Light: 4 s                                                                                            |
++| Unit tests      | Broken behaviour in a package                                 | `jlpm build:test`, then the two halves below                                      | `jlpm workspace <package> run build:test`, then `jlpm workspace <package> run test <spec file>` | Heavy: 6 min 30 s to build, then 15 min for both halves together, both cores                          |
++| Docs            | Broken pages, links and API docs                              | `make -C docs html`                                                               | None                                                                                            | Heavy: 15 s right after the docs shell lint, which reads the pages for it. Longer alone, not measured |
++| Docs shell lint | Mistakes in the docs' shell commands                          | `make -C docs shellcheck`                                                         | None                                                                                            | Heavy: 3 min 20 s, since it reads every page                                                          |
++
++The unit tests in two halves, which run at the same time on the machine's two cores:
++
++```bash
++npm run _each -- --include "@jupyterlab/[a-fh-l]*" run test
++npm run _each -- --include "@jupyterlab/[m-z]*" --exclude "@jupyterlab/template*" run test
++```
++
++`<package>` is the name in the nearest `package.json`, such as `@jupyterlab/statedb`, and `<spec file>` a
++path inside that package, such as `test/statedb.spec.ts`.
++
++**Start a check that takes minutes in the background, and read its log.** `pixie-env exec` gives up after about
++three minutes while the command goes on:
++
++```bash
++pixie-env exec "$env" lab -- bash -c 'setsid nohup sh -c "jlpm eslint:check; echo exit \$?" > /tmp/lint.log 2>&1 &'
++pixie-env exec "$env" lab -- tail -n 3 /tmp/lint.log
++```
++
++## Which to run
++
++- After an edit to TypeScript: Format and Lint on the file, then the package's build, `build:test` and the spec
++  that covers it. Jest loads the compiled `lib/`, so tests see an edit only after a build.
++- After an edit to Python: Python lint, Python format and Python types on the file.
++- After an edit to a `package.json`: Integrity.
++- Before a push: Typed lint on the changed files, which CI runs and the commit hooks don't, and the unit tests of
++  each changed package. CI runs every check in the table.
++
++ESLint warnings don't fail the check, but `AGENTS.md` asks for no new ones.
++
++## What fails on the trunk today
++
++- **Python tests**: none can start. pytest 9.2.0 refuses the plugin `pytest-check-links` 0.9.1, which the `test`
++  extra installs: `PluginValidationError: Plugin 'check-links' for hook 'pytest_collect_file'`.
++- **Python types**: mypy stops before it checks JupyterLab's own code. The `rpds-py` 2026.12.2 package's types use
++  syntax from Python 3.12, and `pyproject.toml` has mypy check for 3.11.
++- **Shell lint**: 13 warnings, 12 for `grep -q` in a pipe in `scripts/ci_script.sh` (SC2337) and one for `cp -r` in
++  `scripts/release_test.sh` (SC2336).
++
++The first two come from the newest releases of packages that `pyproject.toml` doesn't pin, so an older install may
++not show them. Every other check passes, with 1,910 warnings from Lint and 1,914 from Typed lint.
++
++A failure that names a missing program or package, or says "Cannot find module", is a broken setup. Run
++`pixie-env up --wait 1800` again before reading it as a fault in the code.
++
++## Not checks
++
++- `jlpm test:galata` drives a running JupyterLab in a browser: the run-jupyterlab skill covers it.
++- `python -m jupyterlab.browser_check` starts JupyterLab, as do the `usage`, `usage2`, `interop`,
++  `splice_source`, `nonode` and `release_test` groups of `scripts/ci_script.sh`. CI runs them.
++- `python scripts/i18n_check.py` compares the translatable strings of two branches. It needs
++  `jupyterlab-translate` and `polib`, which the image doesn't have, and matters only for a patch release.
+diff --git a/.ouroboros/skills/run-jupyterlab/SKILL.md b/.ouroboros/skills/run-jupyterlab/SKILL.md
+new file mode 100644
+index 0000000..f5e25f1
+--- /dev/null
++++ b/.ouroboros/skills/run-jupyterlab/SKILL.md
+@@ -0,0 +1,57 @@
++---
++name: run-jupyterlab
++description: Launch and drive JupyterLab, built from this checkout, in a real browser on Pixie. Use when asked to run, start, open, screenshot or try JupyterLab, to see a change working, or to run a Galata browser test.
++---
++
++## Run (agent path)
++
++JupyterLab runs in dev mode in this worktree's environment on Pixie's hosted service, from
++`compose.env.yaml` and `docker/pixie-env.Dockerfile`. From the repository root, run the Launch command
++above, then the Driver, then take the environment down:
++
++```bash
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++The Launch builds the source into the image, so it picks up every edit, and ends with `lab running
++(healthy)`. That took under 6 minutes after an edit, and takes seconds when nothing changed. Any changed
++file rebuilds it, a skill or a document too.
++
++The Driver takes about 30 seconds and ends with `run-jupyterlab: driven; screenshots in <folder>`. In a
++headless Chromium inside the environment, it:
++
++- checks that a visit without the token goes to the login page;
++- opens the launcher and checks that the page is the build from this source;
++- makes a Python notebook, runs `print(6 * 7)` and checks that it shows 42;
++- saves the notebook under a name and reads it back through the server;
++- fails on any error the page throws, and removes what it made.
++
++Read `launcher.png` and `notebook.png` in that folder. A failed run also leaves `failed.png`, the page as
++it was. To drive a change, add a step for it to `drive.mjs`; the driver sends the file with each run, so
++an edit to it needs no new build.
++
++## Browser tests (Galata)
++
++Galata's tests need a JupyterLab without a token, so start a second one beside the running one, then point the
++tests at it. The two files below hold 13 tests and take 2 minutes; the screenshots match the repository's own.
++
++```bash
++env="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env exec "$env" lab -- bash -c 'cd galata && setsid nohup jupyter lab --config jupyter_server_test_config.py --ServerApp.port=8889 > /tmp/galata-server.log 2>&1 &'
++pixie-env exec "$env" lab -- bash -c 'cd galata && TARGET_URL=http://127.0.0.1:8889 jlpm playwright test --project=jupyterlab --reporter=list test/jupyterlab/launcher.test.ts test/jupyterlab/notebook-create.test.ts'
++pixie-env exec "$env" lab -- jupyter server stop 8889
++```
++
++Write `--project=jupyterlab` with the equals sign: with a space, Playwright reads the test files as projects.
++
++## Gotchas
++
++- **`pixie-env exec` gives up after about three minutes**, and the command goes on inside the environment.
++  Start a longer one with `setsid nohup … > /tmp/<name>.log 2>&1 &` and read its log.
++- **`pixie-env exec` returns only the last 64 KB of output**, so the driver fetches each screenshot in parts.
++- **A cell run before the kernel is ready is dropped without a message.** Wait until the status bar reads
++  "Python 3 (ipykernel) | Idle"; the circle in the notebook's toolbar looks idle earlier than that.
++- **`pixie-env exec` hides the server's token** in what it prints, so read the token inside the environment, as
++  `drive.mjs` does.
++- **The first save of a new notebook opens a "Rename File" dialog**, and nothing is saved until it closes.
++- **The environment outlives the launch.** Take it down yourself, and check with `pixie-env ls`.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..c9cc2f3
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,37 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow its commit, branch and pull request conventions. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++
++## Work with the repository
++
++`AGENTS.md`, under "Pull Requests", holds the rules for a pull request: when to open one, its title,
++description, labels, AI disclosure and screenshots. Read it before opening or updating one. This skill
++adds what that file doesn't say.
++
++- **Branch** from {{profile:source_control.trunk}}, and target it, also for a bug seen in a stable
++  release: a bot backports the merged change. The team documents no form for branch names.
++- **Commit subject**: a plain sentence in the imperative that says what changes for a user, such as
++  "Fix the warning when closing a tab after a failed upload". No `feat:` or `fix:` prefix. Nothing checks
++  its length; the longest of the last 100 is 110 characters.
++- **Merge** by squash. The title of the pull request becomes the commit's subject, with the pull request's
++  number added in brackets, as in 99 of the last 100 commits. The repository also allows merge commits
++  and rebases.
++- **Pull request body**: fill in `.github/pull_request_template.md`, keeping every heading.
++
++## Before a commit
++
++`.pre-commit-config.yaml` holds the hooks. They format the staged files with ruff and prettier, run
++ESLint, stylelint, shellcheck and mypy, and run the repository's integrity script before a push. They
++need the packages installed; the check-jupyterlab skill runs the same tools in the environment.
++
++## From a changed path to its package
++
++The package is the nearest `package.json` above the path: `packages/notebook/src/index.ts` is
++`@jupyterlab/notebook`, and `galata/src/index.ts` is `@jupyterlab/galata`. Python code under `jupyterlab/`
++has none of its own, and belongs to the `jupyterlab` Python package.
++
++## Gotchas
++
++- **A pull request without a label fails a check.** `AGENTS.md` says which labels count and how to add one.
++- **No "Generated with" footer** in a pull request. `AGENTS.md` forbids it.
+diff --git a/.prettierignore b/.prettierignore
+index 0c6d8fd..bb6ce76 100644
+--- a/.prettierignore
++++ b/.prettierignore
+@@ -60,3 +60,6 @@ stats.json
+ 
+ # pixi environments
+ .pixi
++
++# Rendered by ob from .ouroboros/skills
++.claude/skills
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..092b139
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,33 @@
++# The environment ob runs, checks and drives JupyterLab in, on Pixie's hosted
++# service: `pixie-env up --wait 1800` from the repository root.
++services:
++  lab:
++    build:
++      context: .
++      dockerfile: docker/pixie-env.Dockerfile
++    init: true
++    shm_size: 1gb
++    environment:
++      OB_REMOTE_ENV: "1"
++    healthcheck:
++      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8888/api"]
++      interval: 5s
++      timeout: 5s
++      retries: 24
++      start_period: 30s
++
++x-env:
++  version: 1
++  project: jupyterlab
++  expose:
++    lab:
++      service: lab
++      port: 8888
++      websocket: true
++  ready:
++    probes:
++      - route: lab
++        path: /api
++        expect: [200]
++  runtime: { resources: { memory_gb: 8, disk_gb: 20 } }
++  build: { lab: { paths: [], resources: { memory_gb: 8, disk_gb: 30 } } }
+diff --git a/docker/pixie-env.Dockerfile b/docker/pixie-env.Dockerfile
+new file mode 100644
+index 0000000..f437fa4
+--- /dev/null
++++ b/docker/pixie-env.Dockerfile
+@@ -0,0 +1,53 @@
++# syntax=docker/dockerfile:1
++# Copyright (c) Jupyter Development Team.
++# Distributed under the terms of the Modified BSD License.
++
++# The image compose.env.yaml runs: JupyterLab built from source in dev mode, with
++# what the lint, unit test and browser test commands need. Versions follow CI.
++FROM node:24-bookworm-slim AS node
++
++FROM python:3.15-bookworm
++
++COPY --from=node /usr/local/bin/node /usr/local/bin/node
++COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
++RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
++  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
++  && pip install --no-cache-dir uv pipx \
++  && useradd --create-home --uid 1000 --shell /bin/bash jovyan \
++  && install -d -o jovyan -g jovyan /srv/jupyterlab /opt/venv /opt/pw-browsers
++
++ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers \
++    VIRTUAL_ENV=/opt/venv \
++    PATH=/opt/venv/bin:$PATH
++
++WORKDIR /srv/jupyterlab
++USER jovyan
++
++# Dependencies come before the source, so a source edit reuses them.
++COPY --chown=jovyan:jovyan pyproject.toml ./
++RUN python -m venv /opt/venv \
++  && uv pip install --no-cache -r pyproject.toml --extra dev --extra test --group docs
++
++COPY --chown=jovyan:jovyan --parents **/package.json yarn.lock .yarnrc.yml ./
++RUN jlpm install --immutable --mode=skip-build
++
++USER root
++RUN node_modules/.bin/playwright install --with-deps chromium firefox \
++  && chown -R jovyan:jovyan /opt/pw-browsers
++USER jovyan
++
++COPY --chown=jovyan:jovyan . .
++
++# Some checks list the tracked files, and the build context has no .git.
++RUN git init --quiet --initial-branch=main \
++  && git config --global user.name jovyan \
++  && git config --global user.email jovyan@localhost \
++  && git add --all \
++  && git commit --quiet --no-verify --message "Build context"
++
++RUN SKIP_JUPYTER_BUILDER=1 uv pip install --no-cache --no-deps --editable . \
++  && jlpm install --immutable \
++  && jlpm build
++
++EXPOSE 8888
++CMD ["jupyter", "lab", "--dev-mode", "--no-browser", "--ServerApp.ip=0.0.0.0", "--ServerApp.port=8888", "--ServerApp.port_retries=0", "--ServerApp.root_dir=/home/jovyan"]

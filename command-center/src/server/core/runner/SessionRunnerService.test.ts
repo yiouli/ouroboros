@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { sessionStatus } from "../chat/sessionStatus.ts";
 import type { ProcessEvents, SessionProcess, UserContent } from "./claudeProcess.ts";
 import { runnerRoutes } from "./runnerRoutes.ts";
 import {
@@ -454,6 +455,48 @@ describe("SessionRunner", () => {
     // The process ends: its requests can no longer be answered.
     spawned[0]?.exit(1, true);
     expect(runner.openRequests(S1)).toEqual([]);
+  });
+  it("closes a request its hook stopped polling, as when Claude Code ends the hook (GH-1149)", async () => {
+    const { runner, spawned, events } = makeRunner({ abandonAfterMs: 20 });
+    // The session's status follows the runner's events as ChatBridge's does.
+    const waiting = new Set<string>();
+    runner.subscribe((e) => {
+      if (e.type === "request") waiting.add(e.sessionId);
+      if (e.type === "request_closed" || e.type === "exited") waiting.delete(e.sessionId);
+    });
+    const live = {
+      runner: (id: string) => runner.state(id),
+      terminal: new Map(),
+      waiting,
+      cutOff: () => false,
+    };
+    const row = { id: S1, lastEntryKind: "assistant_end" as const, backgroundSinceMs: null };
+    await runner.send(S1, "which browser?", "web");
+    const token = String(spawned[0]?.env["CC_SESSION_TOKEN"]);
+    const requestId = String(runner.openRequest(token, { kind: "question", questions: [] }));
+    expect(await runner.poll(token, requestId, 5)).toBe("pending");
+    expect(sessionStatus(row, live)).toBe("needs_approval");
+    // Nobody polls again; the turn goes on and ends.
+    await wait(40);
+    spawned[0]?.result();
+    expect(events).toContainEqual({
+      type: "request_closed",
+      sessionId: S1,
+      requestId,
+      answer: null,
+    });
+    expect(runner.openRequests(S1)).toEqual([]);
+    expect(sessionStatus(row, live)).toBe("waiting_for_input");
+  });
+  it("keeps a request open while its hook polls it, past the time an unpolled one closes (GH-1149)", async () => {
+    const { runner, spawned, events } = makeRunner({ abandonAfterMs: 20 });
+    await runner.send(S1, "deploy", "web");
+    const token = String(spawned[0]?.env["CC_SESSION_TOKEN"]);
+    const requestId = String(runner.openRequest(token, { kind: "question", questions: [] }));
+    for (let i = 0; i < 4; i++) expect(await runner.poll(token, requestId, 15)).toBe("pending");
+    expect(events.filter((e) => e.type === "request_closed")).toEqual([]);
+    runner.answer(requestId, { answers: { Q: "A" } });
+    expect(await runner.poll(token, requestId, 15)).toEqual({ answers: { Q: "A" } });
   });
 });
 
