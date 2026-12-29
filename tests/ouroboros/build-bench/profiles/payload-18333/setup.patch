@@ -1,0 +1,1846 @@
+diff --git a/.claude-plugin/env/Dockerfile b/.claude-plugin/env/Dockerfile
+new file mode 100644
+index 0000000..5d3c6d1
+--- /dev/null
++++ b/.claude-plugin/env/Dockerfile
+@@ -0,0 +1,12 @@
++FROM node:22.23.4-bookworm-slim
++RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git && rm -rf /var/lib/apt/lists/*
++RUN npm install -g @anthropic-ai/claude-code@2.1.357
++COPY package.json /tmp/root-package.json
++RUN npm install -g "prettier@$(node -p "require('/tmp/root-package.json').devDependencies.prettier")"
++WORKDIR /repo
++RUN chown node:node /repo
++COPY --chown=node:node .prettierrc.json .prettierignore .editorconfig ./
++COPY --chown=node:node .claude-plugin ./.claude-plugin
++COPY --chown=node:node tools/claude-plugin ./tools/claude-plugin
++USER node
++CMD ["sleep", "infinity"]
+diff --git a/.claude/skills/check-claude-plugin/SKILL.md b/.claude/skills/check-claude-plugin/SKILL.md
+new file mode 100644
+index 0000000..d535ed2
+--- /dev/null
++++ b/.claude/skills/check-claude-plugin/SKILL.md
+@@ -0,0 +1,52 @@
++---
++name: check-claude-plugin
++description: Check the formatting of the claude-plugin unit (tools/claude-plugin and .claude-plugin), for the whole unit or one file. Use when asked to format, lint, check or test the Payload plugin for Claude Code, or before pushing a change to it.
++---
++
++## The checks
++
++The unit is Markdown and JSON, and the repo has one check for it. It runs in the `claude-plugin` service of
++this worktree's environment on Pixie, because this machine has no Prettier without the workspace install.
++Run everything from the worktree root.
++
++```bash
++pixie-env up --wait 1800    # as the run-claude-plugin skill launches it; 2 s when already up
++env=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++| Check | Catches | Needs first | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| format | Markdown or JSON that Prettier would rewrite, and JSON that doesn't parse | The environment | Pixie, service `claude-plugin` | `pixie-env exec "$env" claude-plugin -- prettier --check .claude-plugin tools/claude-plugin` | `pixie-env exec "$env" claude-plugin -- prettier --check <path>` | Light: 2 s whole, 1 s for one file |
++
++Evidence: `tools/claude-plugin/skills/payload/SKILL.md` alone passed in 1 s, and the whole unit passed in 2 s.
++
++The service holds a copy of the files from the last launch. After an edit, run the launch again before the
++check, or it reads the old files.
++
++## Which to run
++
++- After an edit: `format` on the file you changed.
++- Before a push: `format` on the whole unit. The pre-commit hook runs `prettier --write` on staged Markdown
++  and JSON (`lint-staged` in the root `package.json`).
++- The team's CI checks nothing in this unit: its lint job covers workspace packages, and its build and test
++  jobs skip a change to these paths alone. A mistake here reaches users unless you catch it.
++- Formatting says nothing about whether the plugin loads. After a change to a manifest or the skill's
++  frontmatter, run the run-claude-plugin skill's driver too.
++
++## What a failure looks like
++
++- A finding: `[warn] <path>`, then `Code style issues found`, exit 1. Prettier 3.5.3 with the repo's
++  `.prettierrc.json` decides.
++- A broken setup: `prettier: not found`, or an error from `pixie-env` before `Checking formatting...`.
++- The `UNDICI-EHPA` warning about a proxy is noise.
++
++## What fails on the trunk today
++
++Nothing.
++
++## Not checks
++
++- `pnpm test:eval` (`test/evals`) puts this unit's `SKILL.md` in a model's prompt and scores its answers. It
++  calls a paid model, and belongs with testing a change to the skill's guidance.
++- `claude plugin validate` is Claude Code's own check of the manifests. No script in the repo runs it; the
++  run-claude-plugin driver does.
+diff --git a/.claude/skills/check-create-payload-app/SKILL.md b/.claude/skills/check-create-payload-app/SKILL.md
+new file mode 100644
+index 0000000..18901d3
+--- /dev/null
++++ b/.claude/skills/check-create-payload-app/SKILL.md
+@@ -0,0 +1,95 @@
++---
++name: check-create-payload-app
++description: Lint, format-check, type-check, build and test create-payload-app (packages/create-payload-app) and the project templates (templates/), whole or for one file or template. Use when asked to lint, format, typecheck, build, test or check either, or before pushing a change to them.
++---
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. All of them need the whole
++workspace's install, so they run on Pixie, in the `create-payload-app` service of this worktree's environment. The
++service holds the worktree as it was at the last launch, so launch again after a change. From the worktree root:
++
++```bash
++pixie-env up --wait 1800          # seconds when already up
++E=$(pixie-env status | awk 'NR==1{print $1}')
++cpa() { pixie-env exec "$E" create-payload-app -- "$@"; }
++```
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| lint | ESLint errors in the package | `cpa pnpm --filter create-payload-app run lint --quiet` | `cpa pnpm --dir packages/create-payload-app exec eslint --quiet src/main.ts` | 12 s; one file 4 s |
++| scss-lint | Tilde imports in the templates' SCSS | `cpa pnpm exec stylelint 'templates/**/*.scss'` | `cpa pnpm exec stylelint <path>` | 4 s; one file 1 s |
++| format | Files Prettier would change | `cpa pnpm exec prettier --check packages/create-payload-app templates` | `cpa pnpm exec prettier --check <path>` | 14 s; one file 2 s |
++| typecheck | Type errors in the package | `cpa pnpm --filter create-payload-app run typecheck` | The whole package | 3 s |
++| build | A package that doesn't build, or a missing blank template | `cpa pnpm run build:create-payload-app` | The whole package | 4 s; 2 s when cached |
++| unit-tests | Broken scaffolding, config edits, env files and versions | `cpa pnpm test:unit packages/create-payload-app` | `cpa pnpm test:unit packages/create-payload-app/src/lib/ast/utils.spec.ts` | 10 s; one file 2 s |
++| build-approvals | A dependency of the blank template whose install script the package's allowlist lacks | `cpa pnpm --filter scripts check-template-build-approvals` | The whole check | 88 s; packs every package and installs a project |
++| next-install-tests | A broken install into a new Next.js app | `long next-install-tests 'NODE_OPTIONS=--max-old-space-size=8192 pnpm test:int create-payload-app'` | None: every test makes and installs a new app | 3 min; downloads Next.js and Payload for each of 9 tests |
++| template-check | A template that doesn't build or run on this worktree's packages | `template_check <name>` for each of `blank`, `website`, `with-vercel-mongodb`, `with-postgres`, `with-vercel-postgres` and `plugin` | `template_check blank` | About 75 s a template, 9 min for the first while it builds every package; the heaviest check |
++| template-lint | ESLint errors in the workspace templates | `cpa pnpm --no-bail --filter blank --filter website --filter ecommerce run lint` | `cpa pnpm --dir templates/blank exec eslint src/payload.config.ts` | 6 s; fails to start today, see below |
++
++`pixie-env exec` ends after 120 seconds with exit 124 and leaves its command running, so the two longest checks run
++detached. `long` starts one and prints the last 64 KB of its log when it ends; the log's last line is `exit <code>`:
++
++```bash
++long() {
++  pixie-env exec "$E" create-payload-app -- sh -c 'mkdir -p /tmp/checks; rm -f "/tmp/checks/$1.log"; setsid sh -c "s=\$(date +%s); ( $2 ); c=\$?; echo; echo \"took \$(( \$(date +%s)-s )) s\"; echo \"exit \$c\"" > "/tmp/checks/$1.log" 2>&1 < /dev/null &' _ "$1" "$2"
++  until pixie-env exec "$E" create-payload-app -- tail -n 1 "/tmp/checks/$1.log" 2>/dev/null | grep -q '^exit [0-9]'; do sleep 10; done
++  pixie-env exec "$E" create-payload-app -- cat "/tmp/checks/$1.log" 2>/dev/null
++}
++```
++
++`template_check` packs every package, builds the template against those packages, runs the template's integration tests,
++then puts the template's files back, because the build rewrites them. Run one at a time, and no other check that reads
++`templates/` beside it:
++
++```bash
++template_check() {
++  long "template-$1" "t=$1"'
++    case $t in
++      *postgres*) export POSTGRES_URL=postgres://payload:payload@localhost:5432/templates; url=$POSTGRES_URL
++        (setsid socat TCP-LISTEN:5432,bind=127.0.0.1,fork,reuseaddr TCP:postgres:5432 &) ;;
++      plugin) url= ;;
++      *) url=$MONGODB_URL ;;
++    esac
++    export NODE_OPTIONS=--max-old-space-size=8192
++    tar cf /tmp/$t.tar --exclude=node_modules templates/$t
++    pnpm run script:pack --all --dest templates/$t && pnpm run script:build-template-with-local-pkgs $t "$url" && pnpm --dir templates/$t run test:int
++    c=$?
++    rm -rf templates/$t; tar xf /tmp/$t.tar; rm /tmp/$t.tar
++    pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1
++    exit $c'
++}
++```
++
++## Which to run
++
++- After each edit: `format` and `lint` on the file, `typecheck`, and the `unit-tests` file beside it.
++- A change to the Next.js install (`init-next.ts`, `wrap-next-config.ts`, `install-packages.ts`): `next-install-tests`.
++- A change to `configure-pnpm-builds.ts` or to the dependencies: `build-approvals`.
++- A change to a template: `template_check` for it, `scss-lint` when it touches SCSS, and `unit-tests`, which scaffold from the templates.
++- Before a push: everything but `template-lint`. The team's CI runs `lint`, `scss-lint`, `build`, `unit-tests`,
++  `next-install-tests`, the template builds, and `build-approvals` when its files change. `format` is the pre-commit hook's.
++
++## Reading a failure
++
++- A finding names a file of this unit, or a failed assertion.
++- `Cannot find package`, `command not found` or a missing `dist/` outside `template-lint` is a broken setup: launch again.
++- `fetch failed` or `UND_ERR_CONNECT_TIMEOUT` is the network: the tests read the npm registry and GitHub.
++- The `EnvHttpProxyAgent is experimental` warnings are noise.
++
++## What fails on the trunk today
++
++- `template-lint`: ESLint doesn't start in any of the three. `templates/blank/eslint.config.mjs` imports `@eslint/eslintrc`, which its
++  `package.json` doesn't declare; `website` and `ecommerce` stop on `Converting circular structure to JSON`. CI leaves these three out of its lint.
++- `unit-tests`: 65 of 66 passed. `creates example` failed with `TAR_BAD_ARCHIVE`, because the network this was run on refuses
++  GitHub's download of the repository and the code unpacks the refusal without checking its status. It says nothing about the test
++  where that download works.
++- The package's own `test` script runs `jest`, which isn't installed. Use `unit-tests`.
++- CI's integration test step for `with-vercel-mongodb`, `with-postgres`, `with-vercel-postgres` and `plugin` tests nothing: its
++  `pnpm --filter <template>` matches no project and exits 0. `template_check` runs the tests in the template's folder.
++- `template_check plugin`: its 3 integration tests pass, and the run fails because `vitest` also picks up the Playwright file `dev/e2e.spec.ts`.
++
++## Not checks
++
++- The templates' Playwright suites (`test:e2e`) start the app: they run where the unit runs (the run-create-payload-app skill).
+diff --git a/.claude/skills/check-payload/SKILL.md b/.claude/skills/check-payload/SKILL.md
+new file mode 100644
+index 0000000..cc4a16f
+--- /dev/null
++++ b/.claude/skills/check-payload/SKILL.md
+@@ -0,0 +1,92 @@
++---
++name: check-payload
++description: Lint, format-check, type-check, build and test Payload's packages, app and test suites (packages, app, test), whole or for one file, package or suite, on every database CI uses except Supabase. Use when asked to lint, format, typecheck, build, test or check Payload, or before pushing a change to it.
++---
++
++## The checks
++
++Pick the checks that suit your change. All but the audit need the whole workspace's install or build, so they run on
++Pixie, in the `payload-checks` service of this worktree's environment. The service holds the worktree as it was at the
++last launch, so launch again after a change. From the worktree root:
++
++```bash
++pixie-env up --wait 1800          # seconds when already up
++E=$(pixie-env status | awk 'NR==1{print $1}')
++checks() { pixie-env exec "$E" payload-checks -- "$@"; }
++long() { bash .claude/skills/check-payload/whole.sh "$@"; }
++export HEAP=NODE_OPTIONS=--max-old-space-size=8192
++```
++
++`pixie-env exec` stops waiting after 120 s with exit 124 and leaves its command running. `long <name> <command>` runs a
++check detached, prints its output when it ends and exits with its exit code.
++
++| Check | Catches | Whole unit | One file, package or suite | Cost |
++| --- | --- | --- | --- | --- |
++| format | Files Prettier would change | `checks pnpm exec prettier --check packages app test` | `checks pnpm exec prettier --check <path>` | 98 s; one file 2 s |
++| lint | ESLint errors in every package and tool | `long lint env $HEAP pnpm lint -- --quiet` | `checks pnpm exec eslint --flag v10_config_lookup_from_file --quiet <path>` | 10 min, two cores and up to 4 GB; one file 7 s |
++| lint-scss | Style errors in the admin's and the templates' SCSS | `checks pnpm run lint:scss` | `checks pnpm exec stylelint <path>` | 7 s; one file 1 s |
++| build | Type errors in a package, and a package that doesn't build | `long build env NODE_OPTIONS=--max-old-space-size=4096 pnpm run build:all` | `checks pnpm turbo build --filter @payloadcms/translations` | 8 min on all cores; 13 s when nothing changed; one small package 4 s |
++| bundle | A package that doesn't bundle for the size report | `long bundle pnpm run build:bundle-for-analysis` | `checks pnpm turbo run build:bundle-for-analysis --filter payload` | 77 s, after a build; one package 2 s |
++| test-unit | Broken functions, in the `*.spec.ts` files of packages and tools | `long test-unit env $HEAP pnpm test:unit` | `checks env $HEAP pnpm test:unit packages/payload/src/bin/index.spec.ts` | 83 s; one file 4 s |
++| test-types | Public types that changed, on TypeScript 5.7 and later | `long test-types env $HEAP pnpm test:types --target '>=5.7'` | `checks pnpm test:types test/types/types.spec.ts --target 5.7` | 2 min; one file 15 s; downloads each TypeScript |
++| test-int | Broken behaviour of the Local, REST and GraphQL APIs on a real database | `long test-int env $HEAP PAYLOAD_DATABASE=<database> pnpm test:int` | `checks env $HEAP PAYLOAD_DATABASE=<database> pnpm test:int test/collections-rest/int.spec.ts` | 27 min on SQLite; one suite 13 to 21 s |
++| generate-types | A config that TypeScript types can't be generated from | `checks pnpm dev:generate-types fields` | `checks pnpm dev:generate-types <suite>` | 10 s |
++| generate-graphql-schema | A config that a GraphQL schema can't be generated from | `checks pnpm dev:generate-graphql-schema graphql-schema-gen` | `checks pnpm dev:generate-graphql-schema <suite>` | 15 s |
++| build-tests | Type errors in the test suites | `long build-tests pnpm run build:tests` | None: one suite's `tsconfig.json` includes them all and runs out of memory | 4 min, 4 GB; fails today, see below |
++| audit | Dependencies with a known vulnerability that has a fix | `bash .github/workflows/audit-dependencies.sh high` | `bash .github/workflows/audit-dependencies.sh critical` | 2 s, on this machine |
++
++`<database>` is one of `mongodb`, `mongodb-atlas`, `documentdb`, `cosmosdb`, `firestore`, `postgres`,
++`postgres-custom-schema`, `postgres-uuid`, `postgres-uuidv7`, `postgres-read-replica`, `sqlite`, `sqlite-uuid` and
++`sqlite-uuidv7`. Before `postgres-custom-schema`, make its schema:
++
++```bash
++pixie-env exec "$E" postgres -- psql -U payload -d payload -c 'CREATE SCHEMA IF NOT EXISTS custom'
++```
++
++What ran when this skill was written:
++
++- The whole suite passed on `sqlite`: 2,831 tests passed and 106 skipped, in 27 min.
++- The whole suite never finished on `mongodb` (see below) or on `postgres`, where the environment stopped answering about
++  25 min in. It wasn't started on the others.
++- One suite, `test/collections-rest`, passed on every database but `mongodb`, `documentdb`, `cosmosdb` and `firestore`.
++  `test/_community` passed on `mongodb`. Nothing has run on the last three.
++
++## Which to run
++
++- After each edit: `format` and `lint` on the file, and the unit test file beside it.
++- A change to a package's behaviour: the integration suite of that feature, `test/<feature>/int.spec.ts`, on `mongodb`,
++  and on `postgres` and `sqlite` too when it touches the database adapters or queries.
++- A change to an exported type or to several packages: `build` for the package, then `test-types`.
++- A change to config or field types: `generate-types` and `generate-graphql-schema`.
++- Before a merge, CI runs `lint`, `lint-scss`, `build`, `bundle`, `test-unit`, `test-types`, both generation checks, and
++  `test-int` on all these databases and Supabase, each split in three. It doesn't run `format`, `build-tests` or `audit`;
++  a commit hook formats and lints the files it commits.
++
++## Reading a failure
++
++- Run one check at a time in the service. The integration tests share one database adapter file, and `build` deletes the
++  output that `bundle` and the tests read.
++- `bundle` leaves `esbuild` folders that `lint` then reports as `was not found by the project service`. Remove them with
++  `checks rm -rf packages/payload/esbuild packages/ui/esbuild packages/next/esbuild packages/richtext-lexical/esbuild`.
++- The generation checks rewrite a suite's files inside the container, which can change what `format` reports there.
++- Integration tests that all show as skipped after a 30 s wait mean the database is unreachable, not a broken test.
++- `the environment isn't ready` from `long` means the launch failed or the environment is asleep.
++
++## What fails on the trunk today
++
++- test-int on `mongodb`: MongoDB crashed 80 s into the whole suite with `Too many open files`, because its container
++  allows 1024. The rest of the run skipped. `documentdb`, `cosmosdb` and `firestore` use the same container. It then can't
++  restart, because its start script can't overwrite `/data/db/keyfile`, and the launch fails. Until `compose.env.yaml` is
++  fixed, run one suite at a time on `mongodb`, or use `mongodb-atlas`.
++- test-unit: 1 of 2,389 fails, `create-project.spec.ts`, "creates example". It downloads from codeload.github.com, which
++  answered 403 in the environment, so it says nothing about the code.
++- format: 40 files, among them eight local API operations in `packages/payload/src` and several `schema.graphql` files.
++- build-tests: 14,117 type errors, most of them in the integration tests.
++- audit: 63 fixable high or critical advisories in 19 packages; 8 are critical, in next, mongoose, mongodb,
++  @sentry/nextjs, cross-spawn and proxy-addr.
++
++## Not checks
++
++- `pnpm test:e2e` drives the running app in a browser, so it belongs with the run-payload skill.
++- `pnpm test:eval` grades a model's answers about Payload and needs an OpenAI key.
++- CI's Supabase run needs a Docker daemon, and its Content API run needs a private image, so both stay in CI.
+diff --git a/.claude/skills/check-payload/whole.sh b/.claude/skills/check-payload/whole.sh
+new file mode 100644
+index 0000000..2c95fed
+--- /dev/null
++++ b/.claude/skills/check-payload/whole.sh
+@@ -0,0 +1,25 @@
++#!/usr/bin/env bash
++# Runs one long check in the payload-checks service of this worktree's environment on Pixie, which must be up.
++# pixie-env exec stops waiting after 120 s and leaves the command running, so this starts it detached,
++# prints its output and exits with its exit code.
++# Usage: whole.sh <name> <command> [args...]
++set -euo pipefail
++
++cd "$(git rev-parse --show-toplevel)"
++status=$(pixie-env status) || { echo "the environment isn't ready: $status" >&2; exit 1; }
++env_name=${status%% *}
++name=$1
++shift
++log="/tmp/$name-$(date +%s)$$.log"
++in_checks() { pixie-env exec "$env_name" payload-checks -- "$@" 2>/dev/null; }
++
++# shellcheck disable=SC2016
++in_checks sh -c 'log=$1; shift; setsid sh -c '\''log=$1; shift; "$@" > "$log" 2>&1; echo $? > "$log.exit"'\'' _ "$log" "$@" > /dev/null 2>&1 < /dev/null &' _ "$log" "$@"
++until code=$(in_checks cat "$log.exit") && [ -n "$code" ]; do sleep 5; done
++
++size=$(in_checks sh -c 'wc -c < "$1"' _ "$log")
++for ((at = 0; at < size; at += 45000)); do
++  # shellcheck disable=SC2016
++  in_checks sh -c 'tail -c +"$2" "$1" | head -c 45000 | base64 -w0' _ "$log" "$((at + 1))" | base64 -d
++done
++exit "$code"
+diff --git a/.claude/skills/run-claude-plugin/SKILL.md b/.claude/skills/run-claude-plugin/SKILL.md
+new file mode 100644
+index 0000000..a7fc833
+--- /dev/null
++++ b/.claude/skills/run-claude-plugin/SKILL.md
+@@ -0,0 +1,51 @@
++---
++name: run-claude-plugin
++description: Launch and drive the Payload plugin for Claude Code (tools/claude-plugin, .claude-plugin) by installing it and asking a real Claude Code session a Payload question. Use when asked to run, start, install, try, test or verify the plugin or its payload skill.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.claude-plugin.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" claude-plugin -- claude --version` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The plugin runs in the `claude-plugin` service of this worktree's environment on Pixie, which every unit of
++the repo shares. From the worktree root, run the Launch command above, then the driver:
++
++```bash
++bash .claude/skills/run-claude-plugin/drive.sh
++```
++
++The launch takes 2 s when the environment is already up. The driver ends with `run-claude-plugin: driven`
++and exit 0, and prints one `ok` line for each step:
++
++1. The container holds the same plugin files as this worktree.
++2. The marketplace and plugin manifests pass `claude plugin validate --strict`.
++3. The plugin installs from this repo's marketplace, with its skill and every reference file.
++4. A Claude Code session loads the plugin and lists the `payload:payload` skill.
++5. The session, asked a Payload question that doesn't name the skill, uses the skill and answers with
++   `overrideAccess: false`.
++
++**The last step has not passed yet.** It needs `CLAUDE_CODE_OAUTH_TOKEN` stored for the project on Pixie.
++Until then the driver passes the first four, about 5 s in, and exits 1.
++
++Each run uses its own Claude Code settings folder and deletes it, so runs don't disturb each other. The
++environment stays up after the driver and is shared by the worktree's other units: take it down with
++`pixie-env down <env>` only when nobody else in the worktree needs it. That command was not tried when this skill was
++written.
++
++## Gotchas
++
++- **The container keeps the files of the last launch.** An edit in the worktree reaches the plugin only after
++  the Launch command runs again. The driver compares checksums first and stops when they differ.
++- **`claude` runs without a token far enough to look healthy.** An unsigned session still loads the plugin and
++  lists the skill, so those two steps don't prove the skill works.
++- **`pixie-env status` can say `ready (behind)`** while this unit's files are current. Trust the driver's
++  checksum step instead.
++
++## Troubleshooting
++
++- `Not logged in · Please run /login`: the environment has no token. Run `claude setup-token`, then
++  `pixie-env secret set CLAUDE_CODE_OAUTH_TOKEN`, in your own terminal, then the Launch command.
++- `holds other plugin files than this worktree`: run the Launch command again.
+diff --git a/.claude/skills/run-claude-plugin/drive.sh b/.claude/skills/run-claude-plugin/drive.sh
+new file mode 100644
+index 0000000..9195402
+--- /dev/null
++++ b/.claude/skills/run-claude-plugin/drive.sh
+@@ -0,0 +1,76 @@
++#!/usr/bin/env bash
++# Drives the payload plugin in the claude-plugin service of this worktree's environment on Pixie.
++# Exits 0 only when every step passed.
++set -euo pipefail
++
++cd "$(git rev-parse --show-toplevel)"
++env_name=$(pixie-env status | awk 'NR==1{print $1}')
++
++# Every shipped file's checksum, so a stale container never stands in for the worktree.
++checksums='find .claude-plugin tools/claude-plugin -type f -not -path ".claude-plugin/env/*" -exec sha256sum {} + | LC_ALL=C sort -k2'
++if ! diff <(sh -c "$checksums") <(pixie-env exec "$env_name" claude-plugin -- sh -c "$checksums" 2>/dev/null); then
++  echo "FAIL $env_name holds other plugin files than this worktree: run the Launch command again"
++  exit 1
++fi
++echo "ok   $env_name holds this worktree's plugin files"
++
++in_container=$(cat <<'CONTAINER'
++set -uo pipefail
++work=$(mktemp -d)
++trap 'rm -rf "$work"' EXIT
++export CLAUDE_CONFIG_DIR="$work/config"
++mkdir -p "$work/project"
++
++step() {
++  local name=$1
++  shift
++  if "$@" >"$work/out" 2>&1; then
++    echo "ok   $name"
++  else
++    echo "FAIL $name"
++    cat "$work/out"
++    exit 1
++  fi
++}
++
++step "marketplace manifest is valid" claude plugin validate --strict /repo
++step "plugin manifest and skill are valid" claude plugin validate --strict /repo/tools/claude-plugin
++step "marketplace is added" claude plugin marketplace add /repo
++step "plugin installs" claude plugin install payload@payload-marketplace
++step "installed plugin holds the skill and its references" \
++  diff -r /repo/tools/claude-plugin/skills "$CLAUDE_CONFIG_DIR/plugins/cache/payload-marketplace/payload/$(node -p 'require("/repo/tools/claude-plugin/.claude-plugin/plugin.json").version')/skills"
++
++cd "$work/project"
++timeout 300 claude -p "In a Payload CMS project, a Local API call passes a user but ignores that user's access control. What is the fix?" \
++  --output-format stream-json --verbose --allowedTools "Skill Read" </dev/null >"$work/session" 2>"$work/session-errors"
++
++node - "$work/session" <<'NODE'
++const events = require('fs')
++  .readFileSync(process.argv[2], 'utf8')
++  .split('\n')
++  .filter((line) => line.startsWith('{'))
++  .map((line) => JSON.parse(line))
++const init = events.find((event) => event.type === 'system' && event.subtype === 'init')
++const result = events.find((event) => event.type === 'result')
++const toolCalls = events
++  .filter((event) => event.type === 'assistant')
++  .flatMap((event) => event.message.content.filter((block) => block.type === 'tool_use'))
++const steps = [
++  ['session loads the plugin', init?.plugins?.some((plugin) => plugin.name === 'payload')],
++  ['session lists the skill', init?.skills?.includes('payload:payload')],
++  ['session is signed in and finishes', result && !result.is_error],
++  ['session uses the skill', toolCalls.some((call) => call.name === 'Skill' && /^payload(:payload)?$/.test(call.input.skill))],
++  ['answer gives overrideAccess: false', /overrideAccess:\s*false/.test(result?.result ?? '')],
++]
++for (const [name, passed] of steps) {
++  console.log(`${passed ? 'ok  ' : 'FAIL'} ${name}`)
++  if (!passed) {
++    console.log(result?.result ?? 'the session gave no result')
++    process.exit(1)
++  }
++}
++NODE
++CONTAINER
++)
++pixie-env exec "$env_name" claude-plugin -- bash -c "$in_container"
++echo "run-claude-plugin: driven"
+diff --git a/.claude/skills/run-create-payload-app/SKILL.md b/.claude/skills/run-create-payload-app/SKILL.md
+new file mode 100644
+index 0000000..e8020f2
+--- /dev/null
++++ b/.claude/skills/run-create-payload-app/SKILL.md
+@@ -0,0 +1,78 @@
++---
++name: run-create-payload-app
++description: Launch and drive create-payload-app, the command that scaffolds a Payload project, and open the app it makes. Use when asked to run, start, try, test end to end or screenshot create-payload-app or a project made from templates/, or to verify a change to either.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.create-payload-app.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Prerequisites | `pixie-env, connected and signed in to Pixie's hosted service` |
++| Setup | `pixie-env up --wait 1800` |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" create-payload-app -- pnpm run build:create-payload-app` |
++| Config | `MONGODB_URL=The MongoDB address the template builds and the driver's scaffolded app use; set in compose.env.yaml, POSTGRES_URL=The Postgres address the Postgres template builds use; set in compose.env.yaml` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" create-payload-app -- node packages/create-payload-app/bin/cli.js --help` |
++| Surface | `cli` |
++| Driver | `bash .claude/skills/run-create-payload-app/drive.sh` |
++| Sign in | `The driver makes the scaffolded app's first user in the admin's form and is signed in as it. No stored credential is needed.` |
++| Seed | `None: each run scaffolds its own project on its own MongoDB database and removes both at the end.` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The command runs in the `create-payload-app` service of this worktree's environment on Pixie, which every unit shares.
++From the worktree root:
++
++```bash
++pixie-env up --wait 1800                                          # seconds when already up; ends with the environment ready
++bash .claude/skills/run-create-payload-app/drive.sh               # about 2 min; ends "run-create-payload-app: driven; screenshots in ..."
++```
++
++Run the launch again after a change: it rebuilds the image from the worktree, and the driver uses the built command in it.
++Take the environment down when nobody else in this worktree uses it:
++
++```bash
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++`drive.sh` prints one `ok` line for each step, and stops at the first `FAIL` with that step's log:
++
++- `--help` lists the options and templates, and an unknown template is refused;
++- the worktree's `templates/blank` is scaffolded with flags, its dependencies installed and its first commit made;
++- the prompts are answered as a person would, for a Postgres project;
++- Payload installs into a new Next.js app;
++- the scaffolded project starts on its own MongoDB database, its first user is made and signed in to the admin, and
++  the API refuses a signed-out read.
++
++The screenshots of the site, the first-user form and the dashboard land in `${TMPDIR:-/tmp}/run-create-payload-app-shots/`.
++Read them. Each run has its own folder, port and database, and removes them at the end.
++
++To run the command yourself, in a folder outside `/app`:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" create-payload-app -- node packages/create-payload-app/bin/cli.js --help
++```
++
++## Not driven
++
++Without `--local-template` the command downloads the template from GitHub, and `--agent` downloads the Payload skill the
++same way. The network this skill was written on blocks that download, so neither was tried. The driver uses the
++worktree's own template instead, which is also what shows a change to `templates/`.
++
++## Gotchas
++
++- **`pixie-env exec` ends after 120 seconds with exit 124, and the command keeps running in the service.** Run anything longer
++  detached and follow its log, as `drive.sh` does.
++- **A failed run can exit 0.** The command catches its errors and prints them, and prints "Payload project successfully
++  created!" even when the install failed. Check the project's files, not the exit code.
++- **`--help` needs the npm registry**: the command reads the latest Payload version before anything else.
++- **The prompts need a terminal width.** Under `expect` with none, they break after every letter and no pattern matches:
++  the scripts set `stty_init "columns 120 rows 40"`.
++- **Pass `--use-pnpm`.** The command's own check for pnpm starts a program named `command`, which the service doesn't have, so
++  it picks npm.
++- **The project gets no first commit without a git identity**, and the service has none: the driver sets the `GIT_AUTHOR_*` and
++  `GIT_COMMITTER_*` variables.
++
++## Troubleshooting
++
++- `ERR_PNPM_NO_MATCHING_VERSION` for a `@payloadcms/*` package: the registry's list of versions lagged behind the
++  latest version the command read. Pass `--version` with a version the registry lists; the driver passes the worktree's own.
++- `fetch failed` with `UND_ERR_CONNECT_TIMEOUT`: the registry did not answer in 10 seconds. It happened once and passed on the next run.
+diff --git a/.claude/skills/run-create-payload-app/app.mjs b/.claude/skills/run-create-payload-app/app.mjs
+new file mode 100644
+index 0000000..3fa502c
+--- /dev/null
++++ b/.claude/skills/run-create-payload-app/app.mjs
+@@ -0,0 +1,34 @@
++// Opens the scaffolded app, makes its first user, and checks the signed-in admin and the API.
++import { createRequire } from 'node:module'
++
++const { chromium } = createRequire('/app/package.json')('@playwright/test')
++const [url, shots] = process.argv.slice(2)
++const user = { email: 'driver@example.com', password: 'driver-password' }
++
++const browser = await chromium.launch({ args: ['--no-proxy-server'] })
++const page = await browser.newPage()
++page.setDefaultTimeout(120_000)
++
++await page.goto(url)
++await page.getByRole('heading', { name: 'Welcome to your new project.' }).waitFor()
++await page.screenshot({ path: `${shots}/frontend.png` })
++console.log('ok   the scaffolded site opens')
++
++await page.goto(`${url}/admin`)
++await page.waitForURL('**/admin/create-first-user')
++await page.locator('#field-email').fill(user.email)
++await page.locator('#field-password').fill(user.password)
++await page.locator('#field-confirm-password').fill(user.password)
++await page.screenshot({ path: `${shots}/create-first-user.png` })
++await page.getByRole('button', { name: 'Create' }).click()
++await page.waitForURL(`${url}/admin`)
++await page.locator('.collections').waitFor()
++await page.screenshot({ path: `${shots}/dashboard.png` })
++console.log('ok   the first user signs in to the admin')
++
++const anonymous = await fetch(`${url}/api/users`)
++if (anonymous.status !== 403) throw new Error(`/api/users answered ${anonymous.status} signed out, not 403`)
++const me = await (await page.request.get(`${url}/api/users/me`)).json()
++if (me.user?.email !== user.email) throw new Error('/api/users/me does not name the signed-in user')
++console.log('ok   the API refuses a signed-out read and knows the signed-in user')
++await browser.close()
+diff --git a/.claude/skills/run-create-payload-app/drive.sh b/.claude/skills/run-create-payload-app/drive.sh
+new file mode 100644
+index 0000000..2ddb8bd
+--- /dev/null
++++ b/.claude/skills/run-create-payload-app/drive.sh
+@@ -0,0 +1,45 @@
++#!/usr/bin/env bash
++# Drives create-payload-app in this worktree's environment on Pixie, which must be up.
++# Exits 0 only when every step passed.
++set -euo pipefail
++
++root=$(git rev-parse --show-toplevel)
++skill="$root/.claude/skills/run-create-payload-app"
++cd "$root"
++env_name=$(pixie-env status | awk 'NR==1{print $1}')
++run="cpa$(date +%s)$$"
++work="/tmp/$run"
++shots="${TMPDIR:-/tmp}/run-create-payload-app-shots"
++in_cli() { pixie-env exec "$env_name" create-payload-app -- "$@"; }
++
++cleanup() {
++  # shellcheck disable=SC2016
++  in_cli sh -c '[ ! -f "$1/app.pid" ] || kill -- "-$(cat "$1/app.pid")" 2>/dev/null; rm -rf "$1"' _ "$work" >/dev/null 2>&1 || true
++  pixie-env exec "$env_name" mongodb -- mongosh --quiet \
++    "mongodb://admin:adminPassword@localhost:27017/$run?authSource=admin" --eval 'db.dropDatabase()' >/dev/null 2>&1 || true
++}
++trap cleanup EXIT
++
++helpers=$(tar cz -C "$skill" inside.sh app.mjs prompts.exp next.exp | base64 -w0)
++# pixie-env exec ends a command after 120 s, so the steps run detached and their log is followed.
++# shellcheck disable=SC2016
++in_cli sh -c 'mkdir -p "$1/helpers" && echo "$2" | base64 -d | tar xz -C "$1/helpers" \
++  && { setsid sh -c "bash \"\$0/helpers/inside.sh\" \"\$0\" \"\$1\"; echo exit \$?" "$1" "$3" > "$1/steps.log" 2>&1 < /dev/null & }' \
++  _ "$work" "$helpers" "$run"
++deadline=$((SECONDS + 1200))
++until in_cli tail -n 1 "$work/steps.log" 2>/dev/null | grep -q '^exit [0-9]'; do
++  [ "$SECONDS" -lt "$deadline" ] || { in_cli cat "$work/steps.log"; echo "FAIL the steps did not end in 20 min"; exit 1; }
++  sleep 5
++done
++steps=$(in_cli cat "$work/steps.log" 2>/dev/null)
++echo "$steps" | sed '$d'
++[ "$(echo "$steps" | tail -n 1)" = 'exit 0' ] || exit 1
++
++rm -rf "$shots" && mkdir -p "$shots"
++for shot in frontend create-first-user dashboard; do
++  in_cli base64 "$work/shots/$shot.png" 2>/dev/null | base64 -d > "$shots/$shot.png"
++  want=$(in_cli sha256sum "$work/shots/$shot.png" 2>/dev/null | cut -d' ' -f1)
++  [ "$(sha256sum < "$shots/$shot.png" | cut -d' ' -f1)" = "$want" ] || { echo "FAIL $shot.png did not copy whole"; exit 1; }
++done
++
++echo "run-create-payload-app: driven; screenshots in $shots"
+diff --git a/.claude/skills/run-create-payload-app/inside.sh b/.claude/skills/run-create-payload-app/inside.sh
+new file mode 100644
+index 0000000..73b57ce
+--- /dev/null
++++ b/.claude/skills/run-create-payload-app/inside.sh
+@@ -0,0 +1,59 @@
++#!/usr/bin/env bash
++# Runs inside the create-payload-app service: scaffolds projects with the built command and opens one.
++set -euo pipefail
++
++work=$1
++db=$2
++helpers="$work/helpers"
++cli=/app/packages/create-payload-app/bin/cli.js
++uri="${MONGODB_URL/\/templates\?//$db?}"
++version=$(node -p 'require("/app/packages/payload/package.json").version')
++export NODE_NO_WARNINGS=1
++export GIT_AUTHOR_NAME=driver GIT_AUTHOR_EMAIL=driver@example.com GIT_COMMITTER_NAME=driver GIT_COMMITTER_EMAIL=driver@example.com
++cd "$work"
++
++ok() { echo "ok   $1"; }
++fail() { echo "FAIL $1"; [ -z "${2:-}" ] || tail -40 "$2"; exit 1; }
++
++node "$cli" --help > help.log 2>&1 || fail "--help exits 0" help.log
++grep -q template_name help.log && grep -q 'Website Template' help.log || fail "--help lists the options and templates" help.log
++ok "--help lists the options and templates"
++
++if node "$cli" --name bad --template no-such-template > bad.log 2>&1; then fail "an unknown template is refused" bad.log; fi
++grep -q "is not a valid template" bad.log && [ ! -e bad ] || fail "an unknown template is refused" bad.log
++ok "an unknown template is refused"
++
++node "$cli" --name scaffold --template blank --local-template blank --db mongodb --db-connection-string "$uri" \
++  --version "$version" --no-agent --use-pnpm > scaffold.log 2>&1 || fail "the blank template is scaffolded" scaffold.log
++grep -q 'successfully created' scaffold.log || fail "the blank template is scaffolded" scaffold.log
++[ "$(node -p 'require("./scaffold/package.json").name')" = scaffold ] || fail "package.json has the project's name"
++! grep -q 'workspace:' scaffold/package.json || fail "package.json has no workspace versions"
++grep -q mongooseAdapter scaffold/src/payload.config.ts || fail "the config uses the MongoDB adapter"
++grep -q "^DATABASE_URL=mongodb://" scaffold/.env || fail ".env has the connection string"
++! grep -q YOUR_SECRET_HERE scaffold/.env || fail ".env has a generated secret"
++[ -d scaffold/node_modules/payload ] || fail "the dependencies are installed" scaffold.log
++git -C scaffold log --oneline | grep -q 'initial commit' || fail "the project has its first commit" scaffold.log
++ok "the blank template is scaffolded, installed and committed"
++
++expect "$helpers/prompts.exp" "$cli" > prompts.log 2>&1 || fail "the prompts scaffold a project" prompts.log
++grep -q postgresAdapter prompted/src/payload.config.ts && ! grep -q db-mongodb prompted/package.json \
++  || fail "the answers reach the project" prompts.log
++ok "the prompts' answers scaffold a Postgres project"
++
++mkdir nextapp
++(cd nextapp && pnpm create next-app@latest . --typescript --eslint --no-tailwind --app --import-alias='@/*' --turbo --yes --src-dir) \
++  > next.log 2>&1 || fail "a Next.js app is made to install into" next.log
++mkdir 'nextapp/src/app/(app)'
++find nextapp/src/app -mindepth 1 -maxdepth 1 ! -name '(app)' -exec mv {} 'nextapp/src/app/(app)/' \;
++(cd nextapp && expect "$helpers/next.exp" "$cli") > next.log 2>&1 || fail "Payload installs into a Next.js app" next.log
++[ -d 'nextapp/src/app/(payload)/admin' ] && [ -f nextapp/src/payload.config.ts ] \
++  && grep -q '"payload"' nextapp/package.json && grep -q withPayload nextapp/next.config.ts \
++  || fail "Payload's files are in the Next.js app" next.log
++ok "Payload installs into an existing Next.js app"
++
++port=$(node -e 'const s=require("net").createServer().listen(0,()=>{console.log(s.address().port);s.close()})')
++(cd scaffold && exec setsid pnpm dev --port "$port" > "$work/app.log" 2>&1) &
++echo $! > app.pid
++for _ in $(seq 90); do curl -fsS -o /dev/null "http://localhost:$port/" 2>/dev/null && break; sleep 2; done
++mkdir -p shots
++node "$helpers/app.mjs" "http://localhost:$port" "$work/shots" || fail "the scaffolded app works" app.log
+diff --git a/.claude/skills/run-create-payload-app/next.exp b/.claude/skills/run-create-payload-app/next.exp
+new file mode 100644
+index 0000000..50951ca
+--- /dev/null
++++ b/.claude/skills/run-create-payload-app/next.exp
+@@ -0,0 +1,9 @@
++# Agrees to install Payload in the Next.js app of the current folder.
++set timeout 300
++# Without a width, the prompts break after every letter and nothing matches.
++set stty_init "columns 120 rows 40"
++spawn node [lindex $argv 0] --db mongodb --db-accept-recommended --use-pnpm
++expect_before timeout { puts "no prompt or ending came"; exit 1 }
++expect "in this project?" { send "\r" }
++expect "successfully initialized"
++expect eof
+diff --git a/.claude/skills/run-create-payload-app/prompts.exp b/.claude/skills/run-create-payload-app/prompts.exp
+new file mode 100644
+index 0000000..0dd1d25
+--- /dev/null
++++ b/.claude/skills/run-create-payload-app/prompts.exp
+@@ -0,0 +1,13 @@
++# Answers every prompt of a new project: name, template, database, connection string, agent.
++set timeout 120
++# Without a width, the prompts break after every letter and nothing matches.
++set stty_init "columns 120 rows 40"
++spawn node [lindex $argv 0] --local-template blank --no-deps --no-git
++expect_before timeout { puts "no prompt or ending came"; exit 1 }
++expect "Project name?" { send "prompted\r" }
++expect "Choose project template" { send "\r" }
++expect "Select a database" { send "\033\[B\r" }
++expect "connection string" { send "\r" }
++expect "Select a coding agent" { send "\033\[A\r" }
++expect "successfully created"
++expect eof
+diff --git a/.claude/skills/run-payload/SKILL.md b/.claude/skills/run-payload/SKILL.md
+new file mode 100644
+index 0000000..a528498
+--- /dev/null
++++ b/.claude/skills/run-payload/SKILL.md
+@@ -0,0 +1,68 @@
++---
++name: run-payload
++description: Launch and drive the Payload dev server (packages, app and test) on Pixie, signed in to the admin panel, with screenshots. Use when asked to run, start, open, screenshot, try, verify or test a change in the running Payload app, admin panel or API.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.payload.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Prerequisites | `pixie-env, connected and signed in to Pixie's hosted service` |
++| Build | `bash .claude/skills/check-payload/whole.sh build env NODE_OPTIONS=--max-old-space-size=4096 pnpm run build:all` |
++| Config | `PAYLOAD_DATABASE=The database adapter the dev server uses; mongodb in the environment, MONGODB_URL=The address of the environment's own MongoDB, with its fixed test login, REDIS_URL=The address of the environment's own Redis` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS "$(pixie-env status \| awk '$1=="web"{print $2}')/api/access"` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-payload/drive.sh` |
++| Sign in | `The dev server signs every browser in as dev@payloadcms.com; the driver also signs in through the API with that user's fixed test password` |
++| Seed | `The dev server empties its database at each start and creates the dev user and one post; the driver makes its own post and image and deletes them` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++Payload runs in the `payload` service of this worktree's environment on Pixie, which the repo's other units
++share. It is `pnpm dev` with the default test suite, `test/_community`, on MongoDB. From the worktree root,
++run the Launch command above, then the driver:
++
++```bash
++bash .claude/skills/run-payload/drive.sh
++```
++
++The launch takes about 2 s when the environment is already up. The driver takes about 25 s, prints one `ok`
++line for each step, ends with `run-payload: driven; screenshots in ...` and exits 0:
++
++1. The API refuses a wrong password and signs in `dev@payloadcms.com` with the password `test`.
++2. The admin dashboard opens, signed in, with its collections.
++3. A post written in the admin, rich text included, is what the API returns.
++4. The list view finds that post.
++5. An uploaded image is resized and served.
++6. The post and the image are deleted again.
++
++It saves `dashboard.png`, `post.png`, `posts-list.png` and `media.png` in `${TMPDIR:-/tmp}/run-payload-shots`,
++and `failure.png` when a step fails. Read them. Each run names its own records, so runs don't disturb each
++other.
++
++To drive a change the default suite doesn't show, edit `test/_community/config.ts`, launch again, and add the
++steps to `.claude/skills/run-payload/app.mjs`.
++
++The environment stays up after the driver. Other units and checks in this worktree use it, so take it down
++with `pixie-env down <env>` only when nobody needs it. That command was not tried when this skill was written.
++
++## Gotchas
++
++- **The container keeps the source of the last launch.** An edit in the worktree reaches the dev server only
++  after the Launch command runs again, because the image holds a copy of the source.
++- **A restart empties the database.** The dev server drops it and seeds one user and one post.
++- **Nobody sees the login form.** Auto-login signs every browser in as the dev user, so the driver checks the
++  password through the API.
++- **The avatar shows as a broken image.** It comes from Gravatar, and the driver's browser reaches
++  only localhost.
++- **Integration tests don't run here.** They overwrite the database adapter file and drop their database, so
++  they run in the `payload-checks` service (the check-payload skill).
++- **`pixie-env exec` stops waiting after 120 s**, with exit code 124, and leaves the command running.
++
++## Troubleshooting
++
++- `cp: cannot create regular file '/data/db/keyfile': Permission denied` in `pixie-env logs <env> --service mongodb`,
++  with the launch failing at `compose up exited 1`: MongoDB stopped once and its start script can't run twice in the same
++  container. It stopped here with `Too many open files` during a whole integration suite. No launch has worked after
++  that; `compose.env.yaml` needs a fix to the `mongodb` service.
++- For any other failure, read the server's output with `pixie-env logs <env> --service payload --tail 50`, where `<env>`
++  is the first word of `pixie-env status`.
+diff --git a/.claude/skills/run-payload/app.mjs b/.claude/skills/run-payload/app.mjs
+new file mode 100644
+index 0000000..0ec8fac
+--- /dev/null
++++ b/.claude/skills/run-payload/app.mjs
+@@ -0,0 +1,90 @@
++// Runs inside the payload service: drives the default test suite's admin and API as the dev user.
++import { createRequire } from 'node:module'
++
++const { chromium, expect } = createRequire('/app/package.json')('@playwright/test')
++const [run, shots] = process.argv.slice(2)
++const url = 'http://localhost:3000'
++const title = `driver ${run}`
++const created = []
++
++const json = async (path, options) => {
++  const response = await fetch(`${url}/api/${path}`, options)
++  return { body: await response.json(), status: response.status }
++}
++const login = (password) =>
++  json('users/login', {
++    body: JSON.stringify({ email: 'dev@payloadcms.com', password }),
++    headers: { 'Content-Type': 'application/json' },
++    method: 'POST',
++  })
++
++const refused = await login('wrong-password')
++expect(refused.status).toBe(401)
++const { body: session } = await login('test')
++expect(session.user.email).toBe('dev@payloadcms.com')
++console.log('ok   the API refuses a wrong password and signs the dev user in')
++
++const browser = await chromium.launch({ args: ['--no-proxy-server'] })
++const page = await browser.newPage({ viewport: { height: 900, width: 1280 } })
++page.setDefaultTimeout(120_000)
++
++try {
++  await page.goto(`${url}/admin`)
++  await page.locator('.collections').waitFor()
++  await expect(page.locator('#card-posts')).toBeVisible()
++  await page.screenshot({ path: `${shots}/dashboard.png` })
++  console.log('ok   the dashboard opens, signed in, with its collections')
++
++  await page.goto(`${url}/admin/collections/posts/create`)
++  await page.locator('form[data-form-ready="true"]').first().waitFor()
++  await page.locator('#field-title').fill(title)
++  await page.locator('[data-lexical-editor="true"]').first().click()
++  await page.keyboard.type('Written by the driver')
++  await page.locator('#action-save').click()
++  await page.waitForURL(/\/admin\/collections\/posts\/(?!create)[^/?]+/)
++  created.push(`posts/${new URL(page.url()).pathname.split('/').pop()}`)
++  await page.screenshot({ path: `${shots}/post.png` })
++
++  const { body: post } = await json(created[0])
++  expect(post.title).toBe(title)
++  expect(JSON.stringify(post.content)).toContain('Written by the driver')
++  console.log('ok   a post saved in the admin is what the API returns')
++
++  await page.goto(`${url}/admin/collections/posts?search=${encodeURIComponent(title)}`)
++  await expect(page.locator('.row-1 .cell-title')).toHaveText(title)
++  await page.screenshot({ path: `${shots}/posts-list.png` })
++  console.log('ok   the list view finds the post')
++
++  await page.goto(`${url}/admin/collections/media/create`)
++  await page.locator('form[data-form-ready="true"]').first().waitFor()
++  await page.locator('input[type="file"]').first().setInputFiles({
++    name: `${run}.png`,
++    buffer: await page.screenshot(),
++    mimeType: 'image/png',
++  })
++  await page.locator('#action-save').click()
++  await page.waitForURL(/\/admin\/collections\/media\/(?!create)[^/?]+/)
++  created.push(`media/${new URL(page.url()).pathname.split('/').pop()}`)
++  await page.screenshot({ path: `${shots}/media.png` })
++  const { body: media } = await json(created[1])
++  expect(media.sizes.thumbnail.width).toBe(200)
++  const image = await fetch(new URL(media.sizes.thumbnail.url, url))
++  expect(image.headers.get('content-type')).toContain('image/png')
++  console.log('ok   an uploaded image is resized and served')
++} catch (error) {
++  await page.screenshot({ path: `${shots}/failure.png` })
++  throw error
++} finally {
++  for (const path of created) {
++    await fetch(`${url}/api/${path}`, {
++      headers: { Authorization: `JWT ${session.token}` },
++      method: 'DELETE',
++    })
++  }
++  await browser.close()
++}
++
++for (const path of created) {
++  expect((await json(path)).status).toBe(404)
++}
++console.log('ok   the driver deleted what it made')
+diff --git a/.claude/skills/run-payload/drive.sh b/.claude/skills/run-payload/drive.sh
+new file mode 100644
+index 0000000..80a654e
+--- /dev/null
++++ b/.claude/skills/run-payload/drive.sh
+@@ -0,0 +1,28 @@
++#!/usr/bin/env bash
++# Drives the Payload dev server in this worktree's environment on Pixie, which must be up.
++# Exits 0 only when every step passed.
++set -euo pipefail
++
++root=$(git rev-parse --show-toplevel)
++cd "$root"
++env_name=$(pixie-env status | awk 'NR==1{print $1}')
++run="run$(date +%s)$$"
++work="/tmp/$run"
++shots="${TMPDIR:-/tmp}/run-payload-shots"
++in_app() { pixie-env exec "$env_name" payload -- "$@"; }
++trap 'in_app rm -rf "$work" >/dev/null 2>&1 || true' EXIT
++
++rm -rf "$shots" && mkdir -p "$shots"
++status=0
++# shellcheck disable=SC2016
++in_app sh -c 'mkdir -p "$1/shots" && echo "$2" | base64 -d > "$1/app.mjs" && exec node "$1/app.mjs" "$3" "$1/shots"' \
++  _ "$work" "$(base64 -w0 "$root/.claude/skills/run-payload/app.mjs")" "$run" || status=$?
++
++for shot in $(in_app ls "$work/shots" 2>/dev/null); do
++  in_app base64 "$work/shots/$shot" 2>/dev/null | base64 -d > "$shots/$shot"
++  want=$(in_app sha256sum "$work/shots/$shot" 2>/dev/null | cut -d' ' -f1)
++  [ "$(sha256sum < "$shots/$shot" | cut -d' ' -f1)" = "$want" ] || { echo "FAIL $shot did not copy whole"; exit 1; }
++done
++
++[ "$status" = 0 ] || { echo "FAIL run-payload; screenshots in $shots"; exit "$status"; }
++echo "run-payload: driven; screenshots in $shots"
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..c177b4e
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,54 @@
++---
++name: source-control
++description: Branch, commit, format, push, open and merge pull requests on this project's GitHub repository, by the team's conventions. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view payloadcms/payload --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++1. **Check access** with the Call above. `git ls-remote --heads origin` lists the branches on the remote.
++2. **Branch** from `main`, and open the pull request against it. The repo
++   gives no rule for branch names.
++3. **Commit.** The first commit takes the pull request title's form. Later commits use `chore` with no
++   scope, unless they change one package (CLAUDE.md, Commit Guidelines).
++4. **Title the pull request** `<type>(<scope>): <title>`, the title starting with a lowercase letter
++   (CLAUDE.md, PR Title Format).
++   - Types: `build`, `chore`, `ci`, `docs`, `examples`, `feat`, `fix`, `perf`, `refactor`, `revert`,
++     `style`, `templates`, `test`. `!` before the colon marks a breaking change.
++   - No tool checks the title or its length. The longest of the last 100 subjects has 111 characters.
++   - A change to `templates/` or `examples/` uses `chore(templates)` or `chore(examples)`
++     (CONTRIBUTING.md, Pull Requests).
++5. **Describe** the problem and the solution in detail, with the number of each issue it affects
++   (CONTRIBUTING.md). The repo has no pull request template.
++6. **Merge by squash**: `gh pr merge <number> --squash`. GitHub also allows merge commits and rebases
++   here, but the team squashes, and the pull request title becomes the commit message (CONTRIBUTING.md).
++
++## From a changed path to its scope
++
++| Path                      | Scope                                                         |
++| ------------------------- | ------------------------------------------------------------- |
++| `packages/payload/`       | None                                                          |
++| `packages/<folder>/`      | The folder's name, such as `ui`, `db-mongodb` or `plugin-mcp` |
++| `templates/`, `examples/` | `templates`, `examples`                                       |
++| Several packages          | The most relevant one, or none                                |
++
++`.github/CODEOWNERS` names the reviewers for each path; the last matching line wins.
++
++## Format
++
++In a checkout with no install, `pnpm dlx prettier@3.5.3 --check <path>` checks one file in about a
++second, with the version the root `package.json` pins.
++
++`.husky/pre-commit` runs `pnpm run lint-staged --quiet`, which needs the dependencies installed. On the
++staged files it runs ESLint with fixes and Prettier, sorts each `package.json`, resets
++`tsconfig.base.json`, and copies the root `README.md` over `packages/payload/README.md`.
++
++## Gotchas
++
++- CI (`.github/workflows/main.yml`) runs on every pull request, but on a push only to the branch `3.x`.
++  A push to `main` starts no CI run.
++- A subject ending in `(3.x)` marks a change to version 3 of Payload.
+diff --git a/.gitignore b/.gitignore
+index 68095c3..3b2006d 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -365,3 +365,4 @@ test/evals/eval-results/report.html
+ test/evals/eval-results/runs/
+ 
+ .pnpm-store
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..6ff0642
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,98 @@
++schema_version: 9
++project:
++  name: payload
++  repo: payloadcms/payload
++source_control:
++  trunk: main
++  check:
++    call: gh repo view payloadcms/payload --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  create-payload-app:
++    paths:
++      - packages/create-payload-app/**
++      - templates/**
++    footprint:
++      runner:
++        memory_gb: 32
++        disk_gb: 100
++        cpus: 8
++    run:
++      prerequisites:
++        - pixie-env, connected and signed in to Pixie's hosted service
++      setup: pixie-env up --wait 1800
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
++        create-payload-app -- pnpm run build:create-payload-app
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
++          create-payload-app -- node packages/create-payload-app/bin/cli.js
++          --help
++      config:
++        MONGODB_URL: The MongoDB address the template builds and the driver's scaffolded
++          app use; set in compose.env.yaml
++        POSTGRES_URL: The Postgres address the Postgres template builds use; set in
++          compose.env.yaml
++      driver:
++        surface: cli
++        command: bash .claude/skills/run-create-payload-app/drive.sh
++        sign_in: The driver makes the scaffolded app's first user in the admin's form
++          and is signed in as it. No stored credential is needed.
++        seed: "None: each run scaffolds its own project on its own MongoDB database and
++          removes both at the end."
++  claude-plugin:
++    paths:
++      - tools/claude-plugin/**
++      - .claude-plugin/**
++    footprint:
++      runner:
++        memory_gb: 4
++        disk_gb: 51
++      builder:
++        memory_gb: 4
++        disk_gb: 13
++    run:
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
++          claude-plugin -- claude --version
++  payload:
++    paths:
++      - packages/**
++      - app/**
++      - test/**
++    footprint:
++      runner:
++        memory_gb: 32
++        disk_gb: 100
++        cpus: 8
++      builder:
++        memory_gb: 32
++        disk_gb: 100
++        cpus: 8
++    run:
++      prerequisites:
++        - pixie-env, connected and signed in to Pixie's hosted service
++      build: bash .claude/skills/check-payload/whole.sh build env
++        NODE_OPTIONS=--max-old-space-size=4096 pnpm run build:all
++      launch: pixie-env up --wait 1800
++      ready:
++        check: curl -fsS "$(pixie-env status | awk '$1=="web"{print $2}')/api/access"
++      config:
++        PAYLOAD_DATABASE: The database adapter the dev server uses; mongodb in the environment
++        MONGODB_URL: The address of the environment's own MongoDB, with its fixed test login
++        REDIS_URL: The address of the environment's own Redis
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-payload/drive.sh
++        sign_in: The dev server signs every browser in as dev@payloadcms.com; the driver
++          also signs in through the API with that user's fixed test password
++        seed: The dev server empties its database at each start and creates the dev user
++          and one post; the driver makes its own post and image and deletes them
++heavy:
++  place: pixie
+diff --git a/.ouroboros/skills/check-claude-plugin/SKILL.md b/.ouroboros/skills/check-claude-plugin/SKILL.md
+new file mode 100644
+index 0000000..d535ed2
+--- /dev/null
++++ b/.ouroboros/skills/check-claude-plugin/SKILL.md
+@@ -0,0 +1,52 @@
++---
++name: check-claude-plugin
++description: Check the formatting of the claude-plugin unit (tools/claude-plugin and .claude-plugin), for the whole unit or one file. Use when asked to format, lint, check or test the Payload plugin for Claude Code, or before pushing a change to it.
++---
++
++## The checks
++
++The unit is Markdown and JSON, and the repo has one check for it. It runs in the `claude-plugin` service of
++this worktree's environment on Pixie, because this machine has no Prettier without the workspace install.
++Run everything from the worktree root.
++
++```bash
++pixie-env up --wait 1800    # as the run-claude-plugin skill launches it; 2 s when already up
++env=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++| Check | Catches | Needs first | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| format | Markdown or JSON that Prettier would rewrite, and JSON that doesn't parse | The environment | Pixie, service `claude-plugin` | `pixie-env exec "$env" claude-plugin -- prettier --check .claude-plugin tools/claude-plugin` | `pixie-env exec "$env" claude-plugin -- prettier --check <path>` | Light: 2 s whole, 1 s for one file |
++
++Evidence: `tools/claude-plugin/skills/payload/SKILL.md` alone passed in 1 s, and the whole unit passed in 2 s.
++
++The service holds a copy of the files from the last launch. After an edit, run the launch again before the
++check, or it reads the old files.
++
++## Which to run
++
++- After an edit: `format` on the file you changed.
++- Before a push: `format` on the whole unit. The pre-commit hook runs `prettier --write` on staged Markdown
++  and JSON (`lint-staged` in the root `package.json`).
++- The team's CI checks nothing in this unit: its lint job covers workspace packages, and its build and test
++  jobs skip a change to these paths alone. A mistake here reaches users unless you catch it.
++- Formatting says nothing about whether the plugin loads. After a change to a manifest or the skill's
++  frontmatter, run the run-claude-plugin skill's driver too.
++
++## What a failure looks like
++
++- A finding: `[warn] <path>`, then `Code style issues found`, exit 1. Prettier 3.5.3 with the repo's
++  `.prettierrc.json` decides.
++- A broken setup: `prettier: not found`, or an error from `pixie-env` before `Checking formatting...`.
++- The `UNDICI-EHPA` warning about a proxy is noise.
++
++## What fails on the trunk today
++
++Nothing.
++
++## Not checks
++
++- `pnpm test:eval` (`test/evals`) puts this unit's `SKILL.md` in a model's prompt and scores its answers. It
++  calls a paid model, and belongs with testing a change to the skill's guidance.
++- `claude plugin validate` is Claude Code's own check of the manifests. No script in the repo runs it; the
++  run-claude-plugin driver does.
+diff --git a/.ouroboros/skills/check-create-payload-app/SKILL.md b/.ouroboros/skills/check-create-payload-app/SKILL.md
+new file mode 100644
+index 0000000..18901d3
+--- /dev/null
++++ b/.ouroboros/skills/check-create-payload-app/SKILL.md
+@@ -0,0 +1,95 @@
++---
++name: check-create-payload-app
++description: Lint, format-check, type-check, build and test create-payload-app (packages/create-payload-app) and the project templates (templates/), whole or for one file or template. Use when asked to lint, format, typecheck, build, test or check either, or before pushing a change to them.
++---
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. All of them need the whole
++workspace's install, so they run on Pixie, in the `create-payload-app` service of this worktree's environment. The
++service holds the worktree as it was at the last launch, so launch again after a change. From the worktree root:
++
++```bash
++pixie-env up --wait 1800          # seconds when already up
++E=$(pixie-env status | awk 'NR==1{print $1}')
++cpa() { pixie-env exec "$E" create-payload-app -- "$@"; }
++```
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| lint | ESLint errors in the package | `cpa pnpm --filter create-payload-app run lint --quiet` | `cpa pnpm --dir packages/create-payload-app exec eslint --quiet src/main.ts` | 12 s; one file 4 s |
++| scss-lint | Tilde imports in the templates' SCSS | `cpa pnpm exec stylelint 'templates/**/*.scss'` | `cpa pnpm exec stylelint <path>` | 4 s; one file 1 s |
++| format | Files Prettier would change | `cpa pnpm exec prettier --check packages/create-payload-app templates` | `cpa pnpm exec prettier --check <path>` | 14 s; one file 2 s |
++| typecheck | Type errors in the package | `cpa pnpm --filter create-payload-app run typecheck` | The whole package | 3 s |
++| build | A package that doesn't build, or a missing blank template | `cpa pnpm run build:create-payload-app` | The whole package | 4 s; 2 s when cached |
++| unit-tests | Broken scaffolding, config edits, env files and versions | `cpa pnpm test:unit packages/create-payload-app` | `cpa pnpm test:unit packages/create-payload-app/src/lib/ast/utils.spec.ts` | 10 s; one file 2 s |
++| build-approvals | A dependency of the blank template whose install script the package's allowlist lacks | `cpa pnpm --filter scripts check-template-build-approvals` | The whole check | 88 s; packs every package and installs a project |
++| next-install-tests | A broken install into a new Next.js app | `long next-install-tests 'NODE_OPTIONS=--max-old-space-size=8192 pnpm test:int create-payload-app'` | None: every test makes and installs a new app | 3 min; downloads Next.js and Payload for each of 9 tests |
++| template-check | A template that doesn't build or run on this worktree's packages | `template_check <name>` for each of `blank`, `website`, `with-vercel-mongodb`, `with-postgres`, `with-vercel-postgres` and `plugin` | `template_check blank` | About 75 s a template, 9 min for the first while it builds every package; the heaviest check |
++| template-lint | ESLint errors in the workspace templates | `cpa pnpm --no-bail --filter blank --filter website --filter ecommerce run lint` | `cpa pnpm --dir templates/blank exec eslint src/payload.config.ts` | 6 s; fails to start today, see below |
++
++`pixie-env exec` ends after 120 seconds with exit 124 and leaves its command running, so the two longest checks run
++detached. `long` starts one and prints the last 64 KB of its log when it ends; the log's last line is `exit <code>`:
++
++```bash
++long() {
++  pixie-env exec "$E" create-payload-app -- sh -c 'mkdir -p /tmp/checks; rm -f "/tmp/checks/$1.log"; setsid sh -c "s=\$(date +%s); ( $2 ); c=\$?; echo; echo \"took \$(( \$(date +%s)-s )) s\"; echo \"exit \$c\"" > "/tmp/checks/$1.log" 2>&1 < /dev/null &' _ "$1" "$2"
++  until pixie-env exec "$E" create-payload-app -- tail -n 1 "/tmp/checks/$1.log" 2>/dev/null | grep -q '^exit [0-9]'; do sleep 10; done
++  pixie-env exec "$E" create-payload-app -- cat "/tmp/checks/$1.log" 2>/dev/null
++}
++```
++
++`template_check` packs every package, builds the template against those packages, runs the template's integration tests,
++then puts the template's files back, because the build rewrites them. Run one at a time, and no other check that reads
++`templates/` beside it:
++
++```bash
++template_check() {
++  long "template-$1" "t=$1"'
++    case $t in
++      *postgres*) export POSTGRES_URL=postgres://payload:payload@localhost:5432/templates; url=$POSTGRES_URL
++        (setsid socat TCP-LISTEN:5432,bind=127.0.0.1,fork,reuseaddr TCP:postgres:5432 &) ;;
++      plugin) url= ;;
++      *) url=$MONGODB_URL ;;
++    esac
++    export NODE_OPTIONS=--max-old-space-size=8192
++    tar cf /tmp/$t.tar --exclude=node_modules templates/$t
++    pnpm run script:pack --all --dest templates/$t && pnpm run script:build-template-with-local-pkgs $t "$url" && pnpm --dir templates/$t run test:int
++    c=$?
++    rm -rf templates/$t; tar xf /tmp/$t.tar; rm /tmp/$t.tar
++    pnpm install --frozen-lockfile --prefer-offline >/dev/null 2>&1
++    exit $c'
++}
++```
++
++## Which to run
++
++- After each edit: `format` and `lint` on the file, `typecheck`, and the `unit-tests` file beside it.
++- A change to the Next.js install (`init-next.ts`, `wrap-next-config.ts`, `install-packages.ts`): `next-install-tests`.
++- A change to `configure-pnpm-builds.ts` or to the dependencies: `build-approvals`.
++- A change to a template: `template_check` for it, `scss-lint` when it touches SCSS, and `unit-tests`, which scaffold from the templates.
++- Before a push: everything but `template-lint`. The team's CI runs `lint`, `scss-lint`, `build`, `unit-tests`,
++  `next-install-tests`, the template builds, and `build-approvals` when its files change. `format` is the pre-commit hook's.
++
++## Reading a failure
++
++- A finding names a file of this unit, or a failed assertion.
++- `Cannot find package`, `command not found` or a missing `dist/` outside `template-lint` is a broken setup: launch again.
++- `fetch failed` or `UND_ERR_CONNECT_TIMEOUT` is the network: the tests read the npm registry and GitHub.
++- The `EnvHttpProxyAgent is experimental` warnings are noise.
++
++## What fails on the trunk today
++
++- `template-lint`: ESLint doesn't start in any of the three. `templates/blank/eslint.config.mjs` imports `@eslint/eslintrc`, which its
++  `package.json` doesn't declare; `website` and `ecommerce` stop on `Converting circular structure to JSON`. CI leaves these three out of its lint.
++- `unit-tests`: 65 of 66 passed. `creates example` failed with `TAR_BAD_ARCHIVE`, because the network this was run on refuses
++  GitHub's download of the repository and the code unpacks the refusal without checking its status. It says nothing about the test
++  where that download works.
++- The package's own `test` script runs `jest`, which isn't installed. Use `unit-tests`.
++- CI's integration test step for `with-vercel-mongodb`, `with-postgres`, `with-vercel-postgres` and `plugin` tests nothing: its
++  `pnpm --filter <template>` matches no project and exits 0. `template_check` runs the tests in the template's folder.
++- `template_check plugin`: its 3 integration tests pass, and the run fails because `vitest` also picks up the Playwright file `dev/e2e.spec.ts`.
++
++## Not checks
++
++- The templates' Playwright suites (`test:e2e`) start the app: they run where the unit runs (the run-create-payload-app skill).
+diff --git a/.ouroboros/skills/check-payload/SKILL.md b/.ouroboros/skills/check-payload/SKILL.md
+new file mode 100644
+index 0000000..cc4a16f
+--- /dev/null
++++ b/.ouroboros/skills/check-payload/SKILL.md
+@@ -0,0 +1,92 @@
++---
++name: check-payload
++description: Lint, format-check, type-check, build and test Payload's packages, app and test suites (packages, app, test), whole or for one file, package or suite, on every database CI uses except Supabase. Use when asked to lint, format, typecheck, build, test or check Payload, or before pushing a change to it.
++---
++
++## The checks
++
++Pick the checks that suit your change. All but the audit need the whole workspace's install or build, so they run on
++Pixie, in the `payload-checks` service of this worktree's environment. The service holds the worktree as it was at the
++last launch, so launch again after a change. From the worktree root:
++
++```bash
++pixie-env up --wait 1800          # seconds when already up
++E=$(pixie-env status | awk 'NR==1{print $1}')
++checks() { pixie-env exec "$E" payload-checks -- "$@"; }
++long() { bash .claude/skills/check-payload/whole.sh "$@"; }
++export HEAP=NODE_OPTIONS=--max-old-space-size=8192
++```
++
++`pixie-env exec` stops waiting after 120 s with exit 124 and leaves its command running. `long <name> <command>` runs a
++check detached, prints its output when it ends and exits with its exit code.
++
++| Check | Catches | Whole unit | One file, package or suite | Cost |
++| --- | --- | --- | --- | --- |
++| format | Files Prettier would change | `checks pnpm exec prettier --check packages app test` | `checks pnpm exec prettier --check <path>` | 98 s; one file 2 s |
++| lint | ESLint errors in every package and tool | `long lint env $HEAP pnpm lint -- --quiet` | `checks pnpm exec eslint --flag v10_config_lookup_from_file --quiet <path>` | 10 min, two cores and up to 4 GB; one file 7 s |
++| lint-scss | Style errors in the admin's and the templates' SCSS | `checks pnpm run lint:scss` | `checks pnpm exec stylelint <path>` | 7 s; one file 1 s |
++| build | Type errors in a package, and a package that doesn't build | `long build env NODE_OPTIONS=--max-old-space-size=4096 pnpm run build:all` | `checks pnpm turbo build --filter @payloadcms/translations` | 8 min on all cores; 13 s when nothing changed; one small package 4 s |
++| bundle | A package that doesn't bundle for the size report | `long bundle pnpm run build:bundle-for-analysis` | `checks pnpm turbo run build:bundle-for-analysis --filter payload` | 77 s, after a build; one package 2 s |
++| test-unit | Broken functions, in the `*.spec.ts` files of packages and tools | `long test-unit env $HEAP pnpm test:unit` | `checks env $HEAP pnpm test:unit packages/payload/src/bin/index.spec.ts` | 83 s; one file 4 s |
++| test-types | Public types that changed, on TypeScript 5.7 and later | `long test-types env $HEAP pnpm test:types --target '>=5.7'` | `checks pnpm test:types test/types/types.spec.ts --target 5.7` | 2 min; one file 15 s; downloads each TypeScript |
++| test-int | Broken behaviour of the Local, REST and GraphQL APIs on a real database | `long test-int env $HEAP PAYLOAD_DATABASE=<database> pnpm test:int` | `checks env $HEAP PAYLOAD_DATABASE=<database> pnpm test:int test/collections-rest/int.spec.ts` | 27 min on SQLite; one suite 13 to 21 s |
++| generate-types | A config that TypeScript types can't be generated from | `checks pnpm dev:generate-types fields` | `checks pnpm dev:generate-types <suite>` | 10 s |
++| generate-graphql-schema | A config that a GraphQL schema can't be generated from | `checks pnpm dev:generate-graphql-schema graphql-schema-gen` | `checks pnpm dev:generate-graphql-schema <suite>` | 15 s |
++| build-tests | Type errors in the test suites | `long build-tests pnpm run build:tests` | None: one suite's `tsconfig.json` includes them all and runs out of memory | 4 min, 4 GB; fails today, see below |
++| audit | Dependencies with a known vulnerability that has a fix | `bash .github/workflows/audit-dependencies.sh high` | `bash .github/workflows/audit-dependencies.sh critical` | 2 s, on this machine |
++
++`<database>` is one of `mongodb`, `mongodb-atlas`, `documentdb`, `cosmosdb`, `firestore`, `postgres`,
++`postgres-custom-schema`, `postgres-uuid`, `postgres-uuidv7`, `postgres-read-replica`, `sqlite`, `sqlite-uuid` and
++`sqlite-uuidv7`. Before `postgres-custom-schema`, make its schema:
++
++```bash
++pixie-env exec "$E" postgres -- psql -U payload -d payload -c 'CREATE SCHEMA IF NOT EXISTS custom'
++```
++
++What ran when this skill was written:
++
++- The whole suite passed on `sqlite`: 2,831 tests passed and 106 skipped, in 27 min.
++- The whole suite never finished on `mongodb` (see below) or on `postgres`, where the environment stopped answering about
++  25 min in. It wasn't started on the others.
++- One suite, `test/collections-rest`, passed on every database but `mongodb`, `documentdb`, `cosmosdb` and `firestore`.
++  `test/_community` passed on `mongodb`. Nothing has run on the last three.
++
++## Which to run
++
++- After each edit: `format` and `lint` on the file, and the unit test file beside it.
++- A change to a package's behaviour: the integration suite of that feature, `test/<feature>/int.spec.ts`, on `mongodb`,
++  and on `postgres` and `sqlite` too when it touches the database adapters or queries.
++- A change to an exported type or to several packages: `build` for the package, then `test-types`.
++- A change to config or field types: `generate-types` and `generate-graphql-schema`.
++- Before a merge, CI runs `lint`, `lint-scss`, `build`, `bundle`, `test-unit`, `test-types`, both generation checks, and
++  `test-int` on all these databases and Supabase, each split in three. It doesn't run `format`, `build-tests` or `audit`;
++  a commit hook formats and lints the files it commits.
++
++## Reading a failure
++
++- Run one check at a time in the service. The integration tests share one database adapter file, and `build` deletes the
++  output that `bundle` and the tests read.
++- `bundle` leaves `esbuild` folders that `lint` then reports as `was not found by the project service`. Remove them with
++  `checks rm -rf packages/payload/esbuild packages/ui/esbuild packages/next/esbuild packages/richtext-lexical/esbuild`.
++- The generation checks rewrite a suite's files inside the container, which can change what `format` reports there.
++- Integration tests that all show as skipped after a 30 s wait mean the database is unreachable, not a broken test.
++- `the environment isn't ready` from `long` means the launch failed or the environment is asleep.
++
++## What fails on the trunk today
++
++- test-int on `mongodb`: MongoDB crashed 80 s into the whole suite with `Too many open files`, because its container
++  allows 1024. The rest of the run skipped. `documentdb`, `cosmosdb` and `firestore` use the same container. It then can't
++  restart, because its start script can't overwrite `/data/db/keyfile`, and the launch fails. Until `compose.env.yaml` is
++  fixed, run one suite at a time on `mongodb`, or use `mongodb-atlas`.
++- test-unit: 1 of 2,389 fails, `create-project.spec.ts`, "creates example". It downloads from codeload.github.com, which
++  answered 403 in the environment, so it says nothing about the code.
++- format: 40 files, among them eight local API operations in `packages/payload/src` and several `schema.graphql` files.
++- build-tests: 14,117 type errors, most of them in the integration tests.
++- audit: 63 fixable high or critical advisories in 19 packages; 8 are critical, in next, mongoose, mongodb,
++  @sentry/nextjs, cross-spawn and proxy-addr.
++
++## Not checks
++
++- `pnpm test:e2e` drives the running app in a browser, so it belongs with the run-payload skill.
++- `pnpm test:eval` grades a model's answers about Payload and needs an OpenAI key.
++- CI's Supabase run needs a Docker daemon, and its Content API run needs a private image, so both stay in CI.
+diff --git a/.ouroboros/skills/run-claude-plugin/SKILL.md b/.ouroboros/skills/run-claude-plugin/SKILL.md
+new file mode 100644
+index 0000000..9a1d4ea
+--- /dev/null
++++ b/.ouroboros/skills/run-claude-plugin/SKILL.md
+@@ -0,0 +1,46 @@
++---
++name: run-claude-plugin
++description: Launch and drive the Payload plugin for Claude Code (tools/claude-plugin, .claude-plugin) by installing it and asking a real Claude Code session a Payload question. Use when asked to run, start, install, try, test or verify the plugin or its payload skill.
++---
++
++## Run (agent path)
++
++The plugin runs in the `claude-plugin` service of this worktree's environment on Pixie, which every unit of
++the repo shares. From the worktree root, run the Launch command above, then the driver:
++
++```bash
++bash .claude/skills/run-claude-plugin/drive.sh
++```
++
++The launch takes 2 s when the environment is already up. The driver ends with `run-claude-plugin: driven`
++and exit 0, and prints one `ok` line for each step:
++
++1. The container holds the same plugin files as this worktree.
++2. The marketplace and plugin manifests pass `claude plugin validate --strict`.
++3. The plugin installs from this repo's marketplace, with its skill and every reference file.
++4. A Claude Code session loads the plugin and lists the `payload:payload` skill.
++5. The session, asked a Payload question that doesn't name the skill, uses the skill and answers with
++   `overrideAccess: false`.
++
++**The last step has not passed yet.** It needs `CLAUDE_CODE_OAUTH_TOKEN` stored for the project on Pixie.
++Until then the driver passes the first four, about 5 s in, and exits 1.
++
++Each run uses its own Claude Code settings folder and deletes it, so runs don't disturb each other. The
++environment stays up after the driver and is shared by the worktree's other units: take it down with
++`pixie-env down <env>` only when nobody else in the worktree needs it. That command was not tried when this skill was
++written.
++
++## Gotchas
++
++- **The container keeps the files of the last launch.** An edit in the worktree reaches the plugin only after
++  the Launch command runs again. The driver compares checksums first and stops when they differ.
++- **`claude` runs without a token far enough to look healthy.** An unsigned session still loads the plugin and
++  lists the skill, so those two steps don't prove the skill works.
++- **`pixie-env status` can say `ready (behind)`** while this unit's files are current. Trust the driver's
++  checksum step instead.
++
++## Troubleshooting
++
++- `Not logged in · Please run /login`: the environment has no token. Run `claude setup-token`, then
++  `pixie-env secret set CLAUDE_CODE_OAUTH_TOKEN`, in your own terminal, then the Launch command.
++- `holds other plugin files than this worktree`: run the Launch command again.
+diff --git a/.ouroboros/skills/run-create-payload-app/SKILL.md b/.ouroboros/skills/run-create-payload-app/SKILL.md
+new file mode 100644
+index 0000000..b1202dc
+--- /dev/null
++++ b/.ouroboros/skills/run-create-payload-app/SKILL.md
+@@ -0,0 +1,65 @@
++---
++name: run-create-payload-app
++description: Launch and drive create-payload-app, the command that scaffolds a Payload project, and open the app it makes. Use when asked to run, start, try, test end to end or screenshot create-payload-app or a project made from templates/, or to verify a change to either.
++---
++
++## Run (agent path)
++
++The command runs in the `create-payload-app` service of this worktree's environment on Pixie, which every unit shares.
++From the worktree root:
++
++```bash
++pixie-env up --wait 1800                                          # seconds when already up; ends with the environment ready
++bash .claude/skills/run-create-payload-app/drive.sh               # about 2 min; ends "run-create-payload-app: driven; screenshots in ..."
++```
++
++Run the launch again after a change: it rebuilds the image from the worktree, and the driver uses the built command in it.
++Take the environment down when nobody else in this worktree uses it:
++
++```bash
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++`drive.sh` prints one `ok` line for each step, and stops at the first `FAIL` with that step's log:
++
++- `--help` lists the options and templates, and an unknown template is refused;
++- the worktree's `templates/blank` is scaffolded with flags, its dependencies installed and its first commit made;
++- the prompts are answered as a person would, for a Postgres project;
++- Payload installs into a new Next.js app;
++- the scaffolded project starts on its own MongoDB database, its first user is made and signed in to the admin, and
++  the API refuses a signed-out read.
++
++The screenshots of the site, the first-user form and the dashboard land in `${TMPDIR:-/tmp}/run-create-payload-app-shots/`.
++Read them. Each run has its own folder, port and database, and removes them at the end.
++
++To run the command yourself, in a folder outside `/app`:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" create-payload-app -- node packages/create-payload-app/bin/cli.js --help
++```
++
++## Not driven
++
++Without `--local-template` the command downloads the template from GitHub, and `--agent` downloads the Payload skill the
++same way. The network this skill was written on blocks that download, so neither was tried. The driver uses the
++worktree's own template instead, which is also what shows a change to `templates/`.
++
++## Gotchas
++
++- **`pixie-env exec` ends after 120 seconds with exit 124, and the command keeps running in the service.** Run anything longer
++  detached and follow its log, as `drive.sh` does.
++- **A failed run can exit 0.** The command catches its errors and prints them, and prints "Payload project successfully
++  created!" even when the install failed. Check the project's files, not the exit code.
++- **`--help` needs the npm registry**: the command reads the latest Payload version before anything else.
++- **The prompts need a terminal width.** Under `expect` with none, they break after every letter and no pattern matches:
++  the scripts set `stty_init "columns 120 rows 40"`.
++- **Pass `--use-pnpm`.** The command's own check for pnpm starts a program named `command`, which the service doesn't have, so
++  it picks npm.
++- **The project gets no first commit without a git identity**, and the service has none: the driver sets the `GIT_AUTHOR_*` and
++  `GIT_COMMITTER_*` variables.
++
++## Troubleshooting
++
++- `ERR_PNPM_NO_MATCHING_VERSION` for a `@payloadcms/*` package: the registry's list of versions lagged behind the
++  latest version the command read. Pass `--version` with a version the registry lists; the driver passes the worktree's own.
++- `fetch failed` with `UND_ERR_CONNECT_TIMEOUT`: the registry did not answer in 10 seconds. It happened once and passed on the next run.
+diff --git a/.ouroboros/skills/run-payload/SKILL.md b/.ouroboros/skills/run-payload/SKILL.md
+new file mode 100644
+index 0000000..8383c88
+--- /dev/null
++++ b/.ouroboros/skills/run-payload/SKILL.md
+@@ -0,0 +1,56 @@
++---
++name: run-payload
++description: Launch and drive the Payload dev server (packages, app and test) on Pixie, signed in to the admin panel, with screenshots. Use when asked to run, start, open, screenshot, try, verify or test a change in the running Payload app, admin panel or API.
++---
++
++## Run (agent path)
++
++Payload runs in the `payload` service of this worktree's environment on Pixie, which the repo's other units
++share. It is `pnpm dev` with the default test suite, `test/_community`, on MongoDB. From the worktree root,
++run the Launch command above, then the driver:
++
++```bash
++bash .claude/skills/run-payload/drive.sh
++```
++
++The launch takes about 2 s when the environment is already up. The driver takes about 25 s, prints one `ok`
++line for each step, ends with `run-payload: driven; screenshots in ...` and exits 0:
++
++1. The API refuses a wrong password and signs in `dev@payloadcms.com` with the password `test`.
++2. The admin dashboard opens, signed in, with its collections.
++3. A post written in the admin, rich text included, is what the API returns.
++4. The list view finds that post.
++5. An uploaded image is resized and served.
++6. The post and the image are deleted again.
++
++It saves `dashboard.png`, `post.png`, `posts-list.png` and `media.png` in `${TMPDIR:-/tmp}/run-payload-shots`,
++and `failure.png` when a step fails. Read them. Each run names its own records, so runs don't disturb each
++other.
++
++To drive a change the default suite doesn't show, edit `test/_community/config.ts`, launch again, and add the
++steps to `.claude/skills/run-payload/app.mjs`.
++
++The environment stays up after the driver. Other units and checks in this worktree use it, so take it down
++with `pixie-env down <env>` only when nobody needs it. That command was not tried when this skill was written.
++
++## Gotchas
++
++- **The container keeps the source of the last launch.** An edit in the worktree reaches the dev server only
++  after the Launch command runs again, because the image holds a copy of the source.
++- **A restart empties the database.** The dev server drops it and seeds one user and one post.
++- **Nobody sees the login form.** Auto-login signs every browser in as the dev user, so the driver checks the
++  password through the API.
++- **The avatar shows as a broken image.** It comes from Gravatar, and the driver's browser reaches
++  only localhost.
++- **Integration tests don't run here.** They overwrite the database adapter file and drop their database, so
++  they run in the `payload-checks` service (the check-payload skill).
++- **`pixie-env exec` stops waiting after 120 s**, with exit code 124, and leaves the command running.
++
++## Troubleshooting
++
++- `cp: cannot create regular file '/data/db/keyfile': Permission denied` in `pixie-env logs <env> --service mongodb`,
++  with the launch failing at `compose up exited 1`: MongoDB stopped once and its start script can't run twice in the same
++  container. It stopped here with `Too many open files` during a whole integration suite. No launch has worked after
++  that; `compose.env.yaml` needs a fix to the `mongodb` service.
++- For any other failure, read the server's output with `pixie-env logs <env> --service payload --tail 50`, where `<env>`
++  is the first word of `pixie-env status`.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..d9f9669
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,49 @@
++---
++name: source-control
++description: Branch, commit, format, push, open and merge pull requests on this project's GitHub repository, by the team's conventions. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++
++## Work with the repository
++
++1. **Check access** with the Call above. `git ls-remote --heads origin` lists the branches on the remote.
++2. **Branch** from `{{profile:source_control.trunk}}`, and open the pull request against it. The repo
++   gives no rule for branch names.
++3. **Commit.** The first commit takes the pull request title's form. Later commits use `chore` with no
++   scope, unless they change one package (CLAUDE.md, Commit Guidelines).
++4. **Title the pull request** `<type>(<scope>): <title>`, the title starting with a lowercase letter
++   (CLAUDE.md, PR Title Format).
++   - Types: `build`, `chore`, `ci`, `docs`, `examples`, `feat`, `fix`, `perf`, `refactor`, `revert`,
++     `style`, `templates`, `test`. `!` before the colon marks a breaking change.
++   - No tool checks the title or its length. The longest of the last 100 subjects has 111 characters.
++   - A change to `templates/` or `examples/` uses `chore(templates)` or `chore(examples)`
++     (CONTRIBUTING.md, Pull Requests).
++5. **Describe** the problem and the solution in detail, with the number of each issue it affects
++   (CONTRIBUTING.md). The repo has no pull request template.
++6. **Merge by squash**: `gh pr merge <number> --squash`. GitHub also allows merge commits and rebases
++   here, but the team squashes, and the pull request title becomes the commit message (CONTRIBUTING.md).
++
++## From a changed path to its scope
++
++| Path                      | Scope                                                         |
++| ------------------------- | ------------------------------------------------------------- |
++| `packages/payload/`       | None                                                          |
++| `packages/<folder>/`      | The folder's name, such as `ui`, `db-mongodb` or `plugin-mcp` |
++| `templates/`, `examples/` | `templates`, `examples`                                       |
++| Several packages          | The most relevant one, or none                                |
++
++`.github/CODEOWNERS` names the reviewers for each path; the last matching line wins.
++
++## Format
++
++In a checkout with no install, `pnpm dlx prettier@3.5.3 --check <path>` checks one file in about a
++second, with the version the root `package.json` pins.
++
++`.husky/pre-commit` runs `pnpm run lint-staged --quiet`, which needs the dependencies installed. On the
++staged files it runs ESLint with fixes and Prettier, sorts each `package.json`, resets
++`tsconfig.base.json`, and copies the root `README.md` over `packages/payload/README.md`.
++
++## Gotchas
++
++- CI (`.github/workflows/main.yml`) runs on every pull request, but on a push only to the branch `3.x`.
++  A push to `{{profile:source_control.trunk}}` starts no CI run.
++- A subject ending in `(3.x)` marks a change to version 3 of Payload.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..59c1137
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,198 @@
++x-env:
++  version: 1
++  project: payload
++  runtime:
++    resources: { cpus: 8, memory_gb: 32, disk_gb: 100 }
++  expose:
++    web: { service: payload, port: 3000, websocket: true }
++  build:
++    payload:
++      paths: ['*', packages/**, app/**, test/**, tools/**, templates/**, examples/**, scripts/**, public/**, .stylelint/**]
++      resources: { cpus: 8, memory_gb: 32, disk_gb: 100 }
++    payload-checks:
++      share_with: payload
++      resources: { cpus: 8, memory_gb: 32, disk_gb: 100 }
++    create-payload-app:
++      share_with: payload
++      resources: { cpus: 8, memory_gb: 32, disk_gb: 100 }
++    claude-plugin:
++      paths: [.claude-plugin/**, tools/claude-plugin/**, package.json, .prettierrc.json, .prettierignore, .editorconfig]
++      resources: { memory_gb: 4, disk_gb: 13 }
++  secrets:
++    CLAUDE_CODE_OAUTH_TOKEN:
++      target: claude-plugin
++      as_env: true
++      required: false
++  ready:
++    healthy: [payload, payload-checks, create-payload-app, mongodb, postgres]
++    probes:
++      - { route: web, path: /api/access, expect: [200] }
++  lifecycle:
++    idle_ttl: 2h
++services:
++  payload:
++    build:
++      context: .
++      dockerfile: test/env/Dockerfile
++    init: true
++    shm_size: 1gb
++    command: ['pnpm', 'dev']
++    environment:
++      PAYLOAD_DATABASE: mongodb
++      MONGODB_URL: mongodb://payload:payload@mongodb:27017/payload?authSource=admin&directConnection=true&replicaSet=rs0
++      REDIS_URL: redis://redis:6379
++    depends_on:
++      mongodb: { condition: service_healthy }
++      redis: { condition: service_healthy }
++      localstack: { condition: service_started }
++      azure-storage: { condition: service_started }
++      google-cloud-storage: { condition: service_started }
++      vercel-blob: { condition: service_started }
++    healthcheck:
++      test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://localhost:3000/api/access']
++      interval: 5s
++      timeout: 60s
++      retries: 60
++      start_period: 120s
++  payload-checks:
++    build:
++      context: .
++      dockerfile: test/env/Dockerfile
++    init: true
++    shm_size: 1gb
++    command: ['sleep', 'infinity']
++    environment:
++      CI: 'true'
++      MONGODB_URL: mongodb://payload:payload@mongodb:27017/payloadtests?authSource=admin&directConnection=true&replicaSet=rs0
++      MONGODB_ATLAS_URL: mongodb://mongodb-atlas:27017/payload?directConnection=true&replicaSet=mongodb-atlas-local
++      POSTGRES_URL: postgresql://payload:payload@postgres:5432/payload
++      POSTGRES_REPLICA_URL: postgresql://payload:payload@postgres-replica:5432/payload
++      REDIS_URL: redis://redis:6379
++      AWS_ENDPOINT_URL: http://127.0.0.1:4566
++      AWS_ACCESS_KEY_ID: localstack
++      AWS_SECRET_ACCESS_KEY: localstack
++      AWS_REGION: us-east-1
++    depends_on:
++      mongodb: { condition: service_healthy }
++      mongodb-atlas: { condition: service_healthy }
++      postgres: { condition: service_healthy }
++      postgres-replica: { condition: service_healthy }
++      redis: { condition: service_healthy }
++      localstack: { condition: service_started }
++      azure-storage: { condition: service_started }
++      google-cloud-storage: { condition: service_started }
++      vercel-blob: { condition: service_started }
++    healthcheck:
++      test: ['CMD', 'test', '-f', '/app/packages/payload/dist/index.js']
++      interval: 5s
++      timeout: 5s
++      retries: 12
++  create-payload-app:
++    build:
++      context: .
++      dockerfile: test/env/Dockerfile
++    init: true
++    shm_size: 1gb
++    command: ['sleep', 'infinity']
++    environment:
++      MONGODB_URL: mongodb://payload:payload@mongodb:27017/templates?authSource=admin&directConnection=true&replicaSet=rs0
++      POSTGRES_URL: postgres://payload:payload@postgres:5432/templates
++    depends_on:
++      mongodb: { condition: service_healthy }
++      postgres: { condition: service_healthy }
++    healthcheck:
++      test: ['CMD', 'test', '-f', '/app/packages/create-payload-app/dist/index.js']
++      interval: 5s
++      timeout: 5s
++      retries: 12
++  claude-plugin:
++    init: true
++    build:
++      context: .
++      dockerfile: .claude-plugin/env/Dockerfile
++    environment:
++      OB_REMOTE_ENV: '1'
++  mongodb:
++    image: ghcr.io/payloadcms/mongodb-community-server:8.2.9-ubi9
++    volumes:
++      - ./test/__helpers/shared/db/mongodb/keyfile:/etc/mongodb/keyfile:ro
++      - ./test/__helpers/shared/db/mongodb/docker-compose-entrypoint.sh:/docker-compose-entrypoint.sh:ro
++    entrypoint: ['/bin/bash', '/docker-compose-entrypoint.sh']
++    healthcheck:
++      test: ['CMD', 'mongosh', '-u', 'admin', '-p', 'adminPassword', '--authenticationDatabase', 'admin', '--eval', "db.adminCommand('ping')"]
++      interval: 2s
++      timeout: 5s
++      retries: 30
++      start_period: 5s
++  mongodb-atlas:
++    image: ghcr.io/payloadcms/mongodb-atlas-local:8.2.4
++    hostname: mongodb-atlas-local
++    environment:
++      MONGODB_INITDB_ROOT_USERNAME: ''
++      MONGODB_INITDB_ROOT_PASSWORD: ''
++    healthcheck:
++      test: ['CMD', 'mongosh', '--eval', "db.adminCommand('ping')"]
++      interval: 2s
++      timeout: 5s
++      retries: 60
++      start_period: 10s
++  postgres:
++    image: ghcr.io/payloadcms/postgis-vector:latest
++    command: ['postgres', '-c', 'wal_level=replica', '-c', 'max_wal_senders=5', '-c', 'max_replication_slots=5', '-c', 'hot_standby=on']
++    environment:
++      POSTGRES_USER: payload
++      POSTGRES_PASSWORD: payload
++      POSTGRES_DB: payload
++    volumes:
++      - ./test/__helpers/shared/db/postgres/primary-init.sh:/docker-entrypoint-initdb.d/10-replication.sh:ro
++      - ./test/env/templates-db.sql:/docker-entrypoint-initdb.d/20-templates-db.sql:ro
++    healthcheck:
++      test: ['CMD-SHELL', 'pg_isready -U payload -d payload']
++      interval: 2s
++      timeout: 5s
++      retries: 30
++  postgres-replica:
++    image: ghcr.io/payloadcms/postgis-vector:latest
++    depends_on:
++      postgres: { condition: service_healthy }
++    environment:
++      POSTGRES_USER: payload
++      POSTGRES_PASSWORD: payload
++      POSTGRES_DB: payload
++      PRIMARY_HOST: postgres
++      PRIMARY_PORT: '5432'
++      PRIMARY_USER: payload
++      PRIMARY_PASSWORD: payload
++    volumes:
++      - ./test/__helpers/shared/db/postgres/replica-entrypoint.sh:/replica-entrypoint.sh:ro
++    entrypoint: ['/bin/bash', '/replica-entrypoint.sh']
++    healthcheck:
++      test: ['CMD-SHELL', 'pg_isready -U payload -d payload']
++      interval: 2s
++      timeout: 5s
++      retries: 60
++      start_period: 30s
++  redis:
++    image: redis:latest
++    healthcheck:
++      test: ['CMD', 'redis-cli', 'ping']
++      interval: 2s
++      timeout: 5s
++      retries: 30
++  localstack:
++    image: ghcr.io/payloadcms/localstack:4.14.0
++    environment:
++      SERVICES: s3
++    volumes:
++      - ./test/localstack-init/ready.d:/etc/localstack/init/ready.d:ro
++  azure-storage:
++    image: ghcr.io/payloadcms/azurite:3.35.0
++    command: azurite --loose --blobHost 0.0.0.0 --tableHost 0.0.0.0 --queueHost 0.0.0.0 --skipApiVersionCheck
++  google-cloud-storage:
++    image: ghcr.io/payloadcms/fake-gcs-server:1.54.0
++    command: ['-scheme', 'http', '-port', '4443', '-public-host', 'http://localhost:4443', '-external-url', 'http://localhost:4443', '-backend', 'memory']
++  vercel-blob:
++    image: ghcr.io/payloadcms/vercel-blob-emulator:latest
++    environment:
++      BLOB_STORE_ID: emulator
++      EMULATOR_BASE_URL: http://localhost:3100
+diff --git a/test/env/Dockerfile b/test/env/Dockerfile
+new file mode 100644
+index 0000000..f859cbe
+--- /dev/null
++++ b/test/env/Dockerfile
+@@ -0,0 +1,22 @@
++# syntax=docker/dockerfile:1.7-labs
++FROM node:22.23.4-bookworm
++RUN apt-get update \
++  && apt-get install -y --no-install-recommends ca-certificates curl expect g++ git jq libcurl4 make procps python3 socat unzip zip \
++  && rm -rf /var/lib/apt/lists/*
++RUN npm install -g pnpm@11.28.6 bun@1.5.0
++RUN npx --yes playwright@1.58.2 install --with-deps chromium
++ENV DO_NOT_TRACK=1 NEXT_TELEMETRY_DISABLED=1
++WORKDIR /app
++COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.json tsconfig.base.json .swcrc ./
++COPY --parents packages/*/package.json tools/*/package.json test/package.json ./
++COPY --parents templates/blank/package.json templates/blank/.npmrc templates/website/package.json templates/website/.npmrc templates/ecommerce/package.json templates/ecommerce/.npmrc ./
++# The root prepare script builds this package during the install.
++COPY packages/typescript-plugin packages/typescript-plugin
++RUN pnpm install --frozen-lockfile
++COPY . .
++# Links the bins of workspace packages, whose files were not there for the first install.
++RUN pnpm install --frozen-lockfile --prefer-offline
++# The cache mount lets a later image build rebuild only the packages that changed.
++RUN --mount=type=cache,id=payload-turbo,target=/app/.turbo/cache NODE_OPTIONS=--max-old-space-size=4096 pnpm run build:all
++ENTRYPOINT ["sh", "/app/test/env/entrypoint.sh"]
++CMD ["sleep", "infinity"]
+diff --git a/test/env/entrypoint.sh b/test/env/entrypoint.sh
+new file mode 100644
+index 0000000..c27c077
+--- /dev/null
++++ b/test/env/entrypoint.sh
+@@ -0,0 +1,7 @@
++#!/bin/sh
++# The storage tests and their .env.emulated files name the emulators at localhost, as test/docker-compose.yml publishes them.
++socat TCP-LISTEN:4566,bind=127.0.0.1,fork,reuseaddr TCP:localstack:4566 &
++socat TCP-LISTEN:10000,bind=127.0.0.1,fork,reuseaddr TCP:azure-storage:10000 &
++socat TCP-LISTEN:4443,bind=127.0.0.1,fork,reuseaddr TCP:google-cloud-storage:4443 &
++socat TCP-LISTEN:3100,bind=127.0.0.1,fork,reuseaddr TCP:vercel-blob:3000 &
++exec "$@"
+diff --git a/test/env/templates-db.sql b/test/env/templates-db.sql
+new file mode 100644
+index 0000000..49faf52
+--- /dev/null
++++ b/test/env/templates-db.sql
+@@ -0,0 +1,2 @@
++-- The template builds use their own database, because the integration tests drop the tables of `payload`.
++CREATE DATABASE templates;

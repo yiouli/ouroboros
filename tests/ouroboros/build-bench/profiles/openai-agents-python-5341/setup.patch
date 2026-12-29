@@ -1,0 +1,689 @@
+diff --git a/.claude/skills/check-docs/SKILL.md b/.claude/skills/check-docs/SKILL.md
+new file mode 100644
+index 0000000..57dd38c
+--- /dev/null
++++ b/.claude/skills/check-docs/SKILL.md
+@@ -0,0 +1,39 @@
++---
++name: check-docs
++description: Build and check the docs site (docs/, mkdocs.yml), and format-check the Python snippets in the docs. Use when asked to check, build, lint or format the docs, or before pushing a docs change.
++---
++
++## Where the checks run
++
++The docs build runs in service `docs` of this checkout's environment on Pixie, and the format check in service `sdk`. From the repo root:
++
++```bash
++pixie-env up --wait 1800      # about 5 min when files changed
++bash .claude/skills/check-openai-agents/on-pixie.sh --service docs --name build-docs -- make build-docs
++bash .claude/skills/check-openai-agents/on-pixie.sh -- make format-check
++```
++
++The helper waits for the command and exits with the command's own code. `pixie-env exec` alone stops it after 120 s.
++
++## The checks
++
++| Check | Catches | Whole | One file | Cost of the whole |
++| --- | --- | --- | --- | --- |
++| build | A page, navigation entry or API reference that doesn't build | `make build-docs` | none: MkDocs builds the whole site | Heavy: 5 and a half min, with other checks running beside it |
++| format | Unformatted Python, including the English docs' snippets | `make format-check` | `uv run ruff format --check <path>` | Light: 3 s |
++
++## Which to run
++
++`CLAUDE.md` (Documentation Verification Tiers) decides. An editorial fix needs only `git diff --check`. New or rewritten guidance, and any change to pages, navigation or `mkdocs.yml`, needs `make build-docs` once, after the text is stable. CI runs the build for docs changes.
++
++To see a page as a reader does, use the `run-docs` skill.
++
++## Reading the result
++
++The build passes when it ends with `Documentation built in …` and exits 0. It passes on the trunk today and still prints many warnings, mostly `Multiple primary URLs found`. Look only for warnings your change added.
++
++`make build-docs` first writes a stub in `docs/ref/` for each public module that lacks one. It does that in the environment, so run `uv run docs/scripts/generate_ref_files.py` where you edit if the change adds a module.
++
++## Not checks
++
++`make build-full-docs` translates the docs with a live model. Never run it for a routine change, and never edit `docs/ja`, `docs/ko` or `docs/zh`.
+diff --git a/.claude/skills/check-openai-agents/SKILL.md b/.claude/skills/check-openai-agents/SKILL.md
+new file mode 100644
+index 0000000..89fb1cb
+--- /dev/null
++++ b/.claude/skills/check-openai-agents/SKILL.md
+@@ -0,0 +1,66 @@
++---
++name: check-openai-agents
++description: Format-check, lint, type-check (mypy, pyright, Windows mypy) and test the openai-agents SDK (src, tests, integration_tests, examples), for the whole package or one file, plus its packaging and compatibility checks. Use when asked to lint, format, typecheck, test, check or verify the SDK, or before pushing a change to it.
++---
++
++## Where the checks run
++
++The checks run in service `sdk` of this checkout's environment on Pixie, on Python 3.14 and uv 0.11.14 as in CI. From the repo root, start or update the environment, then run a check through the helper:
++
++```bash
++pixie-env up --wait 1800      # about 5 min when files changed
++bash .claude/skills/check-openai-agents/on-pixie.sh -- <command>
++```
++
++The helper waits for the command, prints the end of its log and exits with the command's own code. `--name <label>` names the log. Run `pixie-env up` again after each edit, because the image holds a copy of the repo.
++
++A machine with uv 0.11 or newer can run `make format-check` and `make lint` directly after `make sync`. The machine this was set up on has uv 0.5.11, which can't read `pyproject.toml`.
++
++## The checks
++
++Pick the ones that suit your change. Costs are from a machine with 2 cores and 8 GB of memory.
++
++| Check | Catches | Whole | One file | Cost of the whole |
++| --- | --- | --- | --- | --- |
++| format | Unformatted code | `make format-check` | `uv run ruff format --check <path>` | Light: 3 s |
++| lint | Style, unused code, unsafe optional truthiness | `make lint` | `uv run ruff check <path>` and, for `src/agents`, `uv run python .github/scripts/check_optional_truthiness.py <path>` | Light: 17 s |
++| mypy | Type errors in `src` | `make mypy` | `uv run mypy <path>` | Heavy: 2 min |
++| pyright | Type errors in `src` and `tests` | `make pyright` | `uv run pyright --project pyrightconfig.json <path>` (4 s) | Heavy: 4 min, 4 threads |
++| mypy for Windows | Type errors only Windows hits | `uv run mypy --platform win32 src` | none proven | Heavy: 4 min |
++| tests | Broken behavior | `make tests` | `uv run pytest -q <path>` (1 to 10 s) | Heavy: 4 min, every core |
++| serial tests | Tests that need the machine to themselves | `make tests-serial` | none proven | 10 s |
++| teardown stability | Flaky cancellation and async cleanup | `make tests-asyncio-stability` | none: it repeats two files 5 times | 24 s |
++| demo page | The realtime demo's page, in headless Chromium with no server | `uv run pytest -o pythonpath=. examples/realtime/app/test_frontend.py` | the same command | 8 s |
++| coverage | Coverage of `src/agents` under 85% | `make coverage` | none | Heavy: 7 min |
++| packaging | A wheel or source package that breaks imports or the released API | `make integration-tests-packaging` | none | 80 s, downloads packages |
++| extras | An optional extra that doesn't install or import | `make integration-tests-extras` | none | 2 min, downloads packages |
++| old MCP versions | Breakage with MCP 1.19.0 and 1.29.0 | `make integration-tests-mcp-v1` | none | 22 s until its failure today |
++| repo skills | Broken scripts in `.agents/skills` | `make tests-repo-skills` | none | 13 s |
++
++## Which to run
++
++- After each edit: `format`, and the one-file form of `lint`, `mypy` and `tests` for what you touched.
++- For a change to cancellation, tool execution or async cleanup: also `teardown stability`.
++- For a change to public exports, `pyproject.toml` or optional extras: also `packaging` and `extras`. For `src/agents/mcp`: `old MCP versions`.
++- Before a push: `CLAUDE.md` asks for the `code-change-verification` skill, which runs format, lint, both type checks and `make tests`. CI also runs the Windows types, coverage, stability, old MCP versions and the release contract, on Python 3.10 to 3.14.
++
++## Reading a failure
++
++A failed test names its file and test at the end of the log. A setup problem looks different: a missing program, exit code 124 (`pixie-env exec` stops a command after 120 s, so use the helper), or `git rev-parse` failing.
++
++## What fails on the trunk today
++
++- **tests: 1 of 12,216.** `tests/sandbox/integration_tests/test_runner_pause_resume.py::test_runner_preserves_unix_local_lifecycle_state_across_pause_and_resume` says `rclone` is missing. The test puts a fake `rclone` on `PATH`, and Debian's login shell resets `PATH`. The other 12,183 that ran passed. CI runs on Ubuntu, so expect it only here.
++- **That failure ends `make tests` before the serial tests**, so run `make tests-serial` as well.
++- **coverage** fails for the same one test, before it prints its figure. Print it with `uv run coverage report --fail-under=85`. The trunk is at 92%.
++- **old MCP versions**: with MCP 1.19.0, the lowest version `pyproject.toml` allows, and pydantic 2.14.4, `agents.mcp` can't import. MCP 1.19.0 uses `eval_type_backport` from pydantic's private code, which that pydantic no longer has. The run stops there, so MCP 1.29.0 is untested.
++
++## Not set up
++
++- **The release contract** (`make check-prospective-released-api-contract`) reads the current commit with git, and the environment has no `.git` folder. CI runs it.
++- **`make integration-tests-containers` and `make integration-tests-security`** need Docker, which the environment doesn't have.
++- **The macOS sandbox tests** need a Mac.
++
++## Not checks
++
++`make integration-tests-core`, `-providers`, `-realtime`, `-voice` and `-hosted`, and `make examples-run`, call live models. They need an approved service-account key, so run them only when the user asks.
+diff --git a/.claude/skills/check-openai-agents/on-pixie.sh b/.claude/skills/check-openai-agents/on-pixie.sh
+new file mode 100755
+index 0000000..8ad452b
+--- /dev/null
++++ b/.claude/skills/check-openai-agents/on-pixie.sh
+@@ -0,0 +1,34 @@
++#!/usr/bin/env bash
++# Runs one check in this checkout's environment on Pixie and exits with the check's own code.
++# pixie-env exec stops a command after 120 s, so the check runs detached and this script waits for it.
++#
++#   on-pixie.sh [--env ENV] [--service sdk|docs] [--name LABEL] -- COMMAND...
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++env_name="" service=sdk label=check
++while [ $# -gt 0 ]; do
++  case "$1" in
++    --env) env_name=$2; shift 2 ;;
++    --service) service=$2; shift 2 ;;
++    --name) label=$2; shift 2 ;;
++    --) shift; break ;;
++    *) echo "unknown option $1" >&2; exit 2 ;;
++  esac
++done
++[ $# -gt 0 ] || { echo "no command given" >&2; exit 2; }
++[ -n "$env_name" ] || env_name=$(pixie-env status | awk 'NR==1{print $1}')
++
++dir="/tmp/ob-checks/$label-$$-$(date +%s)"
++quoted=$(printf '%q ' "$@")
++script=$(printf 'cd /workspace\n( %s ) > %s/log 2>&1\necho $? > %s/code\n' "$quoted" "$dir" "$dir" | base64 | tr -d '\n')
++on() { pixie-env exec "$env_name" "$service" -- sh -c "$1"; }
++
++# A background job starts with Ctrl-C ignored, which breaks the tests that send it, so env restores it.
++on "mkdir -p $dir && echo $script | base64 -d > $dir/run.sh && (setsid env --default-signal=INT,QUIT,HUP bash $dir/run.sh > /dev/null 2>&1 < /dev/null &)"
++while :; do
++  code=$(on "for i in \$(seq 45); do [ -s $dir/code ] && break; sleep 1; done; cat $dir/code 2>/dev/null || true" 2>/dev/null | tr -dc '0-9') || code=""
++  [ -n "$code" ] && break
++done
++on "tail -c 40000 $dir/log"
++echo "$label: exit $code; the whole log is $dir/log in service $service of $env_name"
++exit "$code"
+diff --git a/.claude/skills/run-docs/SKILL.md b/.claude/skills/run-docs/SKILL.md
+new file mode 100644
+index 0000000..1c71d8c
+--- /dev/null
++++ b/.claude/skills/run-docs/SKILL.md
+@@ -0,0 +1,38 @@
++---
++name: run-docs
++description: Launch the docs site (docs/, mkdocs.yml) and drive it in a headless browser, with screenshots. Use when asked to run, start, serve, preview, open, test or screenshot the docs, or to see a docs change on the real site.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.docs.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env status \| head -1 \| grep -q "  ready  gen"` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-docs/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The site runs as service `docs` in this checkout's environment on Pixie. From the repo root:
++
++```bash
++pixie-env up --wait 1800                        # about 5 min when files changed
++bash .claude/skills/run-docs/drive.sh          # about 25 s, ends "run-docs: driven; screenshots in ..."
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 300
++```
++
++The driver opens the home page, the quickstart, the API reference for `Agent` and the Japanese home page, and checks each heading. It then checks that the reference shows signatures, follows a link and runs a search. Look at the five screenshots in `${TMPDIR:-/tmp}/run-docs-shots/`.
++
++To try a page you changed, add its path and heading to `PAGES` in `.claude/skills/run-docs/drive.py`.
++
++## Gotchas
++
++- **`make serve-docs` can't be reached from outside its container**, because it listens on 127.0.0.1. The environment runs the same server on 0.0.0.0.
++- **An edit here reaches the site only after the launch command runs again.** The image holds a copy of the repo.
++- **Building the site takes a while after the container starts.** The launch waits until the home page answers.
++- **`pixie-env exec` cuts output at 64 KB and stops a command after 120 s.** The driver copies each screenshot in pieces for that reason.
++- **The project may have two environments at once.** Take yours down when you finish.
++
++## Troubleshooting
++
++- **`the build of ... ended failed/step_failed`, with no log**: git may be ignoring a file the image needs. This repo's `.gitignore` skips any folder named `env/`, `lib/`, `build/` or `dist/`. Check with `git check-ignore -v <file>`.
++- **`compose up exited 1`, with no log**: the disk was full when this happened at 10 GB. The size is in the profile, under `units.docs.footprint.runner.disk_gb`.
+diff --git a/.claude/skills/run-docs/drive.py b/.claude/skills/run-docs/drive.py
+new file mode 100644
+index 0000000..2d644b4
+--- /dev/null
++++ b/.claude/skills/run-docs/drive.py
+@@ -0,0 +1,56 @@
++"""Drive the running docs site in headless Chromium. drive.sh runs this inside the environment."""
++
++from __future__ import annotations
++
++import sys
++from pathlib import Path
++
++from playwright.sync_api import sync_playwright
++
++BASE = sys.argv[1].rstrip("/")
++SHOTS = Path(sys.argv[2])
++SHOTS.mkdir(parents=True, exist_ok=True)
++
++# Each page's path, the text its main heading must hold, and the screenshot's name.
++PAGES = [
++    ("/", "OpenAI Agents SDK", "home"),
++    ("/quickstart/", "Quickstart", "quickstart"),
++    ("/ref/agent/", "Agent", "ref-agent"),
++    ("/ja/", "OpenAI Agents SDK", "ja-home"),
++]
++
++
++def main() -> None:
++    with sync_playwright() as playwright:
++        browser = playwright.chromium.launch()
++        page = browser.new_page(viewport={"width": 1280, "height": 900})
++        for path, heading, name in PAGES:
++            response = page.goto(BASE + path, wait_until="load")
++            assert response is not None and response.status == 200, f"{path}: {response}"
++            text = page.locator("article h1").first.inner_text()
++            assert heading in text, f"{path}: heading is {text!r}"
++            page.screenshot(path=str(SHOTS / f"{name}.png"))
++            print(f"ok {path} {text!r}")
++
++        # The API reference comes from the source's docstrings, so an empty page has no signature.
++        page.goto(BASE + "/ref/agent/", wait_until="load")
++        assert page.locator("article .doc-signature").count() > 0, "no signatures in /ref/agent/"
++        print("ok /ref/agent/ shows signatures")
++
++        page.goto(BASE + "/", wait_until="load")
++        page.locator("a[href*='quickstart']:visible").first.click()
++        page.wait_for_url("**/quickstart/")
++        print("ok a link on the home page opens the quickstart")
++
++        page.goto(BASE + "/", wait_until="load")
++        page.locator("input.md-search__input").click()
++        page.keyboard.type("guardrails", delay=40)
++        result = page.locator(".md-search-result__link").first
++        result.wait_for(state="visible", timeout=30_000)
++        page.screenshot(path=str(SHOTS / "search.png"))
++        print(f"ok search finds {result.get_attribute('href')}")
++        browser.close()
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/.claude/skills/run-docs/drive.sh b/.claude/skills/run-docs/drive.sh
+new file mode 100755
+index 0000000..d758526
+--- /dev/null
++++ b/.claude/skills/run-docs/drive.sh
+@@ -0,0 +1,30 @@
++#!/usr/bin/env bash
++# Drives the docs site in this checkout's environment. Exits 0 only when every step passed.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++here=.claude/skills/run-docs
++env_name="${1:-$(pixie-env status | awk 'NR==1{print $1}')}"
++shots="${TMPDIR:-/tmp}/run-docs-shots"
++mkdir -p "$shots"
++
++encoded=$(base64 < "$here/drive.py" | tr -d '\n')
++pixie-env exec "$env_name" docs -- sh -c \
++  "echo $encoded | base64 -d > /tmp/drive.py && uv run python /tmp/drive.py http://127.0.0.1:8000 /tmp/run-docs-shots"
++# pixie-env exec cuts its output at 64 KB, so each screenshot is copied in pieces and its size checked.
++copy_shot() {
++  local file="/tmp/run-docs-shots/$1.png" out="$shots/$1.png" step=45000 size offset=0
++  size=$(pixie-env exec "$env_name" docs -- stat -c %s "$file" 2>/dev/null | tr -dc '0-9')
++  : > "$out"
++  while [ "$offset" -lt "$size" ]; do
++    pixie-env exec "$env_name" docs -- sh -c "tail -c +$((offset + 1)) $file | head -c $step | base64 -w0" 2>/dev/null \
++      | base64 -d >> "$out"
++    offset=$((offset + step))
++  done
++  [ "$(stat -c %s "$out" 2>/dev/null || stat -f %z "$out")" = "$size" ]
++}
++pids=()
++for name in home quickstart ref-agent ja-home search; do
++  copy_shot "$name" & pids+=($!)
++done
++for pid in "${pids[@]}"; do wait "$pid"; done
++echo "run-docs: driven; screenshots in $shots"
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..20a8f2a
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,41 @@
++---
++name: source-control
++description: Commit, branch, push, open or review a pull request, and merge in this repository the way the team does, and check repo access. Use when asked to commit, name a branch, push, open or review a pull request, merge, or check access to the repo on GitHub.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view openai/openai-agents-python --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Ask before you change Git state
++
++`CLAUDE.md` sets two limits. An agent works in the current checkout on the current branch, and adds a worktree or a branch only when the user approves that exact action. An agent commits only when told to, and never pushes or opens a pull request on its own. When the change is ready, the repo's `pr-draft-summary` skill (`.agents/skills/pr-draft-summary/SKILL.md`) writes the pull request text for the user to use.
++
++## Commits and pull request titles
++
++- Write `<type>: <imperative summary>`, or `<type>(<scope>): …`. In the last 100 commits, 74 are `fix`, 8 `build`, 7 `docs` and 3 `ci`; `feat`, `release`, `test`, `perf` and `chore` make up nearly all the rest.
++- No commit-lint config or Git hook checks this. The longest of those 100 subjects is 109 characters.
++- Each of those 100 commits has one parent, and most subjects end with a pull request number such as `(#5364)`, so a pull request lands as one squashed commit and its title becomes the subject.
++
++## Branches and pull requests
++
++- Pull requests target `main`.
++- Name a branch `feat/<slug>`, `fix/<slug>` or `docs/<slug>`, as `pr-draft-summary` says.
++- Fill in `.github/PULL_REQUEST_TEMPLATE/pull_request_template.md`: summary, test plan, issue number and checks.
++- Refer to an issue or pull request here as `#123`, never as a link.
++- Only repository collaborators open pull requests (`CONTRIBUTING.md`).
++- Leave docs for unreleased behavior out of a feature or fix pull request (`CLAUDE.md`, Documentation Release Timing).
++
++## Before a commit
++
++`make format` rewrites files with ruff and `make format-check` only reports. The `check-openai-agents` and `check-docs` skills say which checks suit a change and where they run.
++
++## Which files belong to what
++
++- `src/agents/`, `tests/`, `integration_tests/`, `examples/`: the published package, `openai-agents`.
++- `docs/`, `mkdocs.yml`: the docs site. `docs/ja`, `docs/ko` and `docs/zh` are generated, so never edit them.
++
++## Gotchas
++
++- GitHub allows squash, merge and rebase here, so choose squash yourself: `gh pr merge` does not pick it for you.
+diff --git a/.gitignore b/.gitignore
+index 372da35..63ce5ef 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -163,3 +163,4 @@ tmp/
+ # execplans
+ plans/
+ .vercel
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/environment/Dockerfile b/.ouroboros/environment/Dockerfile
+new file mode 100644
+index 0000000..5bab6cd
+--- /dev/null
++++ b/.ouroboros/environment/Dockerfile
+@@ -0,0 +1,37 @@
++# The environment that ob checks openai-agents and serves its docs in.
++# Python and uv match the versions .github/workflows/tests.yml uses.
++FROM ghcr.io/astral-sh/uv:0.11.14 AS uv
++
++FROM node:24-bookworm-slim AS node
++
++FROM python:3.14-bookworm AS system
++COPY --from=uv /uv /uvx /usr/local/bin/
++# pyright runs on Node.js. Its own download of Node.js fails, so the image brings one, as CI's machines do.
++COPY --from=node /usr/local/bin/node /usr/local/bin/node
++
++# rsync: tests/test_change_detection.py. libportaudio2: the voice examples' sounddevice import.
++RUN apt-get update \
++  && apt-get install -y --no-install-recommends rsync libportaudio2 \
++  && rm -rf /var/lib/apt/lists/*
++
++# CI runs the tests as an ordinary user, and some tests skip themselves for root.
++RUN useradd --create-home --shell /bin/bash dev && install -d -o dev -g dev /workspace
++WORKDIR /workspace
++
++ENV UV_FROZEN=1 UV_PYTHON=3.14 UV_PYTHON_PREFERENCE=only-system UV_LINK_MODE=copy \
++    PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
++
++FROM system AS browser
++# The browser that the docs driver opens. Its version follows playwright in pyproject.toml.
++RUN uvx --python 3.14 playwright==1.50.0 install --with-deps chromium && chmod -R a+rX /opt/playwright
++
++FROM browser AS deps
++USER dev
++COPY --chown=dev:dev pyproject.toml uv.lock README.md ./
++RUN uv sync --all-extras --all-packages --group dev --no-install-project && uv cache clean
++# pyright downloads its own program on the first run, so the image already holds it.
++RUN uv run --no-sync pyright --version
++
++FROM deps AS app
++COPY --chown=dev:dev . .
++RUN make sync
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..b0ae0fa
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,50 @@
++schema_version: 9
++project:
++  name: openai-agents
++  repo: openai/openai-agents-python
++source_control:
++  trunk: main
++  check:
++    call: gh repo view openai/openai-agents-python --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++heavy:
++  place: pixie
++units:
++  docs:
++    paths:
++      - docs/**
++      - mkdocs.yml
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 20
++    run:
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env status | head -1 | grep -q "  ready  gen"
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-docs/drive.sh
++  openai-agents:
++    paths:
++      - src/**
++      - tests/**
++      - integration_tests/**
++      - examples/**
++      - pyproject.toml
++      - uv.lock
++      - Makefile
++      - pyrightconfig.json
++      - .github/scripts/**
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 20
++      builder:
++        memory_gb: 4
++        disk_gb: 13
+diff --git a/.ouroboros/skills/check-docs/SKILL.md b/.ouroboros/skills/check-docs/SKILL.md
+new file mode 100644
+index 0000000..57dd38c
+--- /dev/null
++++ b/.ouroboros/skills/check-docs/SKILL.md
+@@ -0,0 +1,39 @@
++---
++name: check-docs
++description: Build and check the docs site (docs/, mkdocs.yml), and format-check the Python snippets in the docs. Use when asked to check, build, lint or format the docs, or before pushing a docs change.
++---
++
++## Where the checks run
++
++The docs build runs in service `docs` of this checkout's environment on Pixie, and the format check in service `sdk`. From the repo root:
++
++```bash
++pixie-env up --wait 1800      # about 5 min when files changed
++bash .claude/skills/check-openai-agents/on-pixie.sh --service docs --name build-docs -- make build-docs
++bash .claude/skills/check-openai-agents/on-pixie.sh -- make format-check
++```
++
++The helper waits for the command and exits with the command's own code. `pixie-env exec` alone stops it after 120 s.
++
++## The checks
++
++| Check | Catches | Whole | One file | Cost of the whole |
++| --- | --- | --- | --- | --- |
++| build | A page, navigation entry or API reference that doesn't build | `make build-docs` | none: MkDocs builds the whole site | Heavy: 5 and a half min, with other checks running beside it |
++| format | Unformatted Python, including the English docs' snippets | `make format-check` | `uv run ruff format --check <path>` | Light: 3 s |
++
++## Which to run
++
++`CLAUDE.md` (Documentation Verification Tiers) decides. An editorial fix needs only `git diff --check`. New or rewritten guidance, and any change to pages, navigation or `mkdocs.yml`, needs `make build-docs` once, after the text is stable. CI runs the build for docs changes.
++
++To see a page as a reader does, use the `run-docs` skill.
++
++## Reading the result
++
++The build passes when it ends with `Documentation built in …` and exits 0. It passes on the trunk today and still prints many warnings, mostly `Multiple primary URLs found`. Look only for warnings your change added.
++
++`make build-docs` first writes a stub in `docs/ref/` for each public module that lacks one. It does that in the environment, so run `uv run docs/scripts/generate_ref_files.py` where you edit if the change adds a module.
++
++## Not checks
++
++`make build-full-docs` translates the docs with a live model. Never run it for a routine change, and never edit `docs/ja`, `docs/ko` or `docs/zh`.
+diff --git a/.ouroboros/skills/check-openai-agents/SKILL.md b/.ouroboros/skills/check-openai-agents/SKILL.md
+new file mode 100644
+index 0000000..89fb1cb
+--- /dev/null
++++ b/.ouroboros/skills/check-openai-agents/SKILL.md
+@@ -0,0 +1,66 @@
++---
++name: check-openai-agents
++description: Format-check, lint, type-check (mypy, pyright, Windows mypy) and test the openai-agents SDK (src, tests, integration_tests, examples), for the whole package or one file, plus its packaging and compatibility checks. Use when asked to lint, format, typecheck, test, check or verify the SDK, or before pushing a change to it.
++---
++
++## Where the checks run
++
++The checks run in service `sdk` of this checkout's environment on Pixie, on Python 3.14 and uv 0.11.14 as in CI. From the repo root, start or update the environment, then run a check through the helper:
++
++```bash
++pixie-env up --wait 1800      # about 5 min when files changed
++bash .claude/skills/check-openai-agents/on-pixie.sh -- <command>
++```
++
++The helper waits for the command, prints the end of its log and exits with the command's own code. `--name <label>` names the log. Run `pixie-env up` again after each edit, because the image holds a copy of the repo.
++
++A machine with uv 0.11 or newer can run `make format-check` and `make lint` directly after `make sync`. The machine this was set up on has uv 0.5.11, which can't read `pyproject.toml`.
++
++## The checks
++
++Pick the ones that suit your change. Costs are from a machine with 2 cores and 8 GB of memory.
++
++| Check | Catches | Whole | One file | Cost of the whole |
++| --- | --- | --- | --- | --- |
++| format | Unformatted code | `make format-check` | `uv run ruff format --check <path>` | Light: 3 s |
++| lint | Style, unused code, unsafe optional truthiness | `make lint` | `uv run ruff check <path>` and, for `src/agents`, `uv run python .github/scripts/check_optional_truthiness.py <path>` | Light: 17 s |
++| mypy | Type errors in `src` | `make mypy` | `uv run mypy <path>` | Heavy: 2 min |
++| pyright | Type errors in `src` and `tests` | `make pyright` | `uv run pyright --project pyrightconfig.json <path>` (4 s) | Heavy: 4 min, 4 threads |
++| mypy for Windows | Type errors only Windows hits | `uv run mypy --platform win32 src` | none proven | Heavy: 4 min |
++| tests | Broken behavior | `make tests` | `uv run pytest -q <path>` (1 to 10 s) | Heavy: 4 min, every core |
++| serial tests | Tests that need the machine to themselves | `make tests-serial` | none proven | 10 s |
++| teardown stability | Flaky cancellation and async cleanup | `make tests-asyncio-stability` | none: it repeats two files 5 times | 24 s |
++| demo page | The realtime demo's page, in headless Chromium with no server | `uv run pytest -o pythonpath=. examples/realtime/app/test_frontend.py` | the same command | 8 s |
++| coverage | Coverage of `src/agents` under 85% | `make coverage` | none | Heavy: 7 min |
++| packaging | A wheel or source package that breaks imports or the released API | `make integration-tests-packaging` | none | 80 s, downloads packages |
++| extras | An optional extra that doesn't install or import | `make integration-tests-extras` | none | 2 min, downloads packages |
++| old MCP versions | Breakage with MCP 1.19.0 and 1.29.0 | `make integration-tests-mcp-v1` | none | 22 s until its failure today |
++| repo skills | Broken scripts in `.agents/skills` | `make tests-repo-skills` | none | 13 s |
++
++## Which to run
++
++- After each edit: `format`, and the one-file form of `lint`, `mypy` and `tests` for what you touched.
++- For a change to cancellation, tool execution or async cleanup: also `teardown stability`.
++- For a change to public exports, `pyproject.toml` or optional extras: also `packaging` and `extras`. For `src/agents/mcp`: `old MCP versions`.
++- Before a push: `CLAUDE.md` asks for the `code-change-verification` skill, which runs format, lint, both type checks and `make tests`. CI also runs the Windows types, coverage, stability, old MCP versions and the release contract, on Python 3.10 to 3.14.
++
++## Reading a failure
++
++A failed test names its file and test at the end of the log. A setup problem looks different: a missing program, exit code 124 (`pixie-env exec` stops a command after 120 s, so use the helper), or `git rev-parse` failing.
++
++## What fails on the trunk today
++
++- **tests: 1 of 12,216.** `tests/sandbox/integration_tests/test_runner_pause_resume.py::test_runner_preserves_unix_local_lifecycle_state_across_pause_and_resume` says `rclone` is missing. The test puts a fake `rclone` on `PATH`, and Debian's login shell resets `PATH`. The other 12,183 that ran passed. CI runs on Ubuntu, so expect it only here.
++- **That failure ends `make tests` before the serial tests**, so run `make tests-serial` as well.
++- **coverage** fails for the same one test, before it prints its figure. Print it with `uv run coverage report --fail-under=85`. The trunk is at 92%.
++- **old MCP versions**: with MCP 1.19.0, the lowest version `pyproject.toml` allows, and pydantic 2.14.4, `agents.mcp` can't import. MCP 1.19.0 uses `eval_type_backport` from pydantic's private code, which that pydantic no longer has. The run stops there, so MCP 1.29.0 is untested.
++
++## Not set up
++
++- **The release contract** (`make check-prospective-released-api-contract`) reads the current commit with git, and the environment has no `.git` folder. CI runs it.
++- **`make integration-tests-containers` and `make integration-tests-security`** need Docker, which the environment doesn't have.
++- **The macOS sandbox tests** need a Mac.
++
++## Not checks
++
++`make integration-tests-core`, `-providers`, `-realtime`, `-voice` and `-hosted`, and `make examples-run`, call live models. They need an approved service-account key, so run them only when the user asks.
+diff --git a/.ouroboros/skills/run-docs/SKILL.md b/.ouroboros/skills/run-docs/SKILL.md
+new file mode 100644
+index 0000000..ef80b36
+--- /dev/null
++++ b/.ouroboros/skills/run-docs/SKILL.md
+@@ -0,0 +1,31 @@
++---
++name: run-docs
++description: Launch the docs site (docs/, mkdocs.yml) and drive it in a headless browser, with screenshots. Use when asked to run, start, serve, preview, open, test or screenshot the docs, or to see a docs change on the real site.
++---
++
++## Run (agent path)
++
++The site runs as service `docs` in this checkout's environment on Pixie. From the repo root:
++
++```bash
++{{profile:units.docs.run.launch}}                        # about 5 min when files changed
++bash .claude/skills/run-docs/drive.sh          # about 25 s, ends "run-docs: driven; screenshots in ..."
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 300
++```
++
++The driver opens the home page, the quickstart, the API reference for `Agent` and the Japanese home page, and checks each heading. It then checks that the reference shows signatures, follows a link and runs a search. Look at the five screenshots in `${TMPDIR:-/tmp}/run-docs-shots/`.
++
++To try a page you changed, add its path and heading to `PAGES` in `.claude/skills/run-docs/drive.py`.
++
++## Gotchas
++
++- **`make serve-docs` can't be reached from outside its container**, because it listens on 127.0.0.1. The environment runs the same server on 0.0.0.0.
++- **An edit here reaches the site only after the launch command runs again.** The image holds a copy of the repo.
++- **Building the site takes a while after the container starts.** The launch waits until the home page answers.
++- **`pixie-env exec` cuts output at 64 KB and stops a command after 120 s.** The driver copies each screenshot in pieces for that reason.
++- **The project may have two environments at once.** Take yours down when you finish.
++
++## Troubleshooting
++
++- **`the build of ... ended failed/step_failed`, with no log**: git may be ignoring a file the image needs. This repo's `.gitignore` skips any folder named `env/`, `lib/`, `build/` or `dist/`. Check with `git check-ignore -v <file>`.
++- **`compose up exited 1`, with no log**: the disk was full when this happened at 10 GB. The size is in the profile, under `units.docs.footprint.runner.disk_gb`.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..2b9210e
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,36 @@
++---
++name: source-control
++description: Commit, branch, push, open or review a pull request, and merge in this repository the way the team does, and check repo access. Use when asked to commit, name a branch, push, open or review a pull request, merge, or check access to the repo on GitHub.
++---
++
++## Ask before you change Git state
++
++`CLAUDE.md` sets two limits. An agent works in the current checkout on the current branch, and adds a worktree or a branch only when the user approves that exact action. An agent commits only when told to, and never pushes or opens a pull request on its own. When the change is ready, the repo's `pr-draft-summary` skill (`.agents/skills/pr-draft-summary/SKILL.md`) writes the pull request text for the user to use.
++
++## Commits and pull request titles
++
++- Write `<type>: <imperative summary>`, or `<type>(<scope>): …`. In the last 100 commits, 74 are `fix`, 8 `build`, 7 `docs` and 3 `ci`; `feat`, `release`, `test`, `perf` and `chore` make up nearly all the rest.
++- No commit-lint config or Git hook checks this. The longest of those 100 subjects is 109 characters.
++- Each of those 100 commits has one parent, and most subjects end with a pull request number such as `(#5364)`, so a pull request lands as one squashed commit and its title becomes the subject.
++
++## Branches and pull requests
++
++- Pull requests target `{{profile:source_control.trunk}}`.
++- Name a branch `feat/<slug>`, `fix/<slug>` or `docs/<slug>`, as `pr-draft-summary` says.
++- Fill in `.github/PULL_REQUEST_TEMPLATE/pull_request_template.md`: summary, test plan, issue number and checks.
++- Refer to an issue or pull request here as `#123`, never as a link.
++- Only repository collaborators open pull requests (`CONTRIBUTING.md`).
++- Leave docs for unreleased behavior out of a feature or fix pull request (`CLAUDE.md`, Documentation Release Timing).
++
++## Before a commit
++
++`make format` rewrites files with ruff and `make format-check` only reports. The `check-openai-agents` and `check-docs` skills say which checks suit a change and where they run.
++
++## Which files belong to what
++
++- `src/agents/`, `tests/`, `integration_tests/`, `examples/`: the published package, `openai-agents`.
++- `docs/`, `mkdocs.yml`: the docs site. `docs/ja`, `docs/ko` and `docs/zh` are generated, so never edit them.
++
++## Gotchas
++
++- GitHub allows squash, merge and rebase here, so choose squash yourself: `gh pr merge` does not pick it for you.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..828cfc1
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,33 @@
++# The environment ob checks openai-agents and serves its docs in: pixie-env up --wait 1800
++x-env:
++  version: 1
++  project: openai-agents
++  expose:
++    docs: { service: docs, port: 8000 }
++  build:
++    docs: { share_with: sdk }
++  ready:
++    probes:
++      - { route: docs, path: /, expect: [200] }
++  runtime: { resources: { memory_gb: 3, disk_gb: 20 } }
++
++services:
++  sdk:
++    build: &build
++      context: .
++      dockerfile: .ouroboros/environment/Dockerfile
++    init: true
++    command: ["sleep", "infinity"]
++    environment:
++      # The same placeholder CI sets. No check calls the OpenAI API.
++      OPENAI_API_KEY: fake-for-tests
++  docs:
++    build: *build
++    init: true
++    # make serve-docs listens on 127.0.0.1 only, which nothing outside the container can reach.
++    command: ["sh", "-c", "uv run docs/scripts/generate_ref_files.py && exec uv run mkdocs serve --dev-addr 0.0.0.0:8000"]
++    healthcheck:
++      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8000/"]
++      interval: 10s
++      timeout: 5s
++      retries: 90

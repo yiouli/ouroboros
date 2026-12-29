@@ -1,0 +1,1173 @@
+diff --git a/.claude/skills/check-component-v2-lib/SKILL.md b/.claude/skills/check-component-v2-lib/SKILL.md
+new file mode 100644
+index 0000000..58fac04
+--- /dev/null
++++ b/.claude/skills/check-component-v2-lib/SKILL.md
+@@ -0,0 +1,42 @@
++---
++name: check-component-v2-lib
++description: Lint, format-check, type-check, unit-test and build the component-v2-lib package (frontend/component-v2-lib), whole or one file. Use when asked to lint, format, typecheck, test, build or check component-v2-lib, or before pushing a change to it.
++---
++
++## The checks
++
++Every check runs in the `streamlit` service of this worktree's environment on Pixie, which holds the
++installed frontend. Run the launch first, `pixie-env up --wait 1800`, then give each command
++below to the helper:
++
++```bash
++bash .claude/skills/check-streamlit/in-env.sh '<command>'
++```
++
++| Check | Catches | Whole package | One file | Cost |
++| --- | --- | --- | --- | --- |
++| lint | ESLint findings | `cd frontend/component-v2-lib && yarn lint` | `cd frontend && yarn exec eslint --max-warnings 0 component-v2-lib/src/index.ts` | 7 s, one core |
++| format | Unformatted code | `cd frontend/component-v2-lib && yarn formatCheck` | `cd frontend && yarn exec oxfmt --check --config ./.oxfmtrc.json component-v2-lib/src/index.ts` | 3 s |
++| types | Type errors | `cd frontend/component-v2-lib && yarn typecheck` | None: it reads the whole package | 5 s |
++| test | Broken behaviour | `cd frontend/component-v2-lib && yarn test` | `cd frontend/component-v2-lib && yarn vitest run src/index.test.ts` | 7 s |
++| build | A package that won't build or pack | `cd frontend/component-v2-lib && yarn build && npm pack --dry-run` | None | 10 s |
++| typesync | Missing `@types` packages | `cd frontend/component-v2-lib && yarn typesync:ci` | None | 3 s, reads the npm registry |
++
++They need the installed dependencies, so none runs on this machine.
++
++## Which to run
++
++- After each edit: the launch, then `lint`, `types` and `test`. The launch takes minutes, the checks seconds,
++  so batch your edits.
++- Before a push: all six. CI runs the first four for the whole frontend (`js-tests.yml`), and
++  `publish-component-v2-lib.yml` builds and packs the package.
++- `@streamlit/lib` depends on this package: after a change to what it exports, run the check-streamlit
++  skill's `frontend-types` too.
++
++## Reading a failure
++
++A finding names a file and line. "command not found" or a missing module is a broken setup.
++
++## What fails on the trunk today
++
++Nothing: all six passed.
+diff --git a/.claude/skills/check-streamlit/SKILL.md b/.claude/skills/check-streamlit/SKILL.md
+new file mode 100644
+index 0000000..bb59564
+--- /dev/null
++++ b/.claude/skills/check-streamlit/SKILL.md
+@@ -0,0 +1,98 @@
++---
++name: check-streamlit
++description: Lint, format-check, type-check and unit-test Streamlit (the Python library in lib, the web app in frontend, the protos), whole or one file. Use when asked to lint, format, typecheck, test or check streamlit, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Heavy checks run in the `streamlit` service of this worktree's environment on Pixie, which holds the
++installed dependencies and the built frontend. Run the launch first, `pixie-env up --wait 1800`
++(seconds when it is up to date, about 7 minutes after a source change), then give a command to the helper:
++
++```bash
++bash .claude/skills/check-streamlit/in-env.sh 'make python-lint'
++```
++
++It waits for the check, prints the last 60 KB of its output and exits with its code. Each time below was
++measured on the environment's 2 cores and 8 GB of memory. The light checks run on this machine as they are.
++
++## Python checks, on Pixie
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| python-lint | Ruff findings, unformatted code | `make python-lint` | `uv run ruff check <path> && uv run ruff format --check <path>` | 3 s |
++| python-types | Type errors, with ty and then mypy | `make python-types` | `uv run mypy <path>`; ty has only `uv run ty check` | 6 s while ty fails and mypy never starts; mypy on one file took 56 s cold |
++| python-tests | Broken behaviour in the library | `make python-tests` | `uv run pytest -c lib/pyproject.toml lib/tests/streamlit/elements/json_test.py -q` | 9.5 min, one core; one file 34 s, mostly the coverage report |
++| cli-smoke | A `streamlit` command that won't start | `make cli-smoke-tests` | None | 3 s |
++| bare | An end-to-end app that fails as a plain script | `make bare-execution-tests` | `PYTHONPATH=. uv run python e2e_playwright/st_json.py` | 3.5 min; one file 1 s |
++| snapshots | Screenshots no test uses | `uv run python scripts/snapshot_cleanup.py --ci` | None | 2 s |
++
++## Frontend checks, on Pixie
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| frontend-lint | Unformatted code, oxlint and ESLint findings | `make frontend-lint` | `cd frontend && yarn exec oxlint --config ./.oxlintrc.json --deny-warnings <path> && yarn exec eslint --max-warnings 0 <path> && yarn exec oxfmt --check --config ./.oxfmtrc.json <path>`, with the path from `frontend/` | 5 min, up to 3 GB of memory; one file 11 s |
++| frontend-types | Type errors | `make frontend-types` | One package: `cd frontend && yarn workspace @streamlit/utils typecheck` | 85 s, both cores; one package 7 s |
++| frontend-tests | Broken behaviour in the web app | `make frontend-tests` | `cd frontend && yarn vitest run <path>`, with the path from `frontend/` | 15 min, both cores; `connection/src` 15 s |
++| frontend-knip | Unused files, exports and dependencies | `make frontend-knip` | None | 7 s |
++| frontend-typesync | Missing `@types` packages | `make frontend-typesync` | None | 25 s, reads the npm registry |
++| relative-imports | A built library that kept `~lib` imports | `./scripts/ensure_relative_imports.sh` | None | 2 s, reads the build the launch made |
++| licenses | A dependency with a licence the project refuses | `./scripts/audit_frontend_licenses.py` | None | 3 s |
++| notices | An out-of-date `NOTICES` | `make update-notices && git diff --exit-code -- NOTICES` | None | 5 s |
++| protobuf-lint | Unformatted or badly formed protos | `make protobuf-lint` | None | 3 s |
++| agent-rules | Rule files that don't match their `AGENTS.md` | `python scripts/generate_agent_rules.py && git diff --exit-code` | None | 1 s |
++
++## Light checks, on this machine
++
++| Check | Catches | Command | Cost |
++| --- | --- | --- | --- |
++| license-headers | A tracked file without the licence header | `python3 scripts/check_license_headers.py` | Under 1 s |
++| vscode-sync | Dev container settings that differ from `.vscode` | `python3 scripts/sync_vscode_devcontainer.py --check` | Under 1 s |
++| ruff-sync | Two different pinned Ruff versions | `python3 scripts/sync_ruff_version.py`, which rewrites the pin when they differ | Under 1 s |
++| yarn-dedupe | Duplicates in `frontend/yarn.lock` | `./scripts/check_yarn_dedupe.sh frontend` | 1 s |
++
++None of these takes a single file.
++
++## Which to run
++
++- After an edit in `lib/`: `python-lint` and the one-file `python-tests`.
++- After an edit in `frontend/`: the one-file `frontend-lint` and `frontend-tests`, and the package's types.
++- After an edit in `proto/`: `protobuf-lint`, then both languages' types and tests.
++- After a dependency change: `licenses`, `notices`, `frontend-typesync`, `frontend-knip` and `yarn-dedupe`.
++- Before a push: every check for the language you touched. CI runs them all (`python-tests.yml`,
++  `js-tests.yml`), the Python ones on 3.10 to 3.14. The environment has only 3.12.
++
++## Reading a failure
++
++A finding names a file and line, or a test. "command not found" or a missing module is a
++broken setup. `exit 124` means the command ran without the helper
++and was cut off after two minutes.
++
++## What fails on the trunk today
++
++The repo has no Python lock file, so a fresh install takes each dependency's newest release, and most of
++these come from one.
++
++- **python-types**: ty reports 13 errors. Seven come with NumPy 2.5.5, in `vega_charts.py`,
++  `animation_demo.py`, `st_line_chart.py` and `st_chart_builtin_colors.py`. The other six are about
++  `__qualname__` in the Snowflake, Snowpark and SQL connections. mypy run by itself then stops in NumPy's
++  own stubs ("Type statement is only supported in Python 3.12"), because `pyproject.toml` sets
++  `python_version = "3.10"`.
++- **python-tests**: 18 of 8,837 fail. Fourteen media and gzip tests in `starlette_app_test.py` and
++  `starlette_gzip_middleware_test.py` fail with Starlette 1.11.2 ('Received "http.response.body" without
++  "http.response.start"'). Three in `logger_test.py` count pytest 9.2.0's own log handlers. The last,
++  `local_sources_watcher_test.py::test_permission_error`, is a bug in the library: the warning at
++  `lib/streamlit/watcher/local_sources_watcher.py:212` has two `%s` and one argument.
++- **pre-commit**: `make check` and `pre-commit run` stop with "`language: node` must have package.json or
++  additional_dependencies". `pre-commit` 4.7.0 refuses four local hooks in `.pre-commit-config.yaml`:
++  `oxlint-frontend`, `oxfmt-frontend`, `oxfmt-yaml` and `oxfmt-vscode-devcontainer-json`. Name them in
++  `SKIP=` to run the rest.
++
++## Not covered
++
++- **End-to-end tests** (`make run-e2e-test <file>_test.py`) and the CLI regression tests start the app: they
++  belong with running it (the run-streamlit skill). The environment has Chromium only.
++- **Integration tests** (`make python-integration-tests`) need the `integration` dependency group, and some
++  need the team's Snowflake test account. Nobody has run them in the environment.
++- **Benchmarks** (`make python-performance-tests`) measure and don't pass or fail.
++- **Oldest supported dependencies**: CI runs the Python tests against them on Python 3.10 (`py-min-deps-test`).
+diff --git a/.claude/skills/check-streamlit/in-env.sh b/.claude/skills/check-streamlit/in-env.sh
+new file mode 100755
+index 0000000..435ae79
+--- /dev/null
++++ b/.claude/skills/check-streamlit/in-env.sh
+@@ -0,0 +1,42 @@
++#!/usr/bin/env bash
++# Copyright (c) Streamlit Inc. (2018-2022) Snowflake Inc. (2022-2026)
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++# Runs one check in this worktree's Pixie environment, from the repo root there, and exits with the
++# check's own exit code. A plain `pixie-env exec` is cut off after two minutes, so the check runs
++# detached and this waits for it.
++#
++#   bash .claude/skills/check-streamlit/in-env.sh 'make python-tests'
++
++set -euo pipefail
++[ $# -eq 1 ] || { echo "usage: in-env.sh '<command>'" >&2; exit 64; }
++
++cd "$(git rev-parse --show-toplevel)"
++status=$(pixie-env status)
++env=$(awk 'NR==1{print $1}' <<<"$status")
++if grep -q 'behind' <<<"$status"; then
++  echo "warn  the environment is older than this worktree: run pixie-env up --wait 1800 first" >&2
++fi
++in_env() { pixie-env exec "$env" streamlit -- "$@"; }
++
++run="/tmp/check-$(date +%s)-$$"
++# shellcheck disable=SC2016
++in_env sh -c 'mkdir -p "$1" && printf %s "$2" > "$1/cmd" && cd /app &&
++  setsid sh -c "bash $1/cmd > $1/log 2>&1; echo \$? > $1/code.new; mv $1/code.new $1/code" > /dev/null 2>&1 < /dev/null &' \
++  sh "$run" "$1"
++start=$SECONDS
++until code=$(in_env sh -c "cat $run/code 2>/dev/null || true") && [ -n "$code" ]; do sleep 3; done
++in_env tail -c 60000 "$run/log"
++echo "in-env: exit $code after $((SECONDS - start)) s; the whole output is $run/log in the environment"
++exit "$code"
+diff --git a/.claude/skills/run-streamlit/SKILL.md b/.claude/skills/run-streamlit/SKILL.md
+new file mode 100644
+index 0000000..4d724ea
+--- /dev/null
++++ b/.claude/skills/run-streamlit/SKILL.md
+@@ -0,0 +1,55 @@
++---
++name: run-streamlit
++description: Launch and drive Streamlit from this worktree on Pixie, in a real browser, with the Hello demo app or an app of your own. Use when asked to run, start, open, screenshot or try Streamlit, or to see a change to the library or its web app working.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.streamlit.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env up --wait 1800` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env status \| head -1 \| grep ' ready '` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-streamlit/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++Streamlit runs in this worktree's environment on Pixie's hosted service, built from the worktree, with the
++web app built into it. From the worktree root:
++
++```bash
++pixie-env up --wait 1800                               # about 7 min after a source change
++bash .claude/skills/run-streamlit/drive.sh             # 40 s; ends "run-streamlit: driven; screenshots in ..."
++bash .claude/skills/run-streamlit/drive.sh my_app.py   # the same, with an app that uses your change
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++`drive.sh` exits 0 only when every step passed. It checks `streamlit version`, the health and host-config
++routes, and the Hello app with its Plotting demo page. Then it serves `app.py` (beside it) on a port of its
++own and clicks a button, types in a text input, uploads a file, and waits for a dataframe and a chart. With
++an app of your own it checks only that the app runs to its end without an exception.
++
++Screenshots land in `${TMPDIR:-/tmp}/run-streamlit-shots/`: `hello.png`, `plotting.png` and `app.png`. Read
++them. To test a change the way a user meets it, write an app that uses it, and add its clicks to
++`drive_widgets` in `drive.py` when they are worth keeping.
++
++`pixie-env status` prints the address where the Hello app answers.
++
++## Gotchas
++
++- **`behind` in `pixie-env status` means the worktree changed since the launch**, and the driver warns.
++  Launch again: 10 s when only `.claude` or `.ouroboros` changed, minutes otherwise. An edit to the driver
++  itself works without that, since it travels with each run.
++- **A source checkout defaults to development mode**, where Streamlit refuses `--server.port` with
++  "server.port does not work when global.developmentMode is true". Pass `--global.developmentMode=false`.
++- **Pass server settings as flags, not `STREAMLIT_*` variables**, in the environment: the unit tests run in
++  the same container and would read them.
++- **`pixie-env exec` stops a command after two minutes** and returns the last 64 KB of its output. Use
++  `.claude/skills/check-streamlit/in-env.sh` for anything longer.
++- **The environment outlives the launch.** Take it down yourself and check `pixie-env ls`.
++
++## Troubleshooting
++
++- **The launch ends with "streamlit is unhealthy"**: `pixie-env logs <env> --service streamlit`. A line
++  `SETUP STEP FAILED: <step>` names a failed image step, with its output under it.
++- **The launch ends with `disk_full` or `step_failed` and no log**: the build machine ran short. Raise
++  `units.streamlit.footprint.builder` with `ob profile set`; 17 GB of disk was too little.
+diff --git a/.claude/skills/run-streamlit/app.py b/.claude/skills/run-streamlit/app.py
+new file mode 100644
+index 0000000..fc13fdd
+--- /dev/null
++++ b/.claude/skills/run-streamlit/app.py
+@@ -0,0 +1,40 @@
++# Copyright (c) Streamlit Inc. (2018-2022) Snowflake Inc. (2022-2026)
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++# ruff: noqa: INP001
++
++"""The app drive.sh serves by default: one of each thing the driver uses."""
++
++import pandas as pd
++
++import streamlit as st
++
++st.title("Driver app")
++
++if "clicks" not in st.session_state:
++    st.session_state.clicks = 0
++if st.button("Count"):
++    st.session_state.clicks += 1
++st.write(f"Clicks: {st.session_state.clicks}")
++
++name = st.text_input("Name")
++st.write(f"Hello, {name or 'nobody'}")
++
++upload = st.file_uploader("Upload")
++if upload is not None:
++    st.write(f"Uploaded: {upload.read().decode()}")
++
++numbers = pd.DataFrame({"x": [1, 2, 3], "y": [4, 9, 16]})
++st.dataframe(numbers)
++st.line_chart(numbers, x="x", y="y")
+diff --git a/.claude/skills/run-streamlit/drive.py b/.claude/skills/run-streamlit/drive.py
+new file mode 100644
+index 0000000..a5670bc
+--- /dev/null
++++ b/.claude/skills/run-streamlit/drive.py
+@@ -0,0 +1,165 @@
++# Copyright (c) Streamlit Inc. (2018-2022) Snowflake Inc. (2022-2026)
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++# A standalone script that starts local processes and reports by printing:
++# ruff: noqa: INP001, S101, S310, S404, S603, S607, T201
++
++"""Drives Streamlit from inside its container; drive.sh sends it there.
++
++Usage: drive.py <screenshot folder> <app file> <"driver" or "custom">
++"""
++
++from __future__ import annotations
++
++import json
++import socket
++import subprocess
++import sys
++import time
++import urllib.request
++from pathlib import Path
++
++import tomllib
++from playwright.sync_api import Browser, Page, expect, sync_playwright
++
++HELLO = "http://localhost:8501"
++
++
++def step(text: str) -> None:
++    print(f"ok    {text}", flush=True)
++
++
++def get(url: str) -> str:
++    with urllib.request.urlopen(url, timeout=10) as response:
++        return response.read().decode()
++
++
++def settled(page: Page) -> None:
++    """Wait until the app is connected and its script has finished without an error."""
++    expect(page.get_by_test_id("stApp")).to_have_attribute(
++        "data-test-connection-state", "CONNECTED", timeout=30_000
++    )
++    expect(page.get_by_test_id("stApp")).to_have_attribute(
++        "data-test-script-state", "notRunning", timeout=60_000
++    )
++    expect(page.get_by_test_id("stException")).to_have_count(0)
++
++
++def drive_cli_and_routes() -> None:
++    version = tomllib.loads(Path("lib/pyproject.toml").read_text(encoding="utf-8"))[
++        "project"
++    ]["version"]
++    printed = subprocess.run(
++        ["streamlit", "version"], capture_output=True, text=True, check=True
++    ).stdout.strip()
++    assert printed == f"Streamlit, version {version}", printed
++    step(f"`streamlit version` prints {version}")
++
++    assert get(f"{HELLO}/_stcore/health") == "ok"
++    assert "allowedOrigins" in json.loads(get(f"{HELLO}/_stcore/host-config"))
++    step("the health and host-config routes answer")
++
++
++def drive_hello(browser: Browser, shots: Path) -> None:
++    page = browser.new_page()
++    page.goto(HELLO)
++    settled(page)
++    expect(page.get_by_role("heading", name="Welcome to Streamlit!")).to_be_visible()
++    page.screenshot(path=shots / "hello.png")
++    page.get_by_test_id("stSidebarNav").get_by_text("Plotting demo").click()
++    expect(page.get_by_role("heading", name="Plotting demo")).to_be_visible()
++    expect(page.get_by_role("button", name="Rerun")).to_be_visible(timeout=60_000)
++    settled(page)
++    page.screenshot(path=shots / "plotting.png")
++    page.close()
++    step("the Hello app opens, and its Plotting demo page runs to its end")
++
++
++def drive_widgets(page: Page) -> None:
++    page.get_by_role("button", name="Count").click()
++    expect(page.get_by_text("Clicks: 1", exact=True)).to_be_visible()
++    page.get_by_role("button", name="Count").click()
++    expect(page.get_by_text("Clicks: 2", exact=True)).to_be_visible()
++    step("a button click reruns the script and session state keeps the count")
++
++    page.get_by_label("Name").fill("driver")
++    page.get_by_label("Name").press("Enter")
++    expect(page.get_by_text("Hello, driver", exact=True)).to_be_visible()
++    step("a text input reaches the script")
++
++    page.get_by_test_id("stFileUploader").locator("input").set_input_files(
++        {"name": "a.txt", "mimeType": "text/plain", "buffer": b"from the browser"}
++    )
++    expect(page.get_by_text("Uploaded: from the browser", exact=True)).to_be_visible()
++    step("an uploaded file reaches the script")
++
++    expect(page.get_by_test_id("stDataFrame")).to_be_visible()
++    expect(
++        page.get_by_test_id("stVegaLiteChart").locator("canvas,svg").first
++    ).to_be_visible()
++    step("the dataframe and the chart draw")
++
++
++def drive_app(browser: Browser, shots: Path, app: str, kind: str) -> None:
++    with socket.socket() as sock:
++        sock.bind(("127.0.0.1", 0))
++        port = sock.getsockname()[1]
++    log = shots / "server.log"
++    with log.open("w") as out:
++        server = subprocess.Popen(
++            [
++                "streamlit",
++                "run",
++                app,
++                "--global.developmentMode=false",
++                f"--server.port={port}",
++                "--server.headless=true",
++                "--browser.gatherUsageStats=false",
++            ],
++            stdout=out,
++            stderr=subprocess.STDOUT,
++        )
++    try:
++        for _ in range(60):
++            try:
++                get(f"http://localhost:{port}/_stcore/health")
++                break
++            except OSError:
++                time.sleep(0.5)
++        page = browser.new_page()
++        page.goto(f"http://localhost:{port}")
++        settled(page)
++        if kind == "driver":
++            drive_widgets(page)
++        page.screenshot(path=shots / "app.png", full_page=True)
++        step(f"{Path(app).name} runs without an exception")
++    except BaseException:
++        print(log.read_text(), file=sys.stderr)
++        raise
++    finally:
++        server.terminate()
++        server.wait(timeout=20)
++
++
++def main() -> None:
++    shots, app, kind = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
++    drive_cli_and_routes()
++    with sync_playwright() as playwright:
++        browser = playwright.chromium.launch()
++        drive_hello(browser, shots)
++        drive_app(browser, shots, app, kind)
++        browser.close()
++
++
++main()
+diff --git a/.claude/skills/run-streamlit/drive.sh b/.claude/skills/run-streamlit/drive.sh
+new file mode 100755
+index 0000000..a3cafec
+--- /dev/null
++++ b/.claude/skills/run-streamlit/drive.sh
+@@ -0,0 +1,65 @@
++#!/usr/bin/env bash
++# Copyright (c) Streamlit Inc. (2018-2022) Snowflake Inc. (2022-2026)
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++# Drives the Streamlit running in this worktree's Pixie environment, in a real browser, and exits 0
++# only when every step passed.
++#
++#   bash .claude/skills/run-streamlit/drive.sh             # the Hello app, then app.py beside this file
++#   bash .claude/skills/run-streamlit/drive.sh my_app.py   # the Hello app, then an app of your own
++
++set -euo pipefail
++
++root=$(git rev-parse --show-toplevel)
++here="$root/.claude/skills/run-streamlit"
++app=${1:-$here/app.py}
++kind=$([ $# -eq 0 ] && echo driver || echo custom)
++name=$(basename "$app")
++shots="${TMPDIR:-/tmp}/run-streamlit-shots"
++[ -f "$app" ] || { echo "no such app: $app" >&2; exit 1; }
++app=$(realpath "$app")
++
++cd "$root"
++status=$(pixie-env status)
++env=$(awk 'NR==1{print $1}' <<<"$status")
++if grep -q 'behind' <<<"$status"; then
++  echo "warn  the environment is older than this worktree: run pixie-env up --wait 1800 first" >&2
++fi
++in_env() { pixie-env exec "$env" streamlit -- "$@"; }
++
++# Each run works in a folder of its own, so runs at the same time don't meet. The driver and the app
++# travel as arguments, so an edit to either needs no rebuild.
++remote="/tmp/drive-$(date +%s)-$$"
++# shellcheck disable=SC2016
++in_env sh -c 'mkdir -p "$1" && printf %s "$2" | base64 -d > "$1/drive.py" && printf %s "$3" | base64 -d > "$1/$4"' \
++  sh "$remote" "$(base64 -w0 "$here/drive.py")" "$(base64 -w0 "$app")" "$name"
++
++code=0
++in_env python "$remote/drive.py" "$remote" "$remote/$name" "$kind" || code=$?
++
++rm -rf "$shots" && mkdir -p "$shots"
++# One command's output is cut at 64 KB, so each screenshot comes over in parts.
++part=30000
++for file in $(in_env sh -c "cd $remote && ls *.png 2>/dev/null || true"); do
++  size=$(in_env stat -c %s "$remote/$file")
++  for ((at = 0; at < size; at += part)); do
++    in_env sh -c "tail -c +$((at + 1)) $remote/$file | head -c $part | base64 -w 76" | base64 -d >> "$shots/$file"
++  done
++  want=$(in_env sha256sum "$remote/$file" | cut -c1-64)
++  [ "$(sha256sum < "$shots/$file" | cut -c1-64)" = "$want" ] || { echo "FAIL  $file arrived damaged" >&2; code=1; }
++done
++in_env rm -rf "$remote"
++
++[ "$code" -eq 0 ] || { echo "run-streamlit: FAILED" >&2; exit "$code"; }
++echo "run-streamlit: driven; screenshots in $shots"
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..1c6bbb4
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,52 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs. Use when asked to push, open or review a pull request, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view streamlit/streamlit --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++- **Trunk**: branch from `main` and target it. `AGENTS.md` and
++  `wiki/pull-requests.md` name `develop`, but the remote has no such branch
++  (`git ls-remote --heads origin develop` prints nothing).
++- **Branch**: `<type>/<brief-description>` in kebab-case, with `feature`, `fix`, `refactor`, `chore` or
++  `docs` as the type and no issue number (`wiki/pull-requests.md`).
++- **Commit subject**: imperative, 50 characters or fewer, no full stop, such as
++  `Add height parameter to plotly charts`.
++- **Pull request title**: `[type] Description of change`, 63 characters or fewer. It becomes the squash
++  commit's subject on the trunk, with the pull request's number after it.
++- **Pull request body**: the sections of `.github/pull_request_template.md`, the licence agreement at its
++  end included.
++- **Labels**: exactly one `impact:users` or `impact:internal`, and exactly one `change:feature`,
++  `change:bugfix`, `change:chore`, `change:refactor`, `change:docs`, `change:spec` or `change:other`.
++  `require-labels.yml` fails the pull request without them. A `change:spec` one needs no impact label.
++- **Merge**: squash (`gh pr merge <number> --squash`). GitHub allows the other methods too, but the trunk
++  holds one commit for each pull request.
++- **Format before you commit**: `make python-format` and `make frontend-format`. Both need the installed
++  dependencies, which are in the project's Pixie environment (the check-streamlit skill).
++
++## Which package a path belongs to
++
++| Path | Package |
++| --- | --- |
++| `lib/` | The `streamlit` Python package, published to PyPI |
++| `proto/` | The messages between the two; regenerate with `make protobuf` |
++| `frontend/app`, `lib`, `connection`, `utils`, `protobuf` | The web app, shipped inside the Python package |
++| `frontend/component-v2-lib/` | `@streamlit/component-v2-lib`, published to npm on its own |
++| `frontend/component-lib/` | `streamlit-component-lib`, for components v1 |
++| `e2e_playwright/` | End-to-end tests of the web app and the server together |
++
++## Gotchas
++
++- **Hooks**: `.pre-commit-config.yaml` holds the commit hooks, and CI runs them all
++  (`enforce-pre-commit.yml`). Run `git commit` and `git push` as `uv run git commit` and
++  `uv run git push`: `.claude/hooks/pre_bash_redirect.py` refuses the bare commands in a Claude Code
++  session.
++- **License headers**: every new source, shell, YAML and Docker file starts with the header in
++  `scripts/assets/license-template.txt`. `python3 scripts/check_license_headers.py` names each file
++  without it.
++- **A new skill is ignored by git** until `.claude/.gitignore` names its folder.
+diff --git a/.gitignore b/.gitignore
+index 5b10f36..82669cd 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -138,3 +138,4 @@ e2e_playwright/__snapshots__/*
+ ########################################################################
+ protoc-*-linux-x86_64.zip
+ python_cache_key.md5
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..efbb48e
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,50 @@
++schema_version: 9
++project:
++  name: streamlit
++  repo: streamlit/streamlit
++source_control:
++  trunk: main
++  check:
++    call: gh repo view streamlit/streamlit --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  component-v2-lib:
++    paths:
++      - frontend/component-v2-lib/**
++  streamlit:
++    paths:
++      - lib/**
++      - proto/**
++      - e2e_playwright/**
++      - frontend/*
++      - frontend/app/**
++      - frontend/lib/**
++      - frontend/connection/**
++      - frontend/utils/**
++      - frontend/protobuf/**
++      - frontend/eslint-plugin-streamlit-custom/**
++      - frontend/typescript-config/**
++      - docker/**
++      - compose.env.yaml
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 30
++      builder:
++        memory_gb: 12
++        disk_gb: 40
++    run:
++      launch: pixie-env up --wait 1800
++      build: pixie-env up --wait 1800
++      ready:
++        check: pixie-env status | head -1 | grep ' ready '
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-streamlit/drive.sh
++heavy:
++  place: pixie
+diff --git a/.ouroboros/skills/check-component-v2-lib/SKILL.md b/.ouroboros/skills/check-component-v2-lib/SKILL.md
+new file mode 100644
+index 0000000..9106a9f
+--- /dev/null
++++ b/.ouroboros/skills/check-component-v2-lib/SKILL.md
+@@ -0,0 +1,42 @@
++---
++name: check-component-v2-lib
++description: Lint, format-check, type-check, unit-test and build the component-v2-lib package (frontend/component-v2-lib), whole or one file. Use when asked to lint, format, typecheck, test, build or check component-v2-lib, or before pushing a change to it.
++---
++
++## The checks
++
++Every check runs in the `streamlit` service of this worktree's environment on Pixie, which holds the
++installed frontend. Run the launch first, `{{profile:units.streamlit.run.launch}}`, then give each command
++below to the helper:
++
++```bash
++bash .claude/skills/check-streamlit/in-env.sh '<command>'
++```
++
++| Check | Catches | Whole package | One file | Cost |
++| --- | --- | --- | --- | --- |
++| lint | ESLint findings | `cd frontend/component-v2-lib && yarn lint` | `cd frontend && yarn exec eslint --max-warnings 0 component-v2-lib/src/index.ts` | 7 s, one core |
++| format | Unformatted code | `cd frontend/component-v2-lib && yarn formatCheck` | `cd frontend && yarn exec oxfmt --check --config ./.oxfmtrc.json component-v2-lib/src/index.ts` | 3 s |
++| types | Type errors | `cd frontend/component-v2-lib && yarn typecheck` | None: it reads the whole package | 5 s |
++| test | Broken behaviour | `cd frontend/component-v2-lib && yarn test` | `cd frontend/component-v2-lib && yarn vitest run src/index.test.ts` | 7 s |
++| build | A package that won't build or pack | `cd frontend/component-v2-lib && yarn build && npm pack --dry-run` | None | 10 s |
++| typesync | Missing `@types` packages | `cd frontend/component-v2-lib && yarn typesync:ci` | None | 3 s, reads the npm registry |
++
++They need the installed dependencies, so none runs on this machine.
++
++## Which to run
++
++- After each edit: the launch, then `lint`, `types` and `test`. The launch takes minutes, the checks seconds,
++  so batch your edits.
++- Before a push: all six. CI runs the first four for the whole frontend (`js-tests.yml`), and
++  `publish-component-v2-lib.yml` builds and packs the package.
++- `@streamlit/lib` depends on this package: after a change to what it exports, run the check-streamlit
++  skill's `frontend-types` too.
++
++## Reading a failure
++
++A finding names a file and line. "command not found" or a missing module is a broken setup.
++
++## What fails on the trunk today
++
++Nothing: all six passed.
+diff --git a/.ouroboros/skills/check-streamlit/SKILL.md b/.ouroboros/skills/check-streamlit/SKILL.md
+new file mode 100644
+index 0000000..050e9ae
+--- /dev/null
++++ b/.ouroboros/skills/check-streamlit/SKILL.md
+@@ -0,0 +1,98 @@
++---
++name: check-streamlit
++description: Lint, format-check, type-check and unit-test Streamlit (the Python library in lib, the web app in frontend, the protos), whole or one file. Use when asked to lint, format, typecheck, test or check streamlit, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Heavy checks run in the `streamlit` service of this worktree's environment on Pixie, which holds the
++installed dependencies and the built frontend. Run the launch first, `{{profile:units.streamlit.run.launch}}`
++(seconds when it is up to date, about 7 minutes after a source change), then give a command to the helper:
++
++```bash
++bash .claude/skills/check-streamlit/in-env.sh 'make python-lint'
++```
++
++It waits for the check, prints the last 60 KB of its output and exits with its code. Each time below was
++measured on the environment's 2 cores and 8 GB of memory. The light checks run on this machine as they are.
++
++## Python checks, on Pixie
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| python-lint | Ruff findings, unformatted code | `make python-lint` | `uv run ruff check <path> && uv run ruff format --check <path>` | 3 s |
++| python-types | Type errors, with ty and then mypy | `make python-types` | `uv run mypy <path>`; ty has only `uv run ty check` | 6 s while ty fails and mypy never starts; mypy on one file took 56 s cold |
++| python-tests | Broken behaviour in the library | `make python-tests` | `uv run pytest -c lib/pyproject.toml lib/tests/streamlit/elements/json_test.py -q` | 9.5 min, one core; one file 34 s, mostly the coverage report |
++| cli-smoke | A `streamlit` command that won't start | `make cli-smoke-tests` | None | 3 s |
++| bare | An end-to-end app that fails as a plain script | `make bare-execution-tests` | `PYTHONPATH=. uv run python e2e_playwright/st_json.py` | 3.5 min; one file 1 s |
++| snapshots | Screenshots no test uses | `uv run python scripts/snapshot_cleanup.py --ci` | None | 2 s |
++
++## Frontend checks, on Pixie
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| frontend-lint | Unformatted code, oxlint and ESLint findings | `make frontend-lint` | `cd frontend && yarn exec oxlint --config ./.oxlintrc.json --deny-warnings <path> && yarn exec eslint --max-warnings 0 <path> && yarn exec oxfmt --check --config ./.oxfmtrc.json <path>`, with the path from `frontend/` | 5 min, up to 3 GB of memory; one file 11 s |
++| frontend-types | Type errors | `make frontend-types` | One package: `cd frontend && yarn workspace @streamlit/utils typecheck` | 85 s, both cores; one package 7 s |
++| frontend-tests | Broken behaviour in the web app | `make frontend-tests` | `cd frontend && yarn vitest run <path>`, with the path from `frontend/` | 15 min, both cores; `connection/src` 15 s |
++| frontend-knip | Unused files, exports and dependencies | `make frontend-knip` | None | 7 s |
++| frontend-typesync | Missing `@types` packages | `make frontend-typesync` | None | 25 s, reads the npm registry |
++| relative-imports | A built library that kept `~lib` imports | `./scripts/ensure_relative_imports.sh` | None | 2 s, reads the build the launch made |
++| licenses | A dependency with a licence the project refuses | `./scripts/audit_frontend_licenses.py` | None | 3 s |
++| notices | An out-of-date `NOTICES` | `make update-notices && git diff --exit-code -- NOTICES` | None | 5 s |
++| protobuf-lint | Unformatted or badly formed protos | `make protobuf-lint` | None | 3 s |
++| agent-rules | Rule files that don't match their `AGENTS.md` | `python scripts/generate_agent_rules.py && git diff --exit-code` | None | 1 s |
++
++## Light checks, on this machine
++
++| Check | Catches | Command | Cost |
++| --- | --- | --- | --- |
++| license-headers | A tracked file without the licence header | `python3 scripts/check_license_headers.py` | Under 1 s |
++| vscode-sync | Dev container settings that differ from `.vscode` | `python3 scripts/sync_vscode_devcontainer.py --check` | Under 1 s |
++| ruff-sync | Two different pinned Ruff versions | `python3 scripts/sync_ruff_version.py`, which rewrites the pin when they differ | Under 1 s |
++| yarn-dedupe | Duplicates in `frontend/yarn.lock` | `./scripts/check_yarn_dedupe.sh frontend` | 1 s |
++
++None of these takes a single file.
++
++## Which to run
++
++- After an edit in `lib/`: `python-lint` and the one-file `python-tests`.
++- After an edit in `frontend/`: the one-file `frontend-lint` and `frontend-tests`, and the package's types.
++- After an edit in `proto/`: `protobuf-lint`, then both languages' types and tests.
++- After a dependency change: `licenses`, `notices`, `frontend-typesync`, `frontend-knip` and `yarn-dedupe`.
++- Before a push: every check for the language you touched. CI runs them all (`python-tests.yml`,
++  `js-tests.yml`), the Python ones on 3.10 to 3.14. The environment has only 3.12.
++
++## Reading a failure
++
++A finding names a file and line, or a test. "command not found" or a missing module is a
++broken setup. `exit 124` means the command ran without the helper
++and was cut off after two minutes.
++
++## What fails on the trunk today
++
++The repo has no Python lock file, so a fresh install takes each dependency's newest release, and most of
++these come from one.
++
++- **python-types**: ty reports 13 errors. Seven come with NumPy 2.5.5, in `vega_charts.py`,
++  `animation_demo.py`, `st_line_chart.py` and `st_chart_builtin_colors.py`. The other six are about
++  `__qualname__` in the Snowflake, Snowpark and SQL connections. mypy run by itself then stops in NumPy's
++  own stubs ("Type statement is only supported in Python 3.12"), because `pyproject.toml` sets
++  `python_version = "3.10"`.
++- **python-tests**: 18 of 8,837 fail. Fourteen media and gzip tests in `starlette_app_test.py` and
++  `starlette_gzip_middleware_test.py` fail with Starlette 1.11.2 ('Received "http.response.body" without
++  "http.response.start"'). Three in `logger_test.py` count pytest 9.2.0's own log handlers. The last,
++  `local_sources_watcher_test.py::test_permission_error`, is a bug in the library: the warning at
++  `lib/streamlit/watcher/local_sources_watcher.py:212` has two `%s` and one argument.
++- **pre-commit**: `make check` and `pre-commit run` stop with "`language: node` must have package.json or
++  additional_dependencies". `pre-commit` 4.7.0 refuses four local hooks in `.pre-commit-config.yaml`:
++  `oxlint-frontend`, `oxfmt-frontend`, `oxfmt-yaml` and `oxfmt-vscode-devcontainer-json`. Name them in
++  `SKIP=` to run the rest.
++
++## Not covered
++
++- **End-to-end tests** (`make run-e2e-test <file>_test.py`) and the CLI regression tests start the app: they
++  belong with running it (the run-streamlit skill). The environment has Chromium only.
++- **Integration tests** (`make python-integration-tests`) need the `integration` dependency group, and some
++  need the team's Snowflake test account. Nobody has run them in the environment.
++- **Benchmarks** (`make python-performance-tests`) measure and don't pass or fail.
++- **Oldest supported dependencies**: CI runs the Python tests against them on Python 3.10 (`py-min-deps-test`).
+diff --git a/.ouroboros/skills/run-streamlit/SKILL.md b/.ouroboros/skills/run-streamlit/SKILL.md
+new file mode 100644
+index 0000000..91a5666
+--- /dev/null
++++ b/.ouroboros/skills/run-streamlit/SKILL.md
+@@ -0,0 +1,47 @@
++---
++name: run-streamlit
++description: Launch and drive Streamlit from this worktree on Pixie, in a real browser, with the Hello demo app or an app of your own. Use when asked to run, start, open, screenshot or try Streamlit, or to see a change to the library or its web app working.
++---
++
++## Run (agent path)
++
++Streamlit runs in this worktree's environment on Pixie's hosted service, built from the worktree, with the
++web app built into it. From the worktree root:
++
++```bash
++pixie-env up --wait 1800                               # about 7 min after a source change
++bash .claude/skills/run-streamlit/drive.sh             # 40 s; ends "run-streamlit: driven; screenshots in ..."
++bash .claude/skills/run-streamlit/drive.sh my_app.py   # the same, with an app that uses your change
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++`drive.sh` exits 0 only when every step passed. It checks `streamlit version`, the health and host-config
++routes, and the Hello app with its Plotting demo page. Then it serves `app.py` (beside it) on a port of its
++own and clicks a button, types in a text input, uploads a file, and waits for a dataframe and a chart. With
++an app of your own it checks only that the app runs to its end without an exception.
++
++Screenshots land in `${TMPDIR:-/tmp}/run-streamlit-shots/`: `hello.png`, `plotting.png` and `app.png`. Read
++them. To test a change the way a user meets it, write an app that uses it, and add its clicks to
++`drive_widgets` in `drive.py` when they are worth keeping.
++
++`pixie-env status` prints the address where the Hello app answers.
++
++## Gotchas
++
++- **`behind` in `pixie-env status` means the worktree changed since the launch**, and the driver warns.
++  Launch again: 10 s when only `.claude` or `.ouroboros` changed, minutes otherwise. An edit to the driver
++  itself works without that, since it travels with each run.
++- **A source checkout defaults to development mode**, where Streamlit refuses `--server.port` with
++  "server.port does not work when global.developmentMode is true". Pass `--global.developmentMode=false`.
++- **Pass server settings as flags, not `STREAMLIT_*` variables**, in the environment: the unit tests run in
++  the same container and would read them.
++- **`pixie-env exec` stops a command after two minutes** and returns the last 64 KB of its output. Use
++  `.claude/skills/check-streamlit/in-env.sh` for anything longer.
++- **The environment outlives the launch.** Take it down yourself and check `pixie-env ls`.
++
++## Troubleshooting
++
++- **The launch ends with "streamlit is unhealthy"**: `pixie-env logs <env> --service streamlit`. A line
++  `SETUP STEP FAILED: <step>` names a failed image step, with its output under it.
++- **The launch ends with `disk_full` or `step_failed` and no log**: the build machine ran short. Raise
++  `units.streamlit.footprint.builder` with `ob profile set`; 17 GB of disk was too little.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..4fd77e0
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,47 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs. Use when asked to push, open or review a pull request, merge, or check repo access.
++---
++
++## Work with the repository
++
++- **Trunk**: branch from `{{profile:source_control.trunk}}` and target it. `AGENTS.md` and
++  `wiki/pull-requests.md` name `develop`, but the remote has no such branch
++  (`git ls-remote --heads origin develop` prints nothing).
++- **Branch**: `<type>/<brief-description>` in kebab-case, with `feature`, `fix`, `refactor`, `chore` or
++  `docs` as the type and no issue number (`wiki/pull-requests.md`).
++- **Commit subject**: imperative, 50 characters or fewer, no full stop, such as
++  `Add height parameter to plotly charts`.
++- **Pull request title**: `[type] Description of change`, 63 characters or fewer. It becomes the squash
++  commit's subject on the trunk, with the pull request's number after it.
++- **Pull request body**: the sections of `.github/pull_request_template.md`, the licence agreement at its
++  end included.
++- **Labels**: exactly one `impact:users` or `impact:internal`, and exactly one `change:feature`,
++  `change:bugfix`, `change:chore`, `change:refactor`, `change:docs`, `change:spec` or `change:other`.
++  `require-labels.yml` fails the pull request without them. A `change:spec` one needs no impact label.
++- **Merge**: squash (`gh pr merge <number> --squash`). GitHub allows the other methods too, but the trunk
++  holds one commit for each pull request.
++- **Format before you commit**: `make python-format` and `make frontend-format`. Both need the installed
++  dependencies, which are in the project's Pixie environment (the check-streamlit skill).
++
++## Which package a path belongs to
++
++| Path | Package |
++| --- | --- |
++| `lib/` | The `streamlit` Python package, published to PyPI |
++| `proto/` | The messages between the two; regenerate with `make protobuf` |
++| `frontend/app`, `lib`, `connection`, `utils`, `protobuf` | The web app, shipped inside the Python package |
++| `frontend/component-v2-lib/` | `@streamlit/component-v2-lib`, published to npm on its own |
++| `frontend/component-lib/` | `streamlit-component-lib`, for components v1 |
++| `e2e_playwright/` | End-to-end tests of the web app and the server together |
++
++## Gotchas
++
++- **Hooks**: `.pre-commit-config.yaml` holds the commit hooks, and CI runs them all
++  (`enforce-pre-commit.yml`). Run `git commit` and `git push` as `uv run git commit` and
++  `uv run git push`: `.claude/hooks/pre_bash_redirect.py` refuses the bare commands in a Claude Code
++  session.
++- **License headers**: every new source, shell, YAML and Docker file starts with the header in
++  `scripts/assets/license-template.txt`. `python3 scripts/check_license_headers.py` names each file
++  without it.
++- **A new skill is ignored by git** until `.claude/.gitignore` names its folder.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..50020ba
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,69 @@
++# Copyright (c) Streamlit Inc. (2018-2022) Snowflake Inc. (2022-2026)
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++# The repo's one Pixie environment: `pixie-env up` builds it from this worktree. The streamlit
++# service serves the Hello demo app, and every heavy check runs in it with `pixie-env exec`.
++services:
++  streamlit:
++    build:
++      context: .
++      dockerfile: docker/Dockerfile
++    init: true
++    environment:
++      OB_REMOTE_ENV: "1"
++      # The address the environment gives the app (docker/start.sh).
++      APP_URL: "${ENV_URL_app}"
++    healthcheck:
++      test: ["CMD", "curl", "-fsS", "http://localhost:8501/_stcore/health"]
++      interval: 5s
++      timeout: 5s
++      retries: 24
++      start_period: 20s
++
++x-env:
++  version: 1
++  project: streamlit
++  expose:
++    app:
++      service: streamlit
++      port: 8501
++      websocket: true
++  build:
++    streamlit:
++      # Everything but the agents' own folders, so a skill edit rebuilds nothing.
++      paths:
++        - "*"
++        - .codex/**
++        - .cursor/**
++        - .devcontainer/**
++        - .github/**
++        - .vscode/**
++        - docker/**
++        - e2e_playwright/**
++        - frontend/**
++        - lib/**
++        - proto/**
++        - scripts/**
++        - specs/**
++        - wiki/**
++      resources: { memory_gb: 12, disk_gb: 40 }
++  ready:
++    timeout: 10m
++    probes:
++      - route: app
++        path: /_stcore/health
++        expect: 200
++  lifecycle:
++    idle_ttl: 1h
++  runtime: { resources: { memory_gb: 3, disk_gb: 30 } }
+diff --git a/docker/Dockerfile b/docker/Dockerfile
+new file mode 100644
+index 0000000..93eca4f
+--- /dev/null
++++ b/docker/Dockerfile
+@@ -0,0 +1,101 @@
++# Copyright (c) Streamlit Inc. (2018-2022) Snowflake Inc. (2022-2026)
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++# The image of the repo's one Pixie environment (compose.env.yaml): the toolchain CI's make_init
++# action sets up, with every dependency installed, Protobufs generated and the frontend built.
++
++FROM node:24-bookworm-slim AS node
++
++FROM python:3.12-bookworm
++
++ENV PYTHONUNBUFFERED=1 \
++    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
++    UV_LINK_MODE=hardlink
++
++# Pixie doesn't show a build's output. So each step below runs through `step`, which keeps the output in
++# /setup-logs and lets the build go on; when one failed, the container prints its output and never
++# becomes healthy (docker/start.sh).
++COPY docker/step.sh /usr/local/bin/step
++RUN chmod 755 /usr/local/bin/step && mkdir -m 1777 /setup-logs
++
++RUN step apt 'apt-get update \
++    && apt-get install -y --no-install-recommends \
++        bsdextrautils curl git lsof make procps rsync unzip \
++    && rm -rf /var/lib/apt/lists/*'
++
++# Node.js, with the major version .nvmrc names.
++COPY --from=node /usr/local/bin/node /usr/local/bin/node
++COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
++RUN step node 'ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack \
++    && ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
++    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
++    && corepack enable yarn'
++
++# The same protoc release as .github/actions/make_init.
++RUN step protoc 'case "$(uname -m)" in x86_64) arch=x86_64 ;; aarch64) arch=aarch_64 ;; esac \
++    && curl -fsSL --retry 5 -o /tmp/protoc.zip \
++        "https://github.com/protocolbuffers/protobuf/releases/download/v26.1/protoc-26.1-linux-${arch}.zip" \
++    && unzip -q -o /tmp/protoc.zip -d /usr/local bin/protoc "include/*" \
++    && chmod -R a+rX /usr/local/bin/protoc /usr/local/include/google \
++    && rm /tmp/protoc.zip'
++
++RUN step uv 'pip install --no-cache-dir "uv>=0.9.17"'
++
++# CI runs the checks as a user without root.
++RUN useradd --create-home --shell /bin/bash dev && install -d -o dev -g dev /app
++WORKDIR /app
++USER dev
++
++# Python dependencies, before the source, so a source change reuses them.
++COPY --chown=dev:dev pyproject.toml ./
++COPY --chown=dev:dev lib/pyproject.toml lib/
++RUN step python-deps 'uv sync --group dev --no-install-package streamlit \
++    && uv cache clean'
++
++# The browser the end-to-end tests and the run skill's driver use.
++USER root
++RUN step browser-deps '/app/.venv/bin/python -m playwright install-deps chromium \
++    && rm -rf /var/lib/apt/lists/*'
++USER dev
++RUN step browser '.venv/bin/python -m playwright install chromium'
++
++# Frontend dependencies, before the source.
++COPY --chown=dev:dev frontend/package.json frontend/yarn.lock frontend/.yarnrc.yml frontend/
++COPY --chown=dev:dev frontend/.yarn frontend/.yarn
++COPY --chown=dev:dev frontend/app/package.json frontend/app/
++COPY --chown=dev:dev frontend/component-lib/package.json frontend/component-lib/
++COPY --chown=dev:dev frontend/component-v2-lib/package.json frontend/component-v2-lib/
++COPY --chown=dev:dev frontend/connection/package.json frontend/connection/
++COPY --chown=dev:dev frontend/eslint-plugin-streamlit-custom/package.json frontend/eslint-plugin-streamlit-custom/
++COPY --chown=dev:dev frontend/lib/package.json frontend/lib/
++COPY --chown=dev:dev frontend/protobuf/package.json frontend/protobuf/
++COPY --chown=dev:dev frontend/typescript-config/package.json frontend/typescript-config/
++COPY --chown=dev:dev frontend/utils/package.json frontend/utils/
++RUN step frontend-deps 'cd frontend && corepack install && yarn install --immutable \
++    && yarn cache clean --all'
++
++COPY --chown=dev:dev . .
++# The source arrives without its Git history. The build and several checks call git, so the copy
++# becomes a repository of one commit.
++RUN step git 'rm -rf .git \
++    && git init -q -b main \
++    && git config user.name dev && git config user.email dev@localhost \
++    && git add -A && git commit -q -m source'
++RUN step streamlit 'uv sync --group dev && uv cache clean'
++RUN step protobuf 'make protobuf'
++RUN step frontend 'make frontend'
++
++ENV PATH="/app/.venv/bin:${PATH}"
++EXPOSE 8501
++CMD ["bash", "docker/start.sh"]
+diff --git a/docker/start.sh b/docker/start.sh
+new file mode 100755
+index 0000000..c728e44
+--- /dev/null
++++ b/docker/start.sh
+@@ -0,0 +1,29 @@
++#!/usr/bin/env bash
++# Copyright (c) Streamlit Inc. (2018-2022) Snowflake Inc. (2022-2026)
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++# Serves the Hello demo app, or prints the output of each image build step that failed and waits.
++if ls /setup-logs/*.failed > /dev/null 2>&1; then
++  for failed in /setup-logs/*.failed; do
++    echo "SETUP STEP FAILED: $(basename "$failed" .failed), exit $(cat "$failed")"
++    tail -n 60 "${failed%.failed}.log"
++  done
++  exec sleep infinity
++fi
++# A source checkout defaults to development mode, which refuses a fixed port and serves no frontend.
++# Flags, not STREAMLIT_* variables, so the unit tests that run in this container keep their defaults.
++# APP_URL is the environment's own address, which the app's websocket has to accept.
++exec streamlit hello --global.developmentMode=false \
++  --server.address=0.0.0.0 --server.port=8501 --server.headless=true \
++  --server.corsAllowedOrigins="$APP_URL" --browser.gatherUsageStats=false
+diff --git a/docker/step.sh b/docker/step.sh
+new file mode 100755
+index 0000000..3b99c32
+--- /dev/null
++++ b/docker/step.sh
+@@ -0,0 +1,20 @@
++#!/usr/bin/env bash
++# Copyright (c) Streamlit Inc. (2018-2022) Snowflake Inc. (2022-2026)
++#
++# Licensed under the Apache License, Version 2.0 (the "License");
++# you may not use this file except in compliance with the License.
++# You may obtain a copy of the License at
++#
++#     http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing, software
++# distributed under the License is distributed on an "AS IS" BASIS,
++# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++# See the License for the specific language governing permissions and
++# limitations under the License.
++
++# step <name> <command>: run one image build step, keeping its output in /setup-logs.
++bash -eo pipefail -c "$2" > "/setup-logs/$1.log" 2>&1
++code=$?
++[ "$code" -eq 0 ] || echo "$code" > "/setup-logs/$1.failed"
++exit 0

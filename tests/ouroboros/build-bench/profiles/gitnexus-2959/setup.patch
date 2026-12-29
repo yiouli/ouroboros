@@ -1,0 +1,1974 @@
+diff --git a/.claude/skills/check-gitnexus-claude-plugin/SKILL.md b/.claude/skills/check-gitnexus-claude-plugin/SKILL.md
+new file mode 100644
+index 0000000..c87ce0c
+--- /dev/null
++++ b/.claude/skills/check-gitnexus-claude-plugin/SKILL.md
+@@ -0,0 +1,59 @@
++---
++name: check-gitnexus-claude-plugin
++description: Format, lint and test the Claude Code plugin (gitnexus-claude-plugin and .claude-plugin), and check its versions and its shipped skill copies, whole or one file at a time. Use when asked to check, test, lint, format or validate the plugin, its hooks, its skills or its marketplace file, or before pushing a change to them.
++---
++
++## Where the checks run
++
++The version check runs on this machine. Every other check needs the repo's npm packages, so it runs in the
++`gitnexus-claude-plugin` service of this worktree's environment on Pixie. From the worktree root, once per shell:
++
++```bash
++pixie-env up --wait 1800
++ENV=$(pixie-env status | awk 'NR==1{print $1}')
++in_plugin() { pixie-env exec "$ENV" gitnexus-claude-plugin -- "$@"; }
++```
++
++The service tests the source its image was built from. After an edit, run `pixie-env up --wait 1800` again
++before you check, or you check the old code. Leave the environment up or take it down as the
++run-gitnexus-claude-plugin skill says.
++
++## The checks
++
++Pick the checks that suit your change. Each was run on its own; the times are for the environment already up.
++
++| Check | Catches | Needs first | Whole | One file | Cost |
++| --- | --- | --- | --- | --- | --- |
++| versions | A manifest or a skill's `mcp.json` whose version differs from `gitnexus/package.json` | Nothing; runs on this machine | `node gitnexus/scripts/sync-plugin-manifests.mjs --check` | The same command | Light: under 1 s |
++| format | Unformatted JSON and JavaScript; Markdown is ignored | The environment | `in_plugin npx prettier --check gitnexus-claude-plugin .claude-plugin` | `in_plugin npx prettier --check <path>` | 3 s; one file 1 s |
++| lint | JavaScript that does not parse; the repo's lint rules cover only TypeScript | The environment | `in_plugin npx eslint gitnexus-claude-plugin` | `in_plugin npx eslint <path>` | 2 s; one file 2 s |
++| skill copies | A shipped skill that differs from its original in `.claude/skills/`, wrong skill guidance, a broken evidence helper | The environment | `in_plugin sh -c 'cd gitnexus && npx vitest run test/unit/shipped-skills-sync.test.ts test/unit/skills-steering.test.ts test/unit/engineering-skills-contract.test.ts test/unit/evidence-provenance-helper.test.ts'` | `in_plugin sh -c 'cd gitnexus && npx vitest run test/unit/shipped-skills-sync.test.ts'` | 8 s, 153 tests; one file 2 s |
++| hooks | A hook that breaks, leaks processes, or differs from the CLI's copy | The environment | `in_plugin sh -c 'cd gitnexus && npx vitest run test/unit/hooks.test.ts test/unit/hook-db-lock-probe.test.ts test/integration/hooks-e2e.test.ts'` | `in_plugin sh -c 'cd gitnexus && npx vitest run test/integration/hooks-e2e.test.ts'` | 51 s, 240 tests, starts many processes; one file 17 s |
++| manifests and commands | A marketplace or plugin manifest out of step, or the wrong `gitnexus` command suggested to users | The environment | `in_plugin sh -c 'cd gitnexus && npx vitest run test/unit/cli-commands.test.ts test/unit/sync-plugin-manifests.test.ts test/unit/resolve-invocation.test.ts'` | `in_plugin sh -c 'cd gitnexus && npx vitest run test/unit/sync-plugin-manifests.test.ts'` | 2 s, 84 tests; one file 2 s |
++
++## Which to run
++
++- After any edit: versions, and the one-file form of format or lint for what you touched.
++- After an edit under `skills/`: skill copies.
++- After an edit under `hooks/`: lint and hooks.
++- After an edit to a manifest or a `mcp.json`: versions, format, and manifests and commands.
++- Before a push: all of them. CI runs format and lint over the whole repo and these tests in its full suite;
++  a change to the skills alone runs only skill copies (`.github/workflows/skill-sync.yml`).
++
++## Reading a failure
++
++- versions prints one `::error::` line for each stale file. Fix it with
++  `node gitnexus/scripts/sync-plugin-manifests.mjs`.
++- A skill-copies failure usually means someone edited the shipped copy. The original is in `.claude/skills/`:
++  edit that one and copy it to the others.
++- `command not found`, `Cannot find module` or `no env for this worktree` is a broken setup, not a finding.
++- `UNDICI-EHPA` warnings appear on every command in the environment and mean nothing.
++- 40 of the hook tests are skipped here: they cover how the hook finds the database owner on macOS, where CI runs them.
++
++## What fails on the trunk today
++
++Nothing: every check passed on 2026-12-26.
++
++## Not checks
++
++- Driving the plugin in a Claude Code session starts it, so it belongs to the run-gitnexus-claude-plugin skill.
+diff --git a/.claude/skills/check-gitnexus-web/SKILL.md b/.claude/skills/check-gitnexus-web/SKILL.md
+new file mode 100644
+index 0000000..abac399
+--- /dev/null
++++ b/.claude/skills/check-gitnexus-web/SKILL.md
+@@ -0,0 +1,71 @@
++---
++name: check-gitnexus-web
++description: Format-check, lint, typecheck, unit-test, measure coverage of and build gitnexus-web (gitnexus-web/, docker-server.mjs), for the whole unit or one file. Use when asked to check, lint, format, typecheck, test or build the web UI, or before pushing a change to it.
++---
++
++## Where the checks run
++
++The `docker-server` test runs on this machine. Every other check needs the unit's dependencies, so it runs
++in the `gitnexus-web-dev` service of the repo's environment on Pixie:
++
++1. Launch the environment with `pixie-env up --wait 1800`. Launch again after each edit,
++   because the service holds a copy of the source.
++2. From the worktree root, put the check's command from the table in place of `<command>`:
++
++   ```bash
++   pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" gitnexus-web-dev -- sh -c '<command>'
++   ```
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. The times are without the
++launch.
++
++| Check | Catches | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- |
++| format | Unformatted code | Pixie | `cd /app && npx prettier --check gitnexus-web docker-server.mjs docker-server.test.mjs` (9 s) | `cd /app && npx prettier --check <path>` (1 s) | Needs the root install |
++| lint | Unused imports, unsafe patterns | Pixie | `cd /app && npx eslint gitnexus-web docker-server.mjs docker-server.test.mjs` (6 s) | `cd /app && npx eslint <path>` (2 s) | Needs the root install |
++| typecheck | Type errors | Pixie | `cd /app/gitnexus-web && npx tsc -b --noEmit` (10 s) | None: TypeScript checks whole projects. `cd /app/gitnexus-web && npx tsc -b tsconfig.node.json --noEmit` checks only `vite.config.ts` (2 s) | Needs the web install and a built `gitnexus-shared` |
++| test | Broken behaviour in the UI's code | Pixie | `cd /app/gitnexus-web && npx vitest run` (17 s) | `cd /app/gitnexus-web && npx vitest run test/unit/<name>.test.ts` (2 s) | Needs the web install; uses several cores |
++| coverage | Coverage below the floors in `vitest.config.ts` | Pixie | `cd /app/gitnexus-web && npm run test:coverage` (15 s) | `cd /app/gitnexus-web && npx vitest run --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.lines=0 test/unit/<name>.test.ts` (3 s), without the floors, which one file can't reach | As test |
++| build | Type errors, and imports or styles that don't bundle | Pixie | `cd /app/gitnexus-web && npm run build` (8 s) | None, as for typecheck: `cd /app/gitnexus-web && npx tsc -b tsconfig.node.json` (1 s) | Needs the web install and a built `gitnexus-shared` |
++| docker-server test | Broken static serving, `/api` proxy or token check in `docker-server.mjs` | This machine | `node --test docker-server.test.mjs` (11 s) | `node --test --test-name-pattern="<test name>" docker-server.test.mjs` (under 1 s) | Light: needs only Node |
++
++The `gitnexus-web-dev` service peaked at 1.4 GB of memory over all of its checks.
++
++The `docker-server` test starts scratch copies of `docker-server.mjs` on free ports with a page of its own,
++so it needs no running unit.
++
++## Which to run
++
++- After an edit: the one-file form of `format`, `lint` or `test` for what you touched.
++- After an edit to `docker-server.mjs`: the `docker-server` test.
++- After an edit to an import, a dependency, a style or `vite.config.ts`: `build`.
++- Before a push: `format`, `lint`, `typecheck`, `test` and the `docker-server` test, which CI runs before a
++  merge. CI runs `format` and `lint` over the whole repo. It doesn't run `coverage`, and it runs `build`
++  when it builds the web image.
++
++## What a failure looks like
++
++- format prints `[warn] <path>` for each file and exits 1.
++- lint exits 1 only on an `error` line. Warnings leave it at exit 0.
++- typecheck and build print `error TS…` with the file and line.
++- A broken setup says `command not found`, `Cannot find module` or `ERR_MODULE_NOT_FOUND` for a package. Fix
++  the setup, not the code.
++- Warnings about `EnvHttpProxyAgent`, React's `act(...)` and modules "externalized for browser
++  compatibility" appear in passing runs. Ignore them.
++
++## What fails on the trunk today
++
++- **format: 6 files**, all in `gitnexus-web/src/components/`: `CodeReferencesPanel.tsx`,
++  `FileTreePanel.tsx`, `Header.tsx`, `ProcessesPanel.tsx`, `QueryFAB.tsx` and `RightPanel.tsx`. They pass in
++  CI, so don't reformat them. Prettier orders the `scrollbar-thin` class differently once `gitnexus-web`'s
++  own dependencies are installed, and CI's format job installs only the root's.
++- lint: no errors, 265 warnings, mostly `no-explicit-any` and non-null assertions.
++
++## Not checks
++
++- `npm run test:e2e` in `gitnexus-web` drives the running page and a backend with Playwright. It belongs with
++  running the unit (the run-gitnexus-web skill).
++- CI's Trivy scan of the web image needs Docker, so it runs only in CI, where it records findings and blocks
++  no merge.
+diff --git a/.claude/skills/check-gitnexus/SKILL.md b/.claude/skills/check-gitnexus/SKILL.md
+new file mode 100644
+index 0000000..0de2fc1
+--- /dev/null
++++ b/.claude/skills/check-gitnexus/SKILL.md
+@@ -0,0 +1,104 @@
++---
++name: check-gitnexus
++description: Format-check, lint, type-check, build, test and benchmark the gitnexus unit (gitnexus/ and gitnexus-shared/), whole or for one file. Use when asked to check, lint, format, typecheck, build, test or benchmark gitnexus, or before pushing a change to it.
++---
++
++## Running a check
++
++Every check runs in the service `gitnexus-checks` of the repo's environment on Pixie, because each needs
++the npm installs. The service holds this worktree's source, built, at `/app`. Run from the worktree root,
++with a command from the table in place of `<command>`:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" gitnexus-checks -- bash -c '<command>'
++```
++
++**Run it whole after every edit.** The service holds a copy, so `pixie-env up` is what carries an edit there:
++it rebuilds the image. With nothing changed it takes about 9 s. Commands use double quotes only, so they
++fit inside the single quotes.
++
++**`pixie-env exec` stops a command after 120 s** with exit code 124. Start a check marked "long" in the
++background there, then wait for its last line, `exit <code>`:
++
++```bash
++pixie-env up --wait 1800
++env=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$env" gitnexus-checks -- bash -c '(bash -c "$1"; echo "exit $?") > "/tmp/$0.log" 2>&1 < /dev/null &' <name> '<command>'
++until pixie-env exec "$env" gitnexus-checks -- tail -n 1 /tmp/<name>.log | grep '^exit '; do sleep 20; done
++pixie-env exec "$env" gitnexus-checks -- grep -v -e UNDICI-EHPA -e trace-warnings /tmp/<name>.log
++```
++
++Don't run `pixie-env up` with an edit while a long check runs: it replaces the service the check runs in.
++Taking the environment down is as the run-gitnexus skill says.
++
++## The checks
++
++Times include the wait for the service, on 8 cores that other work shared. "Light" is under a minute on at
++most 2 cores and 2 GB of memory. "Long" passes the 120 s limit, or comes close enough to need the background.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| format | Unformatted code | `npx prettier --check gitnexus gitnexus-shared` | `npx prettier --check <path>` | Light: 44 s whole, 6 s for a file |
++| lint | Unused imports, unsafe parser calls, writes that break the MCP output | `npx eslint gitnexus gitnexus-shared --ignore-pattern "gitnexus/web/**"` | `npx eslint <path>` | Light: 25 s whole, 8 s for a file |
++| typecheck | Type errors in `src/` | `cd gitnexus && npx tsc --noEmit` | `cd gitnexus && ! npx tsc --noEmit --pretty false \| grep "^src/<path>"` | Light: 12 s; the one-file form checks everything and shows that file |
++| typecheck-tests | Type errors in tests | `cd gitnexus && npx tsc -p tsconfig.test.json --noEmit` | `cd gitnexus && ! npx tsc -p tsconfig.test.json --noEmit --pretty false \| grep "^test/<path>"` | Light: 23 s; fails today |
++| build | A package that doesn't compile, with the web UI it ships | `cd gitnexus && npm run build` | `npm run build --prefix gitnexus-shared` (that package alone) | Light: 34 s whole, 2 cores; 5 s for the package |
++| test | Broken behaviour; coverage under the floors in `vitest.config.ts` | `cd gitnexus && npx tsx scripts/ensure-fts.ts && GITNEXUS_REQUIRE_FTS=1 npx vitest run --coverage` | `cd gitnexus && npx vitest run test/<path>` | Long: 20 min whole on all 8 cores, seconds for a file |
++| platform tests | Breaks in process, file, database and worker code, against the built CLI | `cd gitnexus && npx tsx scripts/ensure-fts.ts && GITNEXUS_REQUIRE_FTS=1 GITNEXUS_REQUIRE_VECTOR=1 GITNEXUS_E2E_CLI=dist GITNEXUS_CROSS_PLATFORM_TIMEOUT_MINUTES=20 npx tsx scripts/run-cross-platform.ts` | `cd gitnexus && GITNEXUS_E2E_CLI=dist npx vitest run test/<path>` | Long: 9 min whole on several cores, 15 s for `unit/index-lock.test.ts` |
++| grammar ABI | A parser grammar the installed tree-sitter can't load | `cd gitnexus && python3 ../.github/scripts/check-tree-sitter-upgrade-readiness.py --assert-current && npx vitest run test/unit/parser-loader-abi.test.ts` | `cd gitnexus && npx vitest run test/unit/parser-loader-abi.test.ts` | Light: 12 s |
++| publish grammar coverage | A grammar that would ship without its source or binaries | `cd gitnexus && npm run assert-publish-coverage` | `cd gitnexus && npx vitest run test/unit/assert-publish-grammar-coverage.test.ts` | Light: 12 s |
++| package install | A package that doesn't install or start | `cd gitnexus && rm -rf /tmp/pack && mkdir -p /tmp/pack && npm pack --pack-destination /tmp/pack && npm install -g --prefix /tmp/pack/prefix /tmp/pack/gitnexus-*.tgz --no-audit --no-fund && test -z "$(find /tmp/pack/prefix/lib/node_modules/gitnexus/vendor \( -name node_modules -o -name build \) -print)" && /tmp/pack/prefix/bin/gitnexus --version` | `cd gitnexus && npm pack --dry-run --ignore-scripts` (lists what ships) | 77 s whole, with a build and an npm install; 17 s for the list |
++| oldest Node | A built module that fails to load on Node 22.18.0 | `cd gitnexus && for m in core/embeddings/runtime-install core/embeddings/onnxruntime-node-resolver core/embeddings/onnxruntime-common-resolver cli/embeddings cli/analyze cli/doctor mcp/core/embedder; do /opt/node-22.18.0/bin/node --input-type=module -e "await import(\"./dist/$m.js\")" \|\| exit 1; done` | `cd gitnexus && /opt/node-22.18.0/bin/node --input-type=module -e "await import(\"./dist/cli/doctor.js\")"` | Light: 12 s whole, 4 s for a module |
++| benchmark guards | Parsing or resolution that grew slower than linear, or changed its output | `cd gitnexus && rc=0; for f in bench/python-scope/measure.mjs bench/python-scope/import-target-fingerprint.mjs bench/scope-capture/measure.mjs bench/callable-value-flow/measure.mjs bench/finalize-reexport/measure.mjs bench/cpp-qualified-ns/measure.mjs bench/import-target/measure.mjs bench/kotlin-import-target/measure.mjs bench/receiver-resolution/measure.mjs bench/scope-emission/measure.mjs bench/cfg/measure.mjs bench/emit-persistence/measure.mjs bench/emit-persistence/measure-streaming.mjs; do echo "## $f"; node --expose-gc --import tsx $f --check \|\| { echo "FAILED $f"; rc=1; }; done; exit $rc` | `cd gitnexus && node --expose-gc --import tsx <bench file> --check` | Long: 6 min whole, 6 s for `bench/finalize-reexport/measure.mjs` |
++| pipeline benchmarks | Indexing of one language that grew slower than linear | `cd gitnexus && GITNEXUS_BENCH=1 npx vitest run --no-file-parallelism test/integration/{cobol-pipeline,csharp-pipeline,cpp-adl,data-route-table,instance-ownership-pipeline,spring-bean-resource,rust-pipeline,php-pipeline,ruby-pipeline}-benchmark.test.ts` | `cd gitnexus && GITNEXUS_BENCH=1 npx vitest run --no-file-parallelism test/integration/cpp-adl-benchmark.test.ts` | Long: 98 s whole, 21 s for that file |
++| impact recall | Statement-level impact analysis that misses affected code | `cd gitnexus && node --import tsx bench/impact-pdg/measure.mjs --mutation --json > /tmp/mutation-report.json && MUTATION_RECALL_FLOOR=0.5 node bench/impact-pdg/gate-mutation-recall.mjs /tmp/mutation-report.json` | None: one script | Long: 4 min; rewrites tracked files (below) |
++| schema pairs | Graph queries slowed by more relation types in `src/core/lbug/schema.ts` | `cd gitnexus && node --import tsx bench/schema-pairs/measure.mjs --check` | None: one script | Light: 44 s; fails today |
++
++In a table cell, `\|` stands for a plain `|`.
++
++## Which to run
++
++- After each edit: format, lint and typecheck, and the one-file form of test for what you touched.
++- A change to parsing, scope or import resolution: also benchmark guards, and the pipeline benchmark of the
++  language. A change to a grammar or its version: grammar ABI and publish grammar coverage.
++- A change to processes, files, workers or the database: platform tests. CI runs them on Windows and macOS,
++  which Pixie doesn't have; here they run on Linux.
++- A change to `package.json`, the build script or what ships: build, package install and oldest Node.
++- A change to impact analysis: impact recall. A change to `src/core/lbug/schema.ts`: schema pairs.
++- Before a push: format, lint, typecheck and test. CI also runs grammar ABI, package install, oldest Node,
++  benchmark guards and pipeline benchmarks before a merge to main, and impact
++  recall in a workflow of its own. It runs format and lint on the whole repository. It doesn't run
++  typecheck-tests or schema pairs.
++
++Run the benchmark checks and test one at a time: benchmarks measure time, and build rewrites the `dist`
++that tests read. Impact recall rewrites its own `mutation-ground-truth.json` files in the service, and format
++then fails on them. Put them back before running format there again:
++`git checkout -- gitnexus/bench/impact-pdg/fixtures`.
++
++## Reading a failure
++
++- format lists each file as `[warn]`; `npx prettier --write <path>` in the worktree fixes it where Prettier is
++  installed.
++- lint fails on errors only. It prints 6183 warnings today, most of them `no-non-null-assertion`.
++- test marks a failing test `FAIL`. Lines such as `Worker 0 exited with code 134` and `FTS extension
++  unavailable` are what tests cause on purpose; read the `Test Files` and `Tests` totals.
++- A benchmark guard over its time budget may only mean a busy machine: run that one file again alone. A
++  changed fingerprint is a change in output.
++- `EnvHttpProxyAgent is experimental` is a warning of the environment, never a finding.
++- `command not found`, or a missing `dist` or `node_modules`, is a broken setup, not a finding.
++
++## What fails on the trunk today
++
++- typecheck-tests: 417 errors, 354 of them in `test/unit/type-env.test.ts`.
++- schema pairs: `no ratio_482_budget in baselines.json`. The schema now declares 482 pairs and the baseline
++  has no budget for that number, so the check fails whatever the timing (1.11 times the reference here).
++
++Everything else passed. test: 18141 passed, 73 skipped, 82.87% of statements covered. The skipped ones are
++benchmarks and tests for other systems.
++
++## Not checks
++
++- `bench/cross-repo-trace/verify.mjs` runs the real indexing and trace tools end to end on small made-up
++  repositories. It belongs with running gitnexus. After a change to cross-repository tracing, run
++  `cd gitnexus && node bench/cross-repo-trace/verify.mjs` in the same service: 16 of 16 passed in 87 s.
++- `bench/spring-conditionals/measure.mjs` only prints timings and passes no judgment on them.
+diff --git a/.claude/skills/run-gitnexus-claude-plugin/SKILL.md b/.claude/skills/run-gitnexus-claude-plugin/SKILL.md
+new file mode 100644
+index 0000000..e096a94
+--- /dev/null
++++ b/.claude/skills/run-gitnexus-claude-plugin/SKILL.md
+@@ -0,0 +1,57 @@
++---
++name: run-gitnexus-claude-plugin
++description: Launch and drive the GitNexus Claude Code plugin, installing it in a real Claude Code session on Pixie with its hooks, MCP server and skills. Use when asked to run, start, drive, try or test the plugin in Claude Code, or to see a change to its hooks, skills or manifests work.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.gitnexus-claude-plugin.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" gitnexus-claude-plugin -- sh -c 'npm run build --prefix gitnexus-shared && npm run build --prefix gitnexus'` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" gitnexus-claude-plugin -- claude plugin validate gitnexus-claude-plugin` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The plugin runs in the `gitnexus-claude-plugin` service of this worktree's environment on Pixie, beside the
++repo's other units. From the worktree root, run the Launch command above, then:
++
++```bash
++bash .claude/skills/run-gitnexus-claude-plugin/drive.sh
++```
++
++The driver prints one `ok` line for each step, and ends with `run-gitnexus-claude-plugin: driven` and exit 0
++only when all six passed. The first five take about 10 s. The steps:
++
++1. It installs the plugin from the repo's own marketplace file into a throwaway Claude Code config.
++2. It indexes a two-file sample repo with the published `gitnexus` CLI.
++3. The search hook must name the function that calls the one searched for.
++4. The commit hook must stay silent on a fresh index and report a stale one after a commit.
++5. Claude Code must connect to the plugin's MCP server.
++6. A signed-in session must load every skill, get the hook's context on a `grep`, call the server's `context`
++   tool, load a skill and give the right answer. It needs `CLAUDE_CODE_OAUTH_TOKEN` stored on Pixie.
++
++**Step 6 has never run, so expect exit 1 for now.** The engineer chose on 2026-12-26 not to store the token, so the
++driver ends with `FAIL CLAUDE_CODE_OAUTH_TOKEN is not stored`. Five `ok` lines before it mean the install, both
++hooks and the server connection work. They do not show that a Claude Code session can use the plugin: say so when
++you report a run.
++
++Output lands in `${TMPDIR:-/tmp}/run-gitnexus-claude-plugin/`: `steps.log` and `stderr.log`. Each run uses its
++own temporary folder in the container, so runs do not disturb each other.
++
++The environment outlives the driver and other units use it. When nobody needs it, take it down with
++`pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600`.
++
++## Gotchas
++
++- **The plugin starts the published server, not the repo's.** Its `.mcp.json` runs `npx -y gitnexus@latest mcp`,
++  so a change to `gitnexus/` does not show here.
++- **An index made by the repo's build is unreadable to the published server.** The server answers
++  `Database file version: 43, Current build storage version: 42`, and the search hook adds nothing and says
++  nothing. The driver indexes with the published CLI for that reason.
++- **Claude Code does not start a plugin's server in an untrusted folder.** `claude mcp list` says
++  `Not checked (folder not trusted)`. The driver marks its sample repo as trusted in its throwaway config.
++- **The container holds the source its image was built from.** Run the Launch command again after an edit.
++
++## Troubleshooting
++
++- `FAIL CLAUDE_CODE_OAUTH_TOKEN is not stored`: run `claude setup-token`, store the token with
++  `pixie-env secret set CLAUDE_CODE_OAUTH_TOKEN`, then run the Launch command again.
+diff --git a/.claude/skills/run-gitnexus-claude-plugin/drive.mjs b/.claude/skills/run-gitnexus-claude-plugin/drive.mjs
+new file mode 100644
+index 0000000..16b9cd8
+--- /dev/null
++++ b/.claude/skills/run-gitnexus-claude-plugin/drive.mjs
+@@ -0,0 +1,153 @@
++// Runs inside the gitnexus-claude-plugin container, started by drive.sh.
++import { execFileSync, spawnSync } from 'node:child_process';
++import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++
++const MARKETPLACE = '/app';
++const PLUGIN = '/app/gitnexus-claude-plugin';
++const root = mkdtempSync(path.join(tmpdir(), 'run-plugin-'));
++const repo = path.join(root, 'repo');
++const config = path.join(root, 'config');
++const env = {
++  ...process.env,
++  CLAUDE_CONFIG_DIR: config,
++  GITNEXUS_HOME: path.join(root, 'gitnexus-home'),
++  MCP_TIMEOUT: '60000',
++};
++const run = (cmd, args, opts = {}) =>
++  execFileSync(cmd, args, { cwd: repo, env, encoding: 'utf8', timeout: 180_000, ...opts });
++const git = (...args) =>
++  run('git', ['-c', 'user.name=drive', '-c', 'user.email=drive@example.com', ...args]);
++const expect = (ok, what, seen) => {
++  if (!ok) throw new Error(`${what}\n${String(seen).slice(0, 1500)}`);
++};
++const hook = (event) =>
++  run('node', [path.join(PLUGIN, 'hooks/gitnexus-hook.js')], {
++    input: JSON.stringify({ cwd: repo, ...event }),
++  });
++
++const steps = {
++  'installs from the marketplace file'() {
++    mkdirSync(config);
++    mkdirSync(repo);
++    // Claude Code starts a plugin's server only in a trusted folder.
++    writeFileSync(
++      path.join(config, '.claude.json'),
++      JSON.stringify({ projects: { [repo]: { hasTrustDialogAccepted: true } } }),
++    );
++    run('claude', ['plugin', 'marketplace', 'add', MARKETPLACE]);
++    run('claude', ['plugin', 'install', 'gitnexus@gitnexus-marketplace']);
++    const list = run('claude', ['plugin', 'list']);
++    expect(/gitnexus@gitnexus-marketplace[\s\S]*?enabled/.test(list), 'plugin not enabled', list);
++  },
++  'indexes a sample repo with the published CLI'() {
++    git('init', '-q');
++    writeFileSync(
++      path.join(repo, 'invoice.ts'),
++      'export function computeInvoiceTotal(items: number[]) {\n  return items.reduce((a, b) => a + b, 0);\n}\n',
++    );
++    writeFileSync(
++      path.join(repo, 'render.ts'),
++      "import { computeInvoiceTotal } from './invoice';\nexport function renderInvoice() {\n  return computeInvoiceTotal([1, 2]);\n}\n",
++    );
++    git('add', '-A');
++    git('commit', '-qm', 'sample');
++    const out = run('npx', ['-y', 'gitnexus@latest', 'analyze', '--index-only', '.']);
++    expect(out.includes('indexed successfully'), 'index failed', out);
++  },
++  'its search hook adds graph context'() {
++    const out = hook({
++      hook_event_name: 'PreToolUse',
++      tool_name: 'Grep',
++      tool_input: { pattern: 'computeInvoiceTotal' },
++    });
++    expect(out.includes('Called by: renderInvoice'), 'no caller in the hook context', out);
++  },
++  'its commit hook reports a stale index'() {
++    const event = {
++      hook_event_name: 'PostToolUse',
++      tool_name: 'Bash',
++      tool_input: { command: 'git commit -m next' },
++      tool_output: { exit_code: 0 },
++    };
++    const fresh = hook(event);
++    expect(fresh === '', 'hook spoke on a fresh index', fresh);
++    git('commit', '-q', '--allow-empty', '-m', 'next');
++    const stale = hook(event);
++    expect(stale.includes('index is stale'), 'no stale notice', stale);
++  },
++  'its server connects in Claude Code'() {
++    const out = run('claude', ['mcp', 'list']);
++    expect(/plugin:gitnexus:gitnexus.*Connected/.test(out), 'server not connected', out);
++  },
++  'a signed-in session uses its hook, server and skill'() {
++    expect(process.env.CLAUDE_CODE_OAUTH_TOKEN, 'CLAUDE_CODE_OAUTH_TOKEN is not stored', '');
++    const prompt = [
++      'Do these steps in order, one tool call at a time.',
++      '1. With Bash, run: grep -rn computeInvoiceTotal .',
++      '2. Call the GitNexus MCP tool `context` with name computeInvoiceTotal.',
++      '3. Load the skill gitnexus:gitnexus-guide with the Skill tool.',
++      '4. Reply with only the name of the function that calls computeInvoiceTotal.',
++    ].join('\n');
++    const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose'];
++    args.push('--include-hook-events', '--max-turns', '15');
++    args.push('--allowedTools', 'Bash(grep:*)', 'Skill', 'mcp__plugin_gitnexus_gitnexus__context');
++    const session = spawnSync('claude', args, {
++      cwd: repo,
++      env,
++      encoding: 'utf8',
++      input: '',
++      timeout: 300_000,
++      maxBuffer: 64 * 1024 * 1024,
++    });
++    const events = session.stdout
++      .split('\n')
++      .filter((line) => line.startsWith('{'))
++      .map((line) => JSON.parse(line));
++    const result = events.find((e) => e.type === 'result');
++    expect(result && !result.is_error, 'session failed', result?.result ?? session.stderr);
++
++    const init = events.find((e) => e.type === 'system' && e.subtype === 'init');
++    for (const name of readdirSync(path.join(PLUGIN, 'skills'))) {
++      expect(init.skills.includes(`gitnexus:${name}`), `skill ${name} not loaded`, init.skills);
++    }
++    const hooks = events.filter((e) => e.type === 'system' && e.subtype === 'hook_response');
++    expect(
++      hooks.some((e) => JSON.stringify(e).includes('[GitNexus]')),
++      'the search hook added nothing',
++      JSON.stringify(hooks),
++    );
++    const blocks = events.flatMap((e) =>
++      Array.isArray(e.message?.content) ? e.message.content : [],
++    );
++    const resultOf = (name) => {
++      const use = blocks.find((b) => b.type === 'tool_use' && b.name === name);
++      return use && blocks.find((b) => b.type === 'tool_result' && b.tool_use_id === use.id);
++    };
++    const context = resultOf('mcp__plugin_gitnexus_gitnexus__context');
++    expect(
++      context && !context.is_error && JSON.stringify(context.content).includes('renderInvoice'),
++      'the server gave no caller',
++      JSON.stringify(context),
++    );
++    const skill = resultOf('Skill');
++    expect(skill && !skill.is_error, 'the skill did not load', JSON.stringify(skill));
++    expect(result.result.includes('renderInvoice'), 'wrong answer', result.result);
++  },
++};
++
++let failed = false;
++try {
++  for (const [name, step] of Object.entries(steps)) {
++    const start = Date.now();
++    step();
++    console.log(`ok   ${name} (${((Date.now() - start) / 1000).toFixed(1)} s)`);
++  }
++} catch (err) {
++  failed = true;
++  console.log(`FAIL ${err.message}`);
++} finally {
++  rmSync(root, { recursive: true, force: true });
++}
++process.exitCode = failed ? 1 : 0;
+diff --git a/.claude/skills/run-gitnexus-claude-plugin/drive.sh b/.claude/skills/run-gitnexus-claude-plugin/drive.sh
+new file mode 100755
+index 0000000..40f7f22
+--- /dev/null
++++ b/.claude/skills/run-gitnexus-claude-plugin/drive.sh
+@@ -0,0 +1,10 @@
++#!/usr/bin/env bash
++# Drives the plugin in this worktree's environment. Exits 0 only when every step passed.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++here=.claude/skills/run-gitnexus-claude-plugin
++out="${TMPDIR:-/tmp}/run-gitnexus-claude-plugin"
++mkdir -p "$out"
++env=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$env" gitnexus-claude-plugin -- node --input-type=module -e "$(cat "$here/drive.mjs")" 2>"$out/stderr.log" | tee "$out/steps.log"
++echo "run-gitnexus-claude-plugin: driven; output in $out"
+diff --git a/.claude/skills/run-gitnexus-web/SKILL.md b/.claude/skills/run-gitnexus-web/SKILL.md
+new file mode 100644
+index 0000000..a69f726
+--- /dev/null
++++ b/.claude/skills/run-gitnexus-web/SKILL.md
+@@ -0,0 +1,73 @@
++---
++name: run-gitnexus-web
++description: Launch and drive gitnexus-web, the GitNexus browser UI, against a real backend. Use when asked to run, start, open, screenshot, try or test the web UI, or to confirm a change to it works in the running page.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.gitnexus-web.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" gitnexus-web-dev -- sh -c 'cd /app/gitnexus-web && npm run build'` |
++| Config | `GEMINI_API_KEY=The key the driver puts in the page's settings so Nexus AI can answer. Not stored: the engineer skipped it. Read from the environment's stored secrets by gitnexus-web-dev only; the page itself reads no key from its server., GITNEXUS_BACKEND_URL=The backend address the page calls. Unset here, so the page calls http://localhost:4747., GITNEXUS_UPSTREAM_URL=A private backend that docker-server.mjs forwards /api to. Unset here; hosted deploys set it., GITNEXUS_SERVE_AUTH_TOKEN=The access token /api requests must carry, required when GITNEXUS_UPSTREAM_URL is set. Unset here.` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS "$(pixie-env status \| awk '$1=="gitnexus-web"{print $2}')" \| grep '<title>GitNexus</title>'` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-gitnexus-web/drive.sh` |
++| Seed | `The driver uploads gitnexus/test/fixtures/mini-repo through the page under a name of its own and deletes it at the end.` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The page runs from the repo's own `Dockerfile.web` in this worktree's environment on Pixie's hosted service,
++next to its backend (`gitnexus-server`). From the worktree root:
++
++1. Run the Launch command above. Run it again after an edit: the images hold a copy of the source.
++2. Check that the page answers. This prints `<title>GitNexus</title>` in about a second:
++
++   ```bash
++   curl -fsS "$(pixie-env status | awk '$1=="gitnexus-web"{print $2}')" | grep '<title>GitNexus</title>'
++   ```
++
++3. Drive it, in about 35 seconds. It ends with `run-gitnexus-web: driven; screenshots in …` and exit 0:
++
++   ```bash
++   bash .claude/skills/run-gitnexus-web/drive.sh
++   ```
++
++4. Read the screenshots, in `${TMPDIR:-/tmp}/run-gitnexus-web-shots/`.
++
++The environment stays up after the launch and every unit of the repo shares it. Take it down with
++`pixie-env down` only when no other work in this worktree uses it.
++
++### What the driver checks
++
++`drive.sh` runs `drive.mjs` in headless Chromium inside the `gitnexus-web-dev` service, and saves a
++screenshot after each step:
++
++1. The page finds its backend and offers the folder upload.
++2. It uploads the repo's `mini-repo` test fixture as a folder. The backend indexes it, and the page draws a
++   graph with nodes.
++3. A file picked in the file tree shows its source.
++4. The Nexus AI panel opens.
++5. Nexus AI answers a question about the uploaded repo. This step runs only when `GEMINI_API_KEY` is stored
++   for the project; otherwise the driver prints `NOT TRIED: Nexus AI answers`, and still exits 0.
++6. The processes panel loads.
++
++At the end it deletes the repo it uploaded, also when a step failed. To check a change of your own, add a
++step for it to `drive.mjs`.
++
++## Gotchas
++
++- **Open the page as `localhost`.** The page calls `http://localhost:4747`, and the backend accepts browser
++  writes only from a localhost page. The driver therefore forwards ports 4173 and 4747 inside
++  `gitnexus-web-dev` to the two services. The address `pixie-env status` prints is good for checking that the
++  page is served, not for using it.
++- **One drive at a time in an environment.** The two ports are fixed, so a second drive fails at once with
++  `EADDRINUSE`. Another worktree has its own environment and is not affected.
++- **The file tree starts with its folders open.** Clicking `src` closes it and hides the files.
++- **`pixie-env exec` prints at most 64 KB and passes no standard input.** The driver sends its script as an
++  argument and fetches each screenshot in parts.
++
++## Troubleshooting
++
++- `FAIL listen EADDRINUSE: address already in use 127.0.0.1:4173`: another drive is running in this
++  environment. Wait for it to end, then run yours again.
++- `FAIL locator.click: Timeout 30000ms exceeded`: the page doesn't show what the step clicks. Read
++  `failed.jpg` in the screenshots folder.
+diff --git a/.claude/skills/run-gitnexus-web/drive.mjs b/.claude/skills/run-gitnexus-web/drive.mjs
+new file mode 100644
+index 0000000..d543e5d
+--- /dev/null
++++ b/.claude/skills/run-gitnexus-web/drive.mjs
+@@ -0,0 +1,118 @@
++// Runs inside gitnexus-web-dev, started by drive.sh: a user's path through the page in headless Chromium.
++import { cp, mkdir, rm } from 'node:fs/promises';
++import net from 'node:net';
++import { chromium, expect } from '@playwright/test';
++
++const API = 'http://localhost:4747';
++const { RUN_ID, OUT_DIR, GEMINI_API_KEY, HTTPS_PROXY } = process.env;
++const repoName = `web-drive-${RUN_ID}`;
++
++// The backend accepts browser writes only from a localhost page, so the page and its
++// backend get the localhost ports docker-compose.yaml publishes.
++function forward(port, host) {
++  const server = net.createServer((client) => {
++    const upstream = net.connect(port, host);
++    client.on('error', () => upstream.destroy());
++    upstream.on('error', () => client.destroy());
++    client.pipe(upstream).pipe(client);
++  });
++  return new Promise((resolve, reject) => {
++    server.once('error', reject);
++    server.listen(port, '127.0.0.1', () => resolve(server));
++  });
++}
++
++async function deleteUploadedRepo() {
++  const repos = await (await fetch(`${API}/api/repos`)).json();
++  const repo = repos.find((r) => r.name === repoName);
++  if (!repo) return;
++  const id = encodeURIComponent(repo.repoPath ?? repo.path);
++  const res = await fetch(`${API}/api/repo?repo=${id}`, { method: 'DELETE' });
++  if (!res.ok) throw new Error(`could not delete ${repoName}: ${res.status}`);
++}
++
++const servers = [];
++let browser;
++let page;
++let shots = 0;
++async function step(name, run) {
++  await run();
++  await page.screenshot({
++    path: `${OUT_DIR}/${++shots}-${name.replaceAll(' ', '-')}.jpg`,
++    type: 'jpeg',
++    quality: 60,
++    animations: 'disabled',
++  });
++  console.log(`ok   ${name}`);
++}
++
++try {
++  servers.push(await forward(4173, 'gitnexus-web'), await forward(4747, 'gitnexus-server'));
++  const folder = `${OUT_DIR}/${repoName}`;
++  await mkdir(folder, { recursive: true });
++  await cp('/app/gitnexus/test/fixtures/mini-repo', folder, { recursive: true });
++
++  browser = await chromium.launch({
++    args: [
++      '--use-gl=angle',
++      '--use-angle=swiftshader',
++      '--enable-webgl',
++      '--enable-unsafe-swiftshader',
++    ],
++    proxy: HTTPS_PROXY ? { server: HTTPS_PROXY, bypass: 'localhost' } : undefined,
++  });
++  page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
++  page.on('pageerror', (e) => console.log(`page error: ${e.message}`));
++  if (GEMINI_API_KEY) {
++    await page.addInitScript((apiKey) => {
++      const settings = { activeProvider: 'gemini', gemini: { apiKey } };
++      sessionStorage.setItem('gitnexus-llm-settings', JSON.stringify(settings));
++    }, GEMINI_API_KEY);
++  }
++
++  await step('page finds the backend', async () => {
++    await page.goto('http://localhost:4173/?lng=en');
++    await expect(page.getByRole('tab', { name: 'Local Folder' })).toBeVisible({ timeout: 20_000 });
++  });
++  await step('uploaded folder is indexed and its graph drawn', async () => {
++    await page.getByRole('tab', { name: 'Local Folder' }).click();
++    await page.getByTestId('folder-upload-input').setInputFiles(folder);
++    await expect(page.getByTestId('status-ready')).toBeVisible({ timeout: 120_000 });
++    await expect(page.getByTestId('repo-switcher-trigger')).toContainText(repoName);
++    await expect(page.getByTestId('graph-stats')).toContainText(/[1-9]\d* nodes/);
++    await expect(page.locator('canvas').first()).toBeVisible();
++  });
++  await step('file tree shows the source of a file', async () => {
++    await page.getByText('validator.ts', { exact: true }).first().click();
++    await expect(page.getByText('validateInput').first()).toBeVisible({ timeout: 15_000 });
++  });
++  await step('Nexus AI panel opens', async () => {
++    await page.getByRole('button', { name: 'Nexus AI' }).click();
++    await expect(page.getByText('Ask me anything')).toBeVisible({ timeout: 15_000 });
++  });
++  if (GEMINI_API_KEY) {
++    await step('Nexus AI answers', async () => {
++      const input = page.locator('aside textarea');
++      const panel = page.locator('aside').filter({ has: input });
++      await input.fill('Which file defines the function validateInput? Reply with its path.');
++      await input.press('Enter');
++      await expect(panel).toContainText('validator.ts', { timeout: 120_000 });
++      await expect(page.getByTitle('Stop response')).toBeHidden({ timeout: 120_000 });
++    });
++  } else {
++    console.log('NOT TRIED: Nexus AI answers (GEMINI_API_KEY is not stored)');
++  }
++  await step('processes panel loads', async () => {
++    await page.getByRole('button', { name: 'Processes' }).click();
++    await expect(page.getByTestId('process-list-loaded')).toBeVisible({ timeout: 15_000 });
++  });
++} catch (e) {
++  console.log(`FAIL ${e.message}`);
++  await page?.screenshot({ path: `${OUT_DIR}/failed.jpg`, type: 'jpeg', quality: 60 });
++  process.exitCode = 1;
++} finally {
++  await browser?.close();
++  if (servers.length === 2) await deleteUploadedRepo();
++  await rm(`${OUT_DIR}/${repoName}`, { recursive: true, force: true });
++  servers.forEach((s) => s.close());
++}
+diff --git a/.claude/skills/run-gitnexus-web/drive.sh b/.claude/skills/run-gitnexus-web/drive.sh
+new file mode 100644
+index 0000000..333f954
+--- /dev/null
++++ b/.claude/skills/run-gitnexus-web/drive.sh
+@@ -0,0 +1,29 @@
++#!/usr/bin/env bash
++# Drives the running gitnexus-web in headless Chromium inside its environment; exits 0 only when every step passed.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++
++env_name=$(pixie-env status | awk 'NR==1{print $1}')
++run_id="$(date +%s)-$$"
++out="/tmp/run-gitnexus-web-$run_id"
++shots="${TMPDIR:-/tmp}/run-gitnexus-web-shots"
++rm -rf "$shots" && mkdir -p "$shots"
++in_dev() { pixie-env exec "$env_name" gitnexus-web-dev -- "$@"; }
++
++driven=0
++in_dev sh -c 'mkdir -p "$2" && cd /app/gitnexus-web && RUN_ID=$3 OUT_DIR=$2 node --no-warnings --input-type=module -e "$1"' \
++  _ "$(cat .claude/skills/run-gitnexus-web/drive.mjs)" "$out" "$run_id" || driven=$?
++
++# exec prints at most 64 KB, so each screenshot comes back in parts.
++for name in $(in_dev ls "$out"); do
++  size=$(in_dev stat -c %s "$out/$name")
++  for ((at = 0; at < size; at += 45000)); do
++    in_dev sh -c 'tail -c +"$(($2 + 1))" "$1" | head -c 45000 | base64' _ "$out/$name" "$at" | base64 -d >>"$shots/$name"
++  done
++  [ "$(sha256sum <"$shots/$name")" = "$(in_dev sh -c 'sha256sum <"$1"' _ "$out/$name")" ] ||
++    { echo "screenshot $name arrived damaged"; driven=1; }
++done
++in_dev rm -rf "$out"
++
++[ "$driven" = 0 ] || { echo "run-gitnexus-web: FAILED; screenshots in $shots"; exit 1; }
++echo "run-gitnexus-web: driven; screenshots in $shots"
+diff --git a/.claude/skills/run-gitnexus/SKILL.md b/.claude/skills/run-gitnexus/SKILL.md
+new file mode 100644
+index 0000000..247f402
+--- /dev/null
++++ b/.claude/skills/run-gitnexus/SKILL.md
+@@ -0,0 +1,67 @@
++---
++name: run-gitnexus
++description: Launch and drive gitnexus (the server, the command line and the MCP server) in the repo's environment on Pixie. Use when asked to run, start, serve, try or drive gitnexus, or to test a change to gitnexus/ or gitnexus-shared/ on the running product.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.gitnexus.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Prerequisites | `pixie-env, signed in to Pixie's hosted service` |
++| Build | `pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" gitnexus-checks -- bash -c 'cd /app/gitnexus && npm run build'` |
++| Config | PORT=The port the server listens on; the image sets 4747., GITNEXUS_HOME=The folder for the repository registry, indexes, clones and uploads; the image sets it, on the gitnexus-data volume., GITNEXUS_TRUST_PROXY=Optional. How many proxies in front of the server to trust for the caller's address; unset here, so private address ranges are trusted., MINIMAX_API_KEY=Optional credential, not stored. The language model key `gitnexus wiki` uses with its default provider. |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS -m 20 "$(pixie-env status \| awk '$1=="server"{print $2}')/api/health"` |
++| Surface | `server` |
++| Driver | `bash .claude/skills/run-gitnexus/drive.sh` |
++| Seed | `None needed: the driver makes a small repository inside the container and removes it.` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++gitnexus runs as the image the project ships, built from this worktree by `Dockerfile.cli`, in the
++service `gitnexus-server`. From the worktree root:
++
++```bash
++pixie-env up --wait 1800                       # 9 s when already up; prints the state and each address
++bash .claude/skills/run-gitnexus/drive.sh      # 21 s; ends "run-gitnexus: driven", exit 0
++```
++
++After a change to the source, run both again: `pixie-env up` rebuilds the image. Take the environment
++down when the work is finished, unless another session uses it: `pixie-env down <env> --wait 600`,
++where `<env>` is the first word `pixie-env status` prints.
++
++`drive.sh` prints one `ok` line a step, and stops with `FAIL` and what it got at the first wrong answer:
++
++1. From this machine, through the environment's address: the health route, the version of the source, and
++   a write from another site's page refused with 403.
++2. Inside the container (`steps.mjs`), on a two-file TypeScript repository it makes and removes: index it
++   through the server; read the repository list, a call in the graph, the whole graph, a keyword search and
++   a file over HTTP; run `gitnexus list` and `gitnexus impact`; add a caller, run `gitnexus analyze`, and see
++   the new caller through the MCP `context` tool; remove the index through the server.
++
++To try something else by hand, run it where the server runs:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" gitnexus-server -- gitnexus list
++```
++
++The driver does not try `gitnexus wiki` (it needs a language model's key), semantic search with embeddings,
++cloning a repository by URL, or a self-hosted Azure DevOps server.
++
++## Gotchas
++
++- **The server indexes one repository at a time.** A second request gets `Analysis already in progress`,
++  also when another agent's run holds it. The driver waits up to 90 s and tries again.
++- **`POST /api/analyze` answers before the work is done.** Poll `/api/analyze/<jobId>` until `status` is
++  `complete` or `failed`; until then `/api/repos` doesn't list the repository.
++- **The container sees only its own files.** A path on this machine means nothing to it, so make or clone
++  the repository inside the container.
++- **`pixie-env exec` stops a command after 120 s** with exit code 124.
++- **Every Node program prints an `EnvHttpProxyAgent is experimental` warning** in this environment, which
++  sends outside traffic through a proxy. Read a command's answer from standard output alone.
++- **The address `/` answers 200 but isn't the web app.** This image serves the API only; the web app is the
++  gitnexus-web service.
++
++## Troubleshooting
++
++- `GitNexus: No indexed repositories found. Run: gitnexus analyze`: nothing is indexed yet, or the index job
++  hasn't finished. Read the job's status.
++- `sh: time: not found`: the image has a plain `sh` and few tools. Time a command from this machine.
+diff --git a/.claude/skills/run-gitnexus/drive.sh b/.claude/skills/run-gitnexus/drive.sh
+new file mode 100644
+index 0000000..f1e7372
+--- /dev/null
++++ b/.claude/skills/run-gitnexus/drive.sh
+@@ -0,0 +1,21 @@
++#!/usr/bin/env bash
++# Drives the running gitnexus server, command line and MCP server; exits 0 only when every step passed.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++here=.claude/skills/run-gitnexus
++status=$(pixie-env status)
++env=$(awk 'NR==1{print $1}' <<<"$status")
++url=$(awk '$1=="server"{print $2}' <<<"$status")
++[ -n "$url" ] || { echo "FAIL no environment is up: run the Launch command first"; exit 1; }
++
++version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' gitnexus/package.json)
++curl -fsS -m 20 "$url/api/health" | grep -q '"status":"ok"' || { echo "FAIL $url/api/health"; exit 1; }
++curl -fsS -m 20 "$url/api/info" | grep -q "\"version\":\"$version\"" || { echo "FAIL the server isn't version $version"; exit 1; }
++echo "ok   the server answers at its address, as version $version"
++code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -X POST -H 'origin: https://other.example' \
++  -H 'content-type: application/json' -d '{"path":"/tmp"}' "$url/api/analyze")
++[ "$code" = 403 ] || { echo "FAIL a write from another site's page answered $code, not 403"; exit 1; }
++echo "ok   a write from another site's page is refused"
++
++pixie-env exec "$env" gitnexus-server -- node --input-type=module -e "$(cat "$here/steps.mjs")"
++echo "run-gitnexus: driven"
+diff --git a/.claude/skills/run-gitnexus/steps.mjs b/.claude/skills/run-gitnexus/steps.mjs
+new file mode 100644
+index 0000000..8193bff
+--- /dev/null
++++ b/.claude/skills/run-gitnexus/steps.mjs
+@@ -0,0 +1,164 @@
++// Runs inside the gitnexus-server container: indexes a small repository through the
++// server, then asks for the same facts over HTTP, the command line and MCP.
++import { execFileSync, spawn } from 'node:child_process';
++import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
++import { basename, join } from 'node:path';
++
++const API = `http://localhost:${process.env.PORT ?? 4747}`;
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++const check = (ok, what, got) => {
++  if (!ok) throw new Error(`${what}; got: ${JSON.stringify(got)?.slice(0, 800)}`);
++  console.log(`ok   ${what}`);
++};
++const api = async (path, body, method = body ? 'POST' : 'GET') => {
++  const res = await fetch(API + path, {
++    method,
++    headers: { 'content-type': 'application/json' },
++    body: body && JSON.stringify(body),
++  });
++  return { status: res.status, body: await res.json() };
++};
++const cli = (...args) =>
++  execFileSync('gitnexus', args, {
++    cwd: repo,
++    encoding: 'utf8',
++    stdio: ['ignore', 'pipe', 'pipe'],
++  });
++
++// Analyze through the server, waiting while another run's job has it: it runs one at a time.
++async function analyze() {
++  const end = Date.now() + 90_000;
++  for (;;) {
++    const started = await api('/api/analyze', { path: repo });
++    if (started.status === 202) {
++      for (;;) {
++        const job = (await api(`/api/analyze/${started.body.jobId}`)).body;
++        if (['complete', 'failed'].includes(job.status) || Date.now() > end) return job;
++        await sleep(500);
++      }
++    }
++    if (!/already in progress/.test(started.body.error ?? '') || Date.now() > end) return started;
++    await sleep(2000);
++  }
++}
++
++function mcp(tool, args) {
++  return new Promise((resolve, reject) => {
++    const child = spawn('gitnexus', ['mcp'], { cwd: repo, stdio: ['pipe', 'pipe', 'ignore'] });
++    const timer = setTimeout(() => done(new Error('gitnexus mcp gave no answer in 30 s')), 30_000);
++    const send = (m) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`);
++    const done = (err, value) => {
++      clearTimeout(timer);
++      child.kill();
++      err ? reject(err) : resolve(value);
++    };
++    let out = '';
++    child.stdout.on('data', (d) => {
++      out += d;
++      const lines = out.split('\n');
++      out = lines.pop();
++      for (const line of lines.filter(Boolean)) {
++        const msg = JSON.parse(line);
++        if (msg.id === 1) {
++          send({ method: 'notifications/initialized' });
++          send({ id: 2, method: 'tools/call', params: { name: tool, arguments: args } });
++        }
++        if (msg.id === 2) done(null, msg.result);
++      }
++    });
++    send({
++      id: 1,
++      method: 'initialize',
++      params: {
++        protocolVersion: '2025-03-26',
++        capabilities: {},
++        clientInfo: { name: 'run-gitnexus', version: '1' },
++      },
++    });
++  });
++}
++
++const repo = mkdtempSync('/tmp/run-gitnexus-');
++const name = basename(repo);
++try {
++  writeFileSync(
++    join(repo, 'price.ts'),
++    'export function priceOf(sku: string): number {\n  return sku.length * 2;\n}\n',
++  );
++  writeFileSync(
++    join(repo, 'checkout.ts'),
++    "import { priceOf } from './price';\n\nexport function checkoutTotal(skus: string[]): number {\n  return skus.reduce((sum, sku) => sum + priceOf(sku), 0);\n}\n",
++  );
++  const git = (...args) =>
++    execFileSync('git', ['-c', 'user.name=run', '-c', 'user.email=run@example.invalid', ...args], {
++      cwd: repo,
++    });
++  git('init', '-q');
++  git('add', '-A');
++  git('commit', '-qm', 'shop');
++
++  const job = await analyze();
++  check(job.status === 'complete', 'the server indexes a repository', job);
++  const repos = (await api('/api/repos')).body;
++  check(
++    repos.some((r) => r.name === name),
++    'the server lists it',
++    repos,
++  );
++
++  const calls = await api('/api/query', {
++    repo: name,
++    cypher:
++      "MATCH (a)-[r:CodeRelation]->(b) WHERE r.type = 'CALLS' RETURN a.name AS caller, b.name AS callee",
++  });
++  check(
++    /checkoutTotal.*priceOf/.test(JSON.stringify(calls.body)),
++    'a graph query finds the call from checkoutTotal to priceOf',
++    calls,
++  );
++  const graph = (await api(`/api/graph?repo=${name}`)).body;
++  check(
++    graph.nodes?.some((n) => n.properties?.name === 'priceOf'),
++    'the graph the web UI draws holds priceOf',
++    graph,
++  );
++  const search = await api('/api/search', { repo: name, query: 'checkoutTotal', mode: 'bm25' });
++  check(
++    JSON.stringify(search.body.results).includes('checkout.ts'),
++    'keyword search finds checkout.ts',
++    search,
++  );
++  const file = await api(`/api/file?repo=${name}&path=price.ts`);
++  check(JSON.stringify(file.body).includes('sku.length'), 'the server returns a file', file);
++
++  check(cli('list').includes(name), 'gitnexus list shows it', '');
++  const impact = cli('impact', 'priceOf', '--direction', 'upstream', '--repo', name);
++  check(
++    impact.includes('checkoutTotal'),
++    'gitnexus impact names checkoutTotal as priceOf’s caller',
++    impact,
++  );
++
++  writeFileSync(
++    join(repo, 'refund.ts'),
++    "import { priceOf } from './price';\n\nexport function refundFor(sku: string): number {\n  return -priceOf(sku);\n}\n",
++  );
++  git('add', '-A');
++  git('commit', '-qm', 'refund');
++  cli('analyze', '--index-only');
++  const context = await mcp('context', { name: 'priceOf', repo: name });
++  check(
++    !context.isError && /refundFor/.test(JSON.stringify(context)),
++    'after gitnexus analyze, the MCP context tool sees the new caller refundFor',
++    context,
++  );
++
++  const removed = await api(`/api/repo?repo=${name}`, undefined, 'DELETE');
++  check(removed.status === 200, 'the server removes the index', removed);
++} catch (err) {
++  console.log(`FAIL ${err.message}${err.stderr ? `\n${err.stderr}` : ''}`);
++  await api(`/api/repo?repo=${name}`, undefined, 'DELETE').catch(() => {});
++  process.exitCode = 1;
++} finally {
++  rmSync(repo, { recursive: true, force: true });
++}
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..999f9a2
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,60 @@
++---
++name: source-control
++description: Work with this project's GitHub repository, from branch to merge. Use when asked to branch, commit, push, open or review a pull request, title one, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view abhigyanpatwari/GitNexus --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++1. Branch from `main` with a short-lived branch (`CONTRIBUTING.md`, Branch and
++   pull requests). Pull requests target `main`.
++2. Before editing a symbol and before committing, follow the GitNexus impact and change checks in
++   `AGENTS.md` and `CLAUDE.md`.
++3. Commit in any style: only the pull request's title is held to a format.
++4. Open the pull request with a title and a description that pass CI, below.
++5. Merge by squash. The repository allows all three methods, but each of the last 100 commits on
++   `main` has a single parent, and each subject ends in a pull request
++   number.
++
++### The pull request's title
++
++`<type>[(scope)][!]: <subject>`, which `.github/workflows/pr-labeler.yml` enforces and turns into a label.
++
++- Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `ci`, `build`, `chore`, `revert`, `deps`.
++- The scope is optional and names an area, such as `fix(scope-resolution): …` or `feat(spring): …`.
++- `!`, or `BREAKING CHANGE:` in the body, marks a breaking change.
++- No length limit is configured; the longest of the last 100 subjects is 134 characters.
++- A release pull request is titled exactly `chore: release vX.Y.Z`; other forms still cut a release
++  candidate (`CONTRIBUTING.md`, Releases).
++
++### The pull request's description
++
++Fill in `.github/PULL_REQUEST_TEMPLATE.md`. CI fails a description under 50 characters
++(`.github/workflows/pr-description-check.yml`).
++
++### Hooks and formatting
++
++`.husky/pre-commit` formats staged files with lint-staged (`eslint --fix`, `prettier --write`), then
++type-checks `gitnexus/` and `gitnexus-web/` when either has staged files. It needs the dependencies of the
++repo root and of the changed package installed. Husky sets the hook up during the root `npm install`, so a
++checkout without that install commits with no hook: run the format, lint and type checks from the unit's
++`check-` skill instead. On a pull request, commenting `/autofix` applies the formatter's fixes
++(`CONTRIBUTING.md`, CI automation contracts).
++
++### Which unit a changed path belongs to
++
++`ob part of <path>` prints the unit, or `project` for a path no unit owns, such as `eval/`.
++`gitnexus-shared/` belongs to `gitnexus`, but `gitnexus-web` builds against it too: check both when it
++changes.
++
++## Gotchas
++
++- Every push to `main` that changes more than docs publishes a release candidate
++  to npm and builds Docker images (`.github/workflows/publish.yml`), so a merge is a release.
++- A new workflow needs a top-level `concurrency:` block in the form `CONTRIBUTING.md` gives, or CI fails.
++- A new `GITNEXUS_*` environment variable needs a row in `README.md`'s Environment variables table.
++- `/autofix` refuses a patch that touches `.github/`: format those files in a normal commit.
+diff --git a/.gitignore b/.gitignore
+index e16544f..ef186cf 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -108,6 +108,13 @@ gitnexus/vendor/**/node_modules/
+ !.claude/skills/gitnexus-plan/
+ !.claude/skills/gitnexus-work/
+ !.claude/skills/gitnexus-lfg/
++!.claude/skills/source-control/
++!.claude/skills/check-gitnexus/
++!.claude/skills/check-gitnexus-web/
++!.claude/skills/check-gitnexus-claude-plugin/
++!.claude/skills/run-gitnexus/
++!.claude/skills/run-gitnexus-web/
++!.claude/skills/run-gitnexus-claude-plugin/
+ 
+ .history/
+ 
+@@ -128,3 +135,4 @@ gitnexus/web/
+ 
+ # Machine-local skill-evolution evidence (consumed by eval/workflow_bench/evolve.py)
+ eval/workflow_bench/learnings.jsonl
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..321ccfe
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,108 @@
++schema_version: 9
++project:
++  name: gitnexus
++  repo: abhigyanpatwari/GitNexus
++source_control:
++  trunk: main
++  check:
++    call: gh repo view abhigyanpatwari/GitNexus --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  gitnexus:
++    paths:
++      - gitnexus/**
++      - gitnexus-shared/**
++      - Dockerfile.cli
++    footprint:
++      runner:
++        memory_gb: 16
++        disk_gb: 40
++        cpus: 8
++      builder:
++        memory_gb: 8
++        disk_gb: 20
++        cpus: 4
++    run:
++      prerequisites:
++        - pixie-env, signed in to Pixie's hosted service
++      build: pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk
++        'NR==1{print $1}')" gitnexus-checks -- bash -c 'cd /app/gitnexus && npm
++        run build'
++      config:
++        PORT: The port the server listens on; the image sets 4747.
++        GITNEXUS_HOME: The folder for the repository registry, indexes, clones and
++          uploads; the image sets it, on the gitnexus-data volume.
++        GITNEXUS_TRUST_PROXY: Optional. How many proxies in front of the server to trust
++          for the caller's address; unset here, so private address ranges are
++          trusted.
++        MINIMAX_API_KEY: Optional credential, not stored. The language model key
++          `gitnexus wiki` uses with its default provider.
++      driver:
++        surface: server
++        command: bash .claude/skills/run-gitnexus/drive.sh
++        seed: "None needed: the driver makes a small repository inside the container and
++          removes it."
++      launch: pixie-env up --wait 1800
++      ready:
++        check: curl -fsS -m 20 "$(pixie-env status | awk '$1=="server"{print
++          $2}')/api/health"
++  gitnexus-web:
++    paths:
++      - gitnexus-web/**
++      - docker-server.mjs
++      - docker-server.test.mjs
++      - Dockerfile.web
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 19
++      builder:
++        memory_gb: 4
++        disk_gb: 14
++    run:
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
++        gitnexus-web-dev -- sh -c 'cd /app/gitnexus-web && npm run build'
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-gitnexus-web/drive.sh
++        seed: The driver uploads gitnexus/test/fixtures/mini-repo through the page under
++          a name of its own and deletes it at the end.
++      config:
++        GEMINI_API_KEY: "The key the driver puts in the page's settings so Nexus AI can
++          answer. Not stored: the engineer skipped it. Read from the
++          environment's stored secrets by gitnexus-web-dev only; the page itself
++          reads no key from its server."
++        GITNEXUS_BACKEND_URL: The backend address the page calls. Unset here, so the
++          page calls http://localhost:4747.
++        GITNEXUS_UPSTREAM_URL: A private backend that docker-server.mjs forwards /api
++          to. Unset here; hosted deploys set it.
++        GITNEXUS_SERVE_AUTH_TOKEN: The access token /api requests must carry, required
++          when GITNEXUS_UPSTREAM_URL is set. Unset here.
++      launch: pixie-env up --wait 1800
++      ready:
++        check: curl -fsS "$(pixie-env status | awk '$1=="gitnexus-web"{print $2}')" |
++          grep '<title>GitNexus</title>'
++  gitnexus-claude-plugin:
++    paths:
++      - gitnexus-claude-plugin/**
++      - .claude-plugin/**
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 19
++    run:
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
++        gitnexus-claude-plugin -- sh -c 'npm run build --prefix gitnexus-shared
++        && npm run build --prefix gitnexus'
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
++          gitnexus-claude-plugin -- claude plugin validate
++          gitnexus-claude-plugin
++heavy:
++  place: pixie
+diff --git a/.ouroboros/skills/check-gitnexus-claude-plugin/SKILL.md b/.ouroboros/skills/check-gitnexus-claude-plugin/SKILL.md
+new file mode 100644
+index 0000000..c87ce0c
+--- /dev/null
++++ b/.ouroboros/skills/check-gitnexus-claude-plugin/SKILL.md
+@@ -0,0 +1,59 @@
++---
++name: check-gitnexus-claude-plugin
++description: Format, lint and test the Claude Code plugin (gitnexus-claude-plugin and .claude-plugin), and check its versions and its shipped skill copies, whole or one file at a time. Use when asked to check, test, lint, format or validate the plugin, its hooks, its skills or its marketplace file, or before pushing a change to them.
++---
++
++## Where the checks run
++
++The version check runs on this machine. Every other check needs the repo's npm packages, so it runs in the
++`gitnexus-claude-plugin` service of this worktree's environment on Pixie. From the worktree root, once per shell:
++
++```bash
++pixie-env up --wait 1800
++ENV=$(pixie-env status | awk 'NR==1{print $1}')
++in_plugin() { pixie-env exec "$ENV" gitnexus-claude-plugin -- "$@"; }
++```
++
++The service tests the source its image was built from. After an edit, run `pixie-env up --wait 1800` again
++before you check, or you check the old code. Leave the environment up or take it down as the
++run-gitnexus-claude-plugin skill says.
++
++## The checks
++
++Pick the checks that suit your change. Each was run on its own; the times are for the environment already up.
++
++| Check | Catches | Needs first | Whole | One file | Cost |
++| --- | --- | --- | --- | --- | --- |
++| versions | A manifest or a skill's `mcp.json` whose version differs from `gitnexus/package.json` | Nothing; runs on this machine | `node gitnexus/scripts/sync-plugin-manifests.mjs --check` | The same command | Light: under 1 s |
++| format | Unformatted JSON and JavaScript; Markdown is ignored | The environment | `in_plugin npx prettier --check gitnexus-claude-plugin .claude-plugin` | `in_plugin npx prettier --check <path>` | 3 s; one file 1 s |
++| lint | JavaScript that does not parse; the repo's lint rules cover only TypeScript | The environment | `in_plugin npx eslint gitnexus-claude-plugin` | `in_plugin npx eslint <path>` | 2 s; one file 2 s |
++| skill copies | A shipped skill that differs from its original in `.claude/skills/`, wrong skill guidance, a broken evidence helper | The environment | `in_plugin sh -c 'cd gitnexus && npx vitest run test/unit/shipped-skills-sync.test.ts test/unit/skills-steering.test.ts test/unit/engineering-skills-contract.test.ts test/unit/evidence-provenance-helper.test.ts'` | `in_plugin sh -c 'cd gitnexus && npx vitest run test/unit/shipped-skills-sync.test.ts'` | 8 s, 153 tests; one file 2 s |
++| hooks | A hook that breaks, leaks processes, or differs from the CLI's copy | The environment | `in_plugin sh -c 'cd gitnexus && npx vitest run test/unit/hooks.test.ts test/unit/hook-db-lock-probe.test.ts test/integration/hooks-e2e.test.ts'` | `in_plugin sh -c 'cd gitnexus && npx vitest run test/integration/hooks-e2e.test.ts'` | 51 s, 240 tests, starts many processes; one file 17 s |
++| manifests and commands | A marketplace or plugin manifest out of step, or the wrong `gitnexus` command suggested to users | The environment | `in_plugin sh -c 'cd gitnexus && npx vitest run test/unit/cli-commands.test.ts test/unit/sync-plugin-manifests.test.ts test/unit/resolve-invocation.test.ts'` | `in_plugin sh -c 'cd gitnexus && npx vitest run test/unit/sync-plugin-manifests.test.ts'` | 2 s, 84 tests; one file 2 s |
++
++## Which to run
++
++- After any edit: versions, and the one-file form of format or lint for what you touched.
++- After an edit under `skills/`: skill copies.
++- After an edit under `hooks/`: lint and hooks.
++- After an edit to a manifest or a `mcp.json`: versions, format, and manifests and commands.
++- Before a push: all of them. CI runs format and lint over the whole repo and these tests in its full suite;
++  a change to the skills alone runs only skill copies (`.github/workflows/skill-sync.yml`).
++
++## Reading a failure
++
++- versions prints one `::error::` line for each stale file. Fix it with
++  `node gitnexus/scripts/sync-plugin-manifests.mjs`.
++- A skill-copies failure usually means someone edited the shipped copy. The original is in `.claude/skills/`:
++  edit that one and copy it to the others.
++- `command not found`, `Cannot find module` or `no env for this worktree` is a broken setup, not a finding.
++- `UNDICI-EHPA` warnings appear on every command in the environment and mean nothing.
++- 40 of the hook tests are skipped here: they cover how the hook finds the database owner on macOS, where CI runs them.
++
++## What fails on the trunk today
++
++Nothing: every check passed on 2026-12-26.
++
++## Not checks
++
++- Driving the plugin in a Claude Code session starts it, so it belongs to the run-gitnexus-claude-plugin skill.
+diff --git a/.ouroboros/skills/check-gitnexus-web/SKILL.md b/.ouroboros/skills/check-gitnexus-web/SKILL.md
+new file mode 100644
+index 0000000..e04e7eb
+--- /dev/null
++++ b/.ouroboros/skills/check-gitnexus-web/SKILL.md
+@@ -0,0 +1,71 @@
++---
++name: check-gitnexus-web
++description: Format-check, lint, typecheck, unit-test, measure coverage of and build gitnexus-web (gitnexus-web/, docker-server.mjs), for the whole unit or one file. Use when asked to check, lint, format, typecheck, test or build the web UI, or before pushing a change to it.
++---
++
++## Where the checks run
++
++The `docker-server` test runs on this machine. Every other check needs the unit's dependencies, so it runs
++in the `gitnexus-web-dev` service of the repo's environment on Pixie:
++
++1. Launch the environment with `{{profile:units.gitnexus-web.run.launch}}`. Launch again after each edit,
++   because the service holds a copy of the source.
++2. From the worktree root, put the check's command from the table in place of `<command>`:
++
++   ```bash
++   pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" gitnexus-web-dev -- sh -c '<command>'
++   ```
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. The times are without the
++launch.
++
++| Check | Catches | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- |
++| format | Unformatted code | Pixie | `cd /app && npx prettier --check gitnexus-web docker-server.mjs docker-server.test.mjs` (9 s) | `cd /app && npx prettier --check <path>` (1 s) | Needs the root install |
++| lint | Unused imports, unsafe patterns | Pixie | `cd /app && npx eslint gitnexus-web docker-server.mjs docker-server.test.mjs` (6 s) | `cd /app && npx eslint <path>` (2 s) | Needs the root install |
++| typecheck | Type errors | Pixie | `cd /app/gitnexus-web && npx tsc -b --noEmit` (10 s) | None: TypeScript checks whole projects. `cd /app/gitnexus-web && npx tsc -b tsconfig.node.json --noEmit` checks only `vite.config.ts` (2 s) | Needs the web install and a built `gitnexus-shared` |
++| test | Broken behaviour in the UI's code | Pixie | `cd /app/gitnexus-web && npx vitest run` (17 s) | `cd /app/gitnexus-web && npx vitest run test/unit/<name>.test.ts` (2 s) | Needs the web install; uses several cores |
++| coverage | Coverage below the floors in `vitest.config.ts` | Pixie | `cd /app/gitnexus-web && npm run test:coverage` (15 s) | `cd /app/gitnexus-web && npx vitest run --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.lines=0 test/unit/<name>.test.ts` (3 s), without the floors, which one file can't reach | As test |
++| build | Type errors, and imports or styles that don't bundle | Pixie | `cd /app/gitnexus-web && npm run build` (8 s) | None, as for typecheck: `cd /app/gitnexus-web && npx tsc -b tsconfig.node.json` (1 s) | Needs the web install and a built `gitnexus-shared` |
++| docker-server test | Broken static serving, `/api` proxy or token check in `docker-server.mjs` | This machine | `node --test docker-server.test.mjs` (11 s) | `node --test --test-name-pattern="<test name>" docker-server.test.mjs` (under 1 s) | Light: needs only Node |
++
++The `gitnexus-web-dev` service peaked at 1.4 GB of memory over all of its checks.
++
++The `docker-server` test starts scratch copies of `docker-server.mjs` on free ports with a page of its own,
++so it needs no running unit.
++
++## Which to run
++
++- After an edit: the one-file form of `format`, `lint` or `test` for what you touched.
++- After an edit to `docker-server.mjs`: the `docker-server` test.
++- After an edit to an import, a dependency, a style or `vite.config.ts`: `build`.
++- Before a push: `format`, `lint`, `typecheck`, `test` and the `docker-server` test, which CI runs before a
++  merge. CI runs `format` and `lint` over the whole repo. It doesn't run `coverage`, and it runs `build`
++  when it builds the web image.
++
++## What a failure looks like
++
++- format prints `[warn] <path>` for each file and exits 1.
++- lint exits 1 only on an `error` line. Warnings leave it at exit 0.
++- typecheck and build print `error TS…` with the file and line.
++- A broken setup says `command not found`, `Cannot find module` or `ERR_MODULE_NOT_FOUND` for a package. Fix
++  the setup, not the code.
++- Warnings about `EnvHttpProxyAgent`, React's `act(...)` and modules "externalized for browser
++  compatibility" appear in passing runs. Ignore them.
++
++## What fails on the trunk today
++
++- **format: 6 files**, all in `gitnexus-web/src/components/`: `CodeReferencesPanel.tsx`,
++  `FileTreePanel.tsx`, `Header.tsx`, `ProcessesPanel.tsx`, `QueryFAB.tsx` and `RightPanel.tsx`. They pass in
++  CI, so don't reformat them. Prettier orders the `scrollbar-thin` class differently once `gitnexus-web`'s
++  own dependencies are installed, and CI's format job installs only the root's.
++- lint: no errors, 265 warnings, mostly `no-explicit-any` and non-null assertions.
++
++## Not checks
++
++- `npm run test:e2e` in `gitnexus-web` drives the running page and a backend with Playwright. It belongs with
++  running the unit (the run-gitnexus-web skill).
++- CI's Trivy scan of the web image needs Docker, so it runs only in CI, where it records findings and blocks
++  no merge.
+diff --git a/.ouroboros/skills/check-gitnexus/SKILL.md b/.ouroboros/skills/check-gitnexus/SKILL.md
+new file mode 100644
+index 0000000..0ae60fd
+--- /dev/null
++++ b/.ouroboros/skills/check-gitnexus/SKILL.md
+@@ -0,0 +1,104 @@
++---
++name: check-gitnexus
++description: Format-check, lint, type-check, build, test and benchmark the gitnexus unit (gitnexus/ and gitnexus-shared/), whole or for one file. Use when asked to check, lint, format, typecheck, build, test or benchmark gitnexus, or before pushing a change to it.
++---
++
++## Running a check
++
++Every check runs in the service `gitnexus-checks` of the repo's environment on Pixie, because each needs
++the npm installs. The service holds this worktree's source, built, at `/app`. Run from the worktree root,
++with a command from the table in place of `<command>`:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" gitnexus-checks -- bash -c '<command>'
++```
++
++**Run it whole after every edit.** The service holds a copy, so `pixie-env up` is what carries an edit there:
++it rebuilds the image. With nothing changed it takes about 9 s. Commands use double quotes only, so they
++fit inside the single quotes.
++
++**`pixie-env exec` stops a command after 120 s** with exit code 124. Start a check marked "long" in the
++background there, then wait for its last line, `exit <code>`:
++
++```bash
++pixie-env up --wait 1800
++env=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$env" gitnexus-checks -- bash -c '(bash -c "$1"; echo "exit $?") > "/tmp/$0.log" 2>&1 < /dev/null &' <name> '<command>'
++until pixie-env exec "$env" gitnexus-checks -- tail -n 1 /tmp/<name>.log | grep '^exit '; do sleep 20; done
++pixie-env exec "$env" gitnexus-checks -- grep -v -e UNDICI-EHPA -e trace-warnings /tmp/<name>.log
++```
++
++Don't run `pixie-env up` with an edit while a long check runs: it replaces the service the check runs in.
++Taking the environment down is as the run-gitnexus skill says.
++
++## The checks
++
++Times include the wait for the service, on 8 cores that other work shared. "Light" is under a minute on at
++most 2 cores and 2 GB of memory. "Long" passes the 120 s limit, or comes close enough to need the background.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| format | Unformatted code | `npx prettier --check gitnexus gitnexus-shared` | `npx prettier --check <path>` | Light: 44 s whole, 6 s for a file |
++| lint | Unused imports, unsafe parser calls, writes that break the MCP output | `npx eslint gitnexus gitnexus-shared --ignore-pattern "gitnexus/web/**"` | `npx eslint <path>` | Light: 25 s whole, 8 s for a file |
++| typecheck | Type errors in `src/` | `cd gitnexus && npx tsc --noEmit` | `cd gitnexus && ! npx tsc --noEmit --pretty false \| grep "^src/<path>"` | Light: 12 s; the one-file form checks everything and shows that file |
++| typecheck-tests | Type errors in tests | `cd gitnexus && npx tsc -p tsconfig.test.json --noEmit` | `cd gitnexus && ! npx tsc -p tsconfig.test.json --noEmit --pretty false \| grep "^test/<path>"` | Light: 23 s; fails today |
++| build | A package that doesn't compile, with the web UI it ships | `cd gitnexus && npm run build` | `npm run build --prefix gitnexus-shared` (that package alone) | Light: 34 s whole, 2 cores; 5 s for the package |
++| test | Broken behaviour; coverage under the floors in `vitest.config.ts` | `cd gitnexus && npx tsx scripts/ensure-fts.ts && GITNEXUS_REQUIRE_FTS=1 npx vitest run --coverage` | `cd gitnexus && npx vitest run test/<path>` | Long: 20 min whole on all 8 cores, seconds for a file |
++| platform tests | Breaks in process, file, database and worker code, against the built CLI | `cd gitnexus && npx tsx scripts/ensure-fts.ts && GITNEXUS_REQUIRE_FTS=1 GITNEXUS_REQUIRE_VECTOR=1 GITNEXUS_E2E_CLI=dist GITNEXUS_CROSS_PLATFORM_TIMEOUT_MINUTES=20 npx tsx scripts/run-cross-platform.ts` | `cd gitnexus && GITNEXUS_E2E_CLI=dist npx vitest run test/<path>` | Long: 9 min whole on several cores, 15 s for `unit/index-lock.test.ts` |
++| grammar ABI | A parser grammar the installed tree-sitter can't load | `cd gitnexus && python3 ../.github/scripts/check-tree-sitter-upgrade-readiness.py --assert-current && npx vitest run test/unit/parser-loader-abi.test.ts` | `cd gitnexus && npx vitest run test/unit/parser-loader-abi.test.ts` | Light: 12 s |
++| publish grammar coverage | A grammar that would ship without its source or binaries | `cd gitnexus && npm run assert-publish-coverage` | `cd gitnexus && npx vitest run test/unit/assert-publish-grammar-coverage.test.ts` | Light: 12 s |
++| package install | A package that doesn't install or start | `cd gitnexus && rm -rf /tmp/pack && mkdir -p /tmp/pack && npm pack --pack-destination /tmp/pack && npm install -g --prefix /tmp/pack/prefix /tmp/pack/gitnexus-*.tgz --no-audit --no-fund && test -z "$(find /tmp/pack/prefix/lib/node_modules/gitnexus/vendor \( -name node_modules -o -name build \) -print)" && /tmp/pack/prefix/bin/gitnexus --version` | `cd gitnexus && npm pack --dry-run --ignore-scripts` (lists what ships) | 77 s whole, with a build and an npm install; 17 s for the list |
++| oldest Node | A built module that fails to load on Node 22.18.0 | `cd gitnexus && for m in core/embeddings/runtime-install core/embeddings/onnxruntime-node-resolver core/embeddings/onnxruntime-common-resolver cli/embeddings cli/analyze cli/doctor mcp/core/embedder; do /opt/node-22.18.0/bin/node --input-type=module -e "await import(\"./dist/$m.js\")" \|\| exit 1; done` | `cd gitnexus && /opt/node-22.18.0/bin/node --input-type=module -e "await import(\"./dist/cli/doctor.js\")"` | Light: 12 s whole, 4 s for a module |
++| benchmark guards | Parsing or resolution that grew slower than linear, or changed its output | `cd gitnexus && rc=0; for f in bench/python-scope/measure.mjs bench/python-scope/import-target-fingerprint.mjs bench/scope-capture/measure.mjs bench/callable-value-flow/measure.mjs bench/finalize-reexport/measure.mjs bench/cpp-qualified-ns/measure.mjs bench/import-target/measure.mjs bench/kotlin-import-target/measure.mjs bench/receiver-resolution/measure.mjs bench/scope-emission/measure.mjs bench/cfg/measure.mjs bench/emit-persistence/measure.mjs bench/emit-persistence/measure-streaming.mjs; do echo "## $f"; node --expose-gc --import tsx $f --check \|\| { echo "FAILED $f"; rc=1; }; done; exit $rc` | `cd gitnexus && node --expose-gc --import tsx <bench file> --check` | Long: 6 min whole, 6 s for `bench/finalize-reexport/measure.mjs` |
++| pipeline benchmarks | Indexing of one language that grew slower than linear | `cd gitnexus && GITNEXUS_BENCH=1 npx vitest run --no-file-parallelism test/integration/{cobol-pipeline,csharp-pipeline,cpp-adl,data-route-table,instance-ownership-pipeline,spring-bean-resource,rust-pipeline,php-pipeline,ruby-pipeline}-benchmark.test.ts` | `cd gitnexus && GITNEXUS_BENCH=1 npx vitest run --no-file-parallelism test/integration/cpp-adl-benchmark.test.ts` | Long: 98 s whole, 21 s for that file |
++| impact recall | Statement-level impact analysis that misses affected code | `cd gitnexus && node --import tsx bench/impact-pdg/measure.mjs --mutation --json > /tmp/mutation-report.json && MUTATION_RECALL_FLOOR=0.5 node bench/impact-pdg/gate-mutation-recall.mjs /tmp/mutation-report.json` | None: one script | Long: 4 min; rewrites tracked files (below) |
++| schema pairs | Graph queries slowed by more relation types in `src/core/lbug/schema.ts` | `cd gitnexus && node --import tsx bench/schema-pairs/measure.mjs --check` | None: one script | Light: 44 s; fails today |
++
++In a table cell, `\|` stands for a plain `|`.
++
++## Which to run
++
++- After each edit: format, lint and typecheck, and the one-file form of test for what you touched.
++- A change to parsing, scope or import resolution: also benchmark guards, and the pipeline benchmark of the
++  language. A change to a grammar or its version: grammar ABI and publish grammar coverage.
++- A change to processes, files, workers or the database: platform tests. CI runs them on Windows and macOS,
++  which Pixie doesn't have; here they run on Linux.
++- A change to `package.json`, the build script or what ships: build, package install and oldest Node.
++- A change to impact analysis: impact recall. A change to `src/core/lbug/schema.ts`: schema pairs.
++- Before a push: format, lint, typecheck and test. CI also runs grammar ABI, package install, oldest Node,
++  benchmark guards and pipeline benchmarks before a merge to {{profile:source_control.trunk}}, and impact
++  recall in a workflow of its own. It runs format and lint on the whole repository. It doesn't run
++  typecheck-tests or schema pairs.
++
++Run the benchmark checks and test one at a time: benchmarks measure time, and build rewrites the `dist`
++that tests read. Impact recall rewrites its own `mutation-ground-truth.json` files in the service, and format
++then fails on them. Put them back before running format there again:
++`git checkout -- gitnexus/bench/impact-pdg/fixtures`.
++
++## Reading a failure
++
++- format lists each file as `[warn]`; `npx prettier --write <path>` in the worktree fixes it where Prettier is
++  installed.
++- lint fails on errors only. It prints 6183 warnings today, most of them `no-non-null-assertion`.
++- test marks a failing test `FAIL`. Lines such as `Worker 0 exited with code 134` and `FTS extension
++  unavailable` are what tests cause on purpose; read the `Test Files` and `Tests` totals.
++- A benchmark guard over its time budget may only mean a busy machine: run that one file again alone. A
++  changed fingerprint is a change in output.
++- `EnvHttpProxyAgent is experimental` is a warning of the environment, never a finding.
++- `command not found`, or a missing `dist` or `node_modules`, is a broken setup, not a finding.
++
++## What fails on the trunk today
++
++- typecheck-tests: 417 errors, 354 of them in `test/unit/type-env.test.ts`.
++- schema pairs: `no ratio_482_budget in baselines.json`. The schema now declares 482 pairs and the baseline
++  has no budget for that number, so the check fails whatever the timing (1.11 times the reference here).
++
++Everything else passed. test: 18141 passed, 73 skipped, 82.87% of statements covered. The skipped ones are
++benchmarks and tests for other systems.
++
++## Not checks
++
++- `bench/cross-repo-trace/verify.mjs` runs the real indexing and trace tools end to end on small made-up
++  repositories. It belongs with running gitnexus. After a change to cross-repository tracing, run
++  `cd gitnexus && node bench/cross-repo-trace/verify.mjs` in the same service: 16 of 16 passed in 87 s.
++- `bench/spring-conditionals/measure.mjs` only prints timings and passes no judgment on them.
+diff --git a/.ouroboros/skills/run-gitnexus-claude-plugin/SKILL.md b/.ouroboros/skills/run-gitnexus-claude-plugin/SKILL.md
+new file mode 100644
+index 0000000..7350c68
+--- /dev/null
++++ b/.ouroboros/skills/run-gitnexus-claude-plugin/SKILL.md
+@@ -0,0 +1,51 @@
++---
++name: run-gitnexus-claude-plugin
++description: Launch and drive the GitNexus Claude Code plugin, installing it in a real Claude Code session on Pixie with its hooks, MCP server and skills. Use when asked to run, start, drive, try or test the plugin in Claude Code, or to see a change to its hooks, skills or manifests work.
++---
++
++## Run (agent path)
++
++The plugin runs in the `gitnexus-claude-plugin` service of this worktree's environment on Pixie, beside the
++repo's other units. From the worktree root, run the Launch command above, then:
++
++```bash
++bash .claude/skills/run-gitnexus-claude-plugin/drive.sh
++```
++
++The driver prints one `ok` line for each step, and ends with `run-gitnexus-claude-plugin: driven` and exit 0
++only when all six passed. The first five take about 10 s. The steps:
++
++1. It installs the plugin from the repo's own marketplace file into a throwaway Claude Code config.
++2. It indexes a two-file sample repo with the published `gitnexus` CLI.
++3. The search hook must name the function that calls the one searched for.
++4. The commit hook must stay silent on a fresh index and report a stale one after a commit.
++5. Claude Code must connect to the plugin's MCP server.
++6. A signed-in session must load every skill, get the hook's context on a `grep`, call the server's `context`
++   tool, load a skill and give the right answer. It needs `CLAUDE_CODE_OAUTH_TOKEN` stored on Pixie.
++
++**Step 6 has never run, so expect exit 1 for now.** The engineer chose on 2026-12-26 not to store the token, so the
++driver ends with `FAIL CLAUDE_CODE_OAUTH_TOKEN is not stored`. Five `ok` lines before it mean the install, both
++hooks and the server connection work. They do not show that a Claude Code session can use the plugin: say so when
++you report a run.
++
++Output lands in `${TMPDIR:-/tmp}/run-gitnexus-claude-plugin/`: `steps.log` and `stderr.log`. Each run uses its
++own temporary folder in the container, so runs do not disturb each other.
++
++The environment outlives the driver and other units use it. When nobody needs it, take it down with
++`pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600`.
++
++## Gotchas
++
++- **The plugin starts the published server, not the repo's.** Its `.mcp.json` runs `npx -y gitnexus@latest mcp`,
++  so a change to `gitnexus/` does not show here.
++- **An index made by the repo's build is unreadable to the published server.** The server answers
++  `Database file version: 43, Current build storage version: 42`, and the search hook adds nothing and says
++  nothing. The driver indexes with the published CLI for that reason.
++- **Claude Code does not start a plugin's server in an untrusted folder.** `claude mcp list` says
++  `Not checked (folder not trusted)`. The driver marks its sample repo as trusted in its throwaway config.
++- **The container holds the source its image was built from.** Run the Launch command again after an edit.
++
++## Troubleshooting
++
++- `FAIL CLAUDE_CODE_OAUTH_TOKEN is not stored`: run `claude setup-token`, store the token with
++  `pixie-env secret set CLAUDE_CODE_OAUTH_TOKEN`, then run the Launch command again.
+diff --git a/.ouroboros/skills/run-gitnexus-web/SKILL.md b/.ouroboros/skills/run-gitnexus-web/SKILL.md
+new file mode 100644
+index 0000000..80ba37f
+--- /dev/null
++++ b/.ouroboros/skills/run-gitnexus-web/SKILL.md
+@@ -0,0 +1,63 @@
++---
++name: run-gitnexus-web
++description: Launch and drive gitnexus-web, the GitNexus browser UI, against a real backend. Use when asked to run, start, open, screenshot, try or test the web UI, or to confirm a change to it works in the running page.
++---
++
++## Run (agent path)
++
++The page runs from the repo's own `Dockerfile.web` in this worktree's environment on Pixie's hosted service,
++next to its backend (`gitnexus-server`). From the worktree root:
++
++1. Run the Launch command above. Run it again after an edit: the images hold a copy of the source.
++2. Check that the page answers. This prints `<title>GitNexus</title>` in about a second:
++
++   ```bash
++   curl -fsS "$(pixie-env status | awk '$1=="gitnexus-web"{print $2}')" | grep '<title>GitNexus</title>'
++   ```
++
++3. Drive it, in about 35 seconds. It ends with `run-gitnexus-web: driven; screenshots in …` and exit 0:
++
++   ```bash
++   bash .claude/skills/run-gitnexus-web/drive.sh
++   ```
++
++4. Read the screenshots, in `${TMPDIR:-/tmp}/run-gitnexus-web-shots/`.
++
++The environment stays up after the launch and every unit of the repo shares it. Take it down with
++`pixie-env down` only when no other work in this worktree uses it.
++
++### What the driver checks
++
++`drive.sh` runs `drive.mjs` in headless Chromium inside the `gitnexus-web-dev` service, and saves a
++screenshot after each step:
++
++1. The page finds its backend and offers the folder upload.
++2. It uploads the repo's `mini-repo` test fixture as a folder. The backend indexes it, and the page draws a
++   graph with nodes.
++3. A file picked in the file tree shows its source.
++4. The Nexus AI panel opens.
++5. Nexus AI answers a question about the uploaded repo. This step runs only when `GEMINI_API_KEY` is stored
++   for the project; otherwise the driver prints `NOT TRIED: Nexus AI answers`, and still exits 0.
++6. The processes panel loads.
++
++At the end it deletes the repo it uploaded, also when a step failed. To check a change of your own, add a
++step for it to `drive.mjs`.
++
++## Gotchas
++
++- **Open the page as `localhost`.** The page calls `http://localhost:4747`, and the backend accepts browser
++  writes only from a localhost page. The driver therefore forwards ports 4173 and 4747 inside
++  `gitnexus-web-dev` to the two services. The address `pixie-env status` prints is good for checking that the
++  page is served, not for using it.
++- **One drive at a time in an environment.** The two ports are fixed, so a second drive fails at once with
++  `EADDRINUSE`. Another worktree has its own environment and is not affected.
++- **The file tree starts with its folders open.** Clicking `src` closes it and hides the files.
++- **`pixie-env exec` prints at most 64 KB and passes no standard input.** The driver sends its script as an
++  argument and fetches each screenshot in parts.
++
++## Troubleshooting
++
++- `FAIL listen EADDRINUSE: address already in use 127.0.0.1:4173`: another drive is running in this
++  environment. Wait for it to end, then run yours again.
++- `FAIL locator.click: Timeout 30000ms exceeded`: the page doesn't show what the step clicks. Read
++  `failed.jpg` in the screenshots folder.
+diff --git a/.ouroboros/skills/run-gitnexus/SKILL.md b/.ouroboros/skills/run-gitnexus/SKILL.md
+new file mode 100644
+index 0000000..db1d705
+--- /dev/null
++++ b/.ouroboros/skills/run-gitnexus/SKILL.md
+@@ -0,0 +1,56 @@
++---
++name: run-gitnexus
++description: Launch and drive gitnexus (the server, the command line and the MCP server) in the repo's environment on Pixie. Use when asked to run, start, serve, try or drive gitnexus, or to test a change to gitnexus/ or gitnexus-shared/ on the running product.
++---
++
++## Run (agent path)
++
++gitnexus runs as the image the project ships, built from this worktree by `Dockerfile.cli`, in the
++service `gitnexus-server`. From the worktree root:
++
++```bash
++pixie-env up --wait 1800                       # 9 s when already up; prints the state and each address
++bash .claude/skills/run-gitnexus/drive.sh      # 21 s; ends "run-gitnexus: driven", exit 0
++```
++
++After a change to the source, run both again: `pixie-env up` rebuilds the image. Take the environment
++down when the work is finished, unless another session uses it: `pixie-env down <env> --wait 600`,
++where `<env>` is the first word `pixie-env status` prints.
++
++`drive.sh` prints one `ok` line a step, and stops with `FAIL` and what it got at the first wrong answer:
++
++1. From this machine, through the environment's address: the health route, the version of the source, and
++   a write from another site's page refused with 403.
++2. Inside the container (`steps.mjs`), on a two-file TypeScript repository it makes and removes: index it
++   through the server; read the repository list, a call in the graph, the whole graph, a keyword search and
++   a file over HTTP; run `gitnexus list` and `gitnexus impact`; add a caller, run `gitnexus analyze`, and see
++   the new caller through the MCP `context` tool; remove the index through the server.
++
++To try something else by hand, run it where the server runs:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" gitnexus-server -- gitnexus list
++```
++
++The driver does not try `gitnexus wiki` (it needs a language model's key), semantic search with embeddings,
++cloning a repository by URL, or a self-hosted Azure DevOps server.
++
++## Gotchas
++
++- **The server indexes one repository at a time.** A second request gets `Analysis already in progress`,
++  also when another agent's run holds it. The driver waits up to 90 s and tries again.
++- **`POST /api/analyze` answers before the work is done.** Poll `/api/analyze/<jobId>` until `status` is
++  `complete` or `failed`; until then `/api/repos` doesn't list the repository.
++- **The container sees only its own files.** A path on this machine means nothing to it, so make or clone
++  the repository inside the container.
++- **`pixie-env exec` stops a command after 120 s** with exit code 124.
++- **Every Node program prints an `EnvHttpProxyAgent is experimental` warning** in this environment, which
++  sends outside traffic through a proxy. Read a command's answer from standard output alone.
++- **The address `/` answers 200 but isn't the web app.** This image serves the API only; the web app is the
++  gitnexus-web service.
++
++## Troubleshooting
++
++- `GitNexus: No indexed repositories found. Run: gitnexus analyze`: nothing is indexed yet, or the index job
++  hasn't finished. Read the job's status.
++- `sh: time: not found`: the image has a plain `sh` and few tools. Time a command from this machine.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..83c413a
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,55 @@
++---
++name: source-control
++description: Work with this project's GitHub repository, from branch to merge. Use when asked to branch, commit, push, open or review a pull request, title one, merge, or check repo access.
++---
++
++## Work with the repository
++
++1. Branch from `{{profile:source_control.trunk}}` with a short-lived branch (`CONTRIBUTING.md`, Branch and
++   pull requests). Pull requests target `{{profile:source_control.trunk}}`.
++2. Before editing a symbol and before committing, follow the GitNexus impact and change checks in
++   `AGENTS.md` and `CLAUDE.md`.
++3. Commit in any style: only the pull request's title is held to a format.
++4. Open the pull request with a title and a description that pass CI, below.
++5. Merge by squash. The repository allows all three methods, but each of the last 100 commits on
++   `{{profile:source_control.trunk}}` has a single parent, and each subject ends in a pull request
++   number.
++
++### The pull request's title
++
++`<type>[(scope)][!]: <subject>`, which `.github/workflows/pr-labeler.yml` enforces and turns into a label.
++
++- Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `ci`, `build`, `chore`, `revert`, `deps`.
++- The scope is optional and names an area, such as `fix(scope-resolution): …` or `feat(spring): …`.
++- `!`, or `BREAKING CHANGE:` in the body, marks a breaking change.
++- No length limit is configured; the longest of the last 100 subjects is 134 characters.
++- A release pull request is titled exactly `chore: release vX.Y.Z`; other forms still cut a release
++  candidate (`CONTRIBUTING.md`, Releases).
++
++### The pull request's description
++
++Fill in `.github/PULL_REQUEST_TEMPLATE.md`. CI fails a description under 50 characters
++(`.github/workflows/pr-description-check.yml`).
++
++### Hooks and formatting
++
++`.husky/pre-commit` formats staged files with lint-staged (`eslint --fix`, `prettier --write`), then
++type-checks `gitnexus/` and `gitnexus-web/` when either has staged files. It needs the dependencies of the
++repo root and of the changed package installed. Husky sets the hook up during the root `npm install`, so a
++checkout without that install commits with no hook: run the format, lint and type checks from the unit's
++`check-` skill instead. On a pull request, commenting `/autofix` applies the formatter's fixes
++(`CONTRIBUTING.md`, CI automation contracts).
++
++### Which unit a changed path belongs to
++
++`ob part of <path>` prints the unit, or `project` for a path no unit owns, such as `eval/`.
++`gitnexus-shared/` belongs to `gitnexus`, but `gitnexus-web` builds against it too: check both when it
++changes.
++
++## Gotchas
++
++- Every push to `{{profile:source_control.trunk}}` that changes more than docs publishes a release candidate
++  to npm and builds Docker images (`.github/workflows/publish.yml`), so a merge is a release.
++- A new workflow needs a top-level `concurrency:` block in the form `CONTRIBUTING.md` gives, or CI fails.
++- A new `GITNEXUS_*` environment variable needs a row in `README.md`'s Environment variables table.
++- `/autofix` refuses a patch that touches `.github/`: format those files in a normal commit.
+diff --git a/.prettierignore b/.prettierignore
+index cc6247d..5b972b5 100644
+--- a/.prettierignore
++++ b/.prettierignore
+@@ -15,3 +15,6 @@ gitnexus-web/test-results/
+ .swarm/
+ assets/
+ repomix-output*
++
++# Written by ob, which rewrites it on each change
++.ouroboros/profile.yaml
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..d312bec
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,121 @@
++# The environment ob builds, runs and checks every unit of this repo in, on Pixie's hosted service.
++x-env:
++  version: 1
++  project: gitnexus
++  runtime:
++    resources: { cpus: 8, memory_gb: 16, disk_gb: 40 }
++  expose:
++    server: { service: gitnexus-server, port: 4747 }
++    gitnexus-web: { service: gitnexus-web, port: 4173 }
++  # Each image is rebuilt only when a file it holds changes. The setup's own files
++  # (.ouroboros, the generated skills) are left out, so writing a skill rebuilds nothing.
++  build:
++    gitnexus-server:
++      paths: ['.dockerignore', 'gitnexus/**', 'gitnexus-shared/**']
++      resources: { cpus: 4, memory_gb: 8, disk_gb: 20 }
++    gitnexus-checks:
++      paths: &repo-source
++        - '*'
++        - '.agents/**'
++        - '.claude/agents/**'
++        - '.claude/skills/gitnexus*/**'
++        - '.claude-plugin/**'
++        - '.cursor/**'
++        - '.devcontainer/**'
++        - '.github/**'
++        - '.husky/**'
++        - 'deploy/**'
++        - 'docs/**'
++        - 'eslint-rules/**'
++        - 'eval/**'
++        - 'gitnexus/**'
++        - 'gitnexus-claude-plugin/**'
++        - 'gitnexus-cursor-integration/**'
++        - 'gitnexus-shared/**'
++        - 'gitnexus-test-setup/**'
++        - 'gitnexus-web/**'
++      resources: { cpus: 4, memory_gb: 8, disk_gb: 20 }
++    gitnexus-web:
++      paths:
++        - 'gitnexus-web/**'
++        - 'gitnexus-shared/**'
++        - 'gitnexus/package.json'
++        - 'docker-server.mjs'
++        - '.dockerignore'
++      resources: { memory_gb: 4, disk_gb: 14 }
++    gitnexus-web-dev:
++      paths:
++        - 'package.json'
++        - 'package-lock.json'
++        - '.dockerignore'
++        - '.prettierrc'
++        - '.prettierignore'
++        - 'eslint.config.mjs'
++        - 'eslint-rules/**'
++        - 'docker-server.mjs'
++        - 'docker-server.test.mjs'
++        - 'gitnexus-shared/**'
++        - 'gitnexus/package.json'
++        - 'gitnexus/test/fixtures/mini-repo/**'
++        - 'gitnexus-web/**'
++      resources: { memory_gb: 4, disk_gb: 14 }
++    gitnexus-claude-plugin:
++      paths: *repo-source
++  # Each is optional here, so the environment starts before it is stored.
++  secrets:
++    MINIMAX_API_KEY: { target: gitnexus-server, required: false, as_env: true }
++    GEMINI_API_KEY: { target: gitnexus-web-dev, required: false, as_env: true }
++    CLAUDE_CODE_OAUTH_TOKEN: { target: gitnexus-claude-plugin, required: false, as_env: true }
++  ready:
++    healthy: [gitnexus-server, gitnexus-web, gitnexus-claude-plugin]
++    probes:
++      - { route: server, path: /api/health, expect: 200 }
++      - { route: gitnexus-web, path: /, expect: 200 }
++
++services:
++  # The image the project ships, run as docker-compose.yaml runs the published one.
++  gitnexus-server:
++    build: { context: ., dockerfile: Dockerfile.cli }
++    volumes: ['gitnexus-data:/data/gitnexus']
++    healthcheck:
++      test: ['CMD', 'curl', '-f', 'http://localhost:4747/api/health']
++      interval: 10s
++      timeout: 5s
++      retries: 3
++      start_period: 15s
++
++  # Source, dev dependencies and build, for gitnexus's checks.
++  gitnexus-checks:
++    build: { context: ., dockerfile: gitnexus/env/Dockerfile }
++    init: true
++    environment: { CI: 'true' }
++
++  # The web image the project ships.
++  gitnexus-web:
++    build: { context: ., dockerfile: Dockerfile.web }
++    healthcheck:
++      test: ['CMD', 'curl', '-f', 'http://localhost:4173/']
++      interval: 5s
++      timeout: 5s
++      retries: 12
++      start_period: 10s
++
++  # Dev dependencies and Chromium, for gitnexus-web's checks and browser driver.
++  gitnexus-web-dev:
++    build: { context: ., dockerfile: gitnexus-web/env/Dockerfile }
++    init: true
++    shm_size: 1gb
++
++  # Claude Code and the repo's tests, for the plugin's checks and its session.
++  gitnexus-claude-plugin:
++    build: { context: ., dockerfile: env/gitnexus-claude-plugin.Dockerfile }
++    init: true
++    environment: { OB_REMOTE_ENV: '1' }
++    healthcheck:
++      test: ['CMD-SHELL', 'test -f /app/gitnexus/dist/cli/index.js && claude --version']
++      interval: 10s
++      timeout: 10s
++      retries: 6
++
++volumes:
++  gitnexus-data:
+diff --git a/env/gitnexus-claude-plugin.Dockerfile b/env/gitnexus-claude-plugin.Dockerfile
+new file mode 100644
+index 0000000..fbfda86
+--- /dev/null
++++ b/env/gitnexus-claude-plugin.Dockerfile
+@@ -0,0 +1,33 @@
++# The repo's pinned node:22-bookworm-slim. Keep its bundled npm 10: the plugin starts its server
++# with `npx -y gitnexus@latest`, which npm 11's npx crashes on (#1939).
++FROM node:22-bookworm-slim@sha256:9f6d5975c7dca860947d3915877f85607946403fc55349f39b4bc3688448bb6e
++
++RUN apt-get update \
++    && apt-get install -y --no-install-recommends ca-certificates git procps python3 make g++ \
++    && rm -rf /var/lib/apt/lists/*
++RUN npm install -g @anthropic-ai/claude-code@2.1.357
++RUN mkdir /app && chown node:node /app
++
++USER node
++WORKDIR /app
++
++# The published server the plugin's .mcp.json starts, in npx's cache.
++RUN npx -y gitnexus@latest --version
++
++# Root tools: prettier and eslint.
++COPY --chown=node:node package.json package-lock.json ./
++RUN npm ci --ignore-scripts
++
++# The packages the plugin's tests run in.
++COPY --chown=node:node gitnexus-shared/package.json gitnexus-shared/package-lock.json ./gitnexus-shared/
++RUN npm ci --prefix gitnexus-shared
++COPY --chown=node:node gitnexus/package.json gitnexus/package-lock.json ./gitnexus/
++COPY --chown=node:node gitnexus/scripts ./gitnexus/scripts
++COPY --chown=node:node gitnexus/vendor ./gitnexus/vendor
++# npm ci with its scripts would run `prepare`, which compiles source that is not here yet.
++RUN cd gitnexus && npm ci --ignore-scripts && npm rebuild
++
++COPY --chown=node:node . .
++RUN npm run build --prefix gitnexus-shared && npm run build --prefix gitnexus
++
++CMD ["sleep", "infinity"]
+diff --git a/gitnexus-web/env/Dockerfile b/gitnexus-web/env/Dockerfile
+new file mode 100644
+index 0000000..13669ad
+--- /dev/null
++++ b/gitnexus-web/env/Dockerfile
+@@ -0,0 +1,31 @@
++# The image gitnexus-web's checks and browser driver run in. The unit itself runs from Dockerfile.web.
++# node:22-bookworm-slim
++FROM node:22-bookworm-slim@sha256:9f6d5975c7dca860947d3915877f85607946403fc55349f39b4bc3688448bb6e
++
++WORKDIR /app
++
++# Prettier and ESLint, with the repo's shared config
++COPY package.json package-lock.json ./
++RUN npm ci --ignore-scripts
++
++COPY gitnexus-shared/package.json gitnexus-shared/package-lock.json ./gitnexus-shared/
++RUN npm ci --prefix gitnexus-shared
++
++COPY gitnexus-web/package.json gitnexus-web/package-lock.json ./gitnexus-web/
++RUN npm ci --prefix gitnexus-web
++
++RUN cd gitnexus-web && npx playwright install --with-deps chromium
++
++COPY gitnexus-shared ./gitnexus-shared
++RUN npm run build --prefix gitnexus-shared
++
++# vite.config.ts and vitest.config.ts read the required Node version from it
++COPY gitnexus/package.json ./gitnexus/
++# The small repo the browser driver uploads and indexes
++COPY gitnexus/test/fixtures/mini-repo ./gitnexus/test/fixtures/mini-repo
++
++COPY .prettierrc .prettierignore eslint.config.mjs docker-server.mjs docker-server.test.mjs ./
++COPY eslint-rules ./eslint-rules
++COPY gitnexus-web ./gitnexus-web
++
++CMD ["sleep", "infinity"]
+diff --git a/gitnexus/env/Dockerfile b/gitnexus/env/Dockerfile
+new file mode 100644
+index 0000000..9c76d78
+--- /dev/null
++++ b/gitnexus/env/Dockerfile
+@@ -0,0 +1,45 @@
++# Toolchain, source and build of the gitnexus unit, for its checks.
++# The product itself runs from the root Dockerfile.cli.
++
++# The lowest Node 22 the package supports, which CI import-checks the build on.
++FROM node:22.18.0-bookworm-slim@sha256:752ea8a2f758c34002a0461bd9f1cee4f9a3c36d48494586f60ffce1fc708e0e AS node-floor
++
++# Same base image and npm as Dockerfile.cli.
++FROM node:22-bookworm-slim@sha256:9f6d5975c7dca860947d3915877f85607946403fc55349f39b4bc3688448bb6e
++ARG NPM_VERSION=11.14.1
++RUN npx --yes npm@${NPM_VERSION} install -g npm@${NPM_VERSION}
++# The slim image has no man folder, which the JDK's install links into.
++RUN mkdir -p /usr/share/man/man1 \
++    && apt-get update \
++    && apt-get install -y --no-install-recommends \
++        bash ca-certificates curl default-jdk-headless g++ git lsof make procps python3 \
++    && rm -rf /var/lib/apt/lists/*
++COPY --from=node-floor /usr/local/bin/node /opt/node-22.18.0/bin/node
++
++# CI runs the tests as an ordinary user; some skip themselves for root.
++RUN mkdir /app && chown node:node /app
++ENV HOME=/home/node
++USER node
++WORKDIR /app
++RUN mkdir gitnexus gitnexus-shared gitnexus-web
++
++COPY --chown=node:node package.json package-lock.json ./
++RUN npm ci --ignore-scripts
++COPY --chown=node:node gitnexus-shared/package.json gitnexus-shared/package-lock.json gitnexus-shared/
++RUN npm ci --prefix gitnexus-shared
++COPY --chown=node:node gitnexus-web/package.json gitnexus-web/package-lock.json gitnexus-web/
++RUN npm ci --prefix gitnexus-web
++# The install needs the grammar script and the vendored grammars. `prepare` is the
++# full build, which needs the source: it runs below, with the original package.json.
++COPY --chown=node:node gitnexus/package.json gitnexus/package-lock.json gitnexus/
++COPY --chown=node:node gitnexus/scripts gitnexus/scripts
++COPY --chown=node:node gitnexus/vendor gitnexus/vendor
++RUN cd gitnexus && npm pkg delete scripts.prepare && npm ci
++
++COPY --chown=node:node . .
++RUN cd gitnexus && npm run build && npx tsx scripts/ensure-fts.ts
++# Tests read the repo's git index, and the build context has no .git.
++RUN git init -q -b main && git add -A \
++    && git -c user.name=checks -c user.email=checks@example.invalid commit -q -m "Source under test"
++
++CMD ["sleep", "infinity"]
+diff --git a/gitnexus/env/Dockerfile.dockerignore b/gitnexus/env/Dockerfile.dockerignore
+new file mode 100644
+index 0000000..6b8710a
+--- /dev/null
++++ b/gitnexus/env/Dockerfile.dockerignore
+@@ -0,0 +1 @@
++.git

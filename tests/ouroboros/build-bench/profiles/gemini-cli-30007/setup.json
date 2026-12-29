@@ -1,0 +1,52 @@
+{
+ "id": "gemini-cli-30007",
+ "repo": "google-gemini/gemini-cli",
+ "base_sha": "3044faa3353290e17278ebee7c8b1dcc4236bc12",
+ "made": "2026-12-26",
+ "plugin": "3efbde5b3a33ed34ca01f8f199c032dfe4c37146",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "session": "done",
+ "minutes": 24.7607,
+ "closing_message": "I left [pull request 7](https://github.com/google-gemini/gemini-cli/pull/7) open. This checkout stays on its branch, `ob/setup-d56d34aa`, so the skills keep working here.\n\nob is only partly set up: it can use your GitHub repository, but it can't build, test or run gemini-cli until the Pixie environment builds. Nothing is running on Pixie now.\n\n**Next:** get the log for build `bld_c75bda02b0104c9e` from Pixie and fix the step it shows, then run `/ob:hello` again to finish the checks and running copies. The Gemini key and the Claude sign-in can wait until then.\n\n**Try it out** with a small real task. It can be written now, but its tests can't run until the environment builds:\n\n`/ob:build remove the validate:notices script from packages/vscode-ide-companion/package.json, since the file it calls doesn't exist`",
+ "proven": false,
+ "units": {
+  "cli": {
+   "proven": false,
+   "steps": [],
+   "why": "the setup recorded no launch and driver for it"
+  },
+  "core": {
+   "nothing_to_run": true,
+   "proven": false,
+   "steps": []
+  },
+  "a2a-server": {
+   "proven": false,
+   "steps": [],
+   "why": "the setup recorded no launch and driver for it"
+  },
+  "vscode-companion": {
+   "proven": false,
+   "steps": [],
+   "why": "the setup recorded no launch and driver for it"
+  }
+ },
+ "files": [
+  ".claude/skills/check-a2a-server/SKILL.md",
+  ".claude/skills/check-cli/SKILL.md",
+  ".claude/skills/check-core/SKILL.md",
+  ".claude/skills/check-vscode-companion/SKILL.md",
+  ".claude/skills/source-control/SKILL.md",
+  ".gitignore",
+  ".ouroboros/profile.yaml",
+  ".ouroboros/skills/check-a2a-server/SKILL.md",
+  ".ouroboros/skills/check-cli/SKILL.md",
+  ".ouroboros/skills/check-core/SKILL.md",
+  ".ouroboros/skills/check-vscode-companion/SKILL.md",
+  ".ouroboros/skills/source-control/SKILL.md",
+  "compose.env.yaml",
+  "packages/cli/env/Dockerfile",
+  "packages/vscode-ide-companion/env/Dockerfile"
+ ]
+}

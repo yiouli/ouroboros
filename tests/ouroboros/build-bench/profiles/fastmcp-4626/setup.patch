@@ -1,0 +1,2180 @@
+diff --git a/.claude/skills/check-fastmcp-remote/SKILL.md b/.claude/skills/check-fastmcp-remote/SKILL.md
+new file mode 100644
+index 0000000..82453ee
+--- /dev/null
++++ b/.claude/skills/check-fastmcp-remote/SKILL.md
+@@ -0,0 +1,95 @@
++---
++name: check-fastmcp-remote
++description: Lint, format-check, spell-check, type-check, test and build the fastmcp-remote unit (fastmcp_remote, tests/cli/test_fastmcp_remote.py), whole or one file. Use when asked to lint, format, typecheck, test, build or check fastmcp-remote, or before pushing a change to it.
++---
++
++## The checks
++
++The commit hooks run on this machine. Everything that needs the installed workspace runs on Pixie, in service `dev`
++of this worktree's environment, launched as the run-fastmcp-remote skill launches it. That environment holds a copy
++of the source, so launch it again after an edit: until then the checks there read the old code.
++
++In the commands:
++
++- `<env>` is the first word of `pixie-env status`'s first line.
++- `<files>` is `$(git ls-files fastmcp_remote tests/cli/test_fastmcp_remote.py)`.
++- `<pytest>` is `pytest --inline-snapshot=disable --timeout=5 tests/cli/test_fastmcp_remote.py`, the unit's one test file.
++
++| Check | Catches | Needs first | Runs | Whole unit | One file or one test | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| ruff-check | Lint errors | Nothing | This machine | `uvx prek run ruff-check --files <files>` | `uvx prek run ruff-check --files <path>` | Light: under 1 s |
++| ruff-format | Unformatted Python | Nothing | This machine | `uvx prek run ruff-format --files <files>` | `uvx prek run ruff-format --files <path>` | Light: under 1 s |
++| codespell | Misspelled words | Nothing | This machine | `uvx prek run codespell --files <files>` | `uvx prek run codespell --files <path>` | Light: under 1 s |
++| loq | Files over the line limits in `loq.toml` | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv run --no-sync loq check fastmcp_remote tests/cli/test_fastmcp_remote.py` | `pixie-env exec <env> dev -- uv run --no-sync loq check <path>` | 1 s |
++| ty | Type errors | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv run --no-sync prek run ty --all-files` (the whole repo, as CI does) | `pixie-env exec <env> dev -- uv run --no-sync ty check <path>` | Heavy: 19 s whole, with a fresh install of 163 packages; 1 s for one file |
++| test | Broken behaviour, on Python 3.10 | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv run --no-sync <pytest>` | the same, ending `-k <test name>` | 30 tests in 16 s, nearly all of it start-up |
++| test on 3.13 | The same, on Python 3.13 | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- env UV_PYTHON=3.13 UV_PROJECT_ENVIRONMENT=/home/node/venv-3.13 uv run --no-sync <pytest>` | the same, ending `-k <test name>` | 30 tests in 18 s |
++| test on the lowest dependencies | Use of a newer dependency than the manifests allow | The environment and network access | Pixie, `dev` | the first script below | the same script, given `-k <test name>` | Heavy: a scratch install, 37 to 53 s in all |
++| build | A package that no longer builds | The environment and network access | Pixie, `dev` | the second script below | the unit is one package, so the same | 7 s |
++| install smoke | A wheel that doesn't install, lacks its command, or asks for the wrong fastmcp-slim | The environment and network access | Pixie, `dev` | the third script below | the unit is one package, so the same | Heavy: builds all four wheels and installs into a new environment, 21 s |
++
++The timings were taken while three other sets of checks shared the environment's 2 CPUs.
++
++The lowest-dependencies install rewrites `uv.lock`, so the script works in a scratch checkout and removes it:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" dev -- bash -c '
++  set -e; d=/tmp/remote-lowest-$$; trap "cd /app; git worktree remove --force $d" EXIT
++  git worktree add -q --detach $d HEAD; cd $d
++  uv sync -q --resolution lowest-direct
++  uv run --no-sync pytest --inline-snapshot=disable --timeout=5 tests/cli/test_fastmcp_remote.py "$@"' _ "$@"
++```
++
++Save it as a file to pass `-k <test name>` to it. The build:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" dev -- sh -c 'd=$(mktemp -d /tmp/remote-build-XXXX); uv build --package fastmcp-remote --out-dir $d; r=$?; rm -rf $d; exit $r'
++```
++
++The install smoke, the fastmcp-remote part of CI's "Package install smoke" job. It prints `smoke ok`:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" dev -- bash -c '
++  set -e; d=$(mktemp -d /tmp/remote-smoke-XXXX); trap "rm -rf $d" EXIT
++  uv build --all-packages --wheel --out-dir $d/dist
++  uv venv $d/venv
++  uv pip install --python $d/venv/bin/python --prerelease=allow --find-links $d/dist $d/dist/fastmcp_remote-*.whl
++  $d/venv/bin/python - <<PY
++from importlib.metadata import entry_points, requires
++from fastmcp_remote.cli import build_parser
++assert any("fastmcp-slim[client,server]" in r for r in requires("fastmcp-remote") or [])
++assert any(e.name == "fastmcp-remote" and e.value == "fastmcp_remote.cli:main" for e in entry_points(group="console_scripts"))
++assert build_parser().prog == "fastmcp-remote"
++print("smoke ok")
++PY'
++```
++
++## Which to run
++
++- After each edit: ruff-check, ruff-format and codespell on the files you touched.
++- After a change to `cli.py`: ty on the file, and test. Then drive the command with the run-fastmcp-remote skill: the
++  tests here read arguments and build transports, and none of them starts the bridge.
++- After a change to `fastmcp_remote/pyproject.toml`: build, install smoke and the lowest-dependencies run.
++- Before a push: every row. On a pull request CI runs the hooks, ty and loq over the whole repo, the tests on Python
++  3.10 and 3.13 on Linux and on 3.10 on Windows, the lowest-dependencies run and the install smoke. Only CI covers
++  Windows.
++
++## Reading a failure
++
++- **ruff-check and ruff-format fix files in place** and then fail, so read `git status` and run them again.
++- **A `Timeout (>5.0s)` in a test** can come from a busy environment. Run that test alone before you call it a defect.
++- **`loq check` fails here, but never in the hook or CI**: the hook prints "not enforced... yet!" and passes.
++- **"(no files to check)Skipped" is not a pass.** validate-pyproject says it for `fastmcp_remote/pyproject.toml`,
++  because that hook reads only the root `pyproject.toml`. Build is what checks this unit's manifest.
++- **ty does not run on commit for a change to `fastmcp_remote/` alone**: its hook's file pattern leaves the folder out.
++  CI still checks it.
++- A missing program or `no env for this worktree` is a broken setup, not a finding.
++
++## What fails on the trunk today
++
++Every check passes. No test covers the SSE defect that the run-fastmcp-remote skill describes.
++
++## Not checks
++
++- `.claude/skills/run-fastmcp-remote/drive.sh` starts the bridge and drives it: it belongs to the run-fastmcp-remote
++  skill.
+diff --git a/.claude/skills/check-fastmcp-slim/SKILL.md b/.claude/skills/check-fastmcp-slim/SKILL.md
+new file mode 100644
+index 0000000..d62dd90
+--- /dev/null
++++ b/.claude/skills/check-fastmcp-slim/SKILL.md
+@@ -0,0 +1,140 @@
++---
++name: check-fastmcp-slim
++description: Lint, format, spell-check, type-check and test fastmcp-slim (fastmcp_slim/, tests/, examples/), whole or one file, on every Python version and dependency set CI uses on Linux. Use when asked to lint, format, typecheck, test or check FastMCP, or before pushing a change to it.
++---
++
++## Where the checks run
++
++The commit hooks run on this machine through `uvx`, with nothing to install. The other checks run in the `dev`
++service of this worktree's environment on Pixie, which holds the installed workspace. Set this up first, from the
++worktree root:
++
++```bash
++pixie-env up --wait 1800
++env=$(pixie-env status | awk 'NR==1{print $1}')
++dev() { pixie-env exec "$env" dev -- sh -c "$1"; }
++
++# For a command that may pass 120 s, where pixie-env exec gives up: runs it detached, waits, and prints its log.
++# The last line is "exit <code>". Give each run a name of its own.
++dev_long() {
++  pixie-env exec "$env" dev -- sh -c 'nohup sh -c "(eval \"\$1\"); echo exit \$?" _ "$2" >"/tmp/$1.log" 2>&1 &' _ "$1" "$2"
++  until pixie-env exec "$env" dev -- tail -n 1 "/tmp/$1.log" | grep -q '^exit '; do sleep 10; done
++  pixie-env exec "$env" dev -- sh -c 'cat "/tmp/$1.log"; rm "/tmp/$1.log"' _ "$1"
++}
++```
++
++The image holds a copy of the source, so run the launch again after every edit.
++
++## The checks
++
++| Check | Catches | Needs first | Runs | Whole | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| ruff-check | Lint errors | Nothing | This machine | `uvx prek run ruff-check --all-files` | `uvx prek run ruff-check --files <path>` | Light: 1 s |
++| ruff-format | Unformatted Python | Nothing | This machine | `uvx prek run ruff-format --all-files` | `uvx prek run ruff-format --files <path>` | Light: 1 s |
++| codespell | Misspelt words | Nothing | This machine | `uvx prek run codespell --all-files` | `uvx prek run codespell --files <path>` | Light: 1 s |
++| prettier | Unformatted YAML and JSON5 | Nothing | This machine | `uvx prek run prettier --all-files` | `uvx prek run prettier --files <path>` | Light: 1 s |
++| validate-pyproject | An invalid root `pyproject.toml` | Nothing | This machine | `uvx prek run validate-pyproject --all-files` | `uvx prek run validate-pyproject --files pyproject.toml` | Light: 1 s |
++| ty | Type errors | The launch | Pixie | `dev 'uv run --no-sync prek run ty --all-files'` | `dev 'uv run --no-sync ty check <path>'` | Heavy: 23 s, installs the workspace again; one file 1 s |
++| loq | Files over their line limit | The launch | Pixie | `dev 'uv run --no-sync loq'` | `dev 'uv run --no-sync loq check <path>'` | 1 s |
++| unit tests, Python 3.10 | Broken behaviour | The launch | Pixie | `unit`, below | `dev 'uv run --no-sync pytest --timeout=5 <test path>'` | Heavy: 3.5 min; one file 7 s |
++| serial tests, Python 3.10 | Broken stdio servers, clients and imports in fresh processes | The launch | Pixie | `serial`, below | `dev 'uv run --no-sync pytest --timeout=5 -m "client_process or subprocess_heavy" -x <test path>'` | Heavy: 46 s; one file 12 s |
++| Python 3.13 | The same two suites on 3.13 | The launch | Pixie | `python 3.13`, below | The one-file form of `python 3.13`, below | Heavy: 2.5 min and 45 s; one file 7 s |
++| lowest-direct | Code that needs a newer dependency than `pyproject.toml` allows | The launch | Pixie | `lowest-direct`, below | The first command of `lowest-direct`, below | Heavy: 13 s to install, then 3.3 min |
++| upgrade | Breakage from the newest dependencies | The launch | Pixie | `upgrade`, below | The first command of `upgrade`, below | Heavy: 13 s to install, then 3.3 min |
++| package smoke | A wheel that imports what it should not, or lacks a dependency | The launch | Pixie | `smoke`, below | The same: it tests one wheel | Heavy: 13 s, builds a wheel and three environments |
++| schema crash | A crash or endless loop in `json_schema_to_type` on real API schemas | The launch | Pixie | `schema crash`, below | The first command of `schema crash`, below | Heavy: 90 s to install and clone 800 MB, then 9.5 min |
++
++The hooks fix files in place, so read `git status` after them. Times are from a machine with 2 cores shared by
++four sessions.
++
++```bash
++PT='uv run --no-sync pytest --inline-snapshot=disable --timeout=5 --durations=50'
++UNIT='-m "not integration and not client_process and not subprocess_heavy and not conformance" --numprocesses auto --maxprocesses 4 --dist worksteal tests'
++SERIAL='-m "client_process or subprocess_heavy" -x tests'
++
++# unit
++dev_long slim-unit "$PT $UNIT"
++# serial
++dev_long slim-serial "$PT $SERIAL"
++
++# python 3.13
++P13='export UV_PYTHON=3.13 UV_PROJECT_ENVIRONMENT=/home/node/venv-3.13; '
++dev "$P13 uv run --no-sync pytest --timeout=5 tests/test_settings.py"   # one file
++dev_long slim-unit-313 "$P13$PT $UNIT"
++dev_long slim-serial-313 "$P13$PT $SERIAL"
++
++# lowest-direct: a checkout of its own, since the install rewrites uv.lock
++D=/tmp/slim-lowest-direct
++dev_long slim-lowest-one "git worktree add --detach $D HEAD && cd $D && uv sync --resolution lowest-direct && uv run --no-sync pytest --timeout=5 tests/test_settings.py"
++dev_long slim-lowest "cd $D && { $PT $UNIT; a=\$?; $PT $SERIAL; b=\$?; cd /app; git worktree remove --force $D; echo unit \$a serial \$b; exit \$((a+b)); }"
++
++# upgrade
++D=/tmp/slim-upgrade
++dev_long slim-upgrade-one "git worktree add --detach $D HEAD && cd $D && uv sync --upgrade && uv run --no-sync pytest --timeout=5 tests/test_settings.py"
++dev_long slim-upgrade "cd $D && { $PT $UNIT; a=\$?; $PT $SERIAL; b=\$?; cd /app; git worktree remove --force $D; echo unit \$a serial \$b; exit \$((a+b)); }"
++
++# smoke
++dev_long slim-smoke "$(cat <<'SMOKE'
++set -e; D=/tmp/slim-smoke; trap "rm -rf $D" EXIT
++uv build --package fastmcp-slim --wheel --out-dir $D/dist; W=$(ls $D/dist/fastmcp_slim-*.whl)
++uv venv $D/bare; uv pip install --python $D/bare/bin/python "$W"
++$D/bare/bin/python -c "import fastmcp.settings"
++$D/bare/bin/python -c "import fastmcp.cli" 2>&1 | grep "FastMCP CLI support is not installed"
++$D/bare/bin/python -c "from fastmcp import FastMCP" 2>&1 | grep -F "fastmcp-slim[server]"
++uv venv $D/client; uv pip install --python $D/client/bin/python "${W}[client]"
++$D/client/bin/python -c "from fastmcp import Client; assert Client(\"https://example.com/mcp\")"
++$D/client/bin/python -c "from fastmcp import FastMCP" 2>&1 | grep -F "fastmcp-slim[server]"
++uv venv $D/server; uv pip install --python $D/server/bin/python "${W}[server]"
++$D/server/bin/python -c "from fastmcp import FastMCP; from fastmcp.cli import app; assert FastMCP(\"smoke\").name == \"smoke\""
++echo "fastmcp-slim wheel: bare, client and server installs passed"
++SMOKE
++)"
++
++# schema crash, on Python 3.12 as in CI: the first command clones the schemas and tests one API provider, the second
++# tests them all and prints each crash as JSON
++SCHEMA='UV_PYTHON=3.12 UV_PROJECT_ENVIRONMENT=/tmp/slim-venv-3.12 RUN_REAL_WORLD_SCHEMA_TEST=1 OPENAPI_DIRECTORY_PATH=/tmp/slim-openapi SCHEMA_CRASH_RESULTS_DIR=/tmp/slim-schema-results DUMP_SCHEMA_FAILURES=/tmp/slim-schema-failures uv run --no-sync pytest tests/utilities/json_schema_type/test_real_world_schemas.py -m integration -v -n auto --timeout-method=thread'
++dev_long slim-schema-one "UV_PYTHON=3.12 UV_PROJECT_ENVIRONMENT=/tmp/slim-venv-3.12 uv sync --locked && git clone -q --depth 1 https://github.com/APIs-guru/openapi-directory.git /tmp/slim-openapi && $SCHEMA -k adafruit.com"
++dev_long slim-schema "$SCHEMA; c=\$?; find /tmp/slim-schema-failures -size +0 -exec cat {} +; rm -rf /tmp/slim-openapi /tmp/slim-openapi.lock /tmp/slim-schema-results /tmp/slim-schema-failures /tmp/slim-venv-3.12; exit \$c"
++```
++
++After only a one-file run, remove what it left: `dev 'git worktree remove --force /tmp/slim-lowest-direct'`, or
++`dev 'rm -rf /tmp/slim-openapi* /tmp/slim-schema-* /tmp/slim-venv-3.12'`.
++
++## Which to run
++
++- After each edit: the hooks on the files you touched, and the test file for them.
++- Before a push: every hook, `ty`, the unit tests and the serial tests on 3.10.
++- For a change to `pyproject.toml` or `uv.lock`: also lowest-direct and package smoke.
++- For a change to optional imports or an `__init__.py`: also package smoke.
++- For a change to `json_schema_type.py`, `json_schema.py` or the OpenAPI code: also schema crash.
++- CI runs all of these on a pull request except upgrade, which runs on pushes to main and daily, and
++  schema crash, which runs only when those schema files change. CI also runs the tests on Windows, which nothing
++  here covers. loq never fails CI.
++
++## Reading a failure
++
++- **`Timeout (>5.0s) from pytest-timeout` in a stdio test** can come from a busy machine. The first serial run failed
++  that way in `tests/client/test_stdio.py::TestLogFile` while other suites ran. The test passed alone, and the whole
++  suite passed later. Run the test alone before you believe it.
++- **The serial suite stops at its first failure** (`-x`, as in CI), so later tests have not run.
++- **`exit 124` after 120 s** comes from `pixie-env exec`, not the check, and the check is still running in the
++  container. Use `dev_long`.
++- **The schema crash test collects no providers** when its clone is missing, because it lists them before it runs.
++  A run of one provider always ends `exit 1` with "Expected >200k schemas": read its `PASSED` or `FAILED` line.
++  Keep `SCHEMA_CRASH_RESULTS_DIR` set, since any other pytest session clears the default folder.
++
++## What fails on the trunk today
++
++- loq: 24 files are over their limit, such as `fastmcp_slim/fastmcp/server/auth/oauth_proxy/proxy.py` at 2,806 lines
++  for a limit of 2,098. The commit hook reports them and passes.
++- upgrade: 9 unit tests fail with the newest dependencies. Five in
++  `tests/client/sampling/handlers/test_anthropic_handler.py` fail with `Cannot instantiate typing.Union` on anthropic
++  2.23.0 (0.87.0 is locked). Four cases of `test_filtered_attributes_are_not_restored` in
++  `tests/telemetry/test_span_attributes.py` fail on OpenTelemetry 1.46.2 (1.40.0 is locked). The serial tests pass.
++- schema crash passes on Python 3.12, which CI uses. On 3.10, which the package also supports, one of the 229,676
++  schemas raises a `TypeError`, and the baseline allows none. Which schema it is was not recorded.
++
++## Not checks
++
++- The MCP conformance suite and the integration tests start a server and drive it from outside. They run where the
++  package runs (the run-fastmcp-slim skill).
+diff --git a/.claude/skills/check-fastmcp-tasks/SKILL.md b/.claude/skills/check-fastmcp-tasks/SKILL.md
+new file mode 100644
+index 0000000..224a90c
+--- /dev/null
++++ b/.claude/skills/check-fastmcp-tasks/SKILL.md
+@@ -0,0 +1,80 @@
++---
++name: check-fastmcp-tasks
++description: Lint, format-check, spell-check, type-check, test and build the fastmcp-tasks unit (fastmcp_tasks, tests/tasks, tests/cli/test_tasks.py, examples/tasks), whole or one file. Use when asked to lint, format, typecheck, test, build or check fastmcp-tasks, or before pushing a change to it.
++---
++
++## The checks
++
++The commit hooks run on this machine. Everything that needs the installed workspace runs on Pixie, in service `dev`
++of this worktree's environment. Pick the checks that suit your change: each one was set up and proven on its own.
++
++In the commands:
++
++- `<env>` is the first word of `pixie-env status`'s first line.
++- `<files>` is `$(git ls-files fastmcp_tasks tests/tasks tests/cli/test_tasks.py examples/tasks)` for the whole unit,
++  or the paths you touched.
++- `<paths>` is `fastmcp_tasks tests/tasks tests/cli/test_tasks.py examples/tasks`.
++- `<pytest flags>` are CI's: `--inline-snapshot=disable --timeout=5 --durations=50 -m 'not integration and not client_process and not subprocess_heavy and not conformance'`.
++- `<parallel>` is CI's `--numprocesses auto --maxprocesses 4 --dist worksteal`.
++
++Before a check on Pixie, run `pixie-env up --wait 1800` from the worktree root. The environment holds a copy of the
++source, so run it again after an edit: until then the checks there read the old code.
++
++| Check | Catches | Needs first | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| ruff-check | Lint errors | Nothing | This machine | `uvx prek run ruff-check --files <files>` | `uvx prek run ruff-check --files <path>` | Light: under 1 s |
++| ruff-format | Unformatted Python | Nothing | This machine | `uvx prek run ruff-format --files <files>` | `uvx prek run ruff-format --files <path>` | Light: under 1 s |
++| codespell | Misspelled words | Nothing | This machine | `uvx prek run codespell --files <files>` | `uvx prek run codespell --files <path>` | Light: under 1 s |
++| prettier | Unformatted YAML, here `examples/tasks/docker-compose.yml` | Nothing | This machine | `uvx prek run prettier --files <files>` | `uvx prek run prettier --files examples/tasks/docker-compose.yml` | Light: under 1 s |
++| loq | Files over the line limits in `loq.toml` | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv run --no-sync loq check <paths>` | `… dev -- uv run --no-sync loq check <path>` | 1 s |
++| ty | Type errors | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv run --isolated ty check <paths>` | `… dev -- uv run --no-sync ty check <path>` | 6 s whole, most of it a fresh install; 1 s for one file |
++| test | Broken behaviour, on Python 3.10 | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv run --no-sync pytest <pytest flags> <parallel> tests/tasks tests/cli/test_tasks.py` | `… dev -- uv run --no-sync pytest <pytest flags> <test path>` | Heavy: 327 tests in 37 s; 12 s for the 7 tests of `tests/cli/test_tasks.py` |
++| test on 3.13 | The same, on Python 3.13 | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- env UV_PYTHON=3.13 UV_PROJECT_ENVIRONMENT=/home/node/venv-3.13 uv run --no-sync pytest <pytest flags> <parallel> tests/tasks tests/cli/test_tasks.py` | the same, ending `uv run --no-sync pytest <pytest flags> <test path>` | Heavy: 327 tests in 55 s; 7 s for one file |
++| test on the lowest dependencies | Use of a newer dependency than the manifests allow | The environment, network access and a scratch install | Pixie, `dev` | the script below | the script below, with `TESTS` set to one file | Heavy: 87 s, 40 s of it for the scratch install and collection |
++| build | A package that no longer builds | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv build --package fastmcp-tasks --out-dir /tmp/fastmcp-tasks-dist` | the same with `--wheel` | 2 s |
++
++The timings were taken while three other sets of checks shared the environment's 2 CPUs.
++
++The lowest-dependencies run installs into a scratch checkout, because that install rewrites `uv.lock`, and removes it
++at the end:
++
++```bash
++ENV=$(pixie-env status | awk 'NR==1{print $1}')
++TESTS="--numprocesses auto --maxprocesses 4 --dist worksteal tests/tasks tests/cli/test_tasks.py"   # or one test file
++pixie-env exec "$ENV" dev -- sh -c "git worktree add --detach /tmp/tasks-lowest HEAD && cd /tmp/tasks-lowest \
++  && uv sync --resolution lowest-direct \
++  && uv run --no-sync pytest --inline-snapshot=disable --timeout=5 --durations=50 \
++     -m 'not integration and not client_process and not subprocess_heavy and not conformance' $TESTS
++  code=\$?; cd /app; git worktree remove --force /tmp/tasks-lowest; exit \$code"
++```
++
++## Which to run
++
++- After each edit: ruff-check, ruff-format and codespell on the files you touched.
++- After a change to `fastmcp_tasks/`: ty on the file and the test files that cover it, then the whole test run.
++- After a change to a dependency or to `fastmcp_tasks/pyproject.toml`: the lowest-dependencies run and build.
++- Before a push: every row. On a pull request CI runs the hooks, ty and loq over the whole repo, the tests on Python
++  3.10 and 3.13 on Linux and on 3.10 on Windows, the lowest-dependencies run, and a build of every package.
++
++## Reading a failure
++
++- The hooks fix files in place and then report a failure. Look at `git diff`, keep the fix and run the hook again.
++- Several tests over the 5 s limit at once mean the environment is busy. Run one of them alone before you look for a
++  fault in the code.
++- `No such file or directory` for a file you just added, or a failure your edit should have cured, means the
++  environment holds older source: run `pixie-env up --wait 1800`.
++- The hook `loq` never fails a commit, by design. The command above does report the files over the limit.
++
++## What fails on the trunk today
++
++Nothing: every row passed.
++
++`fastmcp_tasks/pyproject.toml` is not covered by the `validate-pyproject` hook, which skips it with
++`(no files to check)`. The build is what checks that file.
++
++## Not checks
++
++- The driver of the run-fastmcp-tasks skill sends real tasks to the running server and its separate worker. It runs
++  where the unit runs.
++- This unit has no tests marked `integration`, `client_process`, `subprocess_heavy` or `conformance`, so CI's runs of
++  those markers hold nothing of it.
+diff --git a/.claude/skills/check-fastmcp/SKILL.md b/.claude/skills/check-fastmcp/SKILL.md
+new file mode 100644
+index 0000000..9607618
+--- /dev/null
++++ b/.claude/skills/check-fastmcp/SKILL.md
+@@ -0,0 +1,115 @@
++---
++name: check-fastmcp
++description: Lint, format-check, spell-check, type-check, test, build and link-check the fastmcp root package and its docs (pyproject.toml, uv.lock, docs/**), whole or one file. Use when asked to check, lint, typecheck, test or build the root package, validate pyproject.toml or uv.lock, check docs examples or broken links, or before pushing a change to any of them.
++---
++
++The root package holds no code: its wheel only pins `fastmcp-slim` and, as an extra, `fastmcp-tasks`. These
++checks cover its manifest, the lockfile and the Mintlify docs site.
++
++## Where the checks run
++
++The light hooks run on this machine through `uvx`, with no project install. Everything else runs in the
++`dev` service of the repo's environment on Pixie. Bring it up from the worktree root, then name it once per shell:
++
++```bash
++pixie-env up --wait 1800
++E=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++The commands below that start with `pixie-env exec "$E"` use that name. They check the files as they were
++at the last `pixie-env up`, so run it again after an edit.
++
++## The checks
++
++Pick the ones that suit your change. Each was run on its own. Times are for the whole check, on an
++environment with 2 CPUs that other checks were also using.
++
++| Check | Catches | Needs first | Runs | Whole | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| manifest | An invalid `pyproject.toml` | Nothing | This machine | `uvx prek run validate-pyproject --files pyproject.toml` | The same | Light, under 1 s |
++| lint | Style errors in the docs' Python files | Nothing | This machine | `uvx prek run ruff-check --files $(git ls-files 'docs/*.py')` | `uvx prek run ruff-check --files <path>` | Light, under 1 s |
++| format | Unformatted Python files in the docs | Nothing | This machine | `uvx prek run ruff-format --files $(git ls-files 'docs/*.py')` | `uvx prek run ruff-format --files <path>` | Light, under 1 s |
++| spelling | Common misspellings | Nothing | This machine | `uvx prek run codespell --files pyproject.toml uv.lock $(git ls-files docs)` | `uvx prek run codespell --files <path>` | Light, under 1 s |
++| lockfile | `uv.lock` out of step with a manifest | The environment | Pixie, `dev` | `pixie-env exec "$E" dev -- uv sync --locked` | `pixie-env exec "$E" dev -- uv lock --check` | 1 s when installed; one file 4 s |
++| docs examples | Python blocks in `docs/**/*.mdx` that don't parse, or import a `fastmcp` name that doesn't exist | The installed workspace | Pixie, `dev` | `pixie-env exec "$E" dev -- uv run --no-sync pytest --timeout=5 tests/docs/test_doc_examples.py` | None: its one test reads every page | About 4 s of test on a quiet machine |
++| broken links | Internal links in the docs that lead nowhere | The environment, with internet access | Pixie, `dev` | `pixie-env exec "$E" dev -- bash -c 'cd docs && npx --yes mint@latest broken-links'` | `pixie-env exec "$E" dev -- bash -c 'cd docs && npx --yes mint@latest broken-links --files <path under docs>'` | 23 s; one page 21 s, with mint's first download |
++| typecheck | Type errors in the packages, tests and examples, under the `[tool.ty]` settings and the locked versions | The installed workspace | Pixie, `dev` | `pixie-env exec "$E" dev -- uv run --frozen ty check` | `pixie-env exec "$E" dev -- uv run --frozen ty check <path>` | 16 s; one file 1 s |
++| build | A root package that no longer builds | The environment | Pixie, `dev` | `pixie-env exec "$E" dev -- bash -c 'uv build --package fastmcp --out-dir /tmp/fastmcp-build; c=$?; rm -rf /tmp/fastmcp-build; exit $c'` | `pixie-env exec "$E" dev -- bash -c 'uv build --package fastmcp --wheel --out-dir /tmp/fastmcp-build && rm -rf /tmp/fastmcp-build'` | 19 s; the wheel alone 3 s |
++| install smoke | A built `fastmcp` wheel that doesn't install, pins the wrong packages or doesn't import | The environment, with internet access | Pixie, `dev` | The script below | The same | 26 s; installs into a scratch venv |
++| all hooks | Everything the commit hooks catch in the whole repo | The installed workspace | Pixie, `dev` | `pixie-env exec "$E" dev -- bash -c 'SKIP=no-commit-to-branch uv run prek run --all-files'` | Use the single hooks above | 32 s |
++
++The install smoke, taken from the "Package install smoke" job in `.github/workflows/run-tests.yml`:
++
++```bash
++SMOKE=$(cat <<'SH'
++set -e
++D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
++uv build --all-packages --wheel --out-dir "$D/dist"
++uv venv "$D/venv"
++uv pip install --python "$D/venv/bin/python" --prerelease=allow --find-links "$D/dist" "$D"/dist/fastmcp-*.whl
++"$D/venv/bin/python" - <<'PY'
++from importlib.metadata import entry_points, requires
++
++from fastmcp import Client, FastMCP
++from fastmcp.client.client import CallToolResult
++from fastmcp.exceptions import ToolError
++
++reqs = requires("fastmcp") or []
++assert any("fastmcp-slim[client,server]" in req for req in reqs)
++assert not any("fastmcp-slim[full" in req for req in reqs)
++assert any(
++    ep.name == "fastmcp" and ep.value == "fastmcp.cli:app"
++    for ep in entry_points(group="console_scripts")
++)
++assert Client("https://example.com/mcp")
++assert FastMCP("smoke").name == "smoke"
++assert CallToolResult is not None
++assert ToolError is not None
++print("smoke passed")
++PY
++SH
++)
++pixie-env exec "$E" dev -- bash -c "$SMOKE"
++```
++
++It prints `smoke passed` and exits 0. That line can appear above uv's install output.
++
++## Which to run
++
++- After editing a docs page: spelling on that page and broken links on that page. Add docs examples when you
++  touched a Python block.
++- After editing a Python file in the docs: lint and format on that file.
++- After moving, renaming or deleting a page: broken links, whole.
++- After editing `pyproject.toml` or `uv.lock`: manifest, lockfile, build and install smoke. When a dependency
++  or a tool's settings changed, add typecheck and the test suite from the check-fastmcp-slim skill, which also
++  covers the tests on the lowest allowed dependency versions.
++- Before a push to a branch for main: CI runs all hooks, lockfile, docs examples
++  (inside the test suite) and install smoke on every pull request. CI does not run broken links, so nobody else catches those.
++
++## Reading a failure
++
++- The hooks fix files in place. `files were modified by this hook` means the fix is already in your
++  worktree for a hook run here: read it with `git diff`. On Pixie the fix stays in the environment, so make it here.
++- `Timeout (>5.0s)` from docs examples is not a docs error. The first import of the libraries uses
++  most of the 5 s limit, so the test fails when other work is loading the environment. A real failure lists
++  `Syntax errors:` or `Broken imports:` with the page and line. Read the load with
++  `pixie-env exec "$E" dev -- cat /proc/loadavg` and run the check again once it drops.
++- loq reports oversized files under all hooks but always passes: the repo doesn't enforce it yet.
++- The `UNDICI-EHPA` warnings from Node.js mean nothing.
++- An old uv, such as 0.5.11, can't parse `uv.lock`, so `uv lock --check` fails with
++  ``missing field `version` ``. Run it on Pixie.
++
++## What fails on the trunk today
++
++- docs examples timed out twice while other checks loaded the environment (load average 5.8 in the second run)
++  and passed in 3.56 s at a load of about 1.3. No docs finding.
++- all hooks exited 1 on Pixie because prettier reformatted the environment's own copy of `compose.env.yaml`,
++  which differed from the one in the worktree. The worktree's file passes prettier, and every other hook
++  passed. Undo the change there with `pixie-env exec "$E" dev -- git checkout -q -- compose.env.yaml`.
++- loq lists 24 files over their size limit, none of them in this unit.
++
++## Not checks
++
++- `just docs` (`mint dev`) starts the docs site.
++- `just api-ref-all` and the config-schema workflow write generated files (`docs/python-sdk/**`,
++  `docs/public/schemas/**`). Bots own those files: don't edit them or regenerate them in a pull request.
+diff --git a/.claude/skills/run-fastmcp-remote/SKILL.md b/.claude/skills/run-fastmcp-remote/SKILL.md
+new file mode 100644
+index 0000000..7e166af
+--- /dev/null
++++ b/.claude/skills/run-fastmcp-remote/SKILL.md
+@@ -0,0 +1,66 @@
++---
++name: run-fastmcp-remote
++description: Launch and drive the fastmcp-remote command, the stdio bridge to a remote MCP server, over HTTP, SSE and an OAuth sign-in. Use when asked to run, start, drive, try or test fastmcp-remote for real, or to verify a change to fastmcp_remote.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.fastmcp-remote.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Setup | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" dev -- uv sync --locked` |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" dev -- sh -c 'd=$(mktemp -d /tmp/remote-build-XXXX); uv build --package fastmcp-remote --out-dir $d; r=$?; rm -rf $d; exit $r'` |
++| Config | `FASTMCP_REMOTE_CONFIG_DIR=Folder for the stored OAuth sign-ins; ~/.fastmcp/remote when unset. No credential is needed.` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" dev -- /app/.venv/bin/fastmcp-remote --help` |
++| Surface | `cli` |
++| Driver | `bash .claude/skills/run-fastmcp-remote/drive.sh` |
++| Sign in | `None needed. The driver signs in by itself to a test OAuth provider it starts in the container.` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++fastmcp-remote has no port and nothing to keep running: an MCP host starts it, and it answers on standard input and
++output. It is installed in service `dev` of this worktree's environment on Pixie. From the worktree root, run the Launch
++command above, then the driver:
++
++```bash
++bash .claude/skills/run-fastmcp-remote/drive.sh     # about 70 s; ends "run-fastmcp-remote: driven; output in ...", exit 0
++```
++
++The environment holds a copy of the source: after an edit, launch again before you drive. It outlives the driver, and
++the other packages of the repo share it, so take it down only when nothing else in this worktree uses it.
++
++The driver starts throwaway upstream servers inside the container, on free ports, then starts the real command as a
++host would. It prints one `ok` line for each of these:
++
++- `--help`, and the refusal of a URL that is not http;
++- over HTTP, the upstream's tools, a tool call, a resource and a prompt;
++- `--ignore-tool`, and `--header` with an environment variable in its value;
++- a tool call over SSE;
++- an OAuth sign-in against a test provider in the container, then a second start that reuses the stored sign-in;
++- a start that fails because the upstream is down.
++
++The whole output, with the bridge's own log, is in `${TMPDIR:-/tmp}/run-fastmcp-remote/drive.log`. No credential is
++needed.
++
++## Known defect: SSE with a host on the newer protocol
++
++With `--transport sse`, a host on the newer MCP protocol can list tools, but every tool call returns this error:
++"connection is locked to the legacy handshake era; modern envelope requests are not accepted". FastMCP's own `Client` is
++such a host by default. A host that uses the older initialize handshake works.
++
++The proxy opens its upstream connection with the host's protocol version (`_mirror_front_era_mode` in
++`fastmcp_slim/fastmcp/server/providers/proxy.py`), though an SSE upstream only speaks the older one. The same call through
++`create_proxy` fails without fastmcp-remote, and a direct SSE client works.
++
++The driver's `KNOWN DEFECT` line passes while this error is there. **When you fix the defect, that step fails**: change
++it in `bridge.py` to expect the answer 9.
++
++## Gotchas
++
++- **`pixie-env exec` passes no standard input**, so `drive.sh` hands `bridge.py` to Python as an argument.
++- **The bridge opens the sign-in page before its callback server listens.** A `BROWSER` command that blocks or tries
++  once would miss it, so the driver's runs in the background and retries.
++- **`CancelledError` tracebacks in `drive.log` are the upstream servers being stopped**, not failures. Read the `ok` and
++  `FAIL` lines.
++
++## Troubleshooting
++
++- `Error calling tool ...: connection is locked to the legacy handshake era`: the known defect above.
+diff --git a/.claude/skills/run-fastmcp-remote/bridge.py b/.claude/skills/run-fastmcp-remote/bridge.py
+new file mode 100644
+index 0000000..675f328
+--- /dev/null
++++ b/.claude/skills/run-fastmcp-remote/bridge.py
+@@ -0,0 +1,191 @@
++"""Starts throwaway upstream MCP servers and drives fastmcp-remote against them as an MCP host would."""
++
++import asyncio
++import shutil
++import subprocess
++import tempfile
++from pathlib import Path
++
++from fastmcp import Client, FastMCP
++from fastmcp.client.transports import StdioTransport
++from fastmcp.server.auth.auth import ClientRegistrationOptions
++from fastmcp.server.auth.providers.in_memory import InMemoryOAuthProvider
++from fastmcp.server.dependencies import get_http_headers
++from fastmcp.utilities.http import find_available_port
++from fastmcp.utilities.tests import run_server_async
++
++COMMAND = "/app/.venv/bin/fastmcp-remote"
++WORK = Path(tempfile.mkdtemp(prefix="run-fastmcp-remote-"))
++# Follows the sign-in redirect as a browser would. The bridge opens the page before its callback
++# server listens, so it runs in the background (the trailing &) and retries.
++BROWSER = "curl -sL --retry 20 --retry-delay 1 --retry-connrefused -o /dev/null %s &"
++
++
++def step(name: str, passed: bool, detail: object = "") -> None:
++    print(f"{'ok  ' if passed else 'FAIL'} {name} {detail}", flush=True)
++    if not passed:
++        raise SystemExit(1)
++
++
++def bridge(*args: str, mode: str = "auto", **env: str) -> Client:
++    transport = StdioTransport(
++        COMMAND,
++        list(args),
++        env={"FASTMCP_REMOTE_CONFIG_DIR": str(WORK / "tokens"), **env},
++        keep_alive=False,
++        log_file=WORK / "bridge.log",
++    )
++    return Client(transport, mode=mode, timeout=60, init_timeout=60)
++
++
++def upstream(auth: InMemoryOAuthProvider | None = None) -> FastMCP:
++    server = FastMCP("upstream", auth=auth)
++
++    @server.tool
++    def add(a: int, b: int) -> int:
++        return a + b
++
++    @server.tool
++    def delete_user() -> str:
++        return "deleted"
++
++    @server.tool
++    def header(name: str) -> str:
++        return get_http_headers(include_all=True).get(name, "")
++
++    @server.resource("data://greeting")
++    def greeting() -> str:
++        return "hello from upstream"
++
++    @server.prompt
++    def ask(topic: str) -> str:
++        return f"Tell me about {topic}"
++
++    return server
++
++
++def command_line() -> None:
++    result = subprocess.run([COMMAND, "--help"], capture_output=True, text=True)
++    step("--help exits 0", result.returncode == 0 and "--ignore-tool" in result.stdout)
++    result = subprocess.run([COMMAND, "ftp://x"], capture_output=True, text=True)
++    step(
++        "a URL that is not http is refused",
++        result.returncode == 2,
++        result.stderr.splitlines()[-1],
++    )
++
++
++async def over_http() -> None:
++    async with run_server_async(upstream()) as url:
++        async with bridge(url, "--auth", "none") as client:
++            names = sorted(tool.name for tool in await client.list_tools())
++            step(
++                "http: tools are listed",
++                names == ["add", "delete_user", "header"],
++                names,
++            )
++            result = await client.call_tool("add", {"a": 2, "b": 3})
++            step("http: a tool call answers", result.data == 5, result.data)
++            resource = await client.read_resource("data://greeting")
++            step("http: a resource is read", resource[0].text == "hello from upstream")
++            prompt = await client.get_prompt("ask", {"topic": "MCP"})
++            step(
++                "http: a prompt is rendered",
++                prompt.messages[0].content.text == "Tell me about MCP",
++            )
++
++        async with bridge(url, "--auth", "none", "--ignore-tool", "delete*") as client:
++            names = sorted(tool.name for tool in await client.list_tools())
++            step("--ignore-tool hides a tool", names == ["add", "header"], names)
++            result = await client.call_tool("delete_user", raise_on_error=False)
++            step("--ignore-tool refuses its call", result.is_error)
++
++        async with bridge(
++            url,
++            "--header",
++            "X-Drive: ${DRIVE_VALUE}",
++            "--auth",
++            "none",
++            DRIVE_VALUE="a b:c",
++        ) as client:
++            result = await client.call_tool("header", {"name": "x-drive"})
++            step("--header reaches the upstream", result.data == "a b:c", result.data)
++
++
++async def over_sse() -> None:
++    async with run_server_async(upstream(), transport="sse", path="/sse") as url:
++        args = (url, "--transport", "sse", "--auth", "none")
++        async with bridge(*args, mode="legacy") as client:
++            result = await client.call_tool("add", {"a": 4, "b": 5})
++            step(
++                "sse: a tool call answers a host on the initialize handshake",
++                result.data == 9,
++                result.data,
++            )
++        async with bridge(*args) as client:
++            result = await client.call_tool(
++                "add", {"a": 4, "b": 5}, raise_on_error=False
++            )
++            step(
++                "KNOWN DEFECT, still there: over sse, a host on the newer protocol gets an error from every tool call",
++                result.is_error and "legacy handshake era" in result.content[0].text,
++                "(when this step fails, the defect may be fixed: expect 9 here instead)",
++            )
++
++
++async def signed_in() -> None:
++    port = find_available_port()
++    auth = InMemoryOAuthProvider(
++        base_url=f"http://127.0.0.1:{port}",
++        client_registration_options=ClientRegistrationOptions(enabled=True),
++    )
++    async with run_server_async(upstream(auth), port=port) as url:
++        try:
++            async with bridge(url, "--auth", "none"):
++                refused = False
++        except Exception:
++            refused = True
++        step("oauth: signed out, the upstream is refused", refused)
++        async with bridge(url, BROWSER=BROWSER) as client:
++            result = await client.call_tool("add", {"a": 1, "b": 1})
++            step(
++                "oauth: the bridge signs in and calls a tool",
++                result.data == 2,
++                result.data,
++            )
++        async with bridge(url, "--auth-timeout", "5", BROWSER="false") as client:
++            result = await client.call_tool("add", {"a": 1, "b": 2})
++            step(
++                "oauth: a second start reuses the stored sign-in",
++                result.data == 3,
++                result.data,
++            )
++
++
++async def upstream_down() -> None:
++    try:
++        async with bridge(
++            f"http://127.0.0.1:{find_available_port()}/mcp", "--auth", "none"
++        ):
++            failed = False
++    except Exception:
++        failed = True
++    step("an upstream that is down fails the start", failed)
++
++
++async def main() -> None:
++    command_line()
++    await over_http()
++    await over_sse()
++    await signed_in()
++    await upstream_down()
++
++
++try:
++    asyncio.run(main())
++finally:
++    if (WORK / "bridge.log").exists():
++        print(
++            "--- the bridge's own log ---", (WORK / "bridge.log").read_text(), sep="\n"
++        )
++    shutil.rmtree(WORK)
+diff --git a/.claude/skills/run-fastmcp-remote/drive.sh b/.claude/skills/run-fastmcp-remote/drive.sh
+new file mode 100755
+index 0000000..e4f59c9
+--- /dev/null
++++ b/.claude/skills/run-fastmcp-remote/drive.sh
+@@ -0,0 +1,20 @@
++#!/usr/bin/env bash
++# Drives the real fastmcp-remote command in this worktree's environment on Pixie.
++# Exits 0 only when every step of bridge.py passed.
++set -euo pipefail
++here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++cd "$(git rev-parse --show-toplevel)"
++
++env_name="$(pixie-env status | awk 'NR==1{print $1}')"
++out="${TMPDIR:-/tmp}/run-fastmcp-remote"
++mkdir -p "$out"
++
++# pixie-env exec passes no standard input, so the script goes in as an argument.
++if pixie-env exec "$env_name" dev -- uv run --no-sync python -c "$(cat "$here/bridge.py")" > "$out/drive.log" 2>&1; then
++  grep -E '^ok ' "$out/drive.log"
++  echo "run-fastmcp-remote: driven; output in $out/drive.log"
++else
++  grep -E '^(ok|FAIL) |Error' "$out/drive.log" || true
++  echo "run-fastmcp-remote: failed; output in $out/drive.log" >&2
++  exit 1
++fi
+diff --git a/.claude/skills/run-fastmcp-slim/SKILL.md b/.claude/skills/run-fastmcp-slim/SKILL.md
+new file mode 100644
+index 0000000..eb784ca
+--- /dev/null
++++ b/.claude/skills/run-fastmcp-slim/SKILL.md
+@@ -0,0 +1,74 @@
++---
++name: run-fastmcp-slim
++description: Launch and drive fastmcp-slim (fastmcp_slim/), the FastMCP library and its fastmcp command, by serving real MCP servers and calling them over HTTP and stdio. Use when asked to run, start, try or drive FastMCP, or to test a change to the server, client, auth or CLI on the running package, including the MCP conformance and integration suites.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.fastmcp-slim.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" dev -- uv build --package fastmcp-slim --wheel --out-dir /tmp/slim-dist` |
++| Config | `FASTMCP_*=Optional settings of the package, listed in fastmcp_slim/fastmcp/settings.py, FASTMCP_GITHUB_TOKEN=Optional secret: the integration tests against GitHub's MCP server, FASTMCP_TEST_AUTH_GITHUB_CLIENT_ID=Optional secret: the integration tests of the GitHub sign-in, FASTMCP_TEST_AUTH_GITHUB_CLIENT_SECRET=Optional secret: the integration tests of the GitHub sign-in` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" dev -- uv run --no-sync fastmcp version` |
++| Surface | `cli` |
++| Driver | `bash .claude/skills/run-fastmcp-slim/drive.sh` |
++| Sign in | `The driver serves its own server with a fixed bearer token, and calls it without the token (401) and with it.` |
++| Seed | `None: it serves examples/echo.py and a server it writes to a temporary folder.` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The package runs in the `dev` service of this worktree's environment on Pixie. From the worktree root, run the
++Launch command above, then the driver:
++
++```bash
++bash .claude/skills/run-fastmcp-slim/drive.sh   # ends "run-fastmcp-slim: driven", exit 0; 35 to 95 s
++```
++
++The image holds a copy of the source, so run the Launch command again after every edit. The environment is
++shared by every package of the repo and stays up after the driver; `pixie-env ls` shows it.
++
++`drive.sh` runs `drive.py` inside `dev`. It prints one `ok` line for each step, and it checks that:
++
++- `fastmcp run` serves `examples/echo.py` over HTTP, and `fastmcp list` and `fastmcp call` get its tool, resource
++  and prompt;
++- an unknown tool makes `fastmcp call` exit 1;
++- the Python `Client` calls the tool and reads the resource template in both the `auto` and `legacy` protocol modes;
++- the server stops when it is terminated;
++- the client starts a stdio server itself and calls its tool;
++- a server with bearer-token auth answers 401 without the token and answers the tool call with it.
++
++It makes the protected server and its token itself. Every server takes a free port, so drivers can run at the
++same time. To drive a new feature, add a step to `drive.py`.
++
++## The suites that run the package
++
++They start a FastMCP server and drive it from outside, so they belong here and not with the checks. CI runs both.
++
++```bash
++env=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$env" dev -- sh -c 'uv run --no-sync pytest --inline-snapshot=disable --timeout=120 -m conformance -x -s tests'
++pixie-env exec "$env" dev -- sh -c 'uv run --no-sync pytest --inline-snapshot=disable --timeout=30 -m integration --numprocesses auto --maxprocesses 2 --dist worksteal -rxXs tests'
++```
++
++- **Conformance** (36 s) runs the official MCP suite through `npx`: 164 checks passed and 3 failed, all listed in
++  `tests/conformance/expected-failures.yml`, so the test passes.
++- **Integration** (24 s: 6 passed, 4 skipped, 13 expected failures) includes 13 tests that need GitHub credentials: `FASTMCP_GITHUB_TOKEN` for GitHub's MCP
++  server, and `FASTMCP_TEST_AUTH_GITHUB_CLIENT_ID` with `FASTMCP_TEST_AUTH_GITHUB_CLIENT_SECRET` for the sign-in.
++  A credential that is not stored shows as `XFAIL`, which means that part was not tried. `pixie-env secret list`
++  names the stored ones.
++
++## Gotchas
++
++- **`pixie-env exec` gives up after 120 s with exit 124, but the command keeps running in the container.** The
++  check-fastmcp-slim skill has a `dev_long` function for longer commands.
++- **A plain GET of `/mcp` answers 400, "Missing session ID"**, on a healthy server. Use `fastmcp list <url>` to
++  see whether it works.
++- **`pkill -f <port>` inside `sh -c` kills its own shell**, whose command line holds the same text. Stop a server
++  by its process id, as `drive.py` does.
++- **`fastmcp version` offers an "update" to an older version**, because the image's git history has no tags and
++  the package calls itself 0.0.1.dev1. Ignore it.
++
++## Troubleshooting
++
++- One integration test failed while other suites were running. The log pointed to `test_github_api_schema_performance`,
++  which must download and parse GitHub's API schema within 10 s. It passed alone, and the whole suite passed later on
++  a quiet machine. Run it alone before you believe a failure.
+diff --git a/.claude/skills/run-fastmcp-slim/drive.py b/.claude/skills/run-fastmcp-slim/drive.py
+new file mode 100644
+index 0000000..8a197df
+--- /dev/null
++++ b/.claude/skills/run-fastmcp-slim/drive.py
+@@ -0,0 +1,141 @@
++"""Drives fastmcp-slim as its users do; drive.sh runs it inside the environment, from /app."""
++
++import asyncio
++import json
++import os
++import socket
++import subprocess
++import sys
++import tempfile
++import time
++from contextlib import contextmanager
++from pathlib import Path
++
++import httpx2
++
++from fastmcp import Client
++
++ECHO = "examples/echo.py"
++TOKEN = "drive-token"
++AUTH_SERVER = f"""
++from fastmcp import FastMCP
++from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
++
++verifier = StaticTokenVerifier({{"{TOKEN}": {{"client_id": "driver", "scopes": []}}}})
++mcp = FastMCP("Protected", auth=verifier)
++
++
++@mcp.tool
++def secret() -> str:
++    return "signed in"
++"""
++
++
++def passed(step: str) -> None:
++    print(f"ok  {step}", flush=True)
++
++
++def cli(*args: str, code: int = 0) -> str:
++    result = subprocess.run(
++        ["fastmcp", *args], capture_output=True, text=True, timeout=120
++    )
++    assert result.returncode == code, (
++        f"fastmcp {' '.join(args)} exited {result.returncode}, expected {code}\n"
++        f"{result.stdout}{result.stderr}"
++    )
++    return result.stdout
++
++
++def cli_json(*args: str):
++    return json.loads(cli(*args, "--json"))
++
++
++@contextmanager
++def server(spec: str, log: Path):
++    """Serve `spec` over HTTP on a free port and stop it at the end."""
++    with socket.socket() as s:
++        s.bind(("127.0.0.1", 0))
++        port = s.getsockname()[1]
++    command = ["fastmcp", "run", spec, "--transport", "http", "--port", str(port)]
++    with log.open("w") as out:
++        process = subprocess.Popen(
++            [*command, "--no-banner"], stdout=out, stderr=subprocess.STDOUT
++        )
++    try:
++        deadline = time.monotonic() + 60
++        while True:
++            assert process.poll() is None, f"server exited early:\n{log.read_text()}"
++            try:
++                socket.create_connection(("127.0.0.1", port), 1).close()
++                break
++            except OSError:
++                assert time.monotonic() < deadline, "server not up within 60 s"
++                time.sleep(0.2)
++        yield f"http://127.0.0.1:{port}/mcp"
++    finally:
++        process.terminate()
++        process.wait(timeout=20)
++
++
++async def drive_client(url: str) -> None:
++    for mode in ("auto", "legacy"):
++        async with Client(url, mode=mode) as client:
++            result = await client.call_tool("echo_tool", {"text": mode})
++            assert result.data == mode, result
++            contents = await client.read_resource("echo://there")
++            assert contents[0].text == "Echo: there", contents
++        passed(f"Python client, mode={mode}: tool and resource template")
++
++
++def main() -> None:
++    os.environ["FASTMCP_CHECK_FOR_UPDATES"] = "off"
++    with tempfile.TemporaryDirectory(prefix="run-fastmcp-slim-") as tmp:
++        assert "FastMCP version" in cli("version")
++        passed("fastmcp version")
++
++        with server(ECHO, Path(tmp) / "echo.log") as url:
++            listed = cli_json("list", url, "--resources", "--prompts")
++            assert [t["name"] for t in listed["tools"]] == ["echo_tool"], listed
++            assert [r["uri"] for r in listed["resources"]] == ["echo://static"], listed
++            assert [p["name"] for p in listed["prompts"]] == ["echo"], listed
++            passed("HTTP server: list tools, resources and prompts")
++
++            called = cli_json("call", url, "echo_tool", "text=hi")
++            assert called["structured_content"] == {"result": "hi"}, called
++            assert cli_json("call", url, "echo://static")[0]["text"] == "Echo!"
++            prompt = cli_json("call", url, "echo", "text=hey", "--prompt")
++            assert prompt["messages"][0]["content"]["text"] == "hey", prompt
++            passed("HTTP server: call a tool, read a resource, get a prompt")
++
++            assert "not found" in cli("call", url, "nope", "text=x", code=1)
++            passed("HTTP server: an unknown tool fails with exit 1")
++
++            asyncio.run(drive_client(url))
++        try:
++            httpx2.get(url)
++        except httpx2.ConnectError:
++            passed("HTTP server: stops on terminate")
++        else:
++            raise AssertionError("the server still answers after terminate")
++
++        called = cli_json("call", ECHO, "echo_tool", "text=stdio")
++        assert called["structured_content"] == {"result": "stdio"}, called
++        passed("stdio server: started by the client, tool called")
++
++        protected = Path(tmp) / "protected.py"
++        protected.write_text(AUTH_SERVER)
++        with server(str(protected), Path(tmp) / "protected.log") as url:
++            status = httpx2.post(url, json={}).status_code
++            assert status == 401, f"signed out: expected 401, got {status}"
++            passed("protected server: refuses a request with no token (401)")
++            called = cli_json("call", url, "secret", "--auth", TOKEN)
++            assert called["structured_content"] == {"result": "signed in"}, called
++            passed("protected server: answers with the bearer token")
++
++
++if __name__ == "__main__":
++    try:
++        main()
++    except Exception as exc:
++        sys.exit(f"FAILED {type(exc).__name__}: {exc}")
++    print("run-fastmcp-slim: driven")
+diff --git a/.claude/skills/run-fastmcp-slim/drive.sh b/.claude/skills/run-fastmcp-slim/drive.sh
+new file mode 100644
+index 0000000..8cf3e37
+--- /dev/null
++++ b/.claude/skills/run-fastmcp-slim/drive.sh
+@@ -0,0 +1,7 @@
++#!/usr/bin/env bash
++# Drives fastmcp-slim in this worktree's environment, which must already be up. Exits 0 only when every step passed.
++set -euo pipefail
++here=$(cd "$(dirname "$0")" && pwd)
++cd "$(git rev-parse --show-toplevel)"
++env=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$env" dev -- uv run --no-sync python -c "$(cat "$here/drive.py")"
+diff --git a/.claude/skills/run-fastmcp-tasks/SKILL.md b/.claude/skills/run-fastmcp-tasks/SKILL.md
+new file mode 100644
+index 0000000..facd58c
+--- /dev/null
++++ b/.claude/skills/run-fastmcp-tasks/SKILL.md
+@@ -0,0 +1,61 @@
++---
++name: run-fastmcp-tasks
++description: Launch, start, run, drive, test live and stop fastmcp-tasks, the background-task server and its separate worker, against a real Redis. Use when asked to run, start, launch, drive, smoke-test or try fastmcp-tasks, or to see a change to background tasks work.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.fastmcp-tasks.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Prerequisites | `pixie-env, signed in to Pixie's hosted service, uv, whose uvx runs the commit hooks on this machine` |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" dev -- uv build --package fastmcp-tasks --out-dir /tmp/fastmcp-tasks-dist` |
++| Config | `FASTMCP_DOCKET_URL=Where the server and its workers share tasks. The environment sets redis://redis:6379/0 on tasks and tasks-worker; unset, the server uses memory:// and the worker program refuses to start., FASTMCP_DOCKET_CONCURRENCY=How many tasks one process runs at a time, 10 by default. The environment sets 1 on tasks, so overlapping tasks reach the separate worker.` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" tasks -- /app/.venv/bin/python -c "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"` |
++| Surface | `server` |
++| Driver | `bash .claude/skills/run-fastmcp-tasks/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The unit runs in this worktree's environment on Pixie as three services: `tasks` (the server in
++`examples/tasks/server.py`), `tasks-worker` (the worker program the package ships) and `redis`, which joins them.
++
++From the worktree root, run the Launch command above, then the driver:
++
++```bash
++bash .claude/skills/run-fastmcp-tasks/drive.sh   # about 40 s; ends "run-fastmcp-tasks: driven; output in ...", exit 0
++```
++
++It prints one `ok` line for each step:
++
++- `transparent`: an ordinary tool call that runs as a background task and returns its result.
++- `handle`: a task started, polled for progress, then collected.
++- `parallel`: four tasks of 5, 4, 3 and 2 seconds, which must take less than the 14 seconds of one after another.
++- `cancel-and-error`: a running task cancelled, and a tool's error reaching the client.
++- `worker`: the separate worker's own log shows it finished one of two overlapping tasks.
++- `memory-refused`: the worker program refuses the in-memory backend, which cannot join two processes.
++
++Each step's output is in `${TMPDIR:-/tmp}/run-fastmcp-tasks/`.
++
++To try one thing by hand, run the example client inside the `tasks` service:
++
++```bash
++ENV=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$ENV" tasks -- uv run --no-sync python examples/tasks/client.py handle --duration 3
++pixie-env logs "$ENV" --service tasks-worker --tail 80   # "[handle] starting" and "[handle] done", here or in tasks
++```
++
++Every package of the repo shares this environment, so take it down only when nothing else in the worktree uses it.
++
++## Gotchas
++
++- **The server answers only inside its own container.** The example binds `127.0.0.1:8000` and the client has that
++  address written in, so there is no outside URL: run clients with `pixie-env exec <env> tasks`.
++- **Either process may run a task.** The server has a worker of its own beside `tasks-worker`, so look for a task in
++  both logs. The server is limited to one task at a time, which is what makes overlapping tasks reach the separate worker.
++- **The first progress line reads `still working: None`.** The task has not reported yet; it is not a fault.
++- **Never set `FASTMCP_DOCKET_URL` on service `dev`.** The unit tests there read it as their default and expect the
++  in-memory backend.
++
++## Troubleshooting
++
++- `pixie-env: command not found`: the shell reset `PATH`, as a login shell does. Put `~/.local/bin` back on it.
++- `Error calling tool 'slow_computation': duration must be between 1 and 60 seconds`: the example tool's own limit.
+diff --git a/.claude/skills/run-fastmcp-tasks/drive.sh b/.claude/skills/run-fastmcp-tasks/drive.sh
+new file mode 100644
+index 0000000..a039e03
+--- /dev/null
++++ b/.claude/skills/run-fastmcp-tasks/drive.sh
+@@ -0,0 +1,86 @@
++#!/usr/bin/env bash
++# Drives the running background-task server and its separate worker; exits 0 only when every step passed.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++
++env=$(pixie-env status | awk 'NR==1{print $1}')
++out="${TMPDIR:-/tmp}/run-fastmcp-tasks"
++mkdir -p "$out"
++run="drive-$(date +%s)-$$"
++
++in_tasks() { pixie-env exec "$env" tasks -- "$@"; }
++fail() { echo "run-fastmcp-tasks: FAILED: $1; output in $out" >&2; exit 1; }
++# step <name> <text the output must hold> <command...>
++step() {
++  local name=$1 want=$2
++  shift 2
++  "$@" > "$out/$name.log" 2>&1 || { tail -20 "$out/$name.log" >&2; fail "$name exited non-zero"; }
++  grep -qF -- "$want" "$out/$name.log" || { tail -20 "$out/$name.log" >&2; fail "$name did not print: $want"; }
++  echo "ok  $name"
++}
++client() { in_tasks uv run --no-sync python examples/tasks/client.py "$@"; }
++
++step transparent "transparent finished in 2s" client --duration 2
++step handle "handle finished in 2s" client handle --duration 2
++step parallel "All 4 tasks done" client parallel 5 4 3 2
++total=$(sed -n 's/^All 4 tasks done in \([0-9]*\).*/\1/p' "$out/parallel.log")
++[ "$total" -lt 14 ] || fail "four parallel tasks took ${total}s, no less than one after another (14 s)"
++
++probe=$(cat <<'PY'
++import asyncio, sys
++from fastmcp.client import Client
++from fastmcp.exceptions import ToolError
++from fastmcp_tasks import call_tool_task
++
++async def main(run):
++    async with Client("http://127.0.0.1:8000/mcp", mode="auto") as client:
++        def start(label, duration):
++            return call_tool_task(client, "slow_computation", {"label": f"{run}-{label}", "duration": duration})
++
++        pair = [await start("a", 3), await start("b", 3)]
++        for task in pair:
++            await task.result()
++
++        task = await start("cancel", 30)
++        await asyncio.sleep(2)
++        await task.cancel()
++        for _ in range(20):
++            status = (await task.status()).status
++            if status == "cancelled":
++                break
++            await asyncio.sleep(0.5)
++        assert status == "cancelled", status
++
++        try:
++            await client.call_tool("slow_computation", {"label": f"{run}-bad", "duration": 99})
++        except ToolError as exc:
++            assert "duration must be between 1 and 60 seconds" in str(exc), exc
++        else:
++            raise AssertionError("duration 99 was accepted")
++    print("probe passed")
++
++asyncio.run(main(sys.argv[1]))
++PY
++)
++step cancel-and-error "probe passed" in_tasks uv run --no-sync python -c "$probe" "$run"
++
++# The server runs one task at a time, so of two overlapping tasks the separate worker ran at least one.
++worker_ran() {
++  local _
++  for _ in 1 2 3 4 5; do
++    pixie-env logs "$env" --service tasks-worker --tail 500 > "$out/worker.log"
++    grep -qE "\[$run-[ab]\] done" "$out/worker.log" && return 0
++    sleep 2
++  done
++  return 1
++}
++worker_ran || fail "the separate worker finished neither of two overlapping tasks"
++echo "ok  worker"
++
++if in_tasks env FASTMCP_DOCKET_URL=memory:// uv run --no-sync python -m fastmcp_tasks.worker_cli worker examples/tasks/server.py > "$out/memory-refused.log" 2>&1; then
++  fail "the worker program accepted the in-memory backend"
++fi
++grep -qF "In-memory backend not supported" "$out/memory-refused.log" || fail "the worker program did not say why it refused the in-memory backend"
++echo "ok  memory-refused"
++
++echo "run-fastmcp-tasks: driven; output in $out"
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..664a525
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,62 @@
++---
++name: source-control
++description: Commit, branch, push and merge in this repository the way the team does, and check repo access. Use when asked to commit, branch, format before a commit, push, open or review a pull request, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view PrefectHQ/fastmcp --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++1. Branch from `main`. A hook refuses commits made on it. A fix for an older major
++   version starts from `release/3.x` or `release/2.x` and targets that branch.
++2. Run the formatting and lint hooks on the files you changed, from the worktree root. This takes seconds
++   and needs no project install:
++
++   ```bash
++   uvx prek run ruff-check ruff-format codespell --files <files>
++   ```
++
++   The check skill of the package you changed holds the type check, the tests and the full hook run, which
++   must pass before a commit.
++3. Commit with a short plain sentence that says what changed, such as `Add require_roles auth check`. Most
++   subjects have no `feat:` or `fix:` prefix. Keep the subject under about 90 characters, and leave out how
++   and why. Say in the commit that an agent wrote it, unless it acts for @jlowin.
++4. Never amend a commit to fix a hook failure, and never force-push: make a new commit.
++5. Open a pull request, comment on an issue or cut a release only when asked to.
++
++## Pull requests
++
++- The body is one or two paragraphs on the problem and the fix, with a short code example. It has no bullet
++  list of changes and no test plan. The form in `.github/pull_request_template.md` still applies.
++- Link the issue with `Fixes #<number>`. A workflow closes a pull request from outside the team when it
++  links no issue, or when its author is not assigned to that issue and the issue lacks the `prs welcome` label.
++- Never add or suggest a label: a bot does it.
++- Pass a body that holds `$` or backticks with `--body-file`, never `--body`.
++
++## Merging
++
++- Squash. GitHub also allows merge and rebase, but the latest commits on `main` are
++  squashes ending in the pull request's number, such as `(#4674)`.
++- Never merge a draft, or one whose title, body or labels say DNM, do not merge or draft. Read its labels again
++  right before the merge.
++- Read the review bots' comments (CodeRabbit and Codex) with `gh pr view <number> --comments` before approving.
++
++## Which package a path belongs to
++
++| Path | Package |
++| --- | --- |
++| `fastmcp_slim/`, and `tests/` and `examples/` outside the rows below | fastmcp-slim |
++| `fastmcp_remote/`, `tests/cli/test_fastmcp_remote.py` | fastmcp-remote |
++| `fastmcp_tasks/`, `tests/tasks/`, `tests/cli/test_tasks.py`, `examples/tasks/` | fastmcp-tasks |
++| root `pyproject.toml`, `uv.lock`, `docs/` | fastmcp |
++
++`docs/python-sdk/`, `docs/public/schemas/` and
++`fastmcp_slim/fastmcp/utilities/mcp_server_config/v1/schema.json` are generated by a bot: never edit them.
++
++## Where these rules come from
++
++`CLAUDE.md`, `CONTRIBUTING.md`, `.pre-commit-config.yaml`, `.github/workflows/require-issue-link.yml` and the
++last 100 commit subjects.
+diff --git a/.gitignore b/.gitignore
+index 129fe99..f688a0e 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -78,3 +78,4 @@ plans/
+ /server.py
+ /client.py
+ /test.json
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/dev.Dockerfile b/.ouroboros/dev.Dockerfile
+new file mode 100644
+index 0000000..06297a7
+--- /dev/null
++++ b/.ouroboros/dev.Dockerfile
+@@ -0,0 +1,30 @@
++# The image every fastmcp package's checks and runs use: the whole uv workspace on Python 3.10 and 3.13, as CI tests it.
++FROM node:22-bookworm
++COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /usr/local/bin/
++RUN mkdir /app && chown node:node /app
++USER node
++WORKDIR /app
++# .python-version says 3.12, which CI does not test.
++ENV UV_PYTHON=3.10
++RUN uv python install 3.10 3.13
++
++# Third-party packages, before the source, so a source change reuses them.
++COPY --chown=node:node pyproject.toml uv.lock ./
++COPY --chown=node:node fastmcp_slim/pyproject.toml fastmcp_slim/
++COPY --chown=node:node fastmcp_remote/pyproject.toml fastmcp_remote/
++COPY --chown=node:node fastmcp_tasks/pyproject.toml fastmcp_tasks/
++RUN uv sync --frozen --no-install-workspace \
++ && UV_PYTHON=3.13 UV_PROJECT_ENVIRONMENT=/home/node/venv-3.13 uv sync --frozen --no-install-workspace
++
++# The commit hooks' own tools.
++COPY --chown=node:node .pre-commit-config.yaml ./
++RUN git init -q -b env && .venv/bin/prek prepare-hooks
++
++# The source arrives without .git, but prek and the packages' versions need a commit. The branch is not main,
++# since a hook refuses main. Two tracked files match .gitignore, so they are added by force.
++COPY --chown=node:node . .
++RUN git add -A && git add -f .python-version examples/tasks/.envrc \
++ && git -c user.name=env -c user.email=env@localhost commit -qm source \
++ && uv sync --locked \
++ && UV_PYTHON=3.13 UV_PROJECT_ENVIRONMENT=/home/node/venv-3.13 uv sync --locked
++CMD ["sleep", "infinity"]
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..24eff1b
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,124 @@
++schema_version: 9
++project:
++  name: fastmcp
++  repo: PrefectHQ/fastmcp
++source_control:
++  trunk: main
++  check:
++    call: gh repo view PrefectHQ/fastmcp --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  fastmcp-remote:
++    paths:
++      - fastmcp_remote/**
++      - tests/cli/test_fastmcp_remote.py
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 12
++    run:
++      setup:
++        pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" dev -- uv
++        sync --locked
++      build:
++        pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" dev -- sh -c
++        'd=$(mktemp -d /tmp/remote-build-XXXX); uv build --package
++        fastmcp-remote --out-dir $d; r=$?; rm -rf $d; exit $r'
++      config:
++        FASTMCP_REMOTE_CONFIG_DIR: Folder for the stored OAuth sign-ins;
++          ~/.fastmcp/remote when unset. No credential is needed.
++      driver:
++        surface: cli
++        command: bash .claude/skills/run-fastmcp-remote/drive.sh
++        sign_in:
++          None needed. The driver signs in by itself to a test OAuth provider it
++          starts in the container.
++      launch: pixie-env up --wait 1800
++      ready:
++        check:
++          pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" dev --
++          /app/.venv/bin/fastmcp-remote --help
++  fastmcp-tasks:
++    paths:
++      - fastmcp_tasks/**
++      - tests/tasks/**
++      - tests/cli/test_tasks.py
++      - examples/tasks/**
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 12
++    run:
++      prerequisites:
++        - pixie-env, signed in to Pixie's hosted service
++        - uv, whose uvx runs the commit hooks on this machine
++      build:
++        pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" dev -- uv
++        build --package fastmcp-tasks --out-dir /tmp/fastmcp-tasks-dist
++      config:
++        FASTMCP_DOCKET_URL: Where the server and its workers share tasks. The
++          environment sets redis://redis:6379/0 on tasks and tasks-worker;
++          unset, the server uses memory:// and the worker program refuses to
++          start.
++        FASTMCP_DOCKET_CONCURRENCY:
++          How many tasks one process runs at a time, 10 by
++          default. The environment sets 1 on tasks, so overlapping tasks reach
++          the separate worker.
++      driver:
++        surface: server
++        command: bash .claude/skills/run-fastmcp-tasks/drive.sh
++      launch: pixie-env up --wait 1800
++      ready:
++        check:
++          pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" tasks --
++          /app/.venv/bin/python -c "import socket;
++          socket.create_connection(('127.0.0.1', 8000), 2).close()"
++  fastmcp-slim:
++    paths:
++      - fastmcp_slim/**
++      - tests/**
++      - examples/**
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 12
++    run:
++      build:
++        pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" dev -- uv
++        build --package fastmcp-slim --wheel --out-dir /tmp/slim-dist
++      driver:
++        surface: cli
++        command: bash .claude/skills/run-fastmcp-slim/drive.sh
++        sign_in:
++          The driver serves its own server with a fixed bearer token, and calls
++          it without the token (401) and with it.
++        seed:
++          "None: it serves examples/echo.py and a server it writes to a temporary
++          folder."
++      config:
++        FASTMCP_*: Optional settings of the package, listed in
++          fastmcp_slim/fastmcp/settings.py
++        FASTMCP_GITHUB_TOKEN: "Optional secret: the integration tests against GitHub's MCP server"
++        FASTMCP_TEST_AUTH_GITHUB_CLIENT_ID: "Optional secret: the integration tests of the GitHub sign-in"
++        FASTMCP_TEST_AUTH_GITHUB_CLIENT_SECRET: "Optional secret: the integration tests of the GitHub sign-in"
++      launch: pixie-env up --wait 1800
++      ready:
++        check:
++          pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" dev -- uv
++          run --no-sync fastmcp version
++  fastmcp:
++    paths:
++      - pyproject.toml
++      - uv.lock
++      - docs/**
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 12
++heavy:
++  place: pixie
+diff --git a/.ouroboros/skills/check-fastmcp-remote/SKILL.md b/.ouroboros/skills/check-fastmcp-remote/SKILL.md
+new file mode 100644
+index 0000000..82453ee
+--- /dev/null
++++ b/.ouroboros/skills/check-fastmcp-remote/SKILL.md
+@@ -0,0 +1,95 @@
++---
++name: check-fastmcp-remote
++description: Lint, format-check, spell-check, type-check, test and build the fastmcp-remote unit (fastmcp_remote, tests/cli/test_fastmcp_remote.py), whole or one file. Use when asked to lint, format, typecheck, test, build or check fastmcp-remote, or before pushing a change to it.
++---
++
++## The checks
++
++The commit hooks run on this machine. Everything that needs the installed workspace runs on Pixie, in service `dev`
++of this worktree's environment, launched as the run-fastmcp-remote skill launches it. That environment holds a copy
++of the source, so launch it again after an edit: until then the checks there read the old code.
++
++In the commands:
++
++- `<env>` is the first word of `pixie-env status`'s first line.
++- `<files>` is `$(git ls-files fastmcp_remote tests/cli/test_fastmcp_remote.py)`.
++- `<pytest>` is `pytest --inline-snapshot=disable --timeout=5 tests/cli/test_fastmcp_remote.py`, the unit's one test file.
++
++| Check | Catches | Needs first | Runs | Whole unit | One file or one test | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| ruff-check | Lint errors | Nothing | This machine | `uvx prek run ruff-check --files <files>` | `uvx prek run ruff-check --files <path>` | Light: under 1 s |
++| ruff-format | Unformatted Python | Nothing | This machine | `uvx prek run ruff-format --files <files>` | `uvx prek run ruff-format --files <path>` | Light: under 1 s |
++| codespell | Misspelled words | Nothing | This machine | `uvx prek run codespell --files <files>` | `uvx prek run codespell --files <path>` | Light: under 1 s |
++| loq | Files over the line limits in `loq.toml` | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv run --no-sync loq check fastmcp_remote tests/cli/test_fastmcp_remote.py` | `pixie-env exec <env> dev -- uv run --no-sync loq check <path>` | 1 s |
++| ty | Type errors | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv run --no-sync prek run ty --all-files` (the whole repo, as CI does) | `pixie-env exec <env> dev -- uv run --no-sync ty check <path>` | Heavy: 19 s whole, with a fresh install of 163 packages; 1 s for one file |
++| test | Broken behaviour, on Python 3.10 | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv run --no-sync <pytest>` | the same, ending `-k <test name>` | 30 tests in 16 s, nearly all of it start-up |
++| test on 3.13 | The same, on Python 3.13 | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- env UV_PYTHON=3.13 UV_PROJECT_ENVIRONMENT=/home/node/venv-3.13 uv run --no-sync <pytest>` | the same, ending `-k <test name>` | 30 tests in 18 s |
++| test on the lowest dependencies | Use of a newer dependency than the manifests allow | The environment and network access | Pixie, `dev` | the first script below | the same script, given `-k <test name>` | Heavy: a scratch install, 37 to 53 s in all |
++| build | A package that no longer builds | The environment and network access | Pixie, `dev` | the second script below | the unit is one package, so the same | 7 s |
++| install smoke | A wheel that doesn't install, lacks its command, or asks for the wrong fastmcp-slim | The environment and network access | Pixie, `dev` | the third script below | the unit is one package, so the same | Heavy: builds all four wheels and installs into a new environment, 21 s |
++
++The timings were taken while three other sets of checks shared the environment's 2 CPUs.
++
++The lowest-dependencies install rewrites `uv.lock`, so the script works in a scratch checkout and removes it:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" dev -- bash -c '
++  set -e; d=/tmp/remote-lowest-$$; trap "cd /app; git worktree remove --force $d" EXIT
++  git worktree add -q --detach $d HEAD; cd $d
++  uv sync -q --resolution lowest-direct
++  uv run --no-sync pytest --inline-snapshot=disable --timeout=5 tests/cli/test_fastmcp_remote.py "$@"' _ "$@"
++```
++
++Save it as a file to pass `-k <test name>` to it. The build:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" dev -- sh -c 'd=$(mktemp -d /tmp/remote-build-XXXX); uv build --package fastmcp-remote --out-dir $d; r=$?; rm -rf $d; exit $r'
++```
++
++The install smoke, the fastmcp-remote part of CI's "Package install smoke" job. It prints `smoke ok`:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" dev -- bash -c '
++  set -e; d=$(mktemp -d /tmp/remote-smoke-XXXX); trap "rm -rf $d" EXIT
++  uv build --all-packages --wheel --out-dir $d/dist
++  uv venv $d/venv
++  uv pip install --python $d/venv/bin/python --prerelease=allow --find-links $d/dist $d/dist/fastmcp_remote-*.whl
++  $d/venv/bin/python - <<PY
++from importlib.metadata import entry_points, requires
++from fastmcp_remote.cli import build_parser
++assert any("fastmcp-slim[client,server]" in r for r in requires("fastmcp-remote") or [])
++assert any(e.name == "fastmcp-remote" and e.value == "fastmcp_remote.cli:main" for e in entry_points(group="console_scripts"))
++assert build_parser().prog == "fastmcp-remote"
++print("smoke ok")
++PY'
++```
++
++## Which to run
++
++- After each edit: ruff-check, ruff-format and codespell on the files you touched.
++- After a change to `cli.py`: ty on the file, and test. Then drive the command with the run-fastmcp-remote skill: the
++  tests here read arguments and build transports, and none of them starts the bridge.
++- After a change to `fastmcp_remote/pyproject.toml`: build, install smoke and the lowest-dependencies run.
++- Before a push: every row. On a pull request CI runs the hooks, ty and loq over the whole repo, the tests on Python
++  3.10 and 3.13 on Linux and on 3.10 on Windows, the lowest-dependencies run and the install smoke. Only CI covers
++  Windows.
++
++## Reading a failure
++
++- **ruff-check and ruff-format fix files in place** and then fail, so read `git status` and run them again.
++- **A `Timeout (>5.0s)` in a test** can come from a busy environment. Run that test alone before you call it a defect.
++- **`loq check` fails here, but never in the hook or CI**: the hook prints "not enforced... yet!" and passes.
++- **"(no files to check)Skipped" is not a pass.** validate-pyproject says it for `fastmcp_remote/pyproject.toml`,
++  because that hook reads only the root `pyproject.toml`. Build is what checks this unit's manifest.
++- **ty does not run on commit for a change to `fastmcp_remote/` alone**: its hook's file pattern leaves the folder out.
++  CI still checks it.
++- A missing program or `no env for this worktree` is a broken setup, not a finding.
++
++## What fails on the trunk today
++
++Every check passes. No test covers the SSE defect that the run-fastmcp-remote skill describes.
++
++## Not checks
++
++- `.claude/skills/run-fastmcp-remote/drive.sh` starts the bridge and drives it: it belongs to the run-fastmcp-remote
++  skill.
+diff --git a/.ouroboros/skills/check-fastmcp-slim/SKILL.md b/.ouroboros/skills/check-fastmcp-slim/SKILL.md
+new file mode 100644
+index 0000000..d0ec68a
+--- /dev/null
++++ b/.ouroboros/skills/check-fastmcp-slim/SKILL.md
+@@ -0,0 +1,140 @@
++---
++name: check-fastmcp-slim
++description: Lint, format, spell-check, type-check and test fastmcp-slim (fastmcp_slim/, tests/, examples/), whole or one file, on every Python version and dependency set CI uses on Linux. Use when asked to lint, format, typecheck, test or check FastMCP, or before pushing a change to it.
++---
++
++## Where the checks run
++
++The commit hooks run on this machine through `uvx`, with nothing to install. The other checks run in the `dev`
++service of this worktree's environment on Pixie, which holds the installed workspace. Set this up first, from the
++worktree root:
++
++```bash
++{{profile:units.fastmcp-slim.run.launch}}
++env=$(pixie-env status | awk 'NR==1{print $1}')
++dev() { pixie-env exec "$env" dev -- sh -c "$1"; }
++
++# For a command that may pass 120 s, where pixie-env exec gives up: runs it detached, waits, and prints its log.
++# The last line is "exit <code>". Give each run a name of its own.
++dev_long() {
++  pixie-env exec "$env" dev -- sh -c 'nohup sh -c "(eval \"\$1\"); echo exit \$?" _ "$2" >"/tmp/$1.log" 2>&1 &' _ "$1" "$2"
++  until pixie-env exec "$env" dev -- tail -n 1 "/tmp/$1.log" | grep -q '^exit '; do sleep 10; done
++  pixie-env exec "$env" dev -- sh -c 'cat "/tmp/$1.log"; rm "/tmp/$1.log"' _ "$1"
++}
++```
++
++The image holds a copy of the source, so run the launch again after every edit.
++
++## The checks
++
++| Check | Catches | Needs first | Runs | Whole | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| ruff-check | Lint errors | Nothing | This machine | `uvx prek run ruff-check --all-files` | `uvx prek run ruff-check --files <path>` | Light: 1 s |
++| ruff-format | Unformatted Python | Nothing | This machine | `uvx prek run ruff-format --all-files` | `uvx prek run ruff-format --files <path>` | Light: 1 s |
++| codespell | Misspelt words | Nothing | This machine | `uvx prek run codespell --all-files` | `uvx prek run codespell --files <path>` | Light: 1 s |
++| prettier | Unformatted YAML and JSON5 | Nothing | This machine | `uvx prek run prettier --all-files` | `uvx prek run prettier --files <path>` | Light: 1 s |
++| validate-pyproject | An invalid root `pyproject.toml` | Nothing | This machine | `uvx prek run validate-pyproject --all-files` | `uvx prek run validate-pyproject --files pyproject.toml` | Light: 1 s |
++| ty | Type errors | The launch | Pixie | `dev 'uv run --no-sync prek run ty --all-files'` | `dev 'uv run --no-sync ty check <path>'` | Heavy: 23 s, installs the workspace again; one file 1 s |
++| loq | Files over their line limit | The launch | Pixie | `dev 'uv run --no-sync loq'` | `dev 'uv run --no-sync loq check <path>'` | 1 s |
++| unit tests, Python 3.10 | Broken behaviour | The launch | Pixie | `unit`, below | `dev 'uv run --no-sync pytest --timeout=5 <test path>'` | Heavy: 3.5 min; one file 7 s |
++| serial tests, Python 3.10 | Broken stdio servers, clients and imports in fresh processes | The launch | Pixie | `serial`, below | `dev 'uv run --no-sync pytest --timeout=5 -m "client_process or subprocess_heavy" -x <test path>'` | Heavy: 46 s; one file 12 s |
++| Python 3.13 | The same two suites on 3.13 | The launch | Pixie | `python 3.13`, below | The one-file form of `python 3.13`, below | Heavy: 2.5 min and 45 s; one file 7 s |
++| lowest-direct | Code that needs a newer dependency than `pyproject.toml` allows | The launch | Pixie | `lowest-direct`, below | The first command of `lowest-direct`, below | Heavy: 13 s to install, then 3.3 min |
++| upgrade | Breakage from the newest dependencies | The launch | Pixie | `upgrade`, below | The first command of `upgrade`, below | Heavy: 13 s to install, then 3.3 min |
++| package smoke | A wheel that imports what it should not, or lacks a dependency | The launch | Pixie | `smoke`, below | The same: it tests one wheel | Heavy: 13 s, builds a wheel and three environments |
++| schema crash | A crash or endless loop in `json_schema_to_type` on real API schemas | The launch | Pixie | `schema crash`, below | The first command of `schema crash`, below | Heavy: 90 s to install and clone 800 MB, then 9.5 min |
++
++The hooks fix files in place, so read `git status` after them. Times are from a machine with 2 cores shared by
++four sessions.
++
++```bash
++PT='uv run --no-sync pytest --inline-snapshot=disable --timeout=5 --durations=50'
++UNIT='-m "not integration and not client_process and not subprocess_heavy and not conformance" --numprocesses auto --maxprocesses 4 --dist worksteal tests'
++SERIAL='-m "client_process or subprocess_heavy" -x tests'
++
++# unit
++dev_long slim-unit "$PT $UNIT"
++# serial
++dev_long slim-serial "$PT $SERIAL"
++
++# python 3.13
++P13='export UV_PYTHON=3.13 UV_PROJECT_ENVIRONMENT=/home/node/venv-3.13; '
++dev "$P13 uv run --no-sync pytest --timeout=5 tests/test_settings.py"   # one file
++dev_long slim-unit-313 "$P13$PT $UNIT"
++dev_long slim-serial-313 "$P13$PT $SERIAL"
++
++# lowest-direct: a checkout of its own, since the install rewrites uv.lock
++D=/tmp/slim-lowest-direct
++dev_long slim-lowest-one "git worktree add --detach $D HEAD && cd $D && uv sync --resolution lowest-direct && uv run --no-sync pytest --timeout=5 tests/test_settings.py"
++dev_long slim-lowest "cd $D && { $PT $UNIT; a=\$?; $PT $SERIAL; b=\$?; cd /app; git worktree remove --force $D; echo unit \$a serial \$b; exit \$((a+b)); }"
++
++# upgrade
++D=/tmp/slim-upgrade
++dev_long slim-upgrade-one "git worktree add --detach $D HEAD && cd $D && uv sync --upgrade && uv run --no-sync pytest --timeout=5 tests/test_settings.py"
++dev_long slim-upgrade "cd $D && { $PT $UNIT; a=\$?; $PT $SERIAL; b=\$?; cd /app; git worktree remove --force $D; echo unit \$a serial \$b; exit \$((a+b)); }"
++
++# smoke
++dev_long slim-smoke "$(cat <<'SMOKE'
++set -e; D=/tmp/slim-smoke; trap "rm -rf $D" EXIT
++uv build --package fastmcp-slim --wheel --out-dir $D/dist; W=$(ls $D/dist/fastmcp_slim-*.whl)
++uv venv $D/bare; uv pip install --python $D/bare/bin/python "$W"
++$D/bare/bin/python -c "import fastmcp.settings"
++$D/bare/bin/python -c "import fastmcp.cli" 2>&1 | grep "FastMCP CLI support is not installed"
++$D/bare/bin/python -c "from fastmcp import FastMCP" 2>&1 | grep -F "fastmcp-slim[server]"
++uv venv $D/client; uv pip install --python $D/client/bin/python "${W}[client]"
++$D/client/bin/python -c "from fastmcp import Client; assert Client(\"https://example.com/mcp\")"
++$D/client/bin/python -c "from fastmcp import FastMCP" 2>&1 | grep -F "fastmcp-slim[server]"
++uv venv $D/server; uv pip install --python $D/server/bin/python "${W}[server]"
++$D/server/bin/python -c "from fastmcp import FastMCP; from fastmcp.cli import app; assert FastMCP(\"smoke\").name == \"smoke\""
++echo "fastmcp-slim wheel: bare, client and server installs passed"
++SMOKE
++)"
++
++# schema crash, on Python 3.12 as in CI: the first command clones the schemas and tests one API provider, the second
++# tests them all and prints each crash as JSON
++SCHEMA='UV_PYTHON=3.12 UV_PROJECT_ENVIRONMENT=/tmp/slim-venv-3.12 RUN_REAL_WORLD_SCHEMA_TEST=1 OPENAPI_DIRECTORY_PATH=/tmp/slim-openapi SCHEMA_CRASH_RESULTS_DIR=/tmp/slim-schema-results DUMP_SCHEMA_FAILURES=/tmp/slim-schema-failures uv run --no-sync pytest tests/utilities/json_schema_type/test_real_world_schemas.py -m integration -v -n auto --timeout-method=thread'
++dev_long slim-schema-one "UV_PYTHON=3.12 UV_PROJECT_ENVIRONMENT=/tmp/slim-venv-3.12 uv sync --locked && git clone -q --depth 1 https://github.com/APIs-guru/openapi-directory.git /tmp/slim-openapi && $SCHEMA -k adafruit.com"
++dev_long slim-schema "$SCHEMA; c=\$?; find /tmp/slim-schema-failures -size +0 -exec cat {} +; rm -rf /tmp/slim-openapi /tmp/slim-openapi.lock /tmp/slim-schema-results /tmp/slim-schema-failures /tmp/slim-venv-3.12; exit \$c"
++```
++
++After only a one-file run, remove what it left: `dev 'git worktree remove --force /tmp/slim-lowest-direct'`, or
++`dev 'rm -rf /tmp/slim-openapi* /tmp/slim-schema-* /tmp/slim-venv-3.12'`.
++
++## Which to run
++
++- After each edit: the hooks on the files you touched, and the test file for them.
++- Before a push: every hook, `ty`, the unit tests and the serial tests on 3.10.
++- For a change to `pyproject.toml` or `uv.lock`: also lowest-direct and package smoke.
++- For a change to optional imports or an `__init__.py`: also package smoke.
++- For a change to `json_schema_type.py`, `json_schema.py` or the OpenAPI code: also schema crash.
++- CI runs all of these on a pull request except upgrade, which runs on pushes to {{profile:source_control.trunk}} and daily, and
++  schema crash, which runs only when those schema files change. CI also runs the tests on Windows, which nothing
++  here covers. loq never fails CI.
++
++## Reading a failure
++
++- **`Timeout (>5.0s) from pytest-timeout` in a stdio test** can come from a busy machine. The first serial run failed
++  that way in `tests/client/test_stdio.py::TestLogFile` while other suites ran. The test passed alone, and the whole
++  suite passed later. Run the test alone before you believe it.
++- **The serial suite stops at its first failure** (`-x`, as in CI), so later tests have not run.
++- **`exit 124` after 120 s** comes from `pixie-env exec`, not the check, and the check is still running in the
++  container. Use `dev_long`.
++- **The schema crash test collects no providers** when its clone is missing, because it lists them before it runs.
++  A run of one provider always ends `exit 1` with "Expected >200k schemas": read its `PASSED` or `FAILED` line.
++  Keep `SCHEMA_CRASH_RESULTS_DIR` set, since any other pytest session clears the default folder.
++
++## What fails on the trunk today
++
++- loq: 24 files are over their limit, such as `fastmcp_slim/fastmcp/server/auth/oauth_proxy/proxy.py` at 2,806 lines
++  for a limit of 2,098. The commit hook reports them and passes.
++- upgrade: 9 unit tests fail with the newest dependencies. Five in
++  `tests/client/sampling/handlers/test_anthropic_handler.py` fail with `Cannot instantiate typing.Union` on anthropic
++  2.23.0 (0.87.0 is locked). Four cases of `test_filtered_attributes_are_not_restored` in
++  `tests/telemetry/test_span_attributes.py` fail on OpenTelemetry 1.46.2 (1.40.0 is locked). The serial tests pass.
++- schema crash passes on Python 3.12, which CI uses. On 3.10, which the package also supports, one of the 229,676
++  schemas raises a `TypeError`, and the baseline allows none. Which schema it is was not recorded.
++
++## Not checks
++
++- The MCP conformance suite and the integration tests start a server and drive it from outside. They run where the
++  package runs (the run-fastmcp-slim skill).
+diff --git a/.ouroboros/skills/check-fastmcp-tasks/SKILL.md b/.ouroboros/skills/check-fastmcp-tasks/SKILL.md
+new file mode 100644
+index 0000000..224a90c
+--- /dev/null
++++ b/.ouroboros/skills/check-fastmcp-tasks/SKILL.md
+@@ -0,0 +1,80 @@
++---
++name: check-fastmcp-tasks
++description: Lint, format-check, spell-check, type-check, test and build the fastmcp-tasks unit (fastmcp_tasks, tests/tasks, tests/cli/test_tasks.py, examples/tasks), whole or one file. Use when asked to lint, format, typecheck, test, build or check fastmcp-tasks, or before pushing a change to it.
++---
++
++## The checks
++
++The commit hooks run on this machine. Everything that needs the installed workspace runs on Pixie, in service `dev`
++of this worktree's environment. Pick the checks that suit your change: each one was set up and proven on its own.
++
++In the commands:
++
++- `<env>` is the first word of `pixie-env status`'s first line.
++- `<files>` is `$(git ls-files fastmcp_tasks tests/tasks tests/cli/test_tasks.py examples/tasks)` for the whole unit,
++  or the paths you touched.
++- `<paths>` is `fastmcp_tasks tests/tasks tests/cli/test_tasks.py examples/tasks`.
++- `<pytest flags>` are CI's: `--inline-snapshot=disable --timeout=5 --durations=50 -m 'not integration and not client_process and not subprocess_heavy and not conformance'`.
++- `<parallel>` is CI's `--numprocesses auto --maxprocesses 4 --dist worksteal`.
++
++Before a check on Pixie, run `pixie-env up --wait 1800` from the worktree root. The environment holds a copy of the
++source, so run it again after an edit: until then the checks there read the old code.
++
++| Check | Catches | Needs first | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| ruff-check | Lint errors | Nothing | This machine | `uvx prek run ruff-check --files <files>` | `uvx prek run ruff-check --files <path>` | Light: under 1 s |
++| ruff-format | Unformatted Python | Nothing | This machine | `uvx prek run ruff-format --files <files>` | `uvx prek run ruff-format --files <path>` | Light: under 1 s |
++| codespell | Misspelled words | Nothing | This machine | `uvx prek run codespell --files <files>` | `uvx prek run codespell --files <path>` | Light: under 1 s |
++| prettier | Unformatted YAML, here `examples/tasks/docker-compose.yml` | Nothing | This machine | `uvx prek run prettier --files <files>` | `uvx prek run prettier --files examples/tasks/docker-compose.yml` | Light: under 1 s |
++| loq | Files over the line limits in `loq.toml` | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv run --no-sync loq check <paths>` | `… dev -- uv run --no-sync loq check <path>` | 1 s |
++| ty | Type errors | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv run --isolated ty check <paths>` | `… dev -- uv run --no-sync ty check <path>` | 6 s whole, most of it a fresh install; 1 s for one file |
++| test | Broken behaviour, on Python 3.10 | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv run --no-sync pytest <pytest flags> <parallel> tests/tasks tests/cli/test_tasks.py` | `… dev -- uv run --no-sync pytest <pytest flags> <test path>` | Heavy: 327 tests in 37 s; 12 s for the 7 tests of `tests/cli/test_tasks.py` |
++| test on 3.13 | The same, on Python 3.13 | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- env UV_PYTHON=3.13 UV_PROJECT_ENVIRONMENT=/home/node/venv-3.13 uv run --no-sync pytest <pytest flags> <parallel> tests/tasks tests/cli/test_tasks.py` | the same, ending `uv run --no-sync pytest <pytest flags> <test path>` | Heavy: 327 tests in 55 s; 7 s for one file |
++| test on the lowest dependencies | Use of a newer dependency than the manifests allow | The environment, network access and a scratch install | Pixie, `dev` | the script below | the script below, with `TESTS` set to one file | Heavy: 87 s, 40 s of it for the scratch install and collection |
++| build | A package that no longer builds | The environment | Pixie, `dev` | `pixie-env exec <env> dev -- uv build --package fastmcp-tasks --out-dir /tmp/fastmcp-tasks-dist` | the same with `--wheel` | 2 s |
++
++The timings were taken while three other sets of checks shared the environment's 2 CPUs.
++
++The lowest-dependencies run installs into a scratch checkout, because that install rewrites `uv.lock`, and removes it
++at the end:
++
++```bash
++ENV=$(pixie-env status | awk 'NR==1{print $1}')
++TESTS="--numprocesses auto --maxprocesses 4 --dist worksteal tests/tasks tests/cli/test_tasks.py"   # or one test file
++pixie-env exec "$ENV" dev -- sh -c "git worktree add --detach /tmp/tasks-lowest HEAD && cd /tmp/tasks-lowest \
++  && uv sync --resolution lowest-direct \
++  && uv run --no-sync pytest --inline-snapshot=disable --timeout=5 --durations=50 \
++     -m 'not integration and not client_process and not subprocess_heavy and not conformance' $TESTS
++  code=\$?; cd /app; git worktree remove --force /tmp/tasks-lowest; exit \$code"
++```
++
++## Which to run
++
++- After each edit: ruff-check, ruff-format and codespell on the files you touched.
++- After a change to `fastmcp_tasks/`: ty on the file and the test files that cover it, then the whole test run.
++- After a change to a dependency or to `fastmcp_tasks/pyproject.toml`: the lowest-dependencies run and build.
++- Before a push: every row. On a pull request CI runs the hooks, ty and loq over the whole repo, the tests on Python
++  3.10 and 3.13 on Linux and on 3.10 on Windows, the lowest-dependencies run, and a build of every package.
++
++## Reading a failure
++
++- The hooks fix files in place and then report a failure. Look at `git diff`, keep the fix and run the hook again.
++- Several tests over the 5 s limit at once mean the environment is busy. Run one of them alone before you look for a
++  fault in the code.
++- `No such file or directory` for a file you just added, or a failure your edit should have cured, means the
++  environment holds older source: run `pixie-env up --wait 1800`.
++- The hook `loq` never fails a commit, by design. The command above does report the files over the limit.
++
++## What fails on the trunk today
++
++Nothing: every row passed.
++
++`fastmcp_tasks/pyproject.toml` is not covered by the `validate-pyproject` hook, which skips it with
++`(no files to check)`. The build is what checks that file.
++
++## Not checks
++
++- The driver of the run-fastmcp-tasks skill sends real tasks to the running server and its separate worker. It runs
++  where the unit runs.
++- This unit has no tests marked `integration`, `client_process`, `subprocess_heavy` or `conformance`, so CI's runs of
++  those markers hold nothing of it.
+diff --git a/.ouroboros/skills/check-fastmcp/SKILL.md b/.ouroboros/skills/check-fastmcp/SKILL.md
+new file mode 100644
+index 0000000..cc7b3e2
+--- /dev/null
++++ b/.ouroboros/skills/check-fastmcp/SKILL.md
+@@ -0,0 +1,115 @@
++---
++name: check-fastmcp
++description: Lint, format-check, spell-check, type-check, test, build and link-check the fastmcp root package and its docs (pyproject.toml, uv.lock, docs/**), whole or one file. Use when asked to check, lint, typecheck, test or build the root package, validate pyproject.toml or uv.lock, check docs examples or broken links, or before pushing a change to any of them.
++---
++
++The root package holds no code: its wheel only pins `fastmcp-slim` and, as an extra, `fastmcp-tasks`. These
++checks cover its manifest, the lockfile and the Mintlify docs site.
++
++## Where the checks run
++
++The light hooks run on this machine through `uvx`, with no project install. Everything else runs in the
++`dev` service of the repo's environment on Pixie. Bring it up from the worktree root, then name it once per shell:
++
++```bash
++pixie-env up --wait 1800
++E=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++The commands below that start with `pixie-env exec "$E"` use that name. They check the files as they were
++at the last `pixie-env up`, so run it again after an edit.
++
++## The checks
++
++Pick the ones that suit your change. Each was run on its own. Times are for the whole check, on an
++environment with 2 CPUs that other checks were also using.
++
++| Check | Catches | Needs first | Runs | Whole | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| manifest | An invalid `pyproject.toml` | Nothing | This machine | `uvx prek run validate-pyproject --files pyproject.toml` | The same | Light, under 1 s |
++| lint | Style errors in the docs' Python files | Nothing | This machine | `uvx prek run ruff-check --files $(git ls-files 'docs/*.py')` | `uvx prek run ruff-check --files <path>` | Light, under 1 s |
++| format | Unformatted Python files in the docs | Nothing | This machine | `uvx prek run ruff-format --files $(git ls-files 'docs/*.py')` | `uvx prek run ruff-format --files <path>` | Light, under 1 s |
++| spelling | Common misspellings | Nothing | This machine | `uvx prek run codespell --files pyproject.toml uv.lock $(git ls-files docs)` | `uvx prek run codespell --files <path>` | Light, under 1 s |
++| lockfile | `uv.lock` out of step with a manifest | The environment | Pixie, `dev` | `pixie-env exec "$E" dev -- uv sync --locked` | `pixie-env exec "$E" dev -- uv lock --check` | 1 s when installed; one file 4 s |
++| docs examples | Python blocks in `docs/**/*.mdx` that don't parse, or import a `fastmcp` name that doesn't exist | The installed workspace | Pixie, `dev` | `pixie-env exec "$E" dev -- uv run --no-sync pytest --timeout=5 tests/docs/test_doc_examples.py` | None: its one test reads every page | About 4 s of test on a quiet machine |
++| broken links | Internal links in the docs that lead nowhere | The environment, with internet access | Pixie, `dev` | `pixie-env exec "$E" dev -- bash -c 'cd docs && npx --yes mint@latest broken-links'` | `pixie-env exec "$E" dev -- bash -c 'cd docs && npx --yes mint@latest broken-links --files <path under docs>'` | 23 s; one page 21 s, with mint's first download |
++| typecheck | Type errors in the packages, tests and examples, under the `[tool.ty]` settings and the locked versions | The installed workspace | Pixie, `dev` | `pixie-env exec "$E" dev -- uv run --frozen ty check` | `pixie-env exec "$E" dev -- uv run --frozen ty check <path>` | 16 s; one file 1 s |
++| build | A root package that no longer builds | The environment | Pixie, `dev` | `pixie-env exec "$E" dev -- bash -c 'uv build --package fastmcp --out-dir /tmp/fastmcp-build; c=$?; rm -rf /tmp/fastmcp-build; exit $c'` | `pixie-env exec "$E" dev -- bash -c 'uv build --package fastmcp --wheel --out-dir /tmp/fastmcp-build && rm -rf /tmp/fastmcp-build'` | 19 s; the wheel alone 3 s |
++| install smoke | A built `fastmcp` wheel that doesn't install, pins the wrong packages or doesn't import | The environment, with internet access | Pixie, `dev` | The script below | The same | 26 s; installs into a scratch venv |
++| all hooks | Everything the commit hooks catch in the whole repo | The installed workspace | Pixie, `dev` | `pixie-env exec "$E" dev -- bash -c 'SKIP=no-commit-to-branch uv run prek run --all-files'` | Use the single hooks above | 32 s |
++
++The install smoke, taken from the "Package install smoke" job in `.github/workflows/run-tests.yml`:
++
++```bash
++SMOKE=$(cat <<'SH'
++set -e
++D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
++uv build --all-packages --wheel --out-dir "$D/dist"
++uv venv "$D/venv"
++uv pip install --python "$D/venv/bin/python" --prerelease=allow --find-links "$D/dist" "$D"/dist/fastmcp-*.whl
++"$D/venv/bin/python" - <<'PY'
++from importlib.metadata import entry_points, requires
++
++from fastmcp import Client, FastMCP
++from fastmcp.client.client import CallToolResult
++from fastmcp.exceptions import ToolError
++
++reqs = requires("fastmcp") or []
++assert any("fastmcp-slim[client,server]" in req for req in reqs)
++assert not any("fastmcp-slim[full" in req for req in reqs)
++assert any(
++    ep.name == "fastmcp" and ep.value == "fastmcp.cli:app"
++    for ep in entry_points(group="console_scripts")
++)
++assert Client("https://example.com/mcp")
++assert FastMCP("smoke").name == "smoke"
++assert CallToolResult is not None
++assert ToolError is not None
++print("smoke passed")
++PY
++SH
++)
++pixie-env exec "$E" dev -- bash -c "$SMOKE"
++```
++
++It prints `smoke passed` and exits 0. That line can appear above uv's install output.
++
++## Which to run
++
++- After editing a docs page: spelling on that page and broken links on that page. Add docs examples when you
++  touched a Python block.
++- After editing a Python file in the docs: lint and format on that file.
++- After moving, renaming or deleting a page: broken links, whole.
++- After editing `pyproject.toml` or `uv.lock`: manifest, lockfile, build and install smoke. When a dependency
++  or a tool's settings changed, add typecheck and the test suite from the check-fastmcp-slim skill, which also
++  covers the tests on the lowest allowed dependency versions.
++- Before a push to a branch for {{profile:source_control.trunk}}: CI runs all hooks, lockfile, docs examples
++  (inside the test suite) and install smoke on every pull request. CI does not run broken links, so nobody else catches those.
++
++## Reading a failure
++
++- The hooks fix files in place. `files were modified by this hook` means the fix is already in your
++  worktree for a hook run here: read it with `git diff`. On Pixie the fix stays in the environment, so make it here.
++- `Timeout (>5.0s)` from docs examples is not a docs error. The first import of the libraries uses
++  most of the 5 s limit, so the test fails when other work is loading the environment. A real failure lists
++  `Syntax errors:` or `Broken imports:` with the page and line. Read the load with
++  `pixie-env exec "$E" dev -- cat /proc/loadavg` and run the check again once it drops.
++- loq reports oversized files under all hooks but always passes: the repo doesn't enforce it yet.
++- The `UNDICI-EHPA` warnings from Node.js mean nothing.
++- An old uv, such as 0.5.11, can't parse `uv.lock`, so `uv lock --check` fails with
++  ``missing field `version` ``. Run it on Pixie.
++
++## What fails on the trunk today
++
++- docs examples timed out twice while other checks loaded the environment (load average 5.8 in the second run)
++  and passed in 3.56 s at a load of about 1.3. No docs finding.
++- all hooks exited 1 on Pixie because prettier reformatted the environment's own copy of `compose.env.yaml`,
++  which differed from the one in the worktree. The worktree's file passes prettier, and every other hook
++  passed. Undo the change there with `pixie-env exec "$E" dev -- git checkout -q -- compose.env.yaml`.
++- loq lists 24 files over their size limit, none of them in this unit.
++
++## Not checks
++
++- `just docs` (`mint dev`) starts the docs site.
++- `just api-ref-all` and the config-schema workflow write generated files (`docs/python-sdk/**`,
++  `docs/public/schemas/**`). Bots own those files: don't edit them or regenerate them in a pull request.
+diff --git a/.ouroboros/skills/run-fastmcp-remote/SKILL.md b/.ouroboros/skills/run-fastmcp-remote/SKILL.md
+new file mode 100644
+index 0000000..3e7209c
+--- /dev/null
++++ b/.ouroboros/skills/run-fastmcp-remote/SKILL.md
+@@ -0,0 +1,55 @@
++---
++name: run-fastmcp-remote
++description: Launch and drive the fastmcp-remote command, the stdio bridge to a remote MCP server, over HTTP, SSE and an OAuth sign-in. Use when asked to run, start, drive, try or test fastmcp-remote for real, or to verify a change to fastmcp_remote.
++---
++
++## Run (agent path)
++
++fastmcp-remote has no port and nothing to keep running: an MCP host starts it, and it answers on standard input and
++output. It is installed in service `dev` of this worktree's environment on Pixie. From the worktree root, run the Launch
++command above, then the driver:
++
++```bash
++bash .claude/skills/run-fastmcp-remote/drive.sh     # about 70 s; ends "run-fastmcp-remote: driven; output in ...", exit 0
++```
++
++The environment holds a copy of the source: after an edit, launch again before you drive. It outlives the driver, and
++the other packages of the repo share it, so take it down only when nothing else in this worktree uses it.
++
++The driver starts throwaway upstream servers inside the container, on free ports, then starts the real command as a
++host would. It prints one `ok` line for each of these:
++
++- `--help`, and the refusal of a URL that is not http;
++- over HTTP, the upstream's tools, a tool call, a resource and a prompt;
++- `--ignore-tool`, and `--header` with an environment variable in its value;
++- a tool call over SSE;
++- an OAuth sign-in against a test provider in the container, then a second start that reuses the stored sign-in;
++- a start that fails because the upstream is down.
++
++The whole output, with the bridge's own log, is in `${TMPDIR:-/tmp}/run-fastmcp-remote/drive.log`. No credential is
++needed.
++
++## Known defect: SSE with a host on the newer protocol
++
++With `--transport sse`, a host on the newer MCP protocol can list tools, but every tool call returns this error:
++"connection is locked to the legacy handshake era; modern envelope requests are not accepted". FastMCP's own `Client` is
++such a host by default. A host that uses the older initialize handshake works.
++
++The proxy opens its upstream connection with the host's protocol version (`_mirror_front_era_mode` in
++`fastmcp_slim/fastmcp/server/providers/proxy.py`), though an SSE upstream only speaks the older one. The same call through
++`create_proxy` fails without fastmcp-remote, and a direct SSE client works.
++
++The driver's `KNOWN DEFECT` line passes while this error is there. **When you fix the defect, that step fails**: change
++it in `bridge.py` to expect the answer 9.
++
++## Gotchas
++
++- **`pixie-env exec` passes no standard input**, so `drive.sh` hands `bridge.py` to Python as an argument.
++- **The bridge opens the sign-in page before its callback server listens.** A `BROWSER` command that blocks or tries
++  once would miss it, so the driver's runs in the background and retries.
++- **`CancelledError` tracebacks in `drive.log` are the upstream servers being stopped**, not failures. Read the `ok` and
++  `FAIL` lines.
++
++## Troubleshooting
++
++- `Error calling tool ...: connection is locked to the legacy handshake era`: the known defect above.
+diff --git a/.ouroboros/skills/run-fastmcp-slim/SKILL.md b/.ouroboros/skills/run-fastmcp-slim/SKILL.md
+new file mode 100644
+index 0000000..08ded1c
+--- /dev/null
++++ b/.ouroboros/skills/run-fastmcp-slim/SKILL.md
+@@ -0,0 +1,63 @@
++---
++name: run-fastmcp-slim
++description: Launch and drive fastmcp-slim (fastmcp_slim/), the FastMCP library and its fastmcp command, by serving real MCP servers and calling them over HTTP and stdio. Use when asked to run, start, try or drive FastMCP, or to test a change to the server, client, auth or CLI on the running package, including the MCP conformance and integration suites.
++---
++
++## Run (agent path)
++
++The package runs in the `dev` service of this worktree's environment on Pixie. From the worktree root, run the
++Launch command above, then the driver:
++
++```bash
++bash .claude/skills/run-fastmcp-slim/drive.sh   # ends "run-fastmcp-slim: driven", exit 0; 35 to 95 s
++```
++
++The image holds a copy of the source, so run the Launch command again after every edit. The environment is
++shared by every package of the repo and stays up after the driver; `pixie-env ls` shows it.
++
++`drive.sh` runs `drive.py` inside `dev`. It prints one `ok` line for each step, and it checks that:
++
++- `fastmcp run` serves `examples/echo.py` over HTTP, and `fastmcp list` and `fastmcp call` get its tool, resource
++  and prompt;
++- an unknown tool makes `fastmcp call` exit 1;
++- the Python `Client` calls the tool and reads the resource template in both the `auto` and `legacy` protocol modes;
++- the server stops when it is terminated;
++- the client starts a stdio server itself and calls its tool;
++- a server with bearer-token auth answers 401 without the token and answers the tool call with it.
++
++It makes the protected server and its token itself. Every server takes a free port, so drivers can run at the
++same time. To drive a new feature, add a step to `drive.py`.
++
++## The suites that run the package
++
++They start a FastMCP server and drive it from outside, so they belong here and not with the checks. CI runs both.
++
++```bash
++env=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$env" dev -- sh -c 'uv run --no-sync pytest --inline-snapshot=disable --timeout=120 -m conformance -x -s tests'
++pixie-env exec "$env" dev -- sh -c 'uv run --no-sync pytest --inline-snapshot=disable --timeout=30 -m integration --numprocesses auto --maxprocesses 2 --dist worksteal -rxXs tests'
++```
++
++- **Conformance** (36 s) runs the official MCP suite through `npx`: 164 checks passed and 3 failed, all listed in
++  `tests/conformance/expected-failures.yml`, so the test passes.
++- **Integration** (24 s: 6 passed, 4 skipped, 13 expected failures) includes 13 tests that need GitHub credentials: `FASTMCP_GITHUB_TOKEN` for GitHub's MCP
++  server, and `FASTMCP_TEST_AUTH_GITHUB_CLIENT_ID` with `FASTMCP_TEST_AUTH_GITHUB_CLIENT_SECRET` for the sign-in.
++  A credential that is not stored shows as `XFAIL`, which means that part was not tried. `pixie-env secret list`
++  names the stored ones.
++
++## Gotchas
++
++- **`pixie-env exec` gives up after 120 s with exit 124, but the command keeps running in the container.** The
++  check-fastmcp-slim skill has a `dev_long` function for longer commands.
++- **A plain GET of `/mcp` answers 400, "Missing session ID"**, on a healthy server. Use `fastmcp list <url>` to
++  see whether it works.
++- **`pkill -f <port>` inside `sh -c` kills its own shell**, whose command line holds the same text. Stop a server
++  by its process id, as `drive.py` does.
++- **`fastmcp version` offers an "update" to an older version**, because the image's git history has no tags and
++  the package calls itself 0.0.1.dev1. Ignore it.
++
++## Troubleshooting
++
++- One integration test failed while other suites were running. The log pointed to `test_github_api_schema_performance`,
++  which must download and parse GitHub's API schema within 10 s. It passed alone, and the whole suite passed later on
++  a quiet machine. Run it alone before you believe a failure.
+diff --git a/.ouroboros/skills/run-fastmcp-tasks/SKILL.md b/.ouroboros/skills/run-fastmcp-tasks/SKILL.md
+new file mode 100644
+index 0000000..51b68d0
+--- /dev/null
++++ b/.ouroboros/skills/run-fastmcp-tasks/SKILL.md
+@@ -0,0 +1,51 @@
++---
++name: run-fastmcp-tasks
++description: Launch, start, run, drive, test live and stop fastmcp-tasks, the background-task server and its separate worker, against a real Redis. Use when asked to run, start, launch, drive, smoke-test or try fastmcp-tasks, or to see a change to background tasks work.
++---
++
++## Run (agent path)
++
++The unit runs in this worktree's environment on Pixie as three services: `tasks` (the server in
++`examples/tasks/server.py`), `tasks-worker` (the worker program the package ships) and `redis`, which joins them.
++
++From the worktree root, run the Launch command above, then the driver:
++
++```bash
++bash .claude/skills/run-fastmcp-tasks/drive.sh   # about 40 s; ends "run-fastmcp-tasks: driven; output in ...", exit 0
++```
++
++It prints one `ok` line for each step:
++
++- `transparent`: an ordinary tool call that runs as a background task and returns its result.
++- `handle`: a task started, polled for progress, then collected.
++- `parallel`: four tasks of 5, 4, 3 and 2 seconds, which must take less than the 14 seconds of one after another.
++- `cancel-and-error`: a running task cancelled, and a tool's error reaching the client.
++- `worker`: the separate worker's own log shows it finished one of two overlapping tasks.
++- `memory-refused`: the worker program refuses the in-memory backend, which cannot join two processes.
++
++Each step's output is in `${TMPDIR:-/tmp}/run-fastmcp-tasks/`.
++
++To try one thing by hand, run the example client inside the `tasks` service:
++
++```bash
++ENV=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$ENV" tasks -- uv run --no-sync python examples/tasks/client.py handle --duration 3
++pixie-env logs "$ENV" --service tasks-worker --tail 80   # "[handle] starting" and "[handle] done", here or in tasks
++```
++
++Every package of the repo shares this environment, so take it down only when nothing else in the worktree uses it.
++
++## Gotchas
++
++- **The server answers only inside its own container.** The example binds `127.0.0.1:8000` and the client has that
++  address written in, so there is no outside URL: run clients with `pixie-env exec <env> tasks`.
++- **Either process may run a task.** The server has a worker of its own beside `tasks-worker`, so look for a task in
++  both logs. The server is limited to one task at a time, which is what makes overlapping tasks reach the separate worker.
++- **The first progress line reads `still working: None`.** The task has not reported yet; it is not a fault.
++- **Never set `FASTMCP_DOCKET_URL` on service `dev`.** The unit tests there read it as their default and expect the
++  in-memory backend.
++
++## Troubleshooting
++
++- `pixie-env: command not found`: the shell reset `PATH`, as a login shell does. Put `~/.local/bin` back on it.
++- `Error calling tool 'slow_computation': duration must be between 1 and 60 seconds`: the example tool's own limit.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..103d60d
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,57 @@
++---
++name: source-control
++description: Commit, branch, push and merge in this repository the way the team does, and check repo access. Use when asked to commit, branch, format before a commit, push, open or review a pull request, merge, or check repo access.
++---
++
++## Work with the repository
++
++1. Branch from `{{profile:source_control.trunk}}`. A hook refuses commits made on it. A fix for an older major
++   version starts from `release/3.x` or `release/2.x` and targets that branch.
++2. Run the formatting and lint hooks on the files you changed, from the worktree root. This takes seconds
++   and needs no project install:
++
++   ```bash
++   uvx prek run ruff-check ruff-format codespell --files <files>
++   ```
++
++   The check skill of the package you changed holds the type check, the tests and the full hook run, which
++   must pass before a commit.
++3. Commit with a short plain sentence that says what changed, such as `Add require_roles auth check`. Most
++   subjects have no `feat:` or `fix:` prefix. Keep the subject under about 90 characters, and leave out how
++   and why. Say in the commit that an agent wrote it, unless it acts for @jlowin.
++4. Never amend a commit to fix a hook failure, and never force-push: make a new commit.
++5. Open a pull request, comment on an issue or cut a release only when asked to.
++
++## Pull requests
++
++- The body is one or two paragraphs on the problem and the fix, with a short code example. It has no bullet
++  list of changes and no test plan. The form in `.github/pull_request_template.md` still applies.
++- Link the issue with `Fixes #<number>`. A workflow closes a pull request from outside the team when it
++  links no issue, or when its author is not assigned to that issue and the issue lacks the `prs welcome` label.
++- Never add or suggest a label: a bot does it.
++- Pass a body that holds `$` or backticks with `--body-file`, never `--body`.
++
++## Merging
++
++- Squash. GitHub also allows merge and rebase, but the latest commits on `{{profile:source_control.trunk}}` are
++  squashes ending in the pull request's number, such as `(#4674)`.
++- Never merge a draft, or one whose title, body or labels say DNM, do not merge or draft. Read its labels again
++  right before the merge.
++- Read the review bots' comments (CodeRabbit and Codex) with `gh pr view <number> --comments` before approving.
++
++## Which package a path belongs to
++
++| Path | Package |
++| --- | --- |
++| `fastmcp_slim/`, and `tests/` and `examples/` outside the rows below | fastmcp-slim |
++| `fastmcp_remote/`, `tests/cli/test_fastmcp_remote.py` | fastmcp-remote |
++| `fastmcp_tasks/`, `tests/tasks/`, `tests/cli/test_tasks.py`, `examples/tasks/` | fastmcp-tasks |
++| root `pyproject.toml`, `uv.lock`, `docs/` | fastmcp |
++
++`docs/python-sdk/`, `docs/public/schemas/` and
++`fastmcp_slim/fastmcp/utilities/mcp_server_config/v1/schema.json` are generated by a bot: never edit them.
++
++## Where these rules come from
++
++`CLAUDE.md`, `CONTRIBUTING.md`, `.pre-commit-config.yaml`, `.github/workflows/require-issue-link.yml` and the
++last 100 commit subjects.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..fe1967d
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,79 @@
++# The environment ob runs this repo's checks and packages in, on Pixie: pixie-env up --wait 1800
++services:
++  dev:
++    build:
++      context: .
++      dockerfile: .ouroboros/dev.Dockerfile
++    init: true
++    command: ["sleep", "infinity"]
++  redis:
++    image: redis:7-alpine
++    healthcheck:
++      test: ["CMD", "redis-cli", "ping"]
++      interval: 5s
++      timeout: 3s
++      retries: 5
++  tasks:
++    build:
++      context: .
++      dockerfile: .ouroboros/dev.Dockerfile
++    init: true
++    command: ["uv", "run", "--no-sync", "python", "examples/tasks/server.py"]
++    environment:
++      FASTMCP_DOCKET_URL: redis://redis:6379/0
++      FASTMCP_DOCKET_CONCURRENCY: "1"
++    depends_on:
++      redis:
++        condition: service_healthy
++    healthcheck:
++      test:
++        [
++          "CMD",
++          "/app/.venv/bin/python",
++          "-c",
++          "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()",
++        ]
++      interval: 5s
++      timeout: 10s
++      retries: 12
++      start_period: 10s
++  tasks-worker:
++    build:
++      context: .
++      dockerfile: .ouroboros/dev.Dockerfile
++    init: true
++    command:
++      [
++        "uv",
++        "run",
++        "--no-sync",
++        "python",
++        "-m",
++        "fastmcp_tasks.worker_cli",
++        "worker",
++        "examples/tasks/server.py",
++      ]
++    environment:
++      FASTMCP_DOCKET_URL: redis://redis:6379/0
++    depends_on:
++      redis:
++        condition: service_healthy
++
++x-env:
++  version: 1
++  project: fastmcp
++  build:
++    dev: { paths: ["**"] }
++    tasks: { paths: ["**"], share_with: dev }
++    tasks-worker: { paths: ["**"], share_with: dev }
++  ready:
++    healthy: [redis, tasks]
++  lifecycle:
++    idle_ttl: 1h
++  secrets:
++    FASTMCP_GITHUB_TOKEN: { target: [dev], required: false, as_env: true }
++    FASTMCP_TEST_AUTH_GITHUB_CLIENT_ID:
++      { target: [dev], required: false, as_env: true }
++    FASTMCP_TEST_AUTH_GITHUB_CLIENT_SECRET:
++      { target: [dev], required: false, as_env: true }
++  runtime: { resources: { memory_gb: 3, disk_gb: 12 } }

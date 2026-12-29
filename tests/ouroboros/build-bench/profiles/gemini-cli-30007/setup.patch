@@ -1,0 +1,1082 @@
+diff --git a/.claude/skills/check-a2a-server/SKILL.md b/.claude/skills/check-a2a-server/SKILL.md
+new file mode 100644
+index 0000000..314a98f
+--- /dev/null
++++ b/.claude/skills/check-a2a-server/SKILL.md
+@@ -0,0 +1,84 @@
++---
++name: check-a2a-server
++description: Lint, format-check, typecheck, unit-test, build, bundle and link-check the a2a-server unit (packages/a2a-server), plus the repo's lockfile, tsconfig and model-name checks. Use when asked to lint, format, typecheck, test, build or check a2a-server, or before pushing a change to it.
++---
++
++## State of these checks
++
++**Only the three checks that run on this machine have been run.** The other seven run on Pixie and have
++never been run: the environment's image has not built yet. Its build stops at a step whose name the build
++service doesn't report: the system packages, the folder setup, `npm ci`, the source copy or the baseline
++commit in `packages/cli/env/Dockerfile`. The commands
++below come from the repo's scripts and CI workflow. Treat the first run of each as its proof, then correct this file: its row, its cost and what
++fails on the trunk.
++
++## Checks on this machine
++
++They need only Node and git, no install. Run them from the worktree root. None has a one-file form.
++
++| Check | Catches | Command | Cost |
++| --- | --- | --- | --- |
++| lockfile | Packages in `package-lock.json` without a source or checksum, and gaxios versions with a known bug | `npm run check:lockfile` | Under 1 s, light |
++| tsconfig | A `packages/**/tsconfig.json` that excludes anything but `node_modules` and `dist` | `node scripts/lint.js --tsconfig` | Under 1 s, light |
++| sensitive-keywords | Gemini model names outside the allowed list, in the files committed since the trunk | `node scripts/lint.js --sensitive-keywords` | Under 1 s, light; fetches `main` from GitHub |
++
++`sensitive-keywords` exits 0 even when it finds something: read its output for `::warning`. It sees
++committed changes only.
++
++## Checks on Pixie (not yet run)
++
++They run in the idle service `a2a-server-checks`, which holds the whole workspace, installed and built. It
++is separate from the running server, so a check never touches it. Bring the environment up first from the
++worktree root (not yet run to success):
++
++```bash
++pixie-env up --wait 1800
++```
++
++`<env>` is the first word of `pixie-env status`'s first line. Put this in front of each command below:
++
++```bash
++pixie-env exec <env> a2a-server-checks -- sh -c '<command>'
++```
++
++| Check | Catches | Whole unit | One file |
++| --- | --- | --- | --- |
++| build | TypeScript that doesn't compile to `dist` | `npm run build --workspace @google/gemini-cli-a2a-server` | None |
++| lint | ESLint findings, including type-aware rules and licence headers | `NODE_OPTIONS=--max-old-space-size=8192 npx --no-install eslint packages/a2a-server --max-warnings 0` | The same with `<path>` for `packages/a2a-server` |
++| format | Files Prettier would change | `npx --no-install prettier --check packages/a2a-server` | `npx --no-install prettier --check <path>` |
++| typecheck | Type errors | `npm run typecheck --workspace @google/gemini-cli-a2a-server` | None |
++| test | Broken behaviour, in Vitest unit tests | `NO_COLOR=true GEMINI_CLI_TRUST_WORKSPACE=true npm run test:ci --workspace @google/gemini-cli-a2a-server -- --coverage.enabled=false` | The same, ending with the test's path from `packages/a2a-server`, such as `src/http/app.test.ts` |
++| bundle | A published server file that esbuild can't make | `rm -f packages/a2a-server/dist/a2a-server.mjs && npm run bundle && test -s packages/a2a-server/dist/a2a-server.mjs` | None |
++| links | Dead links in the unit's Markdown | `lychee --verbose --accept 200,503 "packages/a2a-server/*.md"` | `lychee --verbose --accept 200,503 <path>` |
++
++- **Cost:** not measured. All need the workspace installed; build, lint, typecheck, test and bundle also
++  need `packages/core` built. The repo gives ESLint an 8 GB heap.
++- **bundle** deletes the old file first because `esbuild.config.js` only warns when the server's bundle
++  fails, and still exits 0.
++
++## Which to run
++
++- After each edit: the one-file form of `lint`, `format` or `test` for what you touched, and `typecheck`.
++- After a change to `packages/core`: run `npm run build --workspace @google/gemini-cli-core` first, since the
++  server compiles against core's built output.
++- After a change to `esbuild.config.js` or the unit's dependencies: `bundle`, and `lockfile`.
++- Before a push to a pull request against main: all of them. CI runs each one
++  except `tsconfig`, most over the whole repo.
++
++## Finding or broken setup
++
++- A missing program, `Cannot find module '@google/gemini-cli-core'` or a missing `dist` is a broken setup.
++- The image build carries on when its own build or bundle step fails. When a check on Pixie fails oddly,
++  read `/var/log/setup/build.log` and `/var/log/setup/bundle.log` in the service: each ends with
++  `exit <code>`.
++
++## What fails on the trunk today
++
++- `lockfile`, `tsconfig` and `sensitive-keywords` pass, at commit `3044faa`. The last had no changed files
++  to read there.
++- The seven on Pixie: unknown.
++
++## Not checks
++
++- `integration-tests/`, `evals/`, `memory-tests/` and `perf-tests/` start Gemini CLI rather than this
++  server, and belong with running that unit.
+diff --git a/.claude/skills/check-cli/SKILL.md b/.claude/skills/check-cli/SKILL.md
+new file mode 100644
+index 0000000..b85fbfa
+--- /dev/null
++++ b/.claude/skills/check-cli/SKILL.md
+@@ -0,0 +1,85 @@
++---
++name: check-cli
++description: Lint, format-check, type-check, unit-test, build and bundle the cli unit (packages/cli, packages/devtools, packages/test-utils), and check its lockfile, tsconfig files and generated docs. Use when asked to check, lint, format, typecheck, test or build the CLI, or before pushing a change to it. Three checks are proven; the rest are marked not yet run.
++---
++
++## Where the checks run
++
++The three light checks run on this machine, from the repo root, with Node and nothing installed. The
++others need the whole workspace installed, so they run in the `cli` service of the repo's environment on
++Pixie, never on this machine in its stead.
++
++**The Pixie checks have never run.** When this skill was written, the environment had never come up: the
++build of the `cli` image ended `failed/step_failed`, naming no step. The lychee, rebuild, build and bundle
++steps carry on past a failure, so the step that failed is another one in `packages/cli/env/Dockerfile`: the
++system packages, the folder setup, `npm ci`, the source copy or the baseline commit. The commands below
++come from CI, the package scripts and that Dockerfile. If `pixie-env status` still says `failed`, ask the
++project owner before starting another build.
++
++## Checks on this machine (proven)
++
++Run from the repo root. Each reads the whole repo and has no narrower form.
++
++| Check | Catches | Command | Cost |
++| --- | --- | --- | --- |
++| lockfile | A dependency in `package-lock.json` without `resolved` or `integrity`, or a `gaxios` 7 older than 7.1.6 | `npm run check:lockfile` | Light: under 1 s |
++| tsconfig-lint | An `exclude` in a package's `tsconfig.json` with anything but `node_modules` and `dist` | `node scripts/lint.js --tsconfig` | Light: under 1 s |
++| sensitive-keywords | A Gemini model name outside the script's allowed list, in files committed since `origin/main` | `node scripts/lint.js --sensitive-keywords` | Light: under 1 s, and it fetches from `origin` |
++
++- `sensitive-keywords` exits 0 even when it finds something: read its output for `::warning file=`. It
++  sees only committed changes, so commit first.
++- `lockfile` and `tsconfig-lint` exit 1 and name the package or the file.
++
++## Checks on Pixie (not yet run)
++
++Every command in this section is **not yet run**, so its cost and its results are unknown. Bring the
++environment up first, then put each command after the prefix:
++
++```bash
++# not yet run to success
++pixie-env up --wait 1800
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env exec "$E" cli -- <command>
++```
++
++| Check | Catches | Whole unit | One file or package |
++| --- | --- | --- | --- |
++| lint | ESLint findings; any warning fails | `env NODE_OPTIONS=--max-old-space-size=8192 npx eslint packages/cli packages/devtools packages/test-utils --max-warnings 0` | the same, with `<path>` for the three folders |
++| format | Files Prettier would change | `npx prettier --check packages/cli packages/devtools packages/test-utils` | `npx prettier --check <path>` |
++| typecheck | Type errors in `packages/cli` and `packages/test-utils` | `npm run typecheck --workspace @google/gemini-cli --workspace @google/gemini-cli-test-utils` | `npm run typecheck --workspace <pkg>` |
++| test | Broken behaviour in `packages/cli` | `env -u GEMINI_API_KEY NO_COLOR=true GEMINI_CLI_TRUST_WORKSPACE=true npm run test:ci --workspace @google/gemini-cli` | add `-- --coverage.enabled=false <path from packages/cli>` |
++| build | Compile errors in every package, including the devtools server | `npm run build` | `npm run build --workspace <pkg>` |
++| bundle | Imports or assets that break the shipped bundle | `npm run bundle` | none |
++| settings-docs | Settings docs or `schemas/settings.schema.json` out of step with `settingsSchema.ts` | `npm run docs:settings -- --check` | none |
++| keybindings-docs | `docs/reference/keyboard-shortcuts.md` out of step with the key bindings | `npm run docs:keybindings -- --check` | none |
++| test-scripts | Broken repo scripts, such as the settings docs generators | `npm run test:scripts` | `npm run test:scripts -- <path>` |
++
++- `-u GEMINI_API_KEY` matches CI's Linux test job, which has no key; the service gets one once it is stored.
++- `packages/devtools` and `packages/test-utils` have no unit tests. `packages/devtools` has no `typecheck`
++  script: its build type-checks its server, and no script type-checks its browser client.
++- The image build carries on when `npm run build` or `npm run bundle` fails. Before blaming the code for a
++  missing `dist/` or `bundle/`, read `/var/log/setup/build.log` and `/var/log/setup/bundle.log` in the service.
++
++## Which to run
++
++- After a dependency change: `lockfile`. After a `tsconfig.json` change: `tsconfig-lint`.
++- After each edit, once the environment works: `format`, `lint` and `test` on the files you touched.
++- After a change to `settingsSchema.ts`: `settings-docs`. After a change to the key bindings:
++  `keybindings-docs`.
++- Before a merge, CI runs `lockfile`, `lint`, `format`, `typecheck`, `test`, `build`, `bundle`,
++  `settings-docs`, `sensitive-keywords` and `test-scripts`. It does not run `tsconfig-lint` or
++  `keybindings-docs`.
++
++## What fails on the trunk today
++
++The three checks on this machine pass at commit `3044faa`. `sensitive-keywords` had no changed file to
++read there. Nobody knows yet what the Pixie checks report.
++
++## Not checks
++
++These start the CLI, so they belong with running it:
++
++- `node ./bundle/gemini.js --version` and the `npx` install of the packed tarball are CI's smoke tests.
++- `npm run test:e2e` and the other `test:integration` scripts are the end-to-end suites.
++- `npm run test:perf` and `npm run test:memory` measure the running CLI.
++- `npm run test:always_passing_evals` and `npm run test:all_evals` are evals of the agent.
+diff --git a/.claude/skills/check-core/SKILL.md b/.claude/skills/check-core/SKILL.md
+new file mode 100644
+index 0000000..1d160f2
+--- /dev/null
++++ b/.claude/skills/check-core/SKILL.md
+@@ -0,0 +1,80 @@
++---
++name: check-core
++description: Test, typecheck, build, lint, format-check and link-check the core unit (packages/core, @google/gemini-cli-core), whole or one file, plus the lockfile, tsconfig and model-name checks. Use when asked to lint, typecheck, test, format or check core, or before pushing a change to it.
++---
++
++## State of this skill
++
++Only the three checks marked "Proven" have run. The other seven run in the `core` service of the repo's
++environment on Pixie, and that environment has never come up: its shared image fails to build at a step
++Pixie doesn't name. Their commands come from the manifests and `.github/workflows/ci.yml`
++and are **not yet run**: expect to correct them on first use, then replace "Not yet run" with what you saw.
++Don't run them on this machine instead.
++
++## The checks
++
++Run every command from the worktree root. A command on Pixie starts with the launch,
++`pixie-env up --wait 1800`, and `<env>` is the first word of `pixie-env status`'s first line.
++
++### On this machine
++
++They need Node and git, and no install.
++
++| Check | Catches | Command | One file | Cost and evidence |
++| --- | --- | --- | --- | --- |
++| lockfile | Entries in `package-lock.json` without `resolved` or `integrity`, and `gaxios` 7 versions older than 7.1.6 | `npm run check:lockfile` | Reads one file already | Light. **Proven**: passed in 0.2 s |
++| tsconfig | An `exclude` in a package's `tsconfig.json` that names anything but `node_modules` and `dist` | `node scripts/lint.js --tsconfig` | None; it reads all seven packages' files | Light. **Proven**: exit 0 in 0.1 s; it prints only its heading when it passes |
++| sensitive-keywords | Gemini model names outside the allowed list, in files committed since `origin/main` | `node scripts/lint.js --sensitive-keywords` | None; it picks the changed files itself | Light, needs the network for `git fetch`. **Proven** to run: exit 0 in under 1 s, on a checkout level with the trunk, so it had no files to scan |
++
++### On Pixie, in the `core` service
++
++All are **not yet run**, so none has a measured time.
++
++| Check | Catches | Needs first | Whole unit | One file | Why it runs on Pixie |
++| --- | --- | --- | --- | --- | --- |
++| test | Broken behaviour | Install and build | `pixie-env up --wait 1800 && pixie-env exec <env> core -- env CI=true NO_COLOR=true GEMINI_CLI_TRUST_WORKSPACE=true npm run test:ci --workspace @google/gemini-cli-core -- --coverage.enabled=false` | The same command, ending in a path under `packages/core`, such as `src/utils/paths.test.ts` | Heavy: about 437 test files |
++| test-pty-leak | Terminal file descriptors leaked by the shell service; the normal test run skips it | Install and build | The test command with `GEMINI_PTY_INTEGRATION_TESTS=1` added after `env`, ending in `src/services/shellExecutionService.pty.integration.test.ts` | It is one file | Needs the install |
++| typecheck | Type errors | Install and build | `pixie-env up --wait 1800 && pixie-env exec <env> core -- npm run typecheck --workspace @google/gemini-cli-core` | None; `tsc` reads the whole package | Heavy: needs generated and built files |
++| build | Compile errors, and a failed bundle of the browser tools | Install | `pixie-env up --wait 1800 && pixie-env exec <env> core -- npm run build --workspace @google/gemini-cli-core` | None | Heavy: a full build |
++| eslint | Style, unsafe types, and restricted imports | Install and build | `pixie-env up --wait 1800 && pixie-env exec <env> core -- env NODE_OPTIONS=--max-old-space-size=8192 npx --no-install eslint packages/core --cache --max-warnings 0` | The same command with a path from the repo root in place of `packages/core --cache` | Heavy: reads types, and the repo gives it an 8 GB heap |
++| prettier | Unformatted files | Install | `pixie-env up --wait 1800 && pixie-env exec <env> core -- npx --no-install prettier --check packages/core` | The same command with a path in place of `packages/core` | Light, but needs the install |
++| links | Dead links in the unit's Markdown | Network | `pixie-env up --wait 1800 && pixie-env exec <env> core -- lychee --verbose --accept 200,503 './packages/core/**/*.md'` | The same command with one Markdown path | Light, but `lychee` is only in the image |
++
++## Which to run
++
++- After an edit: the one-file forms of test and eslint for what you touched.
++- After a change to exported types: typecheck. CI builds first, so run build before it when another
++  package's types changed.
++- After a change to `packages/core/package.json` or the lockfile: lockfile. After a change to
++  `packages/core/tsconfig.json`: tsconfig.
++- After a change to `src/services/shellExecutionService.ts`: test-pty-leak. CI's workflow doesn't set its
++  flag, so CI skips it.
++- After a change to Markdown: links.
++- Before a push: test, typecheck, build, eslint, prettier, lockfile and sensitive-keywords, which CI runs
++  before a merge. CI runs lint, formatting and links over the whole repo, and tests on Node 20, 22 and 24;
++  the image has Node 20. tsconfig runs in `npm run lint:all`, not in CI.
++
++## Reading a failure
++
++- sensitive-keywords exits 0 even when it finds a name. Read its output for `::warning file=…`. It
++  ignores uncommitted changes.
++- lockfile lists each bad entry and exits 1. tsconfig names the file and the bad entry and exits 1.
++- On Pixie, an error from `pixie-env` or a `failed` line in `pixie-env status` is the environment, not the
++  code. The image build carries on past a failed setup step, so when a program or `dist` is missing, read
++  `/var/log/setup/<step>.log` in the service; the steps are `lychee`, `rebuild`, `build` and `bundle`.
++- `src/services/sandboxManager.integration.test.ts` starts bubblewrap, which needs user namespaces.
++  Whether the container allows them is unknown. A bubblewrap namespace error there is about the
++  container, not the change.
++
++## What fails on the trunk today
++
++The three checks on this machine pass. For the rest nothing is known, because they have not run.
++
++## Not checks
++
++- `npm run test:e2e` and the other `test:integration:*` scripts drive the running CLI: they run where the
++  cli unit runs.
++- `npm run test:all_evals` and `npm run test:always_passing_evals` grade the running agent, and run there too.
++- `npm run test:memory` and `npm run test:perf` measure the running product against baselines, nightly.
++
++CodeQL and the bundle size comparison exist only as GitHub Actions; the repo has no command for either.
+diff --git a/.claude/skills/check-vscode-companion/SKILL.md b/.claude/skills/check-vscode-companion/SKILL.md
+new file mode 100644
+index 0000000..b6a098a
+--- /dev/null
++++ b/.claude/skills/check-vscode-companion/SKILL.md
+@@ -0,0 +1,73 @@
++---
++name: check-vscode-companion
++description: Lint, format-check, type-check, unit-test, build and package the vscode-companion unit (packages/vscode-ide-companion, the Gemini CLI Companion extension), whole or for one file. Use when asked to lint, format, typecheck, test, build, package or check the VS Code companion, or before pushing a change to it.
++---
++
++**Only the three checks on this machine have run.** The seven Pixie checks have never run: the environment's
++image build failed when this skill was written. Treat their commands as untested until one passes, then
++record its cost here.
++
++Run every command from the worktree root.
++
++## Checks that run on this machine
++
++Each needs only Node and git, with no install. Each covers the whole repository and has no one-file form.
++
++| Check | Catches | Command | Cost and result when last run |
++| --- | --- | --- | --- |
++| lockfile | A `package-lock.json` entry without its `resolved` or `integrity` field, or a broken `gaxios` version | `npm run check:lockfile` | Under 1 s, passed |
++| tsconfig | A package's `tsconfig.json` that excludes anything but `node_modules` and `dist` | `node scripts/lint.js --tsconfig` | Under 1 s, passed |
++| sensitive-keywords | A Gemini model name outside the allowed list, in files changed since `main` | `node scripts/lint.js --sensitive-keywords` | Under 1 s, passed on a checkout with no changed files, so it had nothing to read |
++
++`sensitive-keywords` fetches the trunk from GitHub and reads committed changes only, so commit first. It
++prints a warning for each hit and still exits 0: read its output.
++
++## Checks that run on Pixie, not run yet
++
++They need the workspace's dependencies, so they run in the `vscode-companion` service of the repo's
++environment. Put this in front of each command in the table:
++
++```bash
++# Not run yet
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" vscode-companion -- <command>
++```
++
++| Check | Catches | Whole unit | One file |
++| --- | --- | --- | --- |
++| lint | ESLint findings, including the rules that read types | `npx --no-install eslint packages/vscode-ide-companion --max-warnings 0` | `npx --no-install eslint packages/vscode-ide-companion/src/<file>.ts --max-warnings 0` |
++| format | Unformatted files | `npx --no-install prettier --check packages/vscode-ide-companion` | `npx --no-install prettier --check packages/vscode-ide-companion/src/<file>.ts` |
++| types | Type errors, also in the `packages/core` sources the unit imports | `npm run check-types -w gemini-cli-vscode-ide-companion` | None: the compiler reads the whole project |
++| test | Broken behaviour, in the unit tests with a mocked `vscode` | `npm run test:ci -w gemini-cli-vscode-ide-companion -- --coverage.enabled=false` | `npm run test -w gemini-cli-vscode-ide-companion -- src/<file>.test.ts` |
++| build | Code that does not bundle | `npm run build:prod -w gemini-cli-vscode-ide-companion` | None: one bundle |
++| notices | A `NOTICES.txt` that no longer matches the dependencies | `sh -c 'npm run generate:notices -w gemini-cli-vscode-ide-companion && git diff --exit-code packages/vscode-ide-companion/NOTICES.txt'` | None: one file |
++| package | An extension that does not package. Runs notices, types, lint and build first | `npm run package -w gemini-cli-vscode-ide-companion` | None: one package |
++
++The image build also packages and installs the extension, and keeps that output and its exit code in
++`/home/node/setup/extension.log` in the service. A failure there does not stop the environment, so read
++that log when the extension seems missing.
++
++## Which to run
++
++- After an edit: format, lint and test for the file you touched.
++- After a change to an import, a type or `packages/core/src/ide/`: types as well.
++- After a dependency change: lockfile and notices.
++- Before a push: all of them. CI runs lint, format, test, build, notices, lockfile and sensitive-keywords
++  as part of its repository-wide jobs, with the unminified `npm run build` for build. It does not run types, package or tsconfig for this unit: its type
++  check calls each package's `typecheck` script, and this package names its script `check-types`.
++
++## Reading a failure
++
++- A finding names a file and a line, or a failed test.
++- `not_found: no env for this worktree`, a failed `pixie-env up` or a missing program is the setup, not
++  the code. Report it, and don't run these checks on this machine instead.
++
++## What fails on the trunk today
++
++- `npm run validate:notices` in this package always fails, because `package.json` calls
++  `scripts/validate-notices.js`, which is not in the repository. Use the notices check.
++- Whether any Pixie check fails on the trunk is unknown.
++
++## Not checks
++
++- `npm run test:integration:vscode` downloads VS Code, starts the extension in it and checks that the
++  terminal keeps the focus after a diff is accepted. It runs where the unit runs.
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..18f6480
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,48 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow its commit, branch and pull request conventions. Use when asked to commit, branch, push, open or review a pull request, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view google-gemini/gemini-cli --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++- **Trunk.** Branch from `main` and target it with every pull request.
++- **Commit and pull request titles** follow Conventional Commits, as CONTRIBUTING.md asks: `type(scope): summary`.
++  In the last 100 commits on the trunk the types were `fix` (most), `feat`, `chore`, `refactor` and `docs`,
++  and the scopes were mostly `cli` and `core` (`core,cli` when a change touches both). No tool enforces a
++  header length. Read recent examples with `git log -20 --format=%s`.
++- **Merge by squash.** The repository allows squash, merge and rebase, but the last 100 trunk commits hold no
++  merge commit and each subject ends in its pull request number, such as `(#30164)`, so the pull request
++  title becomes the commit subject.
++- **Branch names** have no documented form.
++- **An issue comes first.** CONTRIBUTING.md says a pull request with no linked issue is closed automatically.
++  Link it in the body with `Fixes #<n>`, or `Related to #<n>` for a partial fix.
++- **Pull request body.** Fill in `.github/pull_request_template.md`: Summary, Details, Related Issues, How to
++  Validate and the Pre-Merge Checklist. Keep one bug or feature to a pull request, and open unfinished work
++  as a draft.
++- **Reviewers.** `.github/CODEOWNERS` gives every file to the maintainers. Root manifests, `GEMINI.md`, the
++  `cli` and `core` manifests and `.github/workflows/` need the release approvers. The core prompts and tools
++  and `evals/` need the prompt approvers.
++
++## Which package a path belongs to
++
++| Path | Package |
++| --- | --- |
++| `packages/cli/` | `@google/gemini-cli` |
++| `packages/core/` | `@google/gemini-cli-core` |
++| `packages/a2a-server/` | `@google/gemini-cli-a2a-server` |
++| `packages/vscode-ide-companion/` | `gemini-cli-vscode-ide-companion` |
++| `packages/devtools/` | `@google/gemini-cli-devtools` |
++| `packages/sdk/` | `@google/gemini-cli-sdk` |
++| `packages/test-utils/` | `@google/gemini-cli-test-utils` |
++
++## Gotchas
++
++- **The pre-commit hook needs an install.** `.husky/pre-commit` runs `npm run pre-commit`, which runs
++  lint-staged: Prettier and ESLint with fixes on staged scripts, and Prettier on staged JSON and Markdown. It
++  rewrites staged files, so look at the commit after it.
++- **Changing a user-facing flag, setting or command** also needs its page under `docs/`, as CONTRIBUTING.md says.
+diff --git a/.gitignore b/.gitignore
+index b363ae0..71f5f5f 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -69,3 +69,4 @@ temp_agents/
+ # conductor extension and planning directories
+ conductor/
+ .vscode-test/
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..d2ca3ce
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,57 @@
++schema_version: 9
++project:
++  name: gemini-cli
++  repo: google-gemini/gemini-cli
++source_control:
++  trunk: main
++  check:
++    call: gh repo view google-gemini/gemini-cli --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  cli:
++    paths:
++      - packages/cli/**
++      - packages/devtools/**
++      - packages/test-utils/**
++    footprint:
++      runner:
++        memory_gb: 16
++        disk_gb: 30
++        cpus: 8
++      builder:
++        memory_gb: 8
++        disk_gb: 17
++  core:
++    paths:
++      - packages/core/**
++    footprint:
++      runner:
++        memory_gb: 16
++        disk_gb: 30
++        cpus: 8
++  a2a-server:
++    paths:
++      - packages/a2a-server/**
++    footprint:
++      runner:
++        memory_gb: 12
++        disk_gb: 30
++        cpus: 4
++  vscode-companion:
++    paths:
++      - packages/vscode-ide-companion/**
++    footprint:
++      runner:
++        memory_gb: 6
++        disk_gb: 30
++        cpus: 2
++      builder:
++        memory_gb: 5
++        disk_gb: 16
++heavy:
++  place: pixie
+diff --git a/.ouroboros/skills/check-a2a-server/SKILL.md b/.ouroboros/skills/check-a2a-server/SKILL.md
+new file mode 100644
+index 0000000..32e8090
+--- /dev/null
++++ b/.ouroboros/skills/check-a2a-server/SKILL.md
+@@ -0,0 +1,84 @@
++---
++name: check-a2a-server
++description: Lint, format-check, typecheck, unit-test, build, bundle and link-check the a2a-server unit (packages/a2a-server), plus the repo's lockfile, tsconfig and model-name checks. Use when asked to lint, format, typecheck, test, build or check a2a-server, or before pushing a change to it.
++---
++
++## State of these checks
++
++**Only the three checks that run on this machine have been run.** The other seven run on Pixie and have
++never been run: the environment's image has not built yet. Its build stops at a step whose name the build
++service doesn't report: the system packages, the folder setup, `npm ci`, the source copy or the baseline
++commit in `packages/cli/env/Dockerfile`. The commands
++below come from the repo's scripts and CI workflow. Treat the first run of each as its proof, then correct this file: its row, its cost and what
++fails on the trunk.
++
++## Checks on this machine
++
++They need only Node and git, no install. Run them from the worktree root. None has a one-file form.
++
++| Check | Catches | Command | Cost |
++| --- | --- | --- | --- |
++| lockfile | Packages in `package-lock.json` without a source or checksum, and gaxios versions with a known bug | `npm run check:lockfile` | Under 1 s, light |
++| tsconfig | A `packages/**/tsconfig.json` that excludes anything but `node_modules` and `dist` | `node scripts/lint.js --tsconfig` | Under 1 s, light |
++| sensitive-keywords | Gemini model names outside the allowed list, in the files committed since the trunk | `node scripts/lint.js --sensitive-keywords` | Under 1 s, light; fetches `main` from GitHub |
++
++`sensitive-keywords` exits 0 even when it finds something: read its output for `::warning`. It sees
++committed changes only.
++
++## Checks on Pixie (not yet run)
++
++They run in the idle service `a2a-server-checks`, which holds the whole workspace, installed and built. It
++is separate from the running server, so a check never touches it. Bring the environment up first from the
++worktree root (not yet run to success):
++
++```bash
++pixie-env up --wait 1800
++```
++
++`<env>` is the first word of `pixie-env status`'s first line. Put this in front of each command below:
++
++```bash
++pixie-env exec <env> a2a-server-checks -- sh -c '<command>'
++```
++
++| Check | Catches | Whole unit | One file |
++| --- | --- | --- | --- |
++| build | TypeScript that doesn't compile to `dist` | `npm run build --workspace @google/gemini-cli-a2a-server` | None |
++| lint | ESLint findings, including type-aware rules and licence headers | `NODE_OPTIONS=--max-old-space-size=8192 npx --no-install eslint packages/a2a-server --max-warnings 0` | The same with `<path>` for `packages/a2a-server` |
++| format | Files Prettier would change | `npx --no-install prettier --check packages/a2a-server` | `npx --no-install prettier --check <path>` |
++| typecheck | Type errors | `npm run typecheck --workspace @google/gemini-cli-a2a-server` | None |
++| test | Broken behaviour, in Vitest unit tests | `NO_COLOR=true GEMINI_CLI_TRUST_WORKSPACE=true npm run test:ci --workspace @google/gemini-cli-a2a-server -- --coverage.enabled=false` | The same, ending with the test's path from `packages/a2a-server`, such as `src/http/app.test.ts` |
++| bundle | A published server file that esbuild can't make | `rm -f packages/a2a-server/dist/a2a-server.mjs && npm run bundle && test -s packages/a2a-server/dist/a2a-server.mjs` | None |
++| links | Dead links in the unit's Markdown | `lychee --verbose --accept 200,503 "packages/a2a-server/*.md"` | `lychee --verbose --accept 200,503 <path>` |
++
++- **Cost:** not measured. All need the workspace installed; build, lint, typecheck, test and bundle also
++  need `packages/core` built. The repo gives ESLint an 8 GB heap.
++- **bundle** deletes the old file first because `esbuild.config.js` only warns when the server's bundle
++  fails, and still exits 0.
++
++## Which to run
++
++- After each edit: the one-file form of `lint`, `format` or `test` for what you touched, and `typecheck`.
++- After a change to `packages/core`: run `npm run build --workspace @google/gemini-cli-core` first, since the
++  server compiles against core's built output.
++- After a change to `esbuild.config.js` or the unit's dependencies: `bundle`, and `lockfile`.
++- Before a push to a pull request against {{profile:source_control.trunk}}: all of them. CI runs each one
++  except `tsconfig`, most over the whole repo.
++
++## Finding or broken setup
++
++- A missing program, `Cannot find module '@google/gemini-cli-core'` or a missing `dist` is a broken setup.
++- The image build carries on when its own build or bundle step fails. When a check on Pixie fails oddly,
++  read `/var/log/setup/build.log` and `/var/log/setup/bundle.log` in the service: each ends with
++  `exit <code>`.
++
++## What fails on the trunk today
++
++- `lockfile`, `tsconfig` and `sensitive-keywords` pass, at commit `3044faa`. The last had no changed files
++  to read there.
++- The seven on Pixie: unknown.
++
++## Not checks
++
++- `integration-tests/`, `evals/`, `memory-tests/` and `perf-tests/` start Gemini CLI rather than this
++  server, and belong with running that unit.
+diff --git a/.ouroboros/skills/check-cli/SKILL.md b/.ouroboros/skills/check-cli/SKILL.md
+new file mode 100644
+index 0000000..72aaf1a
+--- /dev/null
++++ b/.ouroboros/skills/check-cli/SKILL.md
+@@ -0,0 +1,85 @@
++---
++name: check-cli
++description: Lint, format-check, type-check, unit-test, build and bundle the cli unit (packages/cli, packages/devtools, packages/test-utils), and check its lockfile, tsconfig files and generated docs. Use when asked to check, lint, format, typecheck, test or build the CLI, or before pushing a change to it. Three checks are proven; the rest are marked not yet run.
++---
++
++## Where the checks run
++
++The three light checks run on this machine, from the repo root, with Node and nothing installed. The
++others need the whole workspace installed, so they run in the `cli` service of the repo's environment on
++Pixie, never on this machine in its stead.
++
++**The Pixie checks have never run.** When this skill was written, the environment had never come up: the
++build of the `cli` image ended `failed/step_failed`, naming no step. The lychee, rebuild, build and bundle
++steps carry on past a failure, so the step that failed is another one in `packages/cli/env/Dockerfile`: the
++system packages, the folder setup, `npm ci`, the source copy or the baseline commit. The commands below
++come from CI, the package scripts and that Dockerfile. If `pixie-env status` still says `failed`, ask the
++project owner before starting another build.
++
++## Checks on this machine (proven)
++
++Run from the repo root. Each reads the whole repo and has no narrower form.
++
++| Check | Catches | Command | Cost |
++| --- | --- | --- | --- |
++| lockfile | A dependency in `package-lock.json` without `resolved` or `integrity`, or a `gaxios` 7 older than 7.1.6 | `npm run check:lockfile` | Light: under 1 s |
++| tsconfig-lint | An `exclude` in a package's `tsconfig.json` with anything but `node_modules` and `dist` | `node scripts/lint.js --tsconfig` | Light: under 1 s |
++| sensitive-keywords | A Gemini model name outside the script's allowed list, in files committed since `origin/{{profile:source_control.trunk}}` | `node scripts/lint.js --sensitive-keywords` | Light: under 1 s, and it fetches from `origin` |
++
++- `sensitive-keywords` exits 0 even when it finds something: read its output for `::warning file=`. It
++  sees only committed changes, so commit first.
++- `lockfile` and `tsconfig-lint` exit 1 and name the package or the file.
++
++## Checks on Pixie (not yet run)
++
++Every command in this section is **not yet run**, so its cost and its results are unknown. Bring the
++environment up first, then put each command after the prefix:
++
++```bash
++# not yet run to success
++pixie-env up --wait 1800
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env exec "$E" cli -- <command>
++```
++
++| Check | Catches | Whole unit | One file or package |
++| --- | --- | --- | --- |
++| lint | ESLint findings; any warning fails | `env NODE_OPTIONS=--max-old-space-size=8192 npx eslint packages/cli packages/devtools packages/test-utils --max-warnings 0` | the same, with `<path>` for the three folders |
++| format | Files Prettier would change | `npx prettier --check packages/cli packages/devtools packages/test-utils` | `npx prettier --check <path>` |
++| typecheck | Type errors in `packages/cli` and `packages/test-utils` | `npm run typecheck --workspace @google/gemini-cli --workspace @google/gemini-cli-test-utils` | `npm run typecheck --workspace <pkg>` |
++| test | Broken behaviour in `packages/cli` | `env -u GEMINI_API_KEY NO_COLOR=true GEMINI_CLI_TRUST_WORKSPACE=true npm run test:ci --workspace @google/gemini-cli` | add `-- --coverage.enabled=false <path from packages/cli>` |
++| build | Compile errors in every package, including the devtools server | `npm run build` | `npm run build --workspace <pkg>` |
++| bundle | Imports or assets that break the shipped bundle | `npm run bundle` | none |
++| settings-docs | Settings docs or `schemas/settings.schema.json` out of step with `settingsSchema.ts` | `npm run docs:settings -- --check` | none |
++| keybindings-docs | `docs/reference/keyboard-shortcuts.md` out of step with the key bindings | `npm run docs:keybindings -- --check` | none |
++| test-scripts | Broken repo scripts, such as the settings docs generators | `npm run test:scripts` | `npm run test:scripts -- <path>` |
++
++- `-u GEMINI_API_KEY` matches CI's Linux test job, which has no key; the service gets one once it is stored.
++- `packages/devtools` and `packages/test-utils` have no unit tests. `packages/devtools` has no `typecheck`
++  script: its build type-checks its server, and no script type-checks its browser client.
++- The image build carries on when `npm run build` or `npm run bundle` fails. Before blaming the code for a
++  missing `dist/` or `bundle/`, read `/var/log/setup/build.log` and `/var/log/setup/bundle.log` in the service.
++
++## Which to run
++
++- After a dependency change: `lockfile`. After a `tsconfig.json` change: `tsconfig-lint`.
++- After each edit, once the environment works: `format`, `lint` and `test` on the files you touched.
++- After a change to `settingsSchema.ts`: `settings-docs`. After a change to the key bindings:
++  `keybindings-docs`.
++- Before a merge, CI runs `lockfile`, `lint`, `format`, `typecheck`, `test`, `build`, `bundle`,
++  `settings-docs`, `sensitive-keywords` and `test-scripts`. It does not run `tsconfig-lint` or
++  `keybindings-docs`.
++
++## What fails on the trunk today
++
++The three checks on this machine pass at commit `3044faa`. `sensitive-keywords` had no changed file to
++read there. Nobody knows yet what the Pixie checks report.
++
++## Not checks
++
++These start the CLI, so they belong with running it:
++
++- `node ./bundle/gemini.js --version` and the `npx` install of the packed tarball are CI's smoke tests.
++- `npm run test:e2e` and the other `test:integration` scripts are the end-to-end suites.
++- `npm run test:perf` and `npm run test:memory` measure the running CLI.
++- `npm run test:always_passing_evals` and `npm run test:all_evals` are evals of the agent.
+diff --git a/.ouroboros/skills/check-core/SKILL.md b/.ouroboros/skills/check-core/SKILL.md
+new file mode 100644
+index 0000000..387f0b8
+--- /dev/null
++++ b/.ouroboros/skills/check-core/SKILL.md
+@@ -0,0 +1,80 @@
++---
++name: check-core
++description: Test, typecheck, build, lint, format-check and link-check the core unit (packages/core, @google/gemini-cli-core), whole or one file, plus the lockfile, tsconfig and model-name checks. Use when asked to lint, typecheck, test, format or check core, or before pushing a change to it.
++---
++
++## State of this skill
++
++Only the three checks marked "Proven" have run. The other seven run in the `core` service of the repo's
++environment on Pixie, and that environment has never come up: its shared image fails to build at a step
++Pixie doesn't name. Their commands come from the manifests and `.github/workflows/ci.yml`
++and are **not yet run**: expect to correct them on first use, then replace "Not yet run" with what you saw.
++Don't run them on this machine instead.
++
++## The checks
++
++Run every command from the worktree root. A command on Pixie starts with the launch,
++`pixie-env up --wait 1800`, and `<env>` is the first word of `pixie-env status`'s first line.
++
++### On this machine
++
++They need Node and git, and no install.
++
++| Check | Catches | Command | One file | Cost and evidence |
++| --- | --- | --- | --- | --- |
++| lockfile | Entries in `package-lock.json` without `resolved` or `integrity`, and `gaxios` 7 versions older than 7.1.6 | `npm run check:lockfile` | Reads one file already | Light. **Proven**: passed in 0.2 s |
++| tsconfig | An `exclude` in a package's `tsconfig.json` that names anything but `node_modules` and `dist` | `node scripts/lint.js --tsconfig` | None; it reads all seven packages' files | Light. **Proven**: exit 0 in 0.1 s; it prints only its heading when it passes |
++| sensitive-keywords | Gemini model names outside the allowed list, in files committed since `origin/{{profile:source_control.trunk}}` | `node scripts/lint.js --sensitive-keywords` | None; it picks the changed files itself | Light, needs the network for `git fetch`. **Proven** to run: exit 0 in under 1 s, on a checkout level with the trunk, so it had no files to scan |
++
++### On Pixie, in the `core` service
++
++All are **not yet run**, so none has a measured time.
++
++| Check | Catches | Needs first | Whole unit | One file | Why it runs on Pixie |
++| --- | --- | --- | --- | --- | --- |
++| test | Broken behaviour | Install and build | `pixie-env up --wait 1800 && pixie-env exec <env> core -- env CI=true NO_COLOR=true GEMINI_CLI_TRUST_WORKSPACE=true npm run test:ci --workspace @google/gemini-cli-core -- --coverage.enabled=false` | The same command, ending in a path under `packages/core`, such as `src/utils/paths.test.ts` | Heavy: about 437 test files |
++| test-pty-leak | Terminal file descriptors leaked by the shell service; the normal test run skips it | Install and build | The test command with `GEMINI_PTY_INTEGRATION_TESTS=1` added after `env`, ending in `src/services/shellExecutionService.pty.integration.test.ts` | It is one file | Needs the install |
++| typecheck | Type errors | Install and build | `pixie-env up --wait 1800 && pixie-env exec <env> core -- npm run typecheck --workspace @google/gemini-cli-core` | None; `tsc` reads the whole package | Heavy: needs generated and built files |
++| build | Compile errors, and a failed bundle of the browser tools | Install | `pixie-env up --wait 1800 && pixie-env exec <env> core -- npm run build --workspace @google/gemini-cli-core` | None | Heavy: a full build |
++| eslint | Style, unsafe types, and restricted imports | Install and build | `pixie-env up --wait 1800 && pixie-env exec <env> core -- env NODE_OPTIONS=--max-old-space-size=8192 npx --no-install eslint packages/core --cache --max-warnings 0` | The same command with a path from the repo root in place of `packages/core --cache` | Heavy: reads types, and the repo gives it an 8 GB heap |
++| prettier | Unformatted files | Install | `pixie-env up --wait 1800 && pixie-env exec <env> core -- npx --no-install prettier --check packages/core` | The same command with a path in place of `packages/core` | Light, but needs the install |
++| links | Dead links in the unit's Markdown | Network | `pixie-env up --wait 1800 && pixie-env exec <env> core -- lychee --verbose --accept 200,503 './packages/core/**/*.md'` | The same command with one Markdown path | Light, but `lychee` is only in the image |
++
++## Which to run
++
++- After an edit: the one-file forms of test and eslint for what you touched.
++- After a change to exported types: typecheck. CI builds first, so run build before it when another
++  package's types changed.
++- After a change to `packages/core/package.json` or the lockfile: lockfile. After a change to
++  `packages/core/tsconfig.json`: tsconfig.
++- After a change to `src/services/shellExecutionService.ts`: test-pty-leak. CI's workflow doesn't set its
++  flag, so CI skips it.
++- After a change to Markdown: links.
++- Before a push: test, typecheck, build, eslint, prettier, lockfile and sensitive-keywords, which CI runs
++  before a merge. CI runs lint, formatting and links over the whole repo, and tests on Node 20, 22 and 24;
++  the image has Node 20. tsconfig runs in `npm run lint:all`, not in CI.
++
++## Reading a failure
++
++- sensitive-keywords exits 0 even when it finds a name. Read its output for `::warning file=…`. It
++  ignores uncommitted changes.
++- lockfile lists each bad entry and exits 1. tsconfig names the file and the bad entry and exits 1.
++- On Pixie, an error from `pixie-env` or a `failed` line in `pixie-env status` is the environment, not the
++  code. The image build carries on past a failed setup step, so when a program or `dist` is missing, read
++  `/var/log/setup/<step>.log` in the service; the steps are `lychee`, `rebuild`, `build` and `bundle`.
++- `src/services/sandboxManager.integration.test.ts` starts bubblewrap, which needs user namespaces.
++  Whether the container allows them is unknown. A bubblewrap namespace error there is about the
++  container, not the change.
++
++## What fails on the trunk today
++
++The three checks on this machine pass. For the rest nothing is known, because they have not run.
++
++## Not checks
++
++- `npm run test:e2e` and the other `test:integration:*` scripts drive the running CLI: they run where the
++  cli unit runs.
++- `npm run test:all_evals` and `npm run test:always_passing_evals` grade the running agent, and run there too.
++- `npm run test:memory` and `npm run test:perf` measure the running product against baselines, nightly.
++
++CodeQL and the bundle size comparison exist only as GitHub Actions; the repo has no command for either.
+diff --git a/.ouroboros/skills/check-vscode-companion/SKILL.md b/.ouroboros/skills/check-vscode-companion/SKILL.md
+new file mode 100644
+index 0000000..f110530
+--- /dev/null
++++ b/.ouroboros/skills/check-vscode-companion/SKILL.md
+@@ -0,0 +1,73 @@
++---
++name: check-vscode-companion
++description: Lint, format-check, type-check, unit-test, build and package the vscode-companion unit (packages/vscode-ide-companion, the Gemini CLI Companion extension), whole or for one file. Use when asked to lint, format, typecheck, test, build, package or check the VS Code companion, or before pushing a change to it.
++---
++
++**Only the three checks on this machine have run.** The seven Pixie checks have never run: the environment's
++image build failed when this skill was written. Treat their commands as untested until one passes, then
++record its cost here.
++
++Run every command from the worktree root.
++
++## Checks that run on this machine
++
++Each needs only Node and git, with no install. Each covers the whole repository and has no one-file form.
++
++| Check | Catches | Command | Cost and result when last run |
++| --- | --- | --- | --- |
++| lockfile | A `package-lock.json` entry without its `resolved` or `integrity` field, or a broken `gaxios` version | `npm run check:lockfile` | Under 1 s, passed |
++| tsconfig | A package's `tsconfig.json` that excludes anything but `node_modules` and `dist` | `node scripts/lint.js --tsconfig` | Under 1 s, passed |
++| sensitive-keywords | A Gemini model name outside the allowed list, in files changed since `{{profile:source_control.trunk}}` | `node scripts/lint.js --sensitive-keywords` | Under 1 s, passed on a checkout with no changed files, so it had nothing to read |
++
++`sensitive-keywords` fetches the trunk from GitHub and reads committed changes only, so commit first. It
++prints a warning for each hit and still exits 0: read its output.
++
++## Checks that run on Pixie, not run yet
++
++They need the workspace's dependencies, so they run in the `vscode-companion` service of the repo's
++environment. Put this in front of each command in the table:
++
++```bash
++# Not run yet
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" vscode-companion -- <command>
++```
++
++| Check | Catches | Whole unit | One file |
++| --- | --- | --- | --- |
++| lint | ESLint findings, including the rules that read types | `npx --no-install eslint packages/vscode-ide-companion --max-warnings 0` | `npx --no-install eslint packages/vscode-ide-companion/src/<file>.ts --max-warnings 0` |
++| format | Unformatted files | `npx --no-install prettier --check packages/vscode-ide-companion` | `npx --no-install prettier --check packages/vscode-ide-companion/src/<file>.ts` |
++| types | Type errors, also in the `packages/core` sources the unit imports | `npm run check-types -w gemini-cli-vscode-ide-companion` | None: the compiler reads the whole project |
++| test | Broken behaviour, in the unit tests with a mocked `vscode` | `npm run test:ci -w gemini-cli-vscode-ide-companion -- --coverage.enabled=false` | `npm run test -w gemini-cli-vscode-ide-companion -- src/<file>.test.ts` |
++| build | Code that does not bundle | `npm run build:prod -w gemini-cli-vscode-ide-companion` | None: one bundle |
++| notices | A `NOTICES.txt` that no longer matches the dependencies | `sh -c 'npm run generate:notices -w gemini-cli-vscode-ide-companion && git diff --exit-code packages/vscode-ide-companion/NOTICES.txt'` | None: one file |
++| package | An extension that does not package. Runs notices, types, lint and build first | `npm run package -w gemini-cli-vscode-ide-companion` | None: one package |
++
++The image build also packages and installs the extension, and keeps that output and its exit code in
++`/home/node/setup/extension.log` in the service. A failure there does not stop the environment, so read
++that log when the extension seems missing.
++
++## Which to run
++
++- After an edit: format, lint and test for the file you touched.
++- After a change to an import, a type or `packages/core/src/ide/`: types as well.
++- After a dependency change: lockfile and notices.
++- Before a push: all of them. CI runs lint, format, test, build, notices, lockfile and sensitive-keywords
++  as part of its repository-wide jobs, with the unminified `npm run build` for build. It does not run types, package or tsconfig for this unit: its type
++  check calls each package's `typecheck` script, and this package names its script `check-types`.
++
++## Reading a failure
++
++- A finding names a file and a line, or a failed test.
++- `not_found: no env for this worktree`, a failed `pixie-env up` or a missing program is the setup, not
++  the code. Report it, and don't run these checks on this machine instead.
++
++## What fails on the trunk today
++
++- `npm run validate:notices` in this package always fails, because `package.json` calls
++  `scripts/validate-notices.js`, which is not in the repository. Use the notices check.
++- Whether any Pixie check fails on the trunk is unknown.
++
++## Not checks
++
++- `npm run test:integration:vscode` downloads VS Code, starts the extension in it and checks that the
++  terminal keeps the focus after a diff is accepted. It runs where the unit runs.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..8627f25
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,43 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow its commit, branch and pull request conventions. Use when asked to commit, branch, push, open or review a pull request, merge, or check repo access.
++---
++
++## Work with the repository
++
++- **Trunk.** Branch from `{{profile:source_control.trunk}}` and target it with every pull request.
++- **Commit and pull request titles** follow Conventional Commits, as CONTRIBUTING.md asks: `type(scope): summary`.
++  In the last 100 commits on the trunk the types were `fix` (most), `feat`, `chore`, `refactor` and `docs`,
++  and the scopes were mostly `cli` and `core` (`core,cli` when a change touches both). No tool enforces a
++  header length. Read recent examples with `git log -20 --format=%s`.
++- **Merge by squash.** The repository allows squash, merge and rebase, but the last 100 trunk commits hold no
++  merge commit and each subject ends in its pull request number, such as `(#30164)`, so the pull request
++  title becomes the commit subject.
++- **Branch names** have no documented form.
++- **An issue comes first.** CONTRIBUTING.md says a pull request with no linked issue is closed automatically.
++  Link it in the body with `Fixes #<n>`, or `Related to #<n>` for a partial fix.
++- **Pull request body.** Fill in `.github/pull_request_template.md`: Summary, Details, Related Issues, How to
++  Validate and the Pre-Merge Checklist. Keep one bug or feature to a pull request, and open unfinished work
++  as a draft.
++- **Reviewers.** `.github/CODEOWNERS` gives every file to the maintainers. Root manifests, `GEMINI.md`, the
++  `cli` and `core` manifests and `.github/workflows/` need the release approvers. The core prompts and tools
++  and `evals/` need the prompt approvers.
++
++## Which package a path belongs to
++
++| Path | Package |
++| --- | --- |
++| `packages/cli/` | `@google/gemini-cli` |
++| `packages/core/` | `@google/gemini-cli-core` |
++| `packages/a2a-server/` | `@google/gemini-cli-a2a-server` |
++| `packages/vscode-ide-companion/` | `gemini-cli-vscode-ide-companion` |
++| `packages/devtools/` | `@google/gemini-cli-devtools` |
++| `packages/sdk/` | `@google/gemini-cli-sdk` |
++| `packages/test-utils/` | `@google/gemini-cli-test-utils` |
++
++## Gotchas
++
++- **The pre-commit hook needs an install.** `.husky/pre-commit` runs `npm run pre-commit`, which runs
++  lint-staged: Prettier and ESLint with fixes on staged scripts, and Prettier on staged JSON and Markdown. It
++  rewrites staged files, so look at the commit after it.
++- **Changing a user-facing flag, setting or command** also needs its page under `docs/`, as CONTRIBUTING.md says.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..12eebd8
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,103 @@
++# The environment ob checks and runs the cli, core, a2a-server and vscode-companion units in.
++# Launch: pixie-env up --wait 1800
++x-env:
++  version: 1
++  project: gemini-cli
++  build:
++    cli:
++      paths: ['**']
++      resources: { memory_gb: 8, disk_gb: 17 }
++    core:
++      paths: ['**']
++      share_with: cli
++      resources: { memory_gb: 8, disk_gb: 17 }
++    a2a-server:
++      paths: ['**']
++      share_with: cli
++      resources: { memory_gb: 8, disk_gb: 17 }
++    a2a-server-checks:
++      paths: ['**']
++      share_with: cli
++      resources: { memory_gb: 8, disk_gb: 17 }
++    vscode-companion:
++      paths: ['**']
++      resources: { memory_gb: 5, disk_gb: 16 }
++  secrets:
++    GEMINI_API_KEY:
++      target: [cli, a2a-server]
++      required: false
++      as_env: true
++  ready:
++    # Only the idle core service, so one unit that can't start never stops the others' checks. Each
++    # unit's run driver waits for its own service.
++    healthy: [core]
++  runtime: { resources: { cpus: 8, memory_gb: 16, disk_gb: 30 } }
++services:
++  cli:
++    build: &workspace
++      context: .
++      dockerfile: packages/cli/env/Dockerfile
++    init: true
++    command: ['sleep', 'infinity']
++    healthcheck:
++      test: ['CMD', 'node', 'bundle/gemini.js', '--version']
++      interval: 30s
++      timeout: 20s
++      retries: 5
++      start_period: 10s
++  core:
++    build: *workspace
++    init: true
++    command: ['sleep', 'infinity']
++    healthcheck:
++      test: ['CMD', 'node', '--version']
++      interval: 10s
++      timeout: 10s
++      retries: 5
++  a2a-server:
++    build: *workspace
++    init: true
++    command: ['npm', 'run', 'start:a2a-server']
++    environment:
++      CODER_AGENT_WORKSPACE_PATH: /home/node/workspace
++    restart: unless-stopped
++    healthcheck:
++      test:
++        [
++          'CMD',
++          'curl',
++          '-fsS',
++          'http://localhost:41242/.well-known/agent-card.json',
++        ]
++      interval: 10s
++      timeout: 5s
++      retries: 12
++      start_period: 60s
++  # The same image left idle, so a check never touches the running server.
++  a2a-server-checks:
++    build: *workspace
++    init: true
++    command: ['sleep', 'infinity']
++  vscode-companion:
++    build:
++      context: .
++      dockerfile: packages/vscode-ide-companion/env/Dockerfile
++    init: true
++    shm_size: 1gb
++    environment:
++      OB_REMOTE_ENV: '1'
++      GEMINI_CLI_TRUST_WORKSPACE: 'true'
++      NO_COLOR: 'true'
++    healthcheck:
++      # The extension's server is up once its port file exists and it refuses a request without the token.
++      test:
++        [
++          'CMD',
++          'node',
++          '-e',
++          "const fs=require('fs'),d='/tmp/gemini/ide/';const f=fs.readdirSync(d)[0];const {port}=JSON.parse(fs.readFileSync(d+f,'utf8'));fetch('http://127.0.0.1:'+port+'/mcp').then(r=>process.exit(r.status===401?0:1),()=>process.exit(1))",
++        ]
++      interval: 5s
++      timeout: 5s
++      retries: 24
++      start_period: 60s
+diff --git a/packages/cli/env/Dockerfile b/packages/cli/env/Dockerfile
+new file mode 100644
+index 0000000..703cb6c
+--- /dev/null
++++ b/packages/cli/env/Dockerfile
+@@ -0,0 +1,48 @@
++# The whole workspace, installed and built as CI does, for the cli, core and a2a-server units'
++# checks and running copies. Build context: the repo root.
++# Amazon's copy of the official image: Docker Hub limits downloads for signed-out builders.
++FROM public.ecr.aws/docker/library/node:20-bookworm-slim
++
++RUN apt-get update \
++  && apt-get install -y --no-install-recommends \
++    bash bubblewrap ca-certificates curl g++ git jq less libsecret-1-0 lsof make procps psmisc \
++    python3 ripgrep socat tmux unzip zip \
++  && rm -rf /var/lib/apt/lists/*
++
++# Runs one step, keeps its output in /var/log/setup/<name>.log, and carries on when it fails, so a
++# broken build still leaves an environment to read the failure and run the other checks in.
++RUN mkdir -p /var/log/setup && chown node:node /var/log/setup \
++  && printf '%s\n' '#!/bin/sh' 'name=$1; shift' 'sh -c "$*" >"/var/log/setup/$name.log" 2>&1; code=$?' 'echo "exit $code" >>"/var/log/setup/$name.log"; tail -n 40 "/var/log/setup/$name.log"' >/usr/local/bin/setup-step \
++  && chmod +x /usr/local/bin/setup-step
++
++# The version CI's pinned link-check action uses.
++RUN setup-step lychee 'curl -fsSL --retry 3 "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.20.1/lychee-$(uname -m)-unknown-linux-gnu.tar.gz" | tar -xz -C /usr/local/bin lychee && lychee --version'
++
++RUN mkdir -p /repo /home/node/workspace && chown node:node /repo /home/node/workspace
++USER node
++WORKDIR /repo
++ENV HUSKY=0
++RUN git -C /home/node/workspace init -q
++
++# .npmrc stays out of the install, as in the root Dockerfile.
++COPY --chown=node:node package.json package-lock.json ./
++COPY --chown=node:node packages/a2a-server/package.json ./packages/a2a-server/
++COPY --chown=node:node packages/cli/package.json ./packages/cli/
++COPY --chown=node:node packages/core/package.json ./packages/core/
++COPY --chown=node:node packages/devtools/package.json ./packages/devtools/
++COPY --chown=node:node packages/sdk/package.json ./packages/sdk/
++COPY --chown=node:node packages/test-utils/package.json ./packages/test-utils/
++COPY --chown=node:node packages/vscode-ide-companion/package.json ./packages/vscode-ide-companion/
++# The root prepare script needs the source, so package scripts run on their own after the install.
++RUN npm ci --ignore-scripts
++RUN setup-step rebuild 'npm rebuild @github/keytar esbuild msw node-pty protobufjs tree-sitter-bash'
++
++COPY --chown=node:node . .
++# The build context has no .git: commit the source as copied, so git commands have a baseline.
++RUN git init -q \
++  && git add -A \
++  && git -c user.name=env -c user.email=env@localhost commit -qm baseline
++RUN setup-step build 'npm run build'
++RUN setup-step bundle 'npm run bundle'
++
++CMD ["sleep", "infinity"]
+diff --git a/packages/vscode-ide-companion/env/Dockerfile b/packages/vscode-ide-companion/env/Dockerfile
+new file mode 100644
+index 0000000..322c57c
+--- /dev/null
++++ b/packages/vscode-ide-companion/env/Dockerfile
+@@ -0,0 +1,46 @@
++# The Gemini CLI Companion extension, packaged and installed in a real VS Code on a virtual display.
++# Build context: the repo root.
++# Amazon's copy of the official image: Docker Hub limits downloads for signed-out builders.
++FROM public.ecr.aws/docker/library/node:20-bookworm-slim
++
++ARG VSCODE_VERSION=1.151.1
++RUN apt-get update \
++  && apt-get install -y --no-install-recommends ca-certificates curl git procps unzip xauth xvfb \
++  && curl -fsSL -o /tmp/code.deb "https://update.code.visualstudio.com/${VSCODE_VERSION}/linux-deb-x64/stable" \
++  && DEBIAN_FRONTEND=noninteractive apt-get install -y /tmp/code.deb \
++  && rm -rf /tmp/code.deb /var/lib/apt/lists/*
++# The run driver clicks in VS Code's window through its debugging port with this.
++RUN npm install -g playwright-core@1.66.1
++RUN mkdir /repo && chown node:node /repo
++
++USER node
++WORKDIR /repo
++ENV HUSKY=0
++# .npmrc stays out of the install, as in the root Dockerfile.
++COPY --chown=node:node package.json package-lock.json ./
++COPY --chown=node:node packages/a2a-server/package.json ./packages/a2a-server/
++COPY --chown=node:node packages/cli/package.json ./packages/cli/
++COPY --chown=node:node packages/core/package.json ./packages/core/
++COPY --chown=node:node packages/devtools/package.json ./packages/devtools/
++COPY --chown=node:node packages/sdk/package.json ./packages/sdk/
++COPY --chown=node:node packages/test-utils/package.json ./packages/test-utils/
++COPY --chown=node:node packages/vscode-ide-companion/package.json ./packages/vscode-ide-companion/
++RUN npm ci --ignore-scripts
++
++COPY --chown=node:node . .
++# The build context has no .git: commit the source as copied, so the NOTICES.txt check's git diff has a baseline.
++RUN git init -q \
++  && git add -A \
++  && git -c user.name=env -c user.email=env@localhost commit -qm baseline
++RUN mkdir -p /home/node/workspace /home/node/vscode-data/User /home/node/setup \
++  && echo 'hello from the workspace' > /home/node/workspace/hello.txt \
++  && echo '{"telemetry.telemetryLevel":"off","update.mode":"none","workbench.startupEditor":"none","gemini-cli.debug.logging.enabled":true}' > /home/node/vscode-data/User/settings.json
++# A failure here is kept in /home/node/setup/extension.log instead of stopping the environment.
++RUN { npm run build:prod -w gemini-cli-vscode-ide-companion \
++  && cd packages/vscode-ide-companion \
++  && npx --no-install vsce package --no-dependencies -o /tmp/companion.vsix \
++  && code --install-extension /tmp/companion.vsix; } > /home/node/setup/extension.log 2>&1; \
++  echo "exit $?" >> /home/node/setup/extension.log; tail -n 40 /home/node/setup/extension.log
++
++# Without --disable-workspace-trust, a trust prompt covers the window and the extension stays off.
++CMD ["sh", "-c", "rm -rf /tmp/gemini/ide; exec xvfb-run -a -s '-screen 0 1440x900x24' /usr/share/code/code --no-sandbox --disable-gpu --disable-workspace-trust --skip-welcome --skip-release-notes --user-data-dir /home/node/vscode-data --remote-debugging-port=9222 /home/node/workspace"]

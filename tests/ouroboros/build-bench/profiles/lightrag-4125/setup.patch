@@ -1,0 +1,842 @@
+diff --git a/.claude/skills/check-lightrag/SKILL.md b/.claude/skills/check-lightrag/SKILL.md
+new file mode 100644
+index 00000000..144ae7ab
+--- /dev/null
++++ b/.claude/skills/check-lightrag/SKILL.md
+@@ -0,0 +1,58 @@
++---
++name: check-lightrag
++description: Lint, format, type-check, build and test LightRAG (the Python package, its API server and the WebUI), whole or for one file. Use when asked to lint, format, typecheck, build, test or check lightrag, or before pushing a change to it.
++---
++
++## The checks
++
++Every check runs in the `checks` container of this worktree's Pixie environment. Bring it up first, from the worktree root, and again after each edit, since the container holds a copy of the repo:
++
++```bash
++pixie-env up --wait 1800
++```
++
++Run a check with the helper, as `bash .claude/skills/check-lightrag/check.sh '<command>'`. It starts in the repo's root in the container, prints the last 50 KB of output and exits as the check did. Pixie stops any single `pixie-env exec` after 120 seconds, and the helper gets past that.
++
++`PT` below stands for `uv run --no-sync pytest`. Write it out in full.
++
++| Check | Catches | Whole command | One file | Cost of the whole |
++| --- | --- | --- | --- | --- |
++| pre-commit | Format, lint, stray whitespace | `.venv/bin/pre-commit run --all-files --show-diff-on-failure` | `.venv/bin/pre-commit run --files <path> --show-diff-on-failure` | 6 s |
++| Offline tests: parsing | Broken parsers, chunkers, utilities | `PT tests/parser tests/chunker tests/utils -m offline -q --tb=short` | `PT <path> -m offline -q --tb=short` | 107 s, one core |
++| Offline tests: pipeline | Broken ingestion, configuration store, workspaces | `PT tests/pipeline tests/config_store tests/workspace -m offline -q --tb=short` | The same form | 101 s, one core |
++| Offline tests: API and models | Broken routes, sign-in, model providers | `PT tests/api tests/llm -m offline -q --tb=short` | The same form | 117 s, one core |
++| Offline tests: the rest | Broken storage backends, extraction, tools, docs rules | `PT tests/ --ignore=tests/parser --ignore=tests/chunker --ignore=tests/utils --ignore=tests/pipeline --ignore=tests/config_store --ignore=tests/workspace --ignore=tests/api --ignore=tests/llm -m offline -q --tb=short` | The same form | 105 s, one core |
++| Setup wizard tests | A broken `make env-*` wizard | `PT tests/setup -m offline -q --tb=short` | `PT tests/setup/<file> -m offline -q --tb=short` | 32 s, one core |
++| Evaluation tests | Broken RAGAS evaluation code | `UV_PROJECT_ENVIRONMENT=/home/dev/venv-eval PT tests/evaluation -m offline -q --tb=short` | The same, with one file | 17 s |
++| PostgreSQL smoke tests | Storage that fails on a real PostgreSQL | `env POSTGRES_HOST=postgres POSTGRES_PORT=5432 POSTGRES_USER=lightrag POSTGRES_PASSWORD=lightrag_smoke POSTGRES_DATABASE=lightrag_test PT tests/kg/pgtable_impl/test_pgtable_smoke.py tests/kg/postgres_impl/test_postgres_anchor_migration_smoke.py -m pg_smoke --run-integration -q --tb=short` | The same, with one of the two files | 12 s |
++| WebUI types | Type errors, which the build ignores | `cd lightrag_webui && bunx tsc --noEmit` | None: it reads the whole project | 16 s |
++| WebUI lint | Style and React hook mistakes | `cd lightrag_webui && bun run lint` | `cd lightrag_webui && bunx eslint <path>` | 19 s |
++| WebUI tests | Broken components and logic | `cd lightrag_webui && bun test` | `cd lightrag_webui && bun test <path>` | 51 s |
++| WebUI build | A bundle that doesn't build | `cd lightrag_webui && bun run build` | None | 5 s |
++
++All of them need the locked dependencies, which the image already holds. The environment has two cores, so run at most two of the long ones at once. The times were taken that way.
++
++## Which to run
++
++- **After an edit**: the one-file form for what you touched. AGENTS.md maps each module to its test folder.
++- **Before a push**: pre-commit, the test folders that mirror your change, and all four WebUI checks when `lightrag_webui/` changed.
++- **For a cross-cutting change** (`lightrag/base.py`, `lightrag/utils.py`, `lightrag/kg/shared_storage.py`): all four groups of offline tests.
++- **When a setup wizard input changed** (`scripts/setup/`, `env.example`, `docker-compose*.yml`, `Makefile`): the setup wizard tests too. The offline groups skip them.
++
++CI runs all of these before a merge, on Python 3.12 and 3.14. This environment has 3.12.
++
++## What fails on the trunk today
++
++- **WebUI tests**: 8 of 671 failed in the whole run, and passed when their two files ran alone. Five in `src/features/loginAgreementsDialog.test.tsx` timed out after 5 s. Three in `src/features/workspace/WorkspaceApp.test.tsx` saw the title and description an earlier test had set. The cause isn't known. The container has Bun 1.5.0.
++
++## Reading a failure
++
++- `command not found` or `No module named` means the image lacks something: fix `env/Dockerfile`. Anything else is a finding in the code.
++- pre-commit repairs the files in the container, not in your worktree. Apply the diff it prints.
++- The tests report the spaCy language models as missing and skip the `smart_heading` cases that need them. A backend test run ends with a `UV_NATIVE_TLS` warning, which is harmless.
++
++## Not run here
++
++- `windows-storage.yml` needs Windows. Its cases run in CI only.
++- Tests marked `integration`, `requires_db` or `requires_api` need live services, apart from the PostgreSQL ones above.
++- `lightrag/evaluation/eval_rag_quality.py` grades a running server's answers, so it belongs with the `run-lightrag` skill.
+diff --git a/.claude/skills/check-lightrag/check.sh b/.claude/skills/check-lightrag/check.sh
+new file mode 100755
+index 00000000..6230e1a8
+--- /dev/null
++++ b/.claude/skills/check-lightrag/check.sh
+@@ -0,0 +1,34 @@
++#!/usr/bin/env bash
++# check.sh '<command>': runs a check in the environment's `checks` container, from /app, and exits as it did.
++# Pixie stops any one `pixie-env exec` after 120 seconds, so the check runs detached and this follows it.
++set -euo pipefail
++
++[ $# -eq 1 ] || { echo "usage: check.sh '<command>'" >&2; exit 2; }
++cd "$(git rev-parse --show-toplevel)"
++env_name="$(pixie-env status | awk 'NR==1{print $1}')"
++[ -n "$env_name" ] || { echo "check.sh: no environment; run pixie-env up --wait 1800" >&2; exit 2; }
++in_env() { pixie-env exec "$env_name" checks -- "$@"; }
++
++dir="/tmp/check-$(date +%s)-$$-$RANDOM"
++started=$(date +%s)
++in_env bash -c 'mkdir -p "$1" && printf "%s\n" "$2" > "$1/run.sh" && cd /app &&
++  { setsid nohup bash -c "bash \"$1/run.sh\" > \"$1/log\" 2>&1; echo \$? > \"$1/exit.part\"; mv \"$1/exit.part\" \"$1/exit\"" \
++    > /dev/null 2>&1 < /dev/null & }' _ "$dir" "$1"
++
++# Each look waits up to 60 s inside the environment, and ends as soon as the check does.
++code=""
++misses=0
++while [ -z "$code" ]; do
++    if code="$(in_env bash -c 'for _ in $(seq 60); do [ -f "$1/exit" ] && { cat "$1/exit"; exit 0; }; sleep 1; done' _ "$dir" \
++        | tr -dc '0-9')"; then misses=0; else
++        code=""
++        misses=$((misses + 1))
++        [ "$misses" -lt 5 ] || { echo "check.sh: lost the environment; the log is $dir/log in it" >&2; exit 2; }
++        sleep 2
++    fi
++    [ $(($(date +%s) - started)) -lt 3600 ] || { echo "check.sh: still running after an hour; see $dir/log" >&2; exit 2; }
++done
++
++in_env tail -c 50000 "$dir/log"
++echo "check.sh: exit $code after $(($(date +%s) - started)) s"
++exit "$code"
+diff --git a/.claude/skills/run-lightrag/SKILL.md b/.claude/skills/run-lightrag/SKILL.md
+new file mode 100644
+index 00000000..46b84cca
+--- /dev/null
++++ b/.claude/skills/run-lightrag/SKILL.md
+@@ -0,0 +1,56 @@
++---
++name: run-lightrag
++description: Launch and drive LightRAG (the API server with its WebUI) in this worktree's Pixie environment. Use when asked to run, start, try, screenshot or test the running server or WebUI, to add a document and ask about it, or to confirm a change works in the real app.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.lightrag.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env up --wait 1800` |
++| Config | `LLM_BINDING_API_KEY=The OpenAI API key the server reads documents, embeds them and answers questions with: a Pixie secret of this project` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env status \| grep -q ' ready '` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-lightrag/drive.sh` |
++| Sign in | `The driver signs in as driver, with a password the container makes for itself at each start.` |
++| Seed | `Each run adds one small document through the API and removes it at the end.` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The server, its built WebUI, a container for the checks and a PostgreSQL run on Pixie's hosted service, from `compose.env.yaml` and `env/`. From the worktree root:
++
++```bash
++pixie-env up --wait 1800        # about 6 min for a first build, 1 to 2 s when it is already up
++bash .claude/skills/run-lightrag/drive.sh
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++The driver runs Chromium inside the environment. Signed out, it checks that `/health` hides the configuration and that the documents are refused. It then signs in to the WebUI and opens the Documents, Knowledge Graph and Retrieval pages. With the model key stored, it adds a document, waits until the server has read it, finds it on the Documents page and in the graph, and asks about it on the Retrieval page. It ends with `run-lightrag: driven` and exit 0, and saves a screenshot of each page under `${TMPDIR:-/tmp}/run-lightrag-shots/`. Look at them.
++
++## The model key
++
++Without `LLM_BINDING_API_KEY` the server starts and signs in, but it can't read a document. The driver then stops once the pages have opened, with exit 3, and names the key. The document steps have never run yet: this setup had no key, so expect to correct them on the first run with one. To store it, run this in your own terminal, then launch again:
++
++```bash
++pixie-env secret set LLM_BINDING_API_KEY
++```
++
++The models are the ones `env.example` starts from: `gpt-6-luna` and `text-embedding-3-large`, both at OpenAI. `compose.env.yaml` sets them.
++
++## Look closer
++
++```bash
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env logs "$E" --service lightrag --tail 50
++pixie-env exec "$E" lightrag -- curl -s http://localhost:9621/health
++```
++
++## Gotchas
++
++- **A source change needs a new launch.** The image holds a copy of the repo and a built WebUI, so run the launch again after an edit.
++- **`pixie-env exec` returns only the last 64 KB of output.** The driver fetches each screenshot in pieces for that reason.
++- **Two builds that started from a `ghcr.io` image failed to download it in Pixie's builder.** `env/Dockerfile` starts from Amazon's public registry instead.
++- **The environment outlives the launch.** Take it down yourself, and check `pixie-env ls`.
++
++## Troubleshooting
++
++- `ended infrastructure/base_pull_failed` means Pixie's builder could not download an image. Take that image from `public.ecr.aws/docker/library/`.
+diff --git a/.claude/skills/run-lightrag/drive.py b/.claude/skills/run-lightrag/drive.py
+new file mode 100644
+index 00000000..3ae70cd8
+--- /dev/null
++++ b/.claude/skills/run-lightrag/drive.py
+@@ -0,0 +1,156 @@
++"""Drives LightRAG inside its container: the signed-out API and pages, then a document from upload to answer.
++
++drive.sh runs this with the run's name as the one argument. Each run adds its own document, and removes it.
++"""
++
++import os
++import pathlib
++import sys
++import time
++import uuid
++
++from playwright.sync_api import expect, sync_playwright
++
++BASE = "http://localhost:9621"
++RUN = sys.argv[1]
++SHOTS = pathlib.Path("/tmp") / RUN
++SHOTS.mkdir(parents=True, exist_ok=True)
++
++
++def step(text: str) -> None:
++    print(f"ok  {text}", flush=True)
++
++
++def fail(text: str) -> None:
++    sys.exit(f"FAILED  {text}")
++
++
++def check(condition: bool, text: str) -> None:
++    if not condition:
++        fail(text)
++
++
++with sync_playwright() as p:
++    browser = p.chromium.launch()
++    context = browser.new_context(
++        viewport={"width": 1400, "height": 900}, locale="en-US"
++    )
++    page = context.new_page()
++    api = context.request
++
++    health = api.get(f"{BASE}/health").json()
++    check(health.get("status") == "healthy", f"/health says {health}")
++    check(
++        "configuration" not in health,
++        "/health shows the configuration to a signed-out caller",
++    )
++    step("/health is healthy and hides the configuration when signed out")
++
++    refused = api.get(f"{BASE}/documents/status_counts").status
++    check(refused in (401, 403), f"a signed-out call to the documents got {refused}")
++    step(f"a signed-out call to the documents is refused ({refused})")
++
++    page.goto(f"{BASE}/webui/", wait_until="domcontentloaded")
++    page.locator("#username-input").wait_for(timeout=30_000)
++    page.screenshot(path=SHOTS / "signed-out.png")
++    page.fill("#username-input", "driver")
++    page.fill("#password-input", pathlib.Path("/home/dev/driver-password").read_text())
++    page.locator("button[type=submit]").click()
++    page.get_by_role("tab", name="Documents").wait_for(timeout=30_000)
++    step("the WebUI asks for a sign-in, and the sign-in opens it")
++
++    token = page.evaluate("localStorage.getItem('LIGHTRAG-API-TOKEN')")
++    check(bool(token), "the WebUI holds no token after the sign-in")
++    auth = {"Authorization": f"Bearer {token}"}
++
++    # Each page opens without a model.
++    page.get_by_text("Document Management").first.wait_for(timeout=30_000)
++    page.screenshot(path=SHOTS / "documents.png")
++    page.get_by_role("tab", name="Knowledge Graph").click()
++    page.locator("canvas").first.wait_for(timeout=30_000)
++    page.screenshot(path=SHOTS / "graph.png")
++    page.get_by_role("tab", name="Retrieval").click()
++    page.locator("#query-input").wait_for(timeout=30_000)
++    page.screenshot(path=SHOTS / "retrieval.png")
++    step("the Documents, Knowledge Graph and Retrieval pages open")
++
++    if not os.environ.get("LLM_BINDING_API_KEY"):
++        print(
++            "NOT TRIED  adding a document and asking about it: the environment has no LLM_BINDING_API_KEY. "
++            "Store one with `pixie-env secret set LLM_BINDING_API_KEY`, then run pixie-env up again",
++            flush=True,
++        )
++        browser.close()
++        sys.exit(3)
++
++    # A made-up name, so the answer can only come from this document.
++    ship = f"Quillmarrow{uuid.uuid4().hex[:6]}"
++    name = f"{RUN}.txt"
++    added = api.post(
++        f"{BASE}/documents/text",
++        headers=auth,
++        data={
++            "text": f"{ship} is a research ship. Captain Odalys Brenning commands {ship}. "
++            f"{ship} studies cold-water coral near the port of Tromso.",
++            "file_source": name,
++        },
++    )
++    check(added.ok, f"adding a document got {added.status}: {added.text()[:300]}")
++    track = added.json()["track_id"]
++
++    document = None
++    deadline = time.monotonic() + 240
++    while time.monotonic() < deadline:
++        found = api.get(f"{BASE}/documents/track_status/{track}", headers=auth).json()[
++            "documents"
++        ]
++        document = found[0] if found else None
++        if document and document["status"] in ("processed", "failed"):
++            break
++        time.sleep(2)
++    check(document is not None, "the added document never showed up")
++    check(
++        document["status"] == "processed",
++        f"the document is {document['status']}: {document.get('error_msg')}",
++    )
++    step(
++        f"a document went through to processed, in {document['chunks_count']} chunk(s)"
++    )
++
++    try:
++        page.reload(wait_until="domcontentloaded")
++        page.get_by_role("tab", name="Documents").click()
++        expect(
++            page.get_by_text(document["id"][:12]).or_(page.get_by_text(name)).first
++        ).to_be_visible(timeout=30_000)
++        page.screenshot(path=SHOTS / "documents.png")
++        step("the Documents page lists it")
++
++        labels = api.get(f"{BASE}/graph/label/list", headers=auth).json()
++        check(
++            any(ship.lower() in label.lower() for label in labels),
++            f"the graph has no entity for {ship}",
++        )
++        page.get_by_role("tab", name="Knowledge Graph").click()
++        page.locator("canvas").first.wait_for(timeout=30_000)
++        page.wait_for_timeout(3_000)
++        page.screenshot(path=SHOTS / "graph.png")
++        step(
++            "the graph holds the document's entity, and the Knowledge Graph page draws"
++        )
++
++        page.get_by_role("tab", name="Retrieval").click()
++        page.fill("#query-input", f"Who commands {ship}?")
++        page.keyboard.press("Enter")
++        expect(page.get_by_text("Brenning").first).to_be_visible(timeout=120_000)
++        page.screenshot(path=SHOTS / "retrieval.png")
++        step("the Retrieval page answers a question from the document")
++    finally:
++        gone = api.delete(
++            f"{BASE}/documents/delete_document",
++            headers=auth,
++            data={"doc_ids": [document["id"]]},
++        )
++        print(f"--  removing the document: {gone.status}", flush=True)
++
++    browser.close()
+diff --git a/.claude/skills/run-lightrag/drive.sh b/.claude/skills/run-lightrag/drive.sh
+new file mode 100755
+index 00000000..7b38c494
+--- /dev/null
++++ b/.claude/skills/run-lightrag/drive.sh
+@@ -0,0 +1,45 @@
++#!/usr/bin/env bash
++# Drives the running LightRAG server and its WebUI in this worktree's environment, the way a user does.
++# Exits 0 only when every step passed, 3 when all but the steps that need the model key did, 1 on a failure. Bring the environment up first with `pixie-env up --wait 1800`.
++set -euo pipefail
++
++root="$(git rev-parse --show-toplevel)"
++here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++cd "$root"
++
++env_name="$(pixie-env status | awk 'NR==1{print $1}')"
++[ -n "$env_name" ] || { echo "run-lightrag: no environment; run pixie-env up --wait 1800" >&2; exit 1; }
++
++run="drive-$(date +%s)-$$"
++shots="${TMPDIR:-/tmp}/run-lightrag-shots/$run"
++mkdir -p "$shots"
++
++# The browser runs inside the environment, where the server, its sign-in and Chromium are.
++status=0
++pixie-env exec "$env_name" lightrag -- /opt/drive/bin/python -c "$(cat "$here/drive.py")" "$run" || status=$?
++
++# pixie-env exec returns only the last 64 KB of output, so each screenshot comes over in pieces.
++in_env() { pixie-env exec "$env_name" lightrag -- "$@"; }
++fetch() {
++    local from="/tmp/$run/$1.png" to="$shots/$1.png" size sum piece=0
++    size="$(in_env stat -c %s "$from" 2>/dev/null | tr -d '\r')" || return 0
++    sum="$(in_env sha256sum "$from" | cut -d' ' -f1)"
++    : > "$to"
++    while [ $((piece * 40000)) -lt "$size" ]; do
++        in_env sh -c "dd if=$from bs=40000 skip=$piece count=1 2>/dev/null | base64" | base64 -di >> "$to"
++        piece=$((piece + 1))
++    done
++    [ "$(sha256sum "$to" | cut -d' ' -f1)" = "$sum" ] || { echo "run-lightrag: $1.png came over damaged" >&2; status=1; }
++}
++for shot in signed-out documents graph retrieval; do fetch "$shot"; done
++pixie-env exec "$env_name" lightrag -- rm -rf "/tmp/$run" >/dev/null 2>&1 || true
++
++if [ "$status" -eq 3 ]; then
++    echo "run-lightrag: the pages work, but no document was tried; screenshots in $shots" >&2
++    exit 3
++fi
++if [ "$status" -ne 0 ]; then
++    echo "run-lightrag: FAILED; screenshots in $shots" >&2
++    exit 1
++fi
++echo "run-lightrag: driven; screenshots in $shots"
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 00000000..ad8acd61
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,39 @@
++---
++name: source-control
++description: Commit, branch, push, open and merge pull requests for LightRAG on GitHub the way this repo does. Use when asked to commit, name a branch, push, open or review a pull request, merge, format before pushing, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view HKUDS/LightRAG --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++- **Target**: pull requests go to HKUDS/LightRAG, into `main`, also when you work from a fork (AGENTS.md).
++- **Branch**: `<type>/<short-name>`, such as `fix/neo4j-cjk-label-search-wildcard`. Over half of the last 200 merges came from `fix/` branches.
++- **Commit header**: `<type>(<scope>): <what changed>`, in English, with the scope optional. The types in use are `fix`, `test`, `docs`, `build`, `refactor`, `feat`, `ci`, `style`, `chore` and `perf`. No hook enforces it. Nine headers in ten are 77 characters or fewer.
++- **Pull request**: fill in `.github/pull_request_template.md`: description, related issues, changes made, checklist. AGENTS.md also asks for the motivation, and for what breaks.
++- **Merge**: a merge commit, `gh pr merge <number> --merge`. GitHub allows squash and rebase too, but 184 of the last 200 changes on the trunk are merge commits.
++
++## Before you push
++
++- **Format**: the `pre-commit` check in the `check-lightrag` skill formats and lints. It is what CI runs.
++- **READMEs**: `README.md`, `README-zh.md`, `README-ja.md` and `README-id.md` change together, line for line, in one commit.
++- **Docs**: a comment or docstring in `lightrag/` never cites a GitHub issue number. A test fails on one.
++
++## Which checks a path needs
++
++| Path | Checks CI runs on it |
++| --- | --- |
++| Any path | `pre-commit` and the offline tests |
++| `lightrag_webui/**` | The WebUI type check, lint, tests and build |
++| `scripts/setup/**`, `tests/setup/**`, `env.example`, `docker-compose*.yml`, `Makefile` | The setup wizard tests |
++| `lightrag/evaluation/**`, `tests/evaluation/**` | The evaluation tests |
++| `lightrag/kg/postgres_impl.py`, `lightrag/kg/pgtable_impl.py`, `lightrag/base.py`, `lightrag/utils.py` and others in `pg-smoke.yml` | The PostgreSQL smoke tests |
++
++A change to `pyproject.toml` or `uv.lock` runs all of the Python ones.
++
++## Gotchas
++
++- **`.claude/` is mostly ignored.** `.gitignore` lets in `settings.json`, `hooks/` and three skills by name. Git leaves any other new skill out of a commit without a word, so add a line for it there.
+diff --git a/.gitignore b/.gitignore
+index d9de84b3..9e5420eb 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -88,14 +88,20 @@ ignore_this.txt
+ 
+ # AI Agent files
+ memory-bank
+-# Ignore .claude/ by default; only track the shared hook and settings
++# Ignore .claude/ by default; only track the shared hook, settings and ob's skills
+ # (local overrides like settings.local.json stay ignored via .claude/*)
+ .claude/*
+ !.claude/settings.json
+ !.claude/hooks/
++!.claude/skills/
++.claude/skills/*
++!.claude/skills/check-lightrag/
++!.claude/skills/run-lightrag/
++!.claude/skills/source-control/
+ 
+ # Google Jules
+ .jules/
+ 
+ # native_parser/docx CLI output (audit JSONL + image dir)
+ /parse_output/
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 00000000..2dbfca16
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,42 @@
++schema_version: 9
++project:
++  name: lightrag
++  repo: HKUDS/LightRAG
++source_control:
++  trunk: main
++  check:
++    call: gh repo view HKUDS/LightRAG --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++heavy:
++  place: pixie
++units:
++  lightrag:
++    paths:
++      - "**"
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 13
++      builder:
++        memory_gb: 4
++        disk_gb: 14
++    run:
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env status | grep -q ' ready '
++      build: pixie-env up --wait 1800
++      driver:
++        command: bash .claude/skills/run-lightrag/drive.sh
++        surface: gui
++        sign_in: The driver signs in as driver, with a password the container makes for
++          itself at each start.
++        seed: Each run adds one small document through the API and removes it at the
++          end.
++      config:
++        LLM_BINDING_API_KEY: "The OpenAI API key the server reads documents, embeds them
++          and answers questions with: a Pixie secret of this project"
+diff --git a/.ouroboros/skills/check-lightrag/SKILL.md b/.ouroboros/skills/check-lightrag/SKILL.md
+new file mode 100644
+index 00000000..144ae7ab
+--- /dev/null
++++ b/.ouroboros/skills/check-lightrag/SKILL.md
+@@ -0,0 +1,58 @@
++---
++name: check-lightrag
++description: Lint, format, type-check, build and test LightRAG (the Python package, its API server and the WebUI), whole or for one file. Use when asked to lint, format, typecheck, build, test or check lightrag, or before pushing a change to it.
++---
++
++## The checks
++
++Every check runs in the `checks` container of this worktree's Pixie environment. Bring it up first, from the worktree root, and again after each edit, since the container holds a copy of the repo:
++
++```bash
++pixie-env up --wait 1800
++```
++
++Run a check with the helper, as `bash .claude/skills/check-lightrag/check.sh '<command>'`. It starts in the repo's root in the container, prints the last 50 KB of output and exits as the check did. Pixie stops any single `pixie-env exec` after 120 seconds, and the helper gets past that.
++
++`PT` below stands for `uv run --no-sync pytest`. Write it out in full.
++
++| Check | Catches | Whole command | One file | Cost of the whole |
++| --- | --- | --- | --- | --- |
++| pre-commit | Format, lint, stray whitespace | `.venv/bin/pre-commit run --all-files --show-diff-on-failure` | `.venv/bin/pre-commit run --files <path> --show-diff-on-failure` | 6 s |
++| Offline tests: parsing | Broken parsers, chunkers, utilities | `PT tests/parser tests/chunker tests/utils -m offline -q --tb=short` | `PT <path> -m offline -q --tb=short` | 107 s, one core |
++| Offline tests: pipeline | Broken ingestion, configuration store, workspaces | `PT tests/pipeline tests/config_store tests/workspace -m offline -q --tb=short` | The same form | 101 s, one core |
++| Offline tests: API and models | Broken routes, sign-in, model providers | `PT tests/api tests/llm -m offline -q --tb=short` | The same form | 117 s, one core |
++| Offline tests: the rest | Broken storage backends, extraction, tools, docs rules | `PT tests/ --ignore=tests/parser --ignore=tests/chunker --ignore=tests/utils --ignore=tests/pipeline --ignore=tests/config_store --ignore=tests/workspace --ignore=tests/api --ignore=tests/llm -m offline -q --tb=short` | The same form | 105 s, one core |
++| Setup wizard tests | A broken `make env-*` wizard | `PT tests/setup -m offline -q --tb=short` | `PT tests/setup/<file> -m offline -q --tb=short` | 32 s, one core |
++| Evaluation tests | Broken RAGAS evaluation code | `UV_PROJECT_ENVIRONMENT=/home/dev/venv-eval PT tests/evaluation -m offline -q --tb=short` | The same, with one file | 17 s |
++| PostgreSQL smoke tests | Storage that fails on a real PostgreSQL | `env POSTGRES_HOST=postgres POSTGRES_PORT=5432 POSTGRES_USER=lightrag POSTGRES_PASSWORD=lightrag_smoke POSTGRES_DATABASE=lightrag_test PT tests/kg/pgtable_impl/test_pgtable_smoke.py tests/kg/postgres_impl/test_postgres_anchor_migration_smoke.py -m pg_smoke --run-integration -q --tb=short` | The same, with one of the two files | 12 s |
++| WebUI types | Type errors, which the build ignores | `cd lightrag_webui && bunx tsc --noEmit` | None: it reads the whole project | 16 s |
++| WebUI lint | Style and React hook mistakes | `cd lightrag_webui && bun run lint` | `cd lightrag_webui && bunx eslint <path>` | 19 s |
++| WebUI tests | Broken components and logic | `cd lightrag_webui && bun test` | `cd lightrag_webui && bun test <path>` | 51 s |
++| WebUI build | A bundle that doesn't build | `cd lightrag_webui && bun run build` | None | 5 s |
++
++All of them need the locked dependencies, which the image already holds. The environment has two cores, so run at most two of the long ones at once. The times were taken that way.
++
++## Which to run
++
++- **After an edit**: the one-file form for what you touched. AGENTS.md maps each module to its test folder.
++- **Before a push**: pre-commit, the test folders that mirror your change, and all four WebUI checks when `lightrag_webui/` changed.
++- **For a cross-cutting change** (`lightrag/base.py`, `lightrag/utils.py`, `lightrag/kg/shared_storage.py`): all four groups of offline tests.
++- **When a setup wizard input changed** (`scripts/setup/`, `env.example`, `docker-compose*.yml`, `Makefile`): the setup wizard tests too. The offline groups skip them.
++
++CI runs all of these before a merge, on Python 3.12 and 3.14. This environment has 3.12.
++
++## What fails on the trunk today
++
++- **WebUI tests**: 8 of 671 failed in the whole run, and passed when their two files ran alone. Five in `src/features/loginAgreementsDialog.test.tsx` timed out after 5 s. Three in `src/features/workspace/WorkspaceApp.test.tsx` saw the title and description an earlier test had set. The cause isn't known. The container has Bun 1.5.0.
++
++## Reading a failure
++
++- `command not found` or `No module named` means the image lacks something: fix `env/Dockerfile`. Anything else is a finding in the code.
++- pre-commit repairs the files in the container, not in your worktree. Apply the diff it prints.
++- The tests report the spaCy language models as missing and skip the `smart_heading` cases that need them. A backend test run ends with a `UV_NATIVE_TLS` warning, which is harmless.
++
++## Not run here
++
++- `windows-storage.yml` needs Windows. Its cases run in CI only.
++- Tests marked `integration`, `requires_db` or `requires_api` need live services, apart from the PostgreSQL ones above.
++- `lightrag/evaluation/eval_rag_quality.py` grades a running server's answers, so it belongs with the `run-lightrag` skill.
+diff --git a/.ouroboros/skills/run-lightrag/SKILL.md b/.ouroboros/skills/run-lightrag/SKILL.md
+new file mode 100644
+index 00000000..2443c093
+--- /dev/null
++++ b/.ouroboros/skills/run-lightrag/SKILL.md
+@@ -0,0 +1,45 @@
++---
++name: run-lightrag
++description: Launch and drive LightRAG (the API server with its WebUI) in this worktree's Pixie environment. Use when asked to run, start, try, screenshot or test the running server or WebUI, to add a document and ask about it, or to confirm a change works in the real app.
++---
++
++## Run (agent path)
++
++The server, its built WebUI, a container for the checks and a PostgreSQL run on Pixie's hosted service, from `compose.env.yaml` and `env/`. From the worktree root:
++
++```bash
++pixie-env up --wait 1800        # about 6 min for a first build, 1 to 2 s when it is already up
++bash .claude/skills/run-lightrag/drive.sh
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++The driver runs Chromium inside the environment. Signed out, it checks that `/health` hides the configuration and that the documents are refused. It then signs in to the WebUI and opens the Documents, Knowledge Graph and Retrieval pages. With the model key stored, it adds a document, waits until the server has read it, finds it on the Documents page and in the graph, and asks about it on the Retrieval page. It ends with `run-lightrag: driven` and exit 0, and saves a screenshot of each page under `${TMPDIR:-/tmp}/run-lightrag-shots/`. Look at them.
++
++## The model key
++
++Without `LLM_BINDING_API_KEY` the server starts and signs in, but it can't read a document. The driver then stops once the pages have opened, with exit 3, and names the key. The document steps have never run yet: this setup had no key, so expect to correct them on the first run with one. To store it, run this in your own terminal, then launch again:
++
++```bash
++pixie-env secret set LLM_BINDING_API_KEY
++```
++
++The models are the ones `env.example` starts from: `gpt-6-luna` and `text-embedding-3-large`, both at OpenAI. `compose.env.yaml` sets them.
++
++## Look closer
++
++```bash
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env logs "$E" --service lightrag --tail 50
++pixie-env exec "$E" lightrag -- curl -s http://localhost:9621/health
++```
++
++## Gotchas
++
++- **A source change needs a new launch.** The image holds a copy of the repo and a built WebUI, so run the launch again after an edit.
++- **`pixie-env exec` returns only the last 64 KB of output.** The driver fetches each screenshot in pieces for that reason.
++- **Two builds that started from a `ghcr.io` image failed to download it in Pixie's builder.** `env/Dockerfile` starts from Amazon's public registry instead.
++- **The environment outlives the launch.** Take it down yourself, and check `pixie-env ls`.
++
++## Troubleshooting
++
++- `ended infrastructure/base_pull_failed` means Pixie's builder could not download an image. Take that image from `public.ecr.aws/docker/library/`.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 00000000..cbf4d3c0
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,34 @@
++---
++name: source-control
++description: Commit, branch, push, open and merge pull requests for LightRAG on GitHub the way this repo does. Use when asked to commit, name a branch, push, open or review a pull request, merge, format before pushing, or check repo access.
++---
++
++## Work with the repository
++
++- **Target**: pull requests go to {{profile:project.repo}}, into `{{profile:source_control.trunk}}`, also when you work from a fork (AGENTS.md).
++- **Branch**: `<type>/<short-name>`, such as `fix/neo4j-cjk-label-search-wildcard`. Over half of the last 200 merges came from `fix/` branches.
++- **Commit header**: `<type>(<scope>): <what changed>`, in English, with the scope optional. The types in use are `fix`, `test`, `docs`, `build`, `refactor`, `feat`, `ci`, `style`, `chore` and `perf`. No hook enforces it. Nine headers in ten are 77 characters or fewer.
++- **Pull request**: fill in `.github/pull_request_template.md`: description, related issues, changes made, checklist. AGENTS.md also asks for the motivation, and for what breaks.
++- **Merge**: a merge commit, `gh pr merge <number> --merge`. GitHub allows squash and rebase too, but 184 of the last 200 changes on the trunk are merge commits.
++
++## Before you push
++
++- **Format**: the `pre-commit` check in the `check-lightrag` skill formats and lints. It is what CI runs.
++- **READMEs**: `README.md`, `README-zh.md`, `README-ja.md` and `README-id.md` change together, line for line, in one commit.
++- **Docs**: a comment or docstring in `lightrag/` never cites a GitHub issue number. A test fails on one.
++
++## Which checks a path needs
++
++| Path | Checks CI runs on it |
++| --- | --- |
++| Any path | `pre-commit` and the offline tests |
++| `lightrag_webui/**` | The WebUI type check, lint, tests and build |
++| `scripts/setup/**`, `tests/setup/**`, `env.example`, `docker-compose*.yml`, `Makefile` | The setup wizard tests |
++| `lightrag/evaluation/**`, `tests/evaluation/**` | The evaluation tests |
++| `lightrag/kg/postgres_impl.py`, `lightrag/kg/pgtable_impl.py`, `lightrag/base.py`, `lightrag/utils.py` and others in `pg-smoke.yml` | The PostgreSQL smoke tests |
++
++A change to `pyproject.toml` or `uv.lock` runs all of the Python ones.
++
++## Gotchas
++
++- **`.claude/` is mostly ignored.** `.gitignore` lets in `settings.json`, `hooks/` and three skills by name. Git leaves any other new skill out of a commit without a word, so add a line for it there.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 00000000..df8b44d4
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,76 @@
++# The environment ob runs LightRAG in: the server with its WebUI, a container for the checks, and the
++# PostgreSQL its smoke tests need. `pixie-env up` brings it up. Users deploy with docker-compose.yml.
++x-env:
++  version: 1
++  project: lightrag
++  expose:
++    web:
++      service: lightrag
++      port: 9621
++  build:
++    checks:
++      share_with: lightrag
++      resources: { memory_gb: 4, disk_gb: 14 }
++    lightrag: { paths: [], resources: { memory_gb: 4, disk_gb: 14 } }
++  secrets:
++    LLM_BINDING_API_KEY:
++      target: lightrag
++      required: false
++      as_env: true
++  ready:
++    healthy: [lightrag, postgres]
++    probes:
++      - route: web
++        path: /health
++        expect: 200
++  lifecycle:
++    idle_ttl: 1h
++  runtime: { resources: { memory_gb: 3, disk_gb: 13 } }
++
++services:
++  lightrag:
++    build:
++      context: .
++      dockerfile: env/Dockerfile
++    environment:
++      HOST: 0.0.0.0
++      PORT: "9621"
++      WORKING_DIR: /data/rag_storage
++      INPUT_DIR: /data/inputs
++      # The models env.example starts from.
++      LLM_BINDING: openai
++      LLM_BINDING_HOST: https://api.openai.com/v1
++      LLM_MODEL: gpt-6-luna
++      EMBEDDING_BINDING: openai
++      EMBEDDING_BINDING_HOST: https://api.openai.com/v1
++      EMBEDDING_MODEL: text-embedding-3-large
++      EMBEDDING_DIM: "3072"
++    healthcheck:
++      test: ["CMD", "curl", "-fsS", "http://localhost:9621/health"]
++      interval: 5s
++      timeout: 5s
++      retries: 60
++
++  checks:
++    build:
++      context: .
++      dockerfile: env/Dockerfile
++    init: true
++    # No POSTGRES_* settings here: the offline tests read them, and CI runs those without any.
++    command: ["sleep", "infinity"]
++    depends_on:
++      postgres:
++        condition: service_healthy
++
++  postgres:
++    # The official postgres:18 image, from Amazon's public registry.
++    image: public.ecr.aws/docker/library/postgres:18
++    environment:
++      POSTGRES_USER: lightrag
++      POSTGRES_PASSWORD: lightrag_smoke
++      POSTGRES_DB: lightrag_test
++    healthcheck:
++      test: ["CMD-SHELL", "pg_isready -U lightrag -d lightrag_test"]
++      interval: 5s
++      timeout: 5s
++      retries: 10
+diff --git a/env/Dockerfile b/env/Dockerfile
+new file mode 100644
+index 00000000..9f5d9268
+--- /dev/null
++++ b/env/Dockerfile
+@@ -0,0 +1,59 @@
++# The development image for the environment in compose.env.yaml: the server, every check's tools and
++# the browser that drives the WebUI. The image users run is the Dockerfile at the repo root.
++FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm
++
++# The uv release CI pins in .github/workflows/tests.yml.
++RUN pip install --no-cache-dir uv==0.13.7
++
++# libcairo2 backs cairosvg, procps gives the PDF worker test its `ps`, and git backs pre-commit.
++RUN apt-get update \
++    && apt-get install -y --no-install-recommends \
++        build-essential ca-certificates curl git libcairo2 make openssl pkg-config procps unzip \
++    && rm -rf /var/lib/apt/lists/*
++
++# CI runs the latest Bun; this was the latest when the environment was written.
++RUN curl -fsSL --retry 3 -o /tmp/bun.zip \
++        https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64.zip \
++    && unzip -j /tmp/bun.zip bun-linux-x64/bun -d /usr/local/bin \
++    && ln -s bun /usr/local/bin/bunx \
++    && rm /tmp/bun.zip
++
++# Playwright has its own Python environment, so the project's locked one stays as uv.lock pins it.
++ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
++RUN uv venv /opt/drive \
++    && uv pip install --python /opt/drive/bin/python playwright \
++    && /opt/drive/bin/playwright install --with-deps chromium \
++    && rm -rf /var/lib/apt/lists/*
++
++# CI runs the tests as an ordinary user, and some of them check file permissions root would bypass.
++RUN useradd -u 1000 -m -s /bin/bash dev && mkdir -p /app /data && chown dev:dev /app /data
++USER dev
++WORKDIR /app
++ENV UV_LINK_MODE=copy
++
++# Dependencies first, so a change to the source alone reuses these layers.
++COPY --chown=dev:dev pyproject.toml uv.lock ./
++RUN uv sync --locked --no-install-project \
++        --extra api --extra offline-storage --extra offline-llm --extra pytest \
++    && UV_PROJECT_ENVIRONMENT=/home/dev/venv-eval uv sync --locked --no-install-project \
++        --extra api --extra pytest --extra evaluation \
++    && rm -rf /home/dev/.cache/uv
++
++COPY --chown=dev:dev lightrag_webui/package.json lightrag_webui/bun.lock lightrag_webui/.npmrc lightrag_webui/
++RUN cd lightrag_webui && bun install --frozen-lockfile
++
++COPY --chown=dev:dev .pre-commit-config.yaml ./
++RUN git init -q . && .venv/bin/pre-commit install-hooks
++
++COPY --chown=dev:dev . .
++RUN uv sync --locked --extra api --extra offline-storage --extra offline-llm --extra pytest \
++    && UV_PROJECT_ENVIRONMENT=/home/dev/venv-eval uv sync --locked \
++        --extra api --extra pytest --extra evaluation \
++    && rm -rf /home/dev/.cache/uv \
++    && cd lightrag_webui && bun run build
++
++# pre-commit reads the file list from git, and the environment's copy of the repo comes without .git.
++RUN git add -A \
++    && git -c user.name=dev -c user.email=dev@localhost commit -q -m "environment source"
++
++CMD ["bash", "env/serve.sh"]
+diff --git a/env/Dockerfile.dockerignore b/env/Dockerfile.dockerignore
+new file mode 100644
+index 00000000..593cb4a5
+--- /dev/null
++++ b/env/Dockerfile.dockerignore
+@@ -0,0 +1,11 @@
++# Replaces the root .dockerignore for env/Dockerfile, which needs the tests, scripts and compose files.
++.git
++**/__pycache__
++**/.venv
++**/node_modules
++**/.pytest_cache
++**/.ruff_cache
++.env
++lightrag/api/webui
++rag_storage
++inputs
+diff --git a/env/serve.sh b/env/serve.sh
+new file mode 100644
+index 00000000..38b61509
+--- /dev/null
++++ b/env/serve.sh
+@@ -0,0 +1,19 @@
++#!/usr/bin/env bash
++# Starts the server for the environment in compose.env.yaml, with a sign-in made fresh for each container.
++set -euo pipefail
++
++export AUTH_ACCOUNTS TOKEN_SECRET
++password="$(openssl rand -hex 16)"
++AUTH_ACCOUNTS="driver:${password}"
++TOKEN_SECRET="$(openssl rand -hex 32)"
++# The driver reads the password from here, inside the container.
++( umask 077; printf '%s' "$password" > /home/dev/driver-password )
++
++# One key serves both models unless the embedding model has a key of its own.
++if [ -z "${EMBEDDING_BINDING_API_KEY:-}" ] && [ -n "${LLM_BINDING_API_KEY:-}" ]; then
++    export EMBEDDING_BINDING_API_KEY="$LLM_BINDING_API_KEY"
++fi
++
++# The server warns about a missing .env, so it starts in the folder that holds its data.
++cd /data
++exec /app/.venv/bin/lightrag-server

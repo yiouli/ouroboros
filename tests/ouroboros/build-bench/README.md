@@ -26,8 +26,8 @@ maintainer narrowed the issue and the reference implements that narrowed version
 
 For each case, the runner:
 
-1. checks the repo out at the commit just before the fixing PR merged (`base_sha`), with no remote
-   and no later history;
+1. checks the repo out at the commit just before the fixing PR merged (`base_sha`), with no later
+   history. In a hosted run it has an `origin` of its own, below; the local Docker box has no remote;
 2. gives the agent only `tasks/<id>.md`: the issue's title, its body as it stood when the PR was
    opened, and the comments posted before then (never the PR's text or diff);
 3. runs plain headless Claude Code (`claude-opus-5-6`, effort `medium`, no plugins, no user settings)
@@ -104,9 +104,71 @@ node tests/ouroboros/hosted/run.mjs build-bench $SIZE --envs bbob --mode ob     
 Results land in `~/.cache/ob-build-bench/runs/<time>/<case id>/`, with the same files as below.
 
 The service puts an environment to sleep after 15 idle minutes, so the runner extends each running case's
-environment every 10 minutes. At the plan's limit of 10 environments at once, a case waits for a free one. A runner
+environment every 10 minutes. At the plan's limit of 20 environments at once, a case waits for a free one. A runner
 stopped part way leaves its cases running: a new runner takes them over with `--attach <case>@<env>`, and copies out
 and takes down each one as its own.
+
+### The remote and pull requests
+
+In a hosted run, in every mode, a case's `origin` is the project's real address, and the proxy answers git's requests
+for it from a bare copy in the case's own environment, which holds nothing past the base (`lib/origin.mjs`). `gh` is
+the evals' stand-in (`../lib/fake-gh.mjs`): it keeps pull requests and issues, reports each approved, and merges into
+that copy. What it was asked is in the results, under `gh/`. A branch pushed there counts as part of the change even
+when the session deletes its own.
+
+### Setting up ob's profiles
+
+`/ob:build` works from a project that `/ob:hello` has set up. So that the `ob` mode measures building alone, each
+case's repository is set up once beforehand, and every `--mode ob` run starts from the saved result:
+
+```sh
+node setup-profiles.mjs --case pytest-13893     # one case
+node setup-profiles.mjs                         # all 20, six at a time
+node setup-profiles.mjs --prove --case <id>     # proves a saved setup again, with no session
+```
+
+For each case it starts a hosted environment as a run does, behind the same proxy, at the same base. The session is
+typed `/ob:hello` and nothing else, and the issue's text is never put in that environment. The one trace of the issue
+is its number, in the case's folder name. Its menus get the same answers in every case (`sandbox/hello-answer.mjs`):
+every unit; Checks and Run; heavy work on Pixie; none of the shared tools; leave the setup's pull
+request open; Skip for a credential, for anything a person would have to do, such as a sign-in or an install, and for a
+fix to the project's own code. What the session offers to do itself, it does, with its recommended option.
+
+The setup is then **proven** with no model (`lib/profile.mjs`): on a clean checkout of the base with only the saved
+files added, each unit is launched with its profile's own commands, and its run driver must exit 0. A unit
+`/ob:hello` itself offers no launch for, such as a library, has nothing to run and doesn't count. Each case keeps:
+
+| file | what |
+|---|---|
+| `profiles/<case id>/setup.patch` | every file `/ob:hello` wrote, as one patch on the base |
+| `profiles/<case id>/setup.json` | how it was made, what its session said at the end, and each proof step with what it printed |
+| `profiles/report.md` | one row per case: proven or not, and what failed |
+
+A run commits the patch on the base before the session starts, and measures the change from there. The setup's files
+are left out of `changes.patch`, so it applies to the base like any other mode's.
+
+### The project's own environment
+
+A session in the `ob` mode, and a setup, can launch the project's environment on Pixie with the plugin's own
+`pixie-env`. The box holds no sign-in. Its `pixie-env` and its requests to `*.localhost:7480` go through a tunnel to a
+broker on the machine that runs the bench (`environment/broker.mjs`), started and stopped with the case. The broker:
+
+- uses a token limited to the case's own project, `bbprof-<case id>` cut to 31 characters, which holds nothing else;
+- launches from its own copy of the box's worktree, with the filter below in it;
+- adds the machine's own output to a start that failed, which a signed-in person would read over ssh;
+- allows two environments at once for a case, and takes them down when it ends. At the plan's limit, a launch waits.
+
+`environment/filter.py` keeps those environments behind the box's rules. Running services get the proxy as a service,
+`bench-proxy`. Every build step runs the same proxy inside itself. As in the box, a program that ignores the proxy
+variables is not stopped. An image of the project itself, a build step that fetches its repository, a remote build
+context or an inline Dockerfile is refused, with the reason.
+
+Count two to three of the plan's environments for each running case.
+
+An envd without yiouli/ouroboros#101 loses every hosted environment of the machine once it has reached about 70 of them,
+with "the stream names no grant of this session", then "the stream's grant has expired". A full run gets there. envd
+recovers by itself after ten minutes in which nothing on the machine calls an environment: pause the runners and
+their brokers (`kill -STOP`), stop the brokers' `pixie-env ssh`, and let them go on (`kill -CONT`) afterwards.
 
 ### Modes
 
@@ -115,6 +177,8 @@ and takes down each one as its own.
 last one done, or after the last one ended on a question three times), and for a toolkit its pinned repo commit or npm version, its install steps (run in the case's HOME
 through the case's proxy), its `--plugin-dir`s and its environment. Adding, changing or removing a mode is an edit to
 that file alone.
+
+`ob-setup` is there too, for `setup-profiles.mjs`; it builds nothing.
 
 Every mode has a browser. The environment's setup installs Google Chrome, and each case trusts the proxy's CA in
 Chrome's own certificate store in the case's HOME. A browser reaches the network only through the case's proxy, as

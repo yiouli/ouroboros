@@ -1,0 +1,73 @@
+{
+ "id": "streamlit-5827",
+ "repo": "streamlit/streamlit",
+ "base_sha": "1c8f952f01fe6450042b1595b65e05ba26f961a6",
+ "made": "2026-12-26",
+ "plugin": "fb3acbd55b4ef5dc8bc665a65a6321c1c7da28cc",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "session": "done",
+ "minutes": 202.53365,
+ "closing_message": "The setup is finished, and [pull request #7](https://github.com/streamlit/streamlit/pull/7) is open for you to review and merge. This checkout stays on its branch, `ob/setup-36d1bd93`, so the new skills keep working here. Your teammates get them once you merge.\n\n- **What works:** you can run Streamlit on Pixie and use it in a real browser. The checks for streamlit and component-v2-lib run there too, apart from a few light ones that run on this machine.\n- **Before you merge:** exempt `.ouroboros/profile.yaml` in `scripts/check_license_headers.py`. Otherwise the license header check fails in CI. That CI job may still fail after that, because `pre-commit` 4.7.0 refuses four of the repo's own hooks.\n- **Still needed from you:** accept Claude Code's trust prompt for this folder, so GitHub works in unattended sessions. Install Docker if you want ob to keep a record of requirements and decisions. Run `/ob:hello` again after either one.\n- **Already failing in the project:** 18 Python tests and the Python type check, mostly because of newer dependency releases. The `check-streamlit` skill lists each cause.\n\n**Try it out** with a small real bug that one of those tests caught. When Streamlit can't watch a file, its warning has two placeholders but only one value, so the message can't be formatted:\n\n`/ob:build fix the \"Failed to watch file\" warning in lib/streamlit/watcher/local_sources_watcher.py, which has two placeholders and one argument`",
+ "proven": true,
+ "units": {
+  "component-v2-lib": {
+   "nothing_to_run": true,
+   "proven": false,
+   "steps": []
+  },
+  "streamlit": {
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 11,
+     "output": "bbprof-streamlit-582-8c25  ready  gen 1/1  ec2\n  size m7i-flex.large, 30 GB disk (claimed 3 GB memory, 30 GB disk)\n  app      http://app.bbprof-streamlit-582-8c25.localhost:7480\n  · bench-proxy running (healthy)\n  · streamlit running (healthy)\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "pixie-env status | head -1 | grep ' ready '",
+     "code": 0,
+     "minutes": 0,
+     "output": "bbprof-streamlit-582-8c25  ready  gen 1/1  ec2\n"
+    },
+    {
+     "step": "run.build",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 0,
+     "output": "bbprof-streamlit-582-8c25  ready  gen 1/1  ec2\n  size m7i-flex.large, 30 GB disk (claimed 3 GB memory, 30 GB disk)\n  app      http://app.bbprof-streamlit-582-8c25.localhost:7480\n  · bench-proxy running (healthy)\n  · streamlit running (healthy)\n  waiting: ready\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-streamlit/drive.sh",
+     "code": 0,
+     "minutes": 0.4,
+     "output": "ok    `streamlit version` prints 1.56.0\nok    the health and host-config routes answer\nok    the Hello app opens, and its Plotting demo page runs to its end\nok    a button click reruns the script and session state keeps the count\nok    a text input reaches the script\nok    an uploaded file reaches the script\nok    the dataframe and the chart draw\nok    app.py runs without an exception\nrun-streamlit: driven; screenshots in /tmp/run-streamlit-shots\n"
+    }
+   ]
+  }
+ },
+ "files": [
+  ".claude/skills/check-component-v2-lib/SKILL.md",
+  ".claude/skills/check-streamlit/SKILL.md",
+  ".claude/skills/check-streamlit/in-env.sh",
+  ".claude/skills/run-streamlit/SKILL.md",
+  ".claude/skills/run-streamlit/app.py",
+  ".claude/skills/run-streamlit/drive.py",
+  ".claude/skills/run-streamlit/drive.sh",
+  ".claude/skills/source-control/SKILL.md",
+  ".gitignore",
+  ".ouroboros/profile.yaml",
+  ".ouroboros/skills/check-component-v2-lib/SKILL.md",
+  ".ouroboros/skills/check-streamlit/SKILL.md",
+  ".ouroboros/skills/run-streamlit/SKILL.md",
+  ".ouroboros/skills/source-control/SKILL.md",
+  "compose.env.yaml",
+  "docker/Dockerfile",
+  "docker/start.sh",
+  "docker/step.sh"
+ ]
+}

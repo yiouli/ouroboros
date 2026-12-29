@@ -16,6 +16,8 @@ if [ ! -f /work/.browser-done ]; then
   npx -y -p @playwright/mcp@0.0.83 playwright install --with-deps chrome
   touch /work/.browser-done
 fi
+# An environment a case launches answers at <route>.<environment>.localhost, which the C library resolves with this.
+apt-get install -y -q --no-install-recommends libnss-myhostname
 [ -f /work/.setup-done ] && { echo "setup already done"; exit 0; }
 apt-get update -q
 apt-get install -y -q --no-install-recommends \

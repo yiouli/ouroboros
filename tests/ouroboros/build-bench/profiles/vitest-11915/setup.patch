@@ -1,0 +1,969 @@
+diff --git a/.claude/skills/check-docs/SKILL.md b/.claude/skills/check-docs/SKILL.md
+new file mode 100644
+index 0000000..253f88e
+--- /dev/null
++++ b/.claude/skills/check-docs/SKILL.md
+@@ -0,0 +1,43 @@
++---
++name: check-docs
++description: Lint, format-check and build the vitest.dev docs site (docs/), with its dead-link and code-sample checks. Use when asked to lint, format, build or check the docs, or before pushing a docs change.
++---
++
++## Where the checks run
++
++They need the workspace installed and built, so they run in the `vitest` service of this worktree's
++environment on Pixie, through the check-vitest skill's helper. From the worktree root:
++
++```bash
++pixie-env up --wait 1800                                    # about 9 min cold
++bash .claude/skills/check-vitest/on-env.sh 'pnpm exec oxfmt --check docs'
++```
++
++Launch again after each edit you want checked: the environment holds a copy of the worktree, not your live
++files.
++
++## The checks
++
++Each command goes inside `on-env.sh '…'`.
++
++| Check     | Catches                                                                     | Needs first    | Whole                                                | One file                              | Cost                                                           |
++| --------- | --------------------------------------------------------------------------- | -------------- | ---------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------- |
++| format    | Unformatted Markdown, Vue and TypeScript                                    | Install        | `pnpm exec oxfmt --check docs`                       | `pnpm exec oxfmt --check docs/<path>` | Light: 7 s                                                     |
++| lint      | Rule breaks in the site's own code                                          | Install        | `pnpm exec oxlint docs`                              | `pnpm exec oxlint docs/<path>`        | Light: 7 s                                                     |
++| CLI table | A stale `docs/guide/cli-generated.md`                                       | Install        | `pnpm -C docs run cli-table && git diff --exit-code` | None                                  | Light: 7 s                                                     |
++| build     | Dead internal links, and code samples marked `ts twoslash` with type errors | Build, network | `pnpm docs:build`                                    | None                                  | Heavy: 52 s, more than one core, and it downloads team avatars |
++
++## Which to run
++
++- After an edit: format on the file.
++- After a new page, a moved link, a changed code sample or a changed public type: the build. The dev server
++  checks neither links nor samples.
++- After a change to `packages/vitest/src/node/cli/cli-config.ts`: the CLI table. Run
++  `pnpm -C docs run cli-table` where you can commit its result.
++
++Markdown is formatted but not linted. The team's CI runs the first three; Netlify's build command runs the
++fourth.
++
++## What fails on the trunk today
++
++Nothing: all four passed at `f21f224`.
+diff --git a/.claude/skills/check-vitest/SKILL.md b/.claude/skills/check-vitest/SKILL.md
+new file mode 100644
+index 0000000..59b5ece
+--- /dev/null
++++ b/.claude/skills/check-vitest/SKILL.md
+@@ -0,0 +1,77 @@
++---
++name: check-vitest
++description: Lint, format-check, type-check, build and test the vitest packages (packages/, test/, examples/), as whole suites or one file. Use when asked to lint, format, typecheck, build, test or check vitest, to run knip or coverage tests, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check needs the workspace installed, and most need it built, so all of them run in the `vitest` service
++of this worktree's environment on Pixie. From the worktree root, launch it, then give the check to the helper:
++
++```bash
++pixie-env up --wait 1800                                    # about 9 min cold
++bash .claude/skills/check-vitest/on-env.sh 'pnpm typecheck'
++```
++
++`on-env.sh` prints the end of the output and exits with the check's own exit code. It also handles checks
++over two minutes, which a plain `pixie-env exec` cuts off with exit code 124.
++
++**Launch again after each edit you want checked.** The environment holds a copy of the worktree built into
++its image, not your live files.
++
++## The checks
++
++Each command below goes inside `on-env.sh '…'`. Pick the ones that suit your change. Times are from a machine
++with 2 cores and 8 GB of memory.
++
++| Check           | Catches                                        | Needs first | Whole                                                              | One file or package                                                    | Cost                                        |
++| --------------- | ---------------------------------------------- | ----------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------- |
++| lint            | Rule breaks, banned imports, `console.log`     | Install     | `pnpm exec oxlint`                                                 | `pnpm exec oxlint <path>`                                              | 4 s whole, 1 s a file                       |
++| format          | Unformatted code and import order              | Install     | `pnpm exec oxfmt --check`                                          | `pnpm exec oxfmt --check <path>`                                       | 5 s whole, 2 s a file                       |
++| types           | Type errors in `packages/` and most of `test/` | Install     | `pnpm typecheck`                                                   | None                                                                   | 47 s                                        |
++| UI types        | Type errors in the web UI's Vue code           | Install     | `pnpm -C packages/ui typecheck:client`                             | None                                                                   | 16 s                                        |
++| knip            | Unused files, exports and dependencies         | Install     | `pnpm knip`                                                        | None                                                                   | 9 s                                         |
++| dedupe          | Duplicate dependencies in the lockfile         | Network     | `pnpm dedupe --check`                                              | None                                                                   | 38 s                                        |
++| build           | A broken build, and generated files left stale | Install     | `pnpm build && pnpm -C docs run cli-table && git diff --exit-code` | `pnpm --filter <package> build`                                        | 30 s whole, 7 s for `@vitest/pretty-format` |
++| unit            | Broken behaviour in the core                   | Build       | `CI=true pnpm -C test/unit test`                                   | `CI=true pnpm -C test/unit test --project threads test/<file>.test.ts` | 145 s whole, 3 s a file                     |
++| typecheck tests | Broken `vitest --typecheck`                    | Build       | `CI=true pnpm -C test/typescript test`                             | `CI=true pnpm -C test/typescript test <name>`                          | 48 s whole, 14 s for `runner`               |
++| node runner     | Behaviour that needs a process without vitest  | Build       | `CI=true pnpm -C test/node-runner test`                            | `cd test/node-runner && node --test ./test/<file>.test.js`             | 5 s                                         |
++| workspaces      | Broken multi-project runs                      | Build       | `CI=true pnpm -C test/workspaces test`                             | None: its teardown counts every test                                   | 16 s                                        |
++| coverage        | Broken v8 and istanbul coverage                | Build       | `CI=true pnpm test:ci:coverage`                                    | `CI=true pnpm -C test/coverage-test test --project v8 test/<name>`     | 4 min whole, 4 s a file                     |
++| UI components   | Broken web UI components                       | Build       | `CI=true pnpm -C packages/ui test:ui`                              | `CI=true pnpm -C packages/ui test:ui <name>`                           | 15 s whole, 7 s for `SmallTabs`             |
++| examples        | Example projects that stopped working          | Build       | `CI=true pnpm test:examples`                                       | `CI=true pnpm --filter @vitest/example-<name> test`                    | 14 s whole, 6 s for `test`                  |
++
++Lint and format are light. The rest use a core or more while they run, so run the long suites one at a time.
++Never put `--` before a test filter: pnpm then drops the filter and runs everything.
++
++## Which to run
++
++- After an edit: the one-file forms of lint and format, and the unit file closest to the change.
++- For `packages/ui`: UI types and UI components. For `packages/coverage-*`: coverage.
++- For exports, dependencies or a deleted file: knip and dedupe.
++- Before a push: lint, format, types, UI types, build and unit, whole. CI runs every check in the table.
++
++`pnpm lint:fix` changes files, and in the environment it changes only that copy. Make the reported edits in
++the worktree.
++
++## Reading a failure
++
++- A finding names a file and a line, or a failing test. `on-env: no environment`, `command not found` or
++  `Cannot find module '…/dist/…'` means the setup is broken: launch again, and check the image build.
++- A test that still shows the old behaviour after an edit ran on the old image. Launch again.
++
++## What fails on the trunk today
++
++Seen at `f21f224`, in this environment. Whether they also fail in CI was not checked.
++
++- unit: 3 of 6,861 tests. `test/edge.test.ts`, "allows to run fetch", fails in the `threads`, `forks` and
++  `vmThreads` projects, because nothing answers on `127.0.0.1:3023`.
++- node runner: 1 of 2 tests. `test/root-tmpdir.test.js` fails with "root temp dir should exist during a run".
++- format: names four files, and any other is a real finding. Three are skills that ob writes again on each sync:
++  `SKILL.md` in `.claude/skills/run-docs`, `run-vitest` and `source-control`. The fourth, `compose.env.yaml`,
++  fails only in the environment, which holds a rewritten copy of it.
++
++## Not checks
++
++`test/e2e`, `test/browser`, `test/ui` and `test/workspaces-browser` start vitest and use it as a user would.
++They run where vitest runs: see the run-vitest skill.
+diff --git a/.claude/skills/check-vitest/on-env.sh b/.claude/skills/check-vitest/on-env.sh
+new file mode 100755
+index 0000000..808599a
+--- /dev/null
++++ b/.claude/skills/check-vitest/on-env.sh
+@@ -0,0 +1,17 @@
++#!/usr/bin/env bash
++# Runs one command in this worktree's environment, in the workspace at /repo, and exits with its exit code.
++# usage: on-env.sh '<command>'
++# `pixie-env exec` stops waiting after 120 s, so the command runs in the background there and this script polls it.
++set -euo pipefail
++[ $# -eq 1 ] || { echo "usage: on-env.sh '<command>'" >&2; exit 64; }
++cd "$(git rev-parse --show-toplevel)"
++env=$(pixie-env status | awk 'NR==1{print $1}')
++[ -n "$env" ] || { echo "on-env: no environment; run pixie-env up --wait 1800" >&2; exit 69; }
++log="/tmp/on-env-$$-$RANDOM"
++remote() { pixie-env exec "$env" vitest -- "$@"; }
++
++remote sh -c 'log=$1; shift; (setsid sh -c "$1" > "$log" 2>&1; echo $? > "$log.exit") > /dev/null 2>&1 &' _ "$log" "export NO_COLOR=1; $1"
++until code=$(remote sh -c "cat $log.exit 2>/dev/null || true") && [ -n "$code" ]; do sleep 3; done
++remote tail -c 60000 "$log"
++echo "on-env: exit $code; the whole output is in $log in the vitest container" >&2
++exit "$code"
+diff --git a/.claude/skills/run-docs/SKILL.md b/.claude/skills/run-docs/SKILL.md
+new file mode 100644
+index 0000000..2be262c
+--- /dev/null
++++ b/.claude/skills/run-docs/SKILL.md
+@@ -0,0 +1,42 @@
++---
++name: run-docs
++description: Launch the vitest.dev docs site (docs/) and drive it in a real browser, with screenshots. Use when asked to run, start, open, preview or screenshot the docs, or to try a docs change on the running site.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.docs.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Prerequisites | `pixie-env, connected and signed in to Pixie` |
++| Setup | `pixie-env up --wait 1800` |
++| Build | `bash .claude/skills/check-vitest/on-env.sh 'pnpm build'` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" docs -- curl -fsS -o /dev/null http://localhost:3333/` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-docs/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The site's dev server runs as the `docs` service of this worktree's environment on Pixie's hosted service.
++From the worktree root:
++
++```bash
++pixie-env up --wait 1800                # under 10 min cold
++bash .claude/skills/run-docs/drive.sh   # about 20 s; ends "run-docs: driven; screenshots in ...", exit 0
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++`drive.sh` opens four pages in headless Chromium inside the container: the home page, `/guide/`, the config
++reference (it clicks through the sidebar to `include`) and a missing page, which must show the site's 404.
++It fails on any uncaught page error. It saves a screenshot of each page in `$TMPDIR/run-docs-shots/`. Read
++them. To try your own change, add its page to the program in `drive.sh`.
++
++`pixie-env status` prints the site's address, which answers from this machine while the environment is up.
++
++## Gotchas
++
++- **An edit reaches the site only through `pixie-env up`**, which builds the image again from the worktree.
++  There is no live reload from your files.
++- **The dev server skips the type check of code samples** (`ts twoslash`) and does not fail on dead links.
++  The docs build in the check-docs skill does both.
++- **`pixie-env exec` returns only the last 64 KB of output**, so the driver copies each screenshot out in
++  chunks. A plain `base64` of a larger file arrives cut at the front.
++- **The environment outlives the launch.** Take it down yourself, then check `pixie-env ls`.
+diff --git a/.claude/skills/run-docs/drive.sh b/.claude/skills/run-docs/drive.sh
+new file mode 100755
+index 0000000..db78dc3
+--- /dev/null
++++ b/.claude/skills/run-docs/drive.sh
+@@ -0,0 +1,73 @@
++#!/usr/bin/env bash
++# Drives the docs site in this worktree's environment. Exits 0 only when every step passed.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++env=$(pixie-env status | awk 'NR==1{print $1}')
++[ -n "$env" ] || { echo "run-docs: no environment; run pixie-env up --wait 1800" >&2; exit 1; }
++out="${TMPDIR:-/tmp}/run-docs-shots"
++mkdir -p "$out"
++remote="/tmp/run-docs-$$-$RANDOM"
++
++program=$(cat <<'JS'
++// Runs inside the docs container: opens the main pages in headless Chromium and checks what they show.
++import assert from 'node:assert/strict'
++import { mkdirSync } from 'node:fs'
++import { createRequire } from 'node:module'
++
++const { chromium } = createRequire('/repo/test/e2e/package.json')('playwright')
++const base = 'http://localhost:3333'
++const shots = process.env.SHOTS
++mkdirSync(shots, { recursive: true })
++
++const browser = await chromium.launch()
++try {
++  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
++  page.setDefaultTimeout(60_000)
++  const errors = []
++  page.on('pageerror', (error) => errors.push(error.message))
++  const shot = (name) =>
++    page.screenshot({ path: `${shots}/${name}.jpg`, type: 'jpeg', quality: 60 })
++
++  await page.goto(base)
++  await page.getByRole('link', { name: 'Get started' }).first().waitFor()
++  await shot('home')
++  console.log('ok home')
++
++  await page.goto(`${base}/guide/`)
++  await page.locator('main h1').filter({ hasText: 'Getting Started' }).waitFor()
++  await shot('guide')
++  console.log('ok guide')
++
++  await page.goto(`${base}/config/`)
++  await page.locator('main h1').filter({ hasText: 'Configuring Vitest' }).waitFor()
++  await page.locator('.VPSidebar a[href*="/config/include"]').first().click()
++  await page.waitForURL(/\/config\/include/)
++  await page.locator('main h1').filter({ hasText: 'include' }).waitFor()
++  await shot('config')
++  console.log('ok config, through the sidebar')
++
++  const missing = await page.goto(`${base}/no-such-page`)
++  await page.getByText('404').first().waitFor()
++  assert.ok(missing)
++  await shot('missing')
++  console.log('ok missing page shows 404')
++
++  assert.deepEqual(errors, [])
++  console.log('ok no page errors')
++} finally {
++  await browser.close()
++}
++JS
++)
++pixie-env exec "$env" docs -- env "SHOTS=$remote" node --input-type=module -e "$program"
++for page in home guide config missing; do
++  # pixie-env exec returns only the last 64 KB of output, so copy in chunks
++  size=$(pixie-env exec "$env" docs -- stat -c %s "$remote/$page.jpg")
++  : > "$out/$page.jpg"
++  for ((at = 1; at <= size; at += 36000)); do
++    pixie-env exec "$env" docs -- sh -c "tail -c +$at $remote/$page.jpg | head -c 36000 | base64 -w0" | base64 -d >> "$out/$page.jpg"
++  done
++  [ "$(stat -c %s "$out/$page.jpg")" = "$size" ] || { echo "run-docs: $page.jpg did not copy whole" >&2; exit 1; }
++done
++pixie-env exec "$env" docs -- rm -r "$remote"
++echo "run-docs: driven; screenshots in $out"
+diff --git a/.claude/skills/run-vitest/SKILL.md b/.claude/skills/run-vitest/SKILL.md
+new file mode 100644
+index 0000000..2aea8b2
+--- /dev/null
++++ b/.claude/skills/run-vitest/SKILL.md
+@@ -0,0 +1,51 @@
++---
++name: run-vitest
++description: Launch the built vitest CLI and drive it on a small project, in run, watch and browser mode. Use when asked to run, start or try vitest itself, to reproduce a bug, or to confirm a change to packages/ works in the real CLI.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.vitest.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Prerequisites | `pixie-env, connected and signed in to Pixie` |
++| Setup | `pixie-env up --wait 1800` |
++| Build | `bash .claude/skills/check-vitest/on-env.sh 'pnpm build'` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" vitest -- node packages/vitest/vitest.mjs --version` |
++| Surface | `cli` |
++| Driver | `bash .claude/skills/run-vitest/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The CLI runs in the `vitest` service of this worktree's environment on Pixie's hosted service, where the
++whole workspace is installed and built at `/repo`. From the worktree root:
++
++```bash
++pixie-env up --wait 1800                  # under 10 min cold
++bash .claude/skills/run-vitest/drive.sh   # about 20 s; ends "run-vitest: driven", exit 0
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++`drive.sh` makes a throwaway project inside the container and uses the built CLI on it. It checks the
++version, a passing run, a `-t` filter, a failing test's message and exit code 1, browser mode in headless
++Chromium, and that watch mode reruns after an edit. It prints one `ok` line a step and removes the project.
++To try your own change, add a step to the program in `drive.sh`.
++
++## Suites that start vitest
++
++These need the running unit, so they are not in the check-vitest skill. Run them in the same service with
++that skill's `on-env.sh`, which waits for commands that take over two minutes:
++
++- `test/e2e` starts whole vitest runs.
++- `test/browser` runs browser mode in Chromium, Firefox and WebKit, which the image has.
++- `test/ui` drives the web UI with Playwright, and `test/workspaces-browser` runs projects in a browser.
++
++The setup did not run these four. `AGENTS.md` and `test/README.md` give their commands.
++
++## Gotchas
++
++- **An edit reaches the environment only through `pixie-env up`**, which builds the image again, the
++  packages included. Your files are not mounted into the container.
++- **The project must sit inside the workspace.** `vitest` and `@vitest/browser-playwright` resolve through
++  its links, so the driver puts its project under `test/e2e/`; from `/tmp` they are not found.
++- **The container's git history is one commit**, made when the image was built. Use this checkout for
++  `git log` and `git blame`.
++- **The environment outlives the launch.** Take it down yourself, then check `pixie-env ls`.
+diff --git a/.claude/skills/run-vitest/drive.sh b/.claude/skills/run-vitest/drive.sh
+new file mode 100755
+index 0000000..c9c6887
+--- /dev/null
++++ b/.claude/skills/run-vitest/drive.sh
+@@ -0,0 +1,128 @@
++#!/usr/bin/env bash
++# Drives the built vitest CLI in this worktree's environment. Exits 0 only when every step passed.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++env=$(pixie-env status | awk 'NR==1{print $1}')
++[ -n "$env" ] || { echo "run-vitest: no environment; run pixie-env up --wait 1800" >&2; exit 1; }
++program=$(cat <<'JS'
++// Runs inside the vitest container: uses the built CLI on a small project of its own and checks each answer.
++import assert from 'node:assert/strict'
++import { spawn, spawnSync } from 'node:child_process'
++import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
++
++const repo = '/repo'
++// Inside test/e2e, so `vitest` and its browser provider resolve to the workspace build.
++const dir = mkdtempSync(`${repo}/test/e2e/.run-vitest-`)
++const cli = `${repo}/packages/vitest/vitest.mjs`
++const env = { ...process.env, CI: 'true', NO_COLOR: '1' }
++const write = (name, text) => writeFileSync(`${dir}/${name}`, text)
++
++function vitest(...args) {
++  const run = spawnSync('node', [cli, '--root', dir, ...args], {
++    cwd: dir,
++    env,
++    encoding: 'utf8',
++    timeout: 120_000,
++  })
++  return { code: run.status, out: run.stdout + run.stderr }
++}
++function expectRun(name, run, code, ...patterns) {
++  assert.equal(run.code, code, `${name}: exit ${run.code}, expected ${code}\n${run.out}`)
++  for (const pattern of patterns) {
++    assert.match(run.out, pattern, `${name}\n${run.out}`)
++  }
++  console.log(`ok ${name}`)
++}
++
++try {
++  const { version } = JSON.parse(readFileSync(`${repo}/packages/vitest/package.json`, 'utf8'))
++  write('vitest.config.mjs', 'export default {}\n')
++  write('sum.mjs', 'export const sum = (a, b) => a + b\n')
++  write(
++    'sum.test.mjs',
++    `import { expect, test, vi } from 'vitest'
++import { sum } from './sum.mjs'
++test('adds', () => expect(sum(1, 2)).toBe(3))
++test('mocks', () => { const fn = vi.fn(() => 4); expect(fn()).toBe(4); expect(fn).toHaveBeenCalledOnce() })
++test('snapshots', () => expect({ a: 1 }).toMatchInlineSnapshot(\`
++  {
++    "a": 1,
++  }
++\`))
++`,
++  )
++  expectRun(
++    '--version',
++    vitest('--version'),
++    0,
++    new RegExp(`vitest/${version.replaceAll('.', '\\.')}`),
++  )
++  expectRun('run passes', vitest('run', 'sum.test'), 0, /3 passed/)
++  expectRun('-t filters', vitest('run', 'sum.test', '-t', 'adds'), 0, /1 passed \| 2 skipped/)
++
++  write(
++    'fails.test.mjs',
++    `import { expect, test } from 'vitest'
++test('is wrong', () => expect(1 + 1).toBe(3))
++`,
++  )
++  expectRun(
++    'a failing test exits 1',
++    vitest('run', 'fails.test'),
++    1,
++    /AssertionError: expected 2 to be 3/,
++    /1 failed/,
++  )
++
++  write(
++    'page.test.mjs',
++    `import { expect, test } from 'vitest'
++import { page } from 'vitest/browser'
++test('clicks', async () => {
++  document.body.innerHTML = '<button onclick="this.textContent = \\'clicked\\'">press</button>'
++  await page.getByRole('button').click()
++  await expect.element(page.getByRole('button')).toHaveTextContent('clicked')
++})
++`,
++  )
++  write(
++    'browser.config.mjs',
++    `import { playwright } from '@vitest/browser-playwright'
++export default { test: { include: ['page.test.mjs'], browser: { enabled: true, headless: true, provider: playwright(), instances: [{ browser: 'chromium' }] } } }
++`,
++  )
++  expectRun('browser mode', vitest('run', '--config', 'browser.config.mjs'), 0, /1 passed/)
++
++  // Watch mode reruns the test after an edit.
++  const watch = spawn('node', [cli, '--root', dir, '--watch', 'sum.test'], {
++    cwd: dir,
++    env: { ...env, CI: '' },
++  })
++  let seen = ''
++  watch.stdout.on('data', (data) => (seen += data))
++  watch.stderr.on('data', (data) => (seen += data))
++  const until = async (pattern) => {
++    for (let i = 0; i < 300; i++) {
++      if (pattern.test(seen)) {
++        return
++      }
++      await new Promise((resolve) => setTimeout(resolve, 100))
++    }
++    throw new Error(`watch mode never printed ${pattern}\n${seen}`)
++  }
++  try {
++    await until(/Waiting for file changes/)
++    seen = ''
++    write('sum.mjs', 'export const sum = (a, b) => a - b\n')
++    await until(/expected -1 to be 3/)
++    console.log('ok watch mode reruns after an edit')
++  } finally {
++    watch.kill('SIGTERM')
++  }
++} finally {
++  rmSync(dir, { recursive: true, force: true })
++}
++JS
++)
++pixie-env exec "$env" vitest -- node --input-type=module -e "$program"
++echo "run-vitest: driven"
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..db6c14d
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,53 @@
++---
++name: source-control
++description: Work with vitest's repository on GitHub, with its branch, commit and pull request rules. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view vitest-dev/vitest --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Before anything is posted
++
++- **A person approves every post.** `AGENTS.md` bars an agent from creating a pull request, an issue or a
++  comment without its operator's manual approval, and `AI_POLICY.md` wants descriptions in the
++  contributor's own words. Show the operator the title and text, and wait for their yes. Read the skill
++  `AGENTS.md` links at its top before you post.
++- **One open pull request at a time** without write access. A pull request from a newcomer is closed
++  automatically unless it fixes an open issue labelled `approved` (`CONTRIBUTING.md`, Pull Request Policy).
++
++## Branches
++
++- Branch from `main` and target it. The repo sets no form for branch names.
++- A backport targets `vN` for the latest minor of an older major, or `vN.M` for an older minor
++  (`CONTRIBUTING.md`, Release Branches). Its title starts like `fix: [backport to v4] ...`.
++
++## Commits and titles
++
++- The form is `<type>(<scope>): <subject>`, in `.github/commit-convention.md`. The types are `feat`, `fix`,
++  `docs`, `dx`, `refactor`, `perf`, `test`, `workflow`, `build`, `ci`, `chore`, `types`, `wip`, `release`
++  and `deps`. No hook or CI job enforces it.
++- The subject is at most 50 characters, lowercase, imperative, with no final dot. Some merged titles run
++  longer.
++- The scope is the area, such as `browser`, `coverage`, `cache` or `cli`, and may be left out.
++- A fix for an issue ends its title with `(fix #1234)`.
++
++## Merging
++
++Squash only: the pull request's title becomes the commit message. GitHub's repository settings also allow
++merge commits and rebases, but the protection rules on `main` and `v*` take
++squash merges alone and need at least one approval (`CONTRIBUTING.md`, Release Protections).
++
++## Before a push
++
++- The repo has no git hooks. Run the checks yourself: the check-vitest skill for `packages/`, `test/` and
++  `examples/`, the check-docs skill for `docs/`.
++- CI fails on stale generated files. Commit them; never edit them by hand. `AGENTS.md` lists them under
++  Generated Files and CI Checks.
++
++## Which package a path belongs to
++
++- `packages/<dir>` is `@vitest/<dir>`, except `packages/vitest`, which is `vitest`.
++- `test/<dir>` is a test suite and `examples/<dir>` a sample project. Neither is published.
++- `docs/` is the site at vitest.dev.
+diff --git a/.gitignore b/.gitignore
+index ed35b5f..d21c52a 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -33,3 +33,4 @@ test/browser/fixtures/browser-multiple/basic-*
+ .vitest
+ explainFiles.txt
+ flakiness-report
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..57b185b
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,60 @@
++schema_version: 9
++project:
++  name: vitest
++  repo: vitest-dev/vitest
++source_control:
++  trunk: main
++  check:
++    call: gh repo view vitest-dev/vitest --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  docs:
++    paths:
++      - docs/**
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 17
++    run:
++      prerequisites:
++        - pixie-env, connected and signed in to Pixie
++      setup: pixie-env up --wait 1800
++      build: bash .claude/skills/check-vitest/on-env.sh 'pnpm build'
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" docs -- curl
++          -fsS -o /dev/null http://localhost:3333/
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-docs/drive.sh
++  vitest:
++    paths:
++      - packages/**
++      - test/**
++      - examples/**
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 17
++      builder:
++        memory_gb: 6
++        disk_gb: 20
++    run:
++      prerequisites:
++        - pixie-env, connected and signed in to Pixie
++      setup: pixie-env up --wait 1800
++      build: bash .claude/skills/check-vitest/on-env.sh 'pnpm build'
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" vitest --
++          node packages/vitest/vitest.mjs --version
++      driver:
++        surface: cli
++        command: bash .claude/skills/run-vitest/drive.sh
++heavy:
++  place: pixie
+diff --git a/.ouroboros/skills/check-docs/SKILL.md b/.ouroboros/skills/check-docs/SKILL.md
+new file mode 100644
+index 0000000..253f88e
+--- /dev/null
++++ b/.ouroboros/skills/check-docs/SKILL.md
+@@ -0,0 +1,43 @@
++---
++name: check-docs
++description: Lint, format-check and build the vitest.dev docs site (docs/), with its dead-link and code-sample checks. Use when asked to lint, format, build or check the docs, or before pushing a docs change.
++---
++
++## Where the checks run
++
++They need the workspace installed and built, so they run in the `vitest` service of this worktree's
++environment on Pixie, through the check-vitest skill's helper. From the worktree root:
++
++```bash
++pixie-env up --wait 1800                                    # about 9 min cold
++bash .claude/skills/check-vitest/on-env.sh 'pnpm exec oxfmt --check docs'
++```
++
++Launch again after each edit you want checked: the environment holds a copy of the worktree, not your live
++files.
++
++## The checks
++
++Each command goes inside `on-env.sh '…'`.
++
++| Check     | Catches                                                                     | Needs first    | Whole                                                | One file                              | Cost                                                           |
++| --------- | --------------------------------------------------------------------------- | -------------- | ---------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------- |
++| format    | Unformatted Markdown, Vue and TypeScript                                    | Install        | `pnpm exec oxfmt --check docs`                       | `pnpm exec oxfmt --check docs/<path>` | Light: 7 s                                                     |
++| lint      | Rule breaks in the site's own code                                          | Install        | `pnpm exec oxlint docs`                              | `pnpm exec oxlint docs/<path>`        | Light: 7 s                                                     |
++| CLI table | A stale `docs/guide/cli-generated.md`                                       | Install        | `pnpm -C docs run cli-table && git diff --exit-code` | None                                  | Light: 7 s                                                     |
++| build     | Dead internal links, and code samples marked `ts twoslash` with type errors | Build, network | `pnpm docs:build`                                    | None                                  | Heavy: 52 s, more than one core, and it downloads team avatars |
++
++## Which to run
++
++- After an edit: format on the file.
++- After a new page, a moved link, a changed code sample or a changed public type: the build. The dev server
++  checks neither links nor samples.
++- After a change to `packages/vitest/src/node/cli/cli-config.ts`: the CLI table. Run
++  `pnpm -C docs run cli-table` where you can commit its result.
++
++Markdown is formatted but not linted. The team's CI runs the first three; Netlify's build command runs the
++fourth.
++
++## What fails on the trunk today
++
++Nothing: all four passed at `f21f224`.
+diff --git a/.ouroboros/skills/check-vitest/SKILL.md b/.ouroboros/skills/check-vitest/SKILL.md
+new file mode 100644
+index 0000000..59b5ece
+--- /dev/null
++++ b/.ouroboros/skills/check-vitest/SKILL.md
+@@ -0,0 +1,77 @@
++---
++name: check-vitest
++description: Lint, format-check, type-check, build and test the vitest packages (packages/, test/, examples/), as whole suites or one file. Use when asked to lint, format, typecheck, build, test or check vitest, to run knip or coverage tests, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check needs the workspace installed, and most need it built, so all of them run in the `vitest` service
++of this worktree's environment on Pixie. From the worktree root, launch it, then give the check to the helper:
++
++```bash
++pixie-env up --wait 1800                                    # about 9 min cold
++bash .claude/skills/check-vitest/on-env.sh 'pnpm typecheck'
++```
++
++`on-env.sh` prints the end of the output and exits with the check's own exit code. It also handles checks
++over two minutes, which a plain `pixie-env exec` cuts off with exit code 124.
++
++**Launch again after each edit you want checked.** The environment holds a copy of the worktree built into
++its image, not your live files.
++
++## The checks
++
++Each command below goes inside `on-env.sh '…'`. Pick the ones that suit your change. Times are from a machine
++with 2 cores and 8 GB of memory.
++
++| Check           | Catches                                        | Needs first | Whole                                                              | One file or package                                                    | Cost                                        |
++| --------------- | ---------------------------------------------- | ----------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------------------------------------------- |
++| lint            | Rule breaks, banned imports, `console.log`     | Install     | `pnpm exec oxlint`                                                 | `pnpm exec oxlint <path>`                                              | 4 s whole, 1 s a file                       |
++| format          | Unformatted code and import order              | Install     | `pnpm exec oxfmt --check`                                          | `pnpm exec oxfmt --check <path>`                                       | 5 s whole, 2 s a file                       |
++| types           | Type errors in `packages/` and most of `test/` | Install     | `pnpm typecheck`                                                   | None                                                                   | 47 s                                        |
++| UI types        | Type errors in the web UI's Vue code           | Install     | `pnpm -C packages/ui typecheck:client`                             | None                                                                   | 16 s                                        |
++| knip            | Unused files, exports and dependencies         | Install     | `pnpm knip`                                                        | None                                                                   | 9 s                                         |
++| dedupe          | Duplicate dependencies in the lockfile         | Network     | `pnpm dedupe --check`                                              | None                                                                   | 38 s                                        |
++| build           | A broken build, and generated files left stale | Install     | `pnpm build && pnpm -C docs run cli-table && git diff --exit-code` | `pnpm --filter <package> build`                                        | 30 s whole, 7 s for `@vitest/pretty-format` |
++| unit            | Broken behaviour in the core                   | Build       | `CI=true pnpm -C test/unit test`                                   | `CI=true pnpm -C test/unit test --project threads test/<file>.test.ts` | 145 s whole, 3 s a file                     |
++| typecheck tests | Broken `vitest --typecheck`                    | Build       | `CI=true pnpm -C test/typescript test`                             | `CI=true pnpm -C test/typescript test <name>`                          | 48 s whole, 14 s for `runner`               |
++| node runner     | Behaviour that needs a process without vitest  | Build       | `CI=true pnpm -C test/node-runner test`                            | `cd test/node-runner && node --test ./test/<file>.test.js`             | 5 s                                         |
++| workspaces      | Broken multi-project runs                      | Build       | `CI=true pnpm -C test/workspaces test`                             | None: its teardown counts every test                                   | 16 s                                        |
++| coverage        | Broken v8 and istanbul coverage                | Build       | `CI=true pnpm test:ci:coverage`                                    | `CI=true pnpm -C test/coverage-test test --project v8 test/<name>`     | 4 min whole, 4 s a file                     |
++| UI components   | Broken web UI components                       | Build       | `CI=true pnpm -C packages/ui test:ui`                              | `CI=true pnpm -C packages/ui test:ui <name>`                           | 15 s whole, 7 s for `SmallTabs`             |
++| examples        | Example projects that stopped working          | Build       | `CI=true pnpm test:examples`                                       | `CI=true pnpm --filter @vitest/example-<name> test`                    | 14 s whole, 6 s for `test`                  |
++
++Lint and format are light. The rest use a core or more while they run, so run the long suites one at a time.
++Never put `--` before a test filter: pnpm then drops the filter and runs everything.
++
++## Which to run
++
++- After an edit: the one-file forms of lint and format, and the unit file closest to the change.
++- For `packages/ui`: UI types and UI components. For `packages/coverage-*`: coverage.
++- For exports, dependencies or a deleted file: knip and dedupe.
++- Before a push: lint, format, types, UI types, build and unit, whole. CI runs every check in the table.
++
++`pnpm lint:fix` changes files, and in the environment it changes only that copy. Make the reported edits in
++the worktree.
++
++## Reading a failure
++
++- A finding names a file and a line, or a failing test. `on-env: no environment`, `command not found` or
++  `Cannot find module '…/dist/…'` means the setup is broken: launch again, and check the image build.
++- A test that still shows the old behaviour after an edit ran on the old image. Launch again.
++
++## What fails on the trunk today
++
++Seen at `f21f224`, in this environment. Whether they also fail in CI was not checked.
++
++- unit: 3 of 6,861 tests. `test/edge.test.ts`, "allows to run fetch", fails in the `threads`, `forks` and
++  `vmThreads` projects, because nothing answers on `127.0.0.1:3023`.
++- node runner: 1 of 2 tests. `test/root-tmpdir.test.js` fails with "root temp dir should exist during a run".
++- format: names four files, and any other is a real finding. Three are skills that ob writes again on each sync:
++  `SKILL.md` in `.claude/skills/run-docs`, `run-vitest` and `source-control`. The fourth, `compose.env.yaml`,
++  fails only in the environment, which holds a rewritten copy of it.
++
++## Not checks
++
++`test/e2e`, `test/browser`, `test/ui` and `test/workspaces-browser` start vitest and use it as a user would.
++They run where vitest runs: see the run-vitest skill.
+diff --git a/.ouroboros/skills/run-docs/SKILL.md b/.ouroboros/skills/run-docs/SKILL.md
+new file mode 100644
+index 0000000..0c03990
+--- /dev/null
++++ b/.ouroboros/skills/run-docs/SKILL.md
+@@ -0,0 +1,32 @@
++---
++name: run-docs
++description: Launch the vitest.dev docs site (docs/) and drive it in a real browser, with screenshots. Use when asked to run, start, open, preview or screenshot the docs, or to try a docs change on the running site.
++---
++
++## Run (agent path)
++
++The site's dev server runs as the `docs` service of this worktree's environment on Pixie's hosted service.
++From the worktree root:
++
++```bash
++pixie-env up --wait 1800                # under 10 min cold
++bash .claude/skills/run-docs/drive.sh   # about 20 s; ends "run-docs: driven; screenshots in ...", exit 0
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++`drive.sh` opens four pages in headless Chromium inside the container: the home page, `/guide/`, the config
++reference (it clicks through the sidebar to `include`) and a missing page, which must show the site's 404.
++It fails on any uncaught page error. It saves a screenshot of each page in `$TMPDIR/run-docs-shots/`. Read
++them. To try your own change, add its page to the program in `drive.sh`.
++
++`pixie-env status` prints the site's address, which answers from this machine while the environment is up.
++
++## Gotchas
++
++- **An edit reaches the site only through `pixie-env up`**, which builds the image again from the worktree.
++  There is no live reload from your files.
++- **The dev server skips the type check of code samples** (`ts twoslash`) and does not fail on dead links.
++  The docs build in the check-docs skill does both.
++- **`pixie-env exec` returns only the last 64 KB of output**, so the driver copies each screenshot out in
++  chunks. A plain `base64` of a larger file arrives cut at the front.
++- **The environment outlives the launch.** Take it down yourself, then check `pixie-env ls`.
+diff --git a/.ouroboros/skills/run-vitest/SKILL.md b/.ouroboros/skills/run-vitest/SKILL.md
+new file mode 100644
+index 0000000..b3bd9cc
+--- /dev/null
++++ b/.ouroboros/skills/run-vitest/SKILL.md
+@@ -0,0 +1,41 @@
++---
++name: run-vitest
++description: Launch the built vitest CLI and drive it on a small project, in run, watch and browser mode. Use when asked to run, start or try vitest itself, to reproduce a bug, or to confirm a change to packages/ works in the real CLI.
++---
++
++## Run (agent path)
++
++The CLI runs in the `vitest` service of this worktree's environment on Pixie's hosted service, where the
++whole workspace is installed and built at `/repo`. From the worktree root:
++
++```bash
++pixie-env up --wait 1800                  # under 10 min cold
++bash .claude/skills/run-vitest/drive.sh   # about 20 s; ends "run-vitest: driven", exit 0
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++`drive.sh` makes a throwaway project inside the container and uses the built CLI on it. It checks the
++version, a passing run, a `-t` filter, a failing test's message and exit code 1, browser mode in headless
++Chromium, and that watch mode reruns after an edit. It prints one `ok` line a step and removes the project.
++To try your own change, add a step to the program in `drive.sh`.
++
++## Suites that start vitest
++
++These need the running unit, so they are not in the check-vitest skill. Run them in the same service with
++that skill's `on-env.sh`, which waits for commands that take over two minutes:
++
++- `test/e2e` starts whole vitest runs.
++- `test/browser` runs browser mode in Chromium, Firefox and WebKit, which the image has.
++- `test/ui` drives the web UI with Playwright, and `test/workspaces-browser` runs projects in a browser.
++
++The setup did not run these four. `AGENTS.md` and `test/README.md` give their commands.
++
++## Gotchas
++
++- **An edit reaches the environment only through `pixie-env up`**, which builds the image again, the
++  packages included. Your files are not mounted into the container.
++- **The project must sit inside the workspace.** `vitest` and `@vitest/browser-playwright` resolve through
++  its links, so the driver puts its project under `test/e2e/`; from `/tmp` they are not found.
++- **The container's git history is one commit**, made when the image was built. Use this checkout for
++  `git log` and `git blame`.
++- **The environment outlives the launch.** Take it down yourself, then check `pixie-env ls`.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..ae4111d
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,48 @@
++---
++name: source-control
++description: Work with vitest's repository on GitHub, with its branch, commit and pull request rules. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++
++## Before anything is posted
++
++- **A person approves every post.** `AGENTS.md` bars an agent from creating a pull request, an issue or a
++  comment without its operator's manual approval, and `AI_POLICY.md` wants descriptions in the
++  contributor's own words. Show the operator the title and text, and wait for their yes. Read the skill
++  `AGENTS.md` links at its top before you post.
++- **One open pull request at a time** without write access. A pull request from a newcomer is closed
++  automatically unless it fixes an open issue labelled `approved` (`CONTRIBUTING.md`, Pull Request Policy).
++
++## Branches
++
++- Branch from `{{profile:source_control.trunk}}` and target it. The repo sets no form for branch names.
++- A backport targets `vN` for the latest minor of an older major, or `vN.M` for an older minor
++  (`CONTRIBUTING.md`, Release Branches). Its title starts like `fix: [backport to v4] ...`.
++
++## Commits and titles
++
++- The form is `<type>(<scope>): <subject>`, in `.github/commit-convention.md`. The types are `feat`, `fix`,
++  `docs`, `dx`, `refactor`, `perf`, `test`, `workflow`, `build`, `ci`, `chore`, `types`, `wip`, `release`
++  and `deps`. No hook or CI job enforces it.
++- The subject is at most 50 characters, lowercase, imperative, with no final dot. Some merged titles run
++  longer.
++- The scope is the area, such as `browser`, `coverage`, `cache` or `cli`, and may be left out.
++- A fix for an issue ends its title with `(fix #1234)`.
++
++## Merging
++
++Squash only: the pull request's title becomes the commit message. GitHub's repository settings also allow
++merge commits and rebases, but the protection rules on `{{profile:source_control.trunk}}` and `v*` take
++squash merges alone and need at least one approval (`CONTRIBUTING.md`, Release Protections).
++
++## Before a push
++
++- The repo has no git hooks. Run the checks yourself: the check-vitest skill for `packages/`, `test/` and
++  `examples/`, the check-docs skill for `docs/`.
++- CI fails on stale generated files. Commit them; never edit them by hand. `AGENTS.md` lists them under
++  Generated Files and CI Checks.
++
++## Which package a path belongs to
++
++- `packages/<dir>` is `@vitest/<dir>`, except `packages/vitest`, which is `vitest`.
++- `test/<dir>` is a test suite and `examples/<dir>` a sample project. Neither is published.
++- `docs/` is the site at vitest.dev.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..105604d
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,46 @@
++# The environment ob's checks and runs use; `pixie-env up` launches it
++x-env:
++  version: 1
++  project: vitest
++  sync:
++    exclude: ['.git/']
++  expose:
++    docs: { service: docs, port: 3333 }
++  build:
++    vitest:
++      paths: &src
++        - '*'
++        - '.github/**'
++        - 'docs/**'
++        - 'examples/**'
++        - 'packages/**'
++        - 'patches/**'
++        - 'scripts/**'
++        - 'test/**'
++      resources: { memory_gb: 6, disk_gb: 20 }
++    docs:
++      paths: *src
++      share_with: vitest
++      resources: { memory_gb: 6, disk_gb: 20 }
++  ready:
++    healthy: [docs]
++    timeout: 30m
++  runtime: { resources: { memory_gb: 3, disk_gb: 17 } }
++
++services:
++  vitest:
++    build: { context: ., dockerfile: test/env/Dockerfile }
++    init: true
++    shm_size: 2gb
++    command: ['sleep', 'infinity']
++  docs:
++    build: { context: ., dockerfile: test/env/Dockerfile }
++    init: true
++    shm_size: 1gb
++    command: ['pnpm', '-C', 'docs', 'exec', 'vitepress', '--port', '3333', '--host', '0.0.0.0']
++    healthcheck:
++      test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://localhost:3333/']
++      interval: 10s
++      timeout: 10s
++      retries: 30
++      start_period: 60s
+diff --git a/test/env/Dockerfile b/test/env/Dockerfile
+new file mode 100644
+index 0000000..f93eb58
+--- /dev/null
++++ b/test/env/Dockerfile
+@@ -0,0 +1,33 @@
++# The dev image behind compose.env.yaml: the whole workspace installed and built, as CI does it
++FROM node:24-bookworm AS manifests
++WORKDIR /src
++COPY . .
++# Keep only what `pnpm install` reads, so a source change reuses the cached install.
++RUN mkdir /out \
++  && find . -type f \( -name package.json -o -name .npmrc \) -not -path './docs/public/*' -print0 \
++     | xargs -0 cp --parents -t /out \
++  && cp --parents pnpm-lock.yaml pnpm-workspace.yaml packages/vitest/vitest.mjs /out \
++  && cp -r --parents patches test/unit/deps test/unit/projects test/unit/vitest-environment-custom \
++     test/browser/deps test/browser/bundled-lib test/browser/cjs-lib \
++     test/e2e/deps test/e2e/fixtures/conditions-pkg test/e2e/fixtures/conditions-subpackage \
++     test/workspaces/space_3/fake-vitest /out
++
++FROM node:24-bookworm
++ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
++    PNPM_CONFIG_TRUST_LOCKFILE=true
++RUN npm install -g pnpm@11.28.6 \
++  && npx -y playwright@1.64.1 install --with-deps --only-shell \
++  && apt-get install -y --no-install-recommends procps unzip zip \
++  && rm -rf /var/lib/apt/lists/* \
++  && mkdir /repo && chown node:node /repo && chmod -R a+rX /ms-playwright
++USER node
++WORKDIR /repo
++COPY --chown=node:node --from=manifests /out ./
++RUN CI=true pnpm install --frozen-lockfile
++COPY --chown=node:node . .
++# The build context has no .git; the --changed tests and the stale-file check need a baseline commit.
++RUN git init -q -b main \
++  && git config user.name env && git config user.email env@localhost \
++  && git add -A && git commit -q --no-verify -m "chore: baseline" \
++  && pnpm run build
++CMD ["sleep", "infinity"]

@@ -24,9 +24,9 @@ const newest = (stamps, isPre) => {
   return (stable.length ? stable : all).at(-1)?.[0] ?? null;
 };
 
-/** The base commit's time in ISO form, read from the checkout. */
-export function baseTime(repoDir) {
-  return new Date(execFileSync("git", ["-C", repoDir, "log", "-1", "--format=%cI", "HEAD"], { encoding: "utf8" }).trim()).toISOString();
+/** The base commit's time in ISO form, read from a git folder that holds it. */
+export function baseTime(repoDir, base = "HEAD") {
+  return new Date(execFileSync("git", ["-C", repoDir, "log", "-1", "--format=%cI", base], { encoding: "utf8" }).trim()).toISOString();
 }
 
 /** { cutoff, npm: {name: {versions, latest}}, pypi: {name: {files, versions, latest, info}} } */
