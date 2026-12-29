@@ -31,7 +31,7 @@ for (const c of cases) {
   const dir = join(HERE, "refs", c.id);
   mkdirSync(dir, { recursive: true });
   const prs = c.prs.map((n) => ghJson(`repos/${c.repo}/pulls/${n}`)).sort((a, b) => a.merged_at.localeCompare(b.merged_at));
-  const heads = new Set(prs.map((p) => p.head.ref));
+  const heads = new Set(prs.filter((p) => p.head.repo?.full_name === p.base.repo.full_name).map((p) => p.head.ref));
   const stats = { prs: [], skipped: [], excluded: [], lines: 0, files: 0 };
   let combined = "";
   for (const p of prs) {

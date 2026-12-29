@@ -2,25 +2,27 @@
 // Compares the modes' graded runs side by side. Each argument names a mode and its run folders, as grade.mjs left
 // them (<run>/<case id>/result.json and grade.json); for a case in more than one of a mode's folders, the last one
 // named wins, so a rerun can stand in for an earlier run. Lines changed leave out the files a mode's toolkit writes for
-// its own planning (own_files in modes.json). Writes the table to --out and prints it.
-//   node compare.mjs <mode>=<run folder>[,<run folder>]... [--out compare.md]
+// its own planning (own_files in modes.json). Only one set of cases is compared: the first, or the one named by --set. Writes the table to --out and prints it.
+//   node compare.mjs <mode>=<run folder>[,<run folder>]... [--set vague] [--out compare.md]
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pickCases } from "../lib/pick-cases.mjs";
 import { pct } from "./lib/score.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
-const outAt = argv.indexOf("--out"), out = outAt >= 0 ? argv.splice(outAt, 2)[1] : null;
-if (!argv.length || argv.some((a) => !a.includes("="))) { console.error("usage: node compare.mjs <mode>=<run folder>[,<run folder>]... [--out compare.md]"); process.exit(64); }
-const cases = JSON.parse(readFileSync(join(HERE, "cases.json"), "utf8"));
+const take = (k) => { const at = argv.indexOf(k); return at >= 0 ? argv.splice(at, 2)[1] : undefined; };
+const out = take("--out"), set = take("--set");
+if (!argv.length || argv.some((a) => !a.includes("="))) { console.error("usage: node compare.mjs <mode>=<run folder>[,<run folder>]... [--set vague] [--out compare.md]"); process.exit(64); }
+const cases = pickCases(JSON.parse(readFileSync(join(HERE, "cases.json"), "utf8")), { set });
 const MODES = JSON.parse(readFileSync(join(HERE, "modes.json"), "utf8"));
 const read = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null);
 
 const modes = argv.map((a) => {
   const [name, folders] = a.split("=");
   const runs = new Map();
-  for (const dir of folders.split(",")) for (const id of readdirSync(dir)) {
+  for (const dir of folders.split(",")) for (const id of readdirSync(dir).filter((d) => cases.some((c) => c.id === d))) {
     const g = read(join(dir, id, "grade.json")), r = read(join(dir, id, "result.json"));
     if (g || r) runs.set(id, { g, r });
   }

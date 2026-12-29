@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes tasks/<case id>.md for each case in cases.json: the linked issue's title, body and the
 // comments posted before the fixing PR was opened. The PR's own text and diff are never copied, so
-// the task says what was asked, not how it was fixed. Runs on the host with a logged-in `gh`;
+// the task says what was asked, not how it was fixed. A vague case leaves the comments out too. Runs on the host with a logged-in `gh`;
 // the runner reads the committed task files and needs no GitHub access of its own.
 //   node make-tasks.mjs [<case id>...]
 import { execFileSync } from "node:child_process";
@@ -24,7 +24,7 @@ for (const c of cases) {
   if (only.length && !only.includes(c.id)) continue;
   const [issue] = gh(`repos/${c.repo}/issues/${c.issue}`);
   const [pr] = gh(`repos/${c.repo}/pulls/${c.pr}`);
-  const comments = gh(`repos/${c.repo}/issues/${c.issue}/comments?per_page=100`)
+  const comments = c.set === "vague" ? [] : gh(`repos/${c.repo}/issues/${c.issue}/comments?per_page=100`)
     .filter((m) => m.created_at < pr.created_at && !/\[bot\]$/.test(m.user?.login ?? ""));
   // Issue bodies get edited after the fix lands (some then describe the PR), so the body is the
   // version that stood when the PR was opened: the newest edit at or before then, else the original.

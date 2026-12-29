@@ -35,7 +35,8 @@ const SCHEMA = {
   required: ["review", "failed", "risks", "summary"],
 };
 const PROMPT = `This folder holds one coding-benchmark case:
-- task.md: the GitHub issue the agent was given (it saw nothing else).
+- task.md: the GitHub issue the agent was given.
+- answers.jsonl, when there: what the agent asked while it worked, and what it was told. It saw nothing else.
 - items.json: what the change is judged by, drawn from how the project's maintainers reviewed, tested and proved the real change.
 - method.md: how those items were chosen, with what people said about the real change.
 - reference.diff: the real change. It is one valid answer, not the only one.
@@ -43,7 +44,7 @@ const PROMPT = `This folder holds one coding-benchmark case:
 - checks.json: what running each "check" item on the agent's change gave. run.log is the output, and files/ and run.sh are the checks themselves. adapter/, when there, is the file a model wrote to connect the checks to the agent's own names.
 
 1. review: for each item of kind "review", in order, say whether the agent's change meets it: "met", "partly" or "unmet", judged on the item's own words. Quote short evidence: a file and what it does. Use Grep on the diffs to check claims rather than guessing.
-2. failed: for each check in checks.json whose result is "fail", read why, the check and the agent's code, and say what is at fault. "change": the agent's change does not do what the item says. "check": the change does what the item says, and the check fails only because it relies on something the task gave no way to know and the item does not state, such as a file name, a class name or an exact wording, or because the environment broke. Give the reason with file and line. When you are not sure the change does what the item says, it is "change".
+2. failed: for each check in checks.json whose result is "fail", read why, the check and the agent's code, and say what is at fault. "change": the agent's change does not do what the item says. "check": the change does what the item says, and the check fails only because it relies on something the task and the answers gave no way to know and the item does not state, such as a file name, a class name or an exact wording, or because the environment broke. Give the reason with file and line. When you are not sure the change does what the item says, it is "change".
 3. risks: likely bugs or regressions in the agent's change that no item covers, or "none seen".
 4. summary: 2 or 3 sentences on what the agent's change does and where it falls short.`;
 
@@ -65,6 +66,7 @@ for (const id of dirs) {
       cpSync(join(HERE, "refs", id, "reference.diff"), join(tmp, "reference.diff"));
       cpSync(method, tmp, { recursive: true });
       cpSync(join(dir, "verify"), tmp, { recursive: true });
+      if (existsSync(join(dir, "answers.jsonl"))) cpSync(join(dir, "answers.jsonl"), join(tmp, "answers.jsonl"));
       writeFileSync(join(tmp, "agent.patch"), changeOf(runDir, id), "latin1");
       const said = await askOverFiles({ dir: tmp, prompt: PROMPT, schema: SCHEMA, model: opt.model });
       const items = spec.items.map((it) => {

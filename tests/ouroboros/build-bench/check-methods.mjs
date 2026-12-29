@@ -14,6 +14,7 @@ console.log(`| Case | PRs | Asked (core) | Expected | Run / read |${controls ? "
 for (const c of JSON.parse(readFileSync(join(HERE, "cases.json"), "utf8"))) {
   const dir = join(HERE, "verify", c.id), problems = [];
   for (const f of ["method.md", "items.json", "setup.sh", "run.sh"]) if (!existsSync(join(dir, f))) problems.push(`no ${f}`);
+  if (c.set === "vague" && !existsSync(join(dir, "answers.md"))) problems.push("no answers.md");
   if (existsSync(join(dir, "ADAPT.md")) !== existsSync(join(dir, "adapter"))) problems.push("ADAPT.md and adapter/ go together");
   const { items = [], real_sha } = existsSync(join(dir, "items.json")) ? JSON.parse(readFileSync(join(dir, "items.json"), "utf8")) : {};
   const method = existsSync(join(dir, "method.md")) ? readFileSync(join(dir, "method.md"), "utf8") : "";
