@@ -3,9 +3,10 @@
 // Code's own background-task list is empty (no background subagent, shell or monitor), the caller's
 // hold check is clear, no process the agent started is still running in the box, and nothing has
 // arrived for a quiet spell. A background task, a process or a hold that outlasts its grace no longer
-// counts. Then the caller's decide(lastMessage) says where it stands: "done" or "blocked" ends the run, anything else (a question, a proposal, a stop part-way) gets the reply
-// "your recommendation" and the loop goes on. build-bench decides with a Sonnet judge; hello-bench
-// decides by reading the last message itself.
+// counts. Then the caller's decide(lastMessage) says where it stands: "done" or "blocked" ends the run,
+// anything else (a question, a proposal, a stop part-way) gets the reply "your recommendation" and the
+// loop goes on. build-bench decides with a Sonnet judge; hello-bench decides by reading the last message
+// itself.
 import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { strayProcesses } from "./sandbox.mjs";

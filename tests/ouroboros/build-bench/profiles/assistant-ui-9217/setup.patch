@@ -1,0 +1,2991 @@
+diff --git a/.claude/skills/check-checkout-worker/SKILL.md b/.claude/skills/check-checkout-worker/SKILL.md
+new file mode 100644
+index 0000000..990c2ad
+--- /dev/null
++++ b/.claude/skills/check-checkout-worker/SKILL.md
+@@ -0,0 +1,62 @@
++---
++name: check-checkout-worker
++description: Lint, format-check, typecheck, build, test and measure coverage of the checkout-worker unit (apps/checkout-worker and packages/setup-agent), and check setup-agent's API surface, declarations, changesets and dependency ranges, for the whole unit or one file. Use when asked to lint, format, typecheck, build, test or check checkout-worker or setup-agent, or before pushing a change to them.
++---
++
++## Where the checks run
++
++A check marked Pixie runs in the `workspace` service of the repo's environment, from `/repo`. Launch the
++environment first, as the run-checkout-worker skill does: it rebuilds the image when your source changed,
++and a check reads the source in the image, not your worktree. Then, from the worktree root:
++
++```bash
++E=$(pixie-env status | awk 'NR==1{print $1}')
++X="pixie-env exec $E workspace --"
++```
++
++A check marked "this machine" needs only Node 24, no install.
++
++## The checks
++
++Pick the checks that suit your change. Each was run on its own, whole and in its one-file form. `<pkg>` is
++`checkout-worker` or `setup-agent`; `<path>` is from the repo root; `<file>` is from the package's folder.
++
++| Check | Catches | Needs first | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| lint | Bugs and hook mistakes oxlint knows | The install | Pixie | `$X pnpm exec oxlint apps/checkout-worker packages/setup-agent` | `$X pnpm exec oxlint <path>` | Light: 1.4 s, 15 files |
++| format | Unformatted code | The install | Pixie | `$X pnpm exec oxfmt --check apps/checkout-worker packages/setup-agent` | `$X pnpm exec oxfmt --check <path>` | Light: 1.1 s, 20 files |
++| build | setup-agent failing to build, or a published import missing from its dependencies | The install | Pixie | `$X pnpm turbo build --filter=setup-agent` | the same: a package builds whole | 1.7 s from the build cache |
++| typecheck | Type errors, tests included | The build of tap and setup-agent, which turbo runs or takes from its cache | Pixie | `$X bash scripts/typecheck.sh --continue --filter=checkout-worker --filter=setup-agent` | `$X bash scripts/typecheck.sh --filter=<pkg>` | 2.6 s with the builds cached |
++| test | Broken behaviour in the worker, the host, the protocol or the CLI's helpers | The same builds | Pixie | `$X pnpm turbo test --continue --filter=checkout-worker --filter=setup-agent` | `$X pnpm --filter <pkg> exec vitest run <file>`, such as `src/protocol.test.ts` | 5.4 s: 111 tests in setup-agent, 17 in checkout-worker |
++| test-coverage | The same tests, with the coverage CI reports | The same builds | Pixie | `$X pnpm turbo test:coverage --continue --filter=checkout-worker --filter=setup-agent` | `$X pnpm --filter <pkg> exec vitest run --coverage --coverage.reporter=text <file>` | 5.9 s: lines 68.59% in setup-agent, 97.41% in checkout-worker |
++| api-surface | A public export of setup-agent that differs from `api-surface/setup-agent.ts` | setup-agent built | Pixie, in turns | `pixie-env lock api-surface --wait 1800 -- $X pnpm run api-surface:check -- --skip-build --filter=setup-agent` | the same: one package | 5.4 s, plus the wait for the turn |
++| declarations | setup-agent's built `.d.ts` files failing to compile for a consumer | setup-agent built | Pixie | `$X pnpm run declarations:check -- --filter=setup-agent` | the same: one package | 2 s |
++| changesets | A changeset that names a private or unknown package | Nothing | This machine | `node scripts/check-changesets.mjs` | the same: it reads every changeset | Light: 0.1 s |
++| workspace-ranges | A published package's workspace dependency with the wrong range | Nothing | This machine | `node scripts/check-workspace-ranges.mjs` | the same: it reads every manifest | Light: 0.1 s |
++
++## Which to run
++
++- After each edit: `lint`, `format` and the one-file `test` for what you touched.
++- A change to `packages/setup-agent/src`: also `typecheck` and `test` for both packages, because the worker
++  is built on setup-agent.
++- A change to setup-agent's exports: also `build`, `api-surface` and `declarations`.
++- A change to a `package.json` or a changeset: `workspace-ranges` and `changesets`.
++- Before a push: all of them. CI runs lint and format on pushes to main, and the
++  others on pull requests, with the tests in their coverage form.
++
++## Reading a failure
++
++- A code finding names a file and line, or a failed test, and the command exits non-zero.
++- `api-surface` prints a diff. When the export change is intended, `pnpm api-surface` regenerates the
++  snapshot.
++- The worker's tests print `flushTapSync was called from inside a render or commit` many times and still
++  pass. Read the `Tests` line and the exit code.
++
++## What fails on the trunk today
++
++Nothing: every check above passed.
++
++## Not checks
++
++- `.claude/skills/run-checkout-worker/drive.sh` drives the running worker with the setup-agent CLI: it
++  belongs to the run-checkout-worker skill, where the unit runs.
+diff --git a/.claude/skills/check-cli/SKILL.md b/.claude/skills/check-cli/SKILL.md
+new file mode 100644
+index 0000000..d18ebec
+--- /dev/null
++++ b/.claude/skills/check-cli/SKILL.md
+@@ -0,0 +1,86 @@
++---
++name: check-cli
++description: Lint, format-check, build, typecheck, test, measure coverage and check the API surface, declarations and changesets of the cli unit (packages/cli, packages/create-assistant-ui, packages/agent-launcher), for the whole unit or one file. Use when asked to lint, format, typecheck, test or check the CLI, or before pushing a change to it.
++---
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. The first group runs in
++the `workspace` service of the repo's environment on Pixie, because those checks need the installed
++workspace. The second group reads source files alone and runs on this machine.
++
++### On Pixie
++
++The image holds a copy of the source, so launch before a check and again after an edit. From the worktree
++root:
++
++```bash
++pixie-env up --wait 1800
++E=$(pixie-env status | awk 'NR==1{print $1}')
++F="--filter=assistant-ui --filter=create-assistant-ui --filter=@assistant-ui/agent-launcher"
++P="packages/cli packages/create-assistant-ui packages/agent-launcher"
++```
++
++Put `pixie-env exec "$E" workspace --` in front of each command below. `<pkg>` is `assistant-ui`,
++`create-assistant-ui` or `@assistant-ui/agent-launcher`. The times leave out the launch.
++
++| Check | Catches | Needs first | Whole unit | One file or package | Cost |
++| --- | --- | --- | --- | --- | --- |
++| lint | Oxlint findings | The install | `pnpm exec oxlint $P` (2 s) | `pnpm exec oxlint <path>` (1 s) | Little |
++| format | Unformatted code | The install | `pnpm exec oxfmt --check $P` (1 s) | `pnpm exec oxfmt --check <path>` (1 s) | Little |
++| build | A package that does not bundle | The install | `pnpm turbo build $F` (13 s) | `pnpm turbo build --filter=<pkg>` (1 s cached) | All cores for seconds |
++| typecheck | Type errors, tests of `assistant-ui` included | A build, which turbo runs | `pnpm turbo typecheck $F` (4 s) | `pnpm turbo typecheck --filter=<pkg>` (1 s) | All cores for seconds |
++| test | Broken behaviour (606 vitest tests and 2 of the template copy script) | A build, which turbo runs | `pnpm turbo test $F` (7 s) | `pnpm --filter <pkg> exec vitest run <path in the package>` (1 s) | All cores for seconds |
++| test-coverage | Coverage below each package's threshold | A build, which turbo runs | `pnpm turbo test:coverage $F --concurrency=2 --continue` (9 s) | `pnpm turbo test:coverage --filter=<pkg>` (2 s) | All cores for seconds |
++| declarations | Published types that do not compile | A build | `pnpm run declarations:check -- $F` (2 s) | `pnpm run declarations:check -- --filter=<pkg>` (1 s) | Little |
++| api-surface | A public API that differs from `api-surface/` | A build | `pnpm run api-surface:check -- --skip-build $F` (15 s with a wait for its turn) | `pnpm run api-surface:check -- --skip-build --filter=<pkg>` (3 s) | One core |
++| experimental | Experimental API without its annotation, in every package | The install | `pnpm run experimental:check` (3 to 6 s) | None: it reads every package | One core |
++
++- The test of the template copy script alone:
++  `node --test packages/cli/scripts/copy-cloud-harness-template.test.mjs` (1 s).
++- Run api-surface in turns, because runs in one service share its files:
++  `pixie-env lock api-surface --wait 1800 -- pixie-env exec "$E" workspace -- pnpm run api-surface:check -- --skip-build $F`.
++- declarations covers only `@assistant-ui/agent-launcher`: the other two packages export no types.
++
++### On this machine
++
++Each reads the whole repo in under half a second, needs no install, and has no one-file form.
++
++| Check | Catches | Command |
++| --- | --- | --- |
++| skills-commit | The CLI and the docs pinning different commits of assistant-ui/skills | `node scripts/check-skills-commit.mjs` |
++| workspace-ranges | A published package with a workspace range that is not a caret | `node scripts/check-workspace-ranges.mjs` |
++| unmanaged-pins | Stale pins the update script does not manage | `node scripts/check-unmanaged-pins.mjs` |
++| changesets | A changeset that names a private or unknown package | `node scripts/check-changesets.mjs` |
++| changeset-semver | A changeset whose bump breaks consumers' caret ranges | `node scripts/check-changeset-semver.mjs` |
++| changed-packages | A published package changed without a changeset | `BASE_SHA=$(git merge-base origin/main HEAD) HEAD_SHA=$(git rev-parse HEAD) node scripts/check-changesets.mjs --changed-packages` |
++
++changed-packages reads commits, so commit first.
++
++## Which to run
++
++- After each edit: lint and format on the file, and the one-file form of test.
++- After a change to types or exports: typecheck, api-surface and declarations.
++- After a change to `SKILLS_COMMIT` in `packages/cli/src/lib/agent-skill.ts`: skills-commit.
++- Before a push: all of them. CI runs each of them on a pull request or on the push to main, some only
++  when the files they read changed.
++
++## What a failure looks like
++
++- A finding names a file and line, a test, or an export. `command not found`, `Cannot find module` for a
++  workspace package, or a missing `dist` is a broken setup: launch again, then run build.
++- A coverage run that passes can raise the thresholds in the packages' `vitest.config.ts` **inside the
++  service**. Your worktree does not change. Undo it there with `git checkout -- <file>`.
++- An api-surface difference you meant: `pnpm api-surface` rewrites the snapshots, and autofix.ci commits
++  them on a pull request.
++
++## What fails on the trunk today
++
++Nothing: every check above passed.
++
++## Not checks
++
++- Driving the built commands, such as scaffolding an app or a real `agent` session, starts the unit. It
++  runs where the unit runs, with the run-cli skill.
++- `pnpm run public-surface-removals:check` compares API snapshots between two commits and also needs the
++  install. The service's copy of the repo has no history, so this check is left to CI.
+diff --git a/.claude/skills/check-docs/SKILL.md b/.claude/skills/check-docs/SKILL.md
+new file mode 100644
+index 0000000..20d542d
+--- /dev/null
++++ b/.claude/skills/check-docs/SKILL.md
+@@ -0,0 +1,87 @@
++---
++name: check-docs
++description: Lint, format-check, type-check, unit-test, measure coverage, build and check the generated pages of the docs site (apps/docs), for the whole site or one file. Use when asked to lint, format, typecheck, test, build or check docs, or before pushing a change to it.
++---
++
++## The checks
++
++Pick the checks that suit your change; each one stands on its own. Run them from the repo root. The three
++light ones run on this machine. The heavy ones run in the `workspace` service of this worktree's environment
++on Pixie, which sees your code as of the last launch, so launch again after an edit:
++
++```bash
++pixie-env up --wait 1800
++```
++
++`P` below stands for `.claude/skills/check-docs/on-pixie.sh`, which runs one command there, waits for it,
++prints its output and exits with its code.
++
++| Check | Catches | Needs first | Runs | Whole site | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| lint | Likely bugs, hook mistakes | The install, which the image holds | Pixie | `P pnpm exec oxlint apps/docs` (6 s) | `P pnpm exec oxlint <path>` (1 s) | Light once installed |
++| format | Unformatted files | The install | Pixie | `P pnpm exec oxfmt --check apps/docs` (5 s) | `P pnpm exec oxfmt --check <path>` (1 s) | Light once installed |
++| typecheck | Type errors, tests included | The built packages, which turbo builds or takes from its cache | Pixie | `P bash scripts/typecheck.sh --filter=@assistant-ui/docs` (44 s) | None: `P pnpm -C apps/docs typecheck` checks the site without turbo (15 s) | Heavy |
++| test | Broken behaviour | The built packages; Redis, which the environment runs | Pixie | `P pnpm turbo test --filter=@assistant-ui/docs` (57 s of tests; 4.5 min when turbo had to rebuild packages on a busy machine) | `P pnpm -C apps/docs exec vitest run <path inside apps/docs>` (2 s) | Heavy: several cores, 1.6 GB of memory seen |
++| test-coverage | Coverage under the site's thresholds | As test | Pixie | `P pnpm turbo test:coverage --filter=@assistant-ui/docs` (73 s) | See below (5 s) | Heavy, as test |
++| api-reference-drift | API reference pages that no longer match the packages' exports and JSDoc | The install | Pixie | See below (19 s) | None: the generator covers every page | Heavy |
++| build | MDX that doesn't compile, pages that fail to prerender, routes missing the source snapshot | The built packages | Pixie | `P env NEXT_PUBLIC_AUI_AI_PLAYGROUND_ENABLED=1 NEXT_PUBLIC_WEBMCP_ENABLED=1 pnpm -C apps/docs build` (4 min 43 s on a busy machine) | None that works, see Gotchas | Heavy: all cores |
++| source-snapshot-budget | Tracked source too big for the site's snapshot | Node 24 | This machine | `(cd apps/docs && node scripts/generate-source-snapshot.mts)` (1 s) | None | Light |
++| skills-commit | The three pins of the assistant-ui/skills commit disagreeing | Node 24 | This machine | `node scripts/check-skills-commit.mjs` (under 1 s) | None | Light |
++| unmanaged-pins | Outdated pins in the Learn course projects | Node 24 and the network | This machine | `node scripts/check-unmanaged-pins.mjs` (under 1 s) | None | Light |
++
++Coverage of one source file by one test, without touching the thresholds:
++
++```bash
++.claude/skills/check-docs/on-pixie.sh pnpm -C apps/docs exec vitest run --coverage \
++  --coverage.include=lib/conversation-limit.ts --coverage.thresholds.autoUpdate=false \
++  --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 \
++  --coverage.thresholds.branches=0 --coverage.thresholds.statements=0 \
++  lib/conversation-limit.redis.test.ts
++```
++
++API reference drift, which lists the stale pages and exits 1 when there are any:
++
++```bash
++.claude/skills/check-docs/on-pixie.sh sh -c 'pnpm -C apps/docs generate:api-reference -- --strict && git status --porcelain -- "apps/docs/content/docs/(reference)/api-reference" && test -z "$(git status --porcelain -- "apps/docs/content/docs/(reference)/api-reference")"'
++```
++
++## Which to run
++
++- After each edit: `lint` and `format` on the file, and `test` on the test beside it.
++- After changing types or props: `typecheck`.
++- After changing MDX, `next.config.ts`, a route or anything prerendered: `build`. No pull request builds the
++  docs; Vercel builds them after the merge to main, so this is the only early warning.
++- After changing a package's exports or JSDoc: `api-reference-drift`.
++- CI runs `typecheck`, `test-coverage` and `api-reference-drift` when the change touches their inputs, and the
++  three light checks. It runs `lint` and `format` only after the merge; on a pull request a bot commits the fixes.
++
++## Reading a failure
++
++- A finding names a file under `apps/docs` and a rule, a type error or a failed assertion.
++- `Cannot find name 'PageProps'` or a missing `.svg` or `.jpg` module is setup: `tsc` ran without
++  `next typegen`. Use `pnpm -C apps/docs typecheck`.
++- `the workspace container was replaced` means the environment was launched again during the check. Run it again.
++- `[api/doc/chat] TypeError` in the test output and `[Upstash Redis] Unable to find environment variable` in the
++  build output are noise: both runs pass with them.
++
++## Gotchas
++
++- **`pixie-env exec` stops a command after 120 s** and exits 124, and it returns only the last 64 KB of output.
++  `on-pixie.sh` gets past the time limit, not the output limit.
++- **The coverage run edits `apps/docs/vitest.config.ts`**: it raises the thresholds in the environment's copy.
++  Put it back with `.claude/skills/check-docs/on-pixie.sh git checkout -- apps/docs/vitest.config.ts`.
++- **The drift check rewrites the pages it finds stale**, in the environment's copy only.
++- **`next build --debug-build-paths=<route>` always fails here**: it type-checks the whole project, whose other
++  pages then have no route types.
++
++## What fails on the trunk today
++
++Nothing. `lint` prints one warning and still exits 0: a missing `center` dependency of the `useEffect` that ends
++at `apps/docs/components/pages/shop/setup-wizard.tsx:561`.
++
++## Not checks
++
++- Opening the site in a browser starts it: use the run-docs skill.
++- `lib/search/route-search.live.test.ts` is an eval of the search suggestions against a live service. `test`
++  skips it unless `RUN_JEV_SEARCH_EVAL` is set; it belongs with running the site.
++- `pnpm -C apps/docs capture:cloud-screenshots` makes screenshots and checks nothing.
+diff --git a/.claude/skills/check-docs/on-pixie.sh b/.claude/skills/check-docs/on-pixie.sh
+new file mode 100755
+index 0000000..6e80485
+--- /dev/null
++++ b/.claude/skills/check-docs/on-pixie.sh
+@@ -0,0 +1,17 @@
++#!/usr/bin/env bash
++# Runs one command in the workspace service and exits with its code.
++# pixie-env exec stops a command after 120 s, so the command runs detached there and this script waits for it.
++set -euo pipefail
++env=$(pixie-env status | awk 'NR==1{print $1}')
++run=/tmp/check-docs-$(date +%s)-$$-$RANDOM
++pixie-env exec "$env" workspace -- bash -c 'setsid nohup bash -c '\''"${@:2}" >"$1.log" 2>&1; echo $? >"$1.exit"'\'' _ "$@" >/dev/null 2>&1 &' _ "$run" "$@"
++code=
++while [ -z "$code" ]; do
++  code=$(pixie-env exec "$env" workspace -- bash -c 'for _ in $(seq 45); do [ -s "$1.exit" ] && break; sleep 2; done; [ -e "$1.log" ] || echo lost; cat "$1.exit" 2>/dev/null || true' _ "$run")
++done
++if [ "$code" = lost ]; then
++  echo "on-pixie: the workspace container was replaced while the command ran; run it again" >&2
++  exit 1
++fi
++pixie-env exec "$env" workspace -- cat "$run.log"
++exit "$code"
+diff --git a/.claude/skills/check-mcp-docs-server/SKILL.md b/.claude/skills/check-mcp-docs-server/SKILL.md
+new file mode 100644
+index 0000000..d8e36a4
+--- /dev/null
++++ b/.claude/skills/check-mcp-docs-server/SKILL.md
+@@ -0,0 +1,70 @@
++---
++name: check-mcp-docs-server
++description: Lint, format-check, typecheck, test, measure coverage of and build the mcp-docs-server unit (packages/mcp-docs-server), and check its API surface, declarations, experimental annotations, changesets and dependency ranges, for the whole unit or one file. Use when asked to lint, format, typecheck, test, build or check mcp-docs-server, or before pushing a change to it.
++---
++
++## Where the checks run
++
++A check marked Pixie runs in the `workspace` service of the repo's environment, from `/repo`. It reads the
++source in the image, not your worktree, so after an edit launch the environment again, as the
++run-mcp-docs-server skill does. Then, in bash, from the worktree root:
++
++```bash
++E=$(pixie-env status | awk 'NR==1{print $1}')
++X="pixie-env exec $E workspace --"
++P=@assistant-ui/mcp-docs-server
++```
++
++A check marked "this machine" needs only Node 24 and git, no install.
++
++## The checks
++
++Pick the checks that suit your change. Each was run on its own, whole and in its short form. The times are
++for an environment that is already up, and include about a second to reach it. `<path>` is from the repo
++root.
++
++| Check | Catches | Needs first | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| lint | Bugs oxlint knows | The install | Pixie | `$X pnpm exec oxlint packages/mcp-docs-server` | `$X pnpm exec oxlint <path>` | Light: 2.4 s |
++| format | Unformatted code | The install | Pixie | `$X pnpm exec oxfmt --check packages/mcp-docs-server` | `$X pnpm exec oxfmt --check <path>` | Light: 1.9 s |
++| typecheck | Type errors, tests included | The install | Pixie | `$X pnpm typecheck --filter=$P` | `$X pnpm --filter $P typecheck`: the package is the smallest unit | 2.3 s |
++| test | Broken proxying, error replies or shutdown | The install | Pixie | `$X pnpm turbo test --filter=$P` | `$X pnpm --filter $P exec vitest run src/proxy.test.ts` | 4.6 s, 6 tests |
++| coverage | The same tests, and coverage below the thresholds in `vitest.config.ts` | The install | Pixie | `$X pnpm turbo test:coverage --filter=$P` | `$X pnpm --filter $P test:coverage` | 4.2 s, 74.19% of lines against a floor of 73% |
++| build | A failing build, or an import missing from `package.json` | The install | Pixie | `$X pnpm turbo build --filter=$P` | `$X pnpm --filter $P build` | 2.2 s from turbo's cache, 3.4 s without |
++| api-surface | A public export that differs from `api-surface/assistant-ui__mcp-docs-server.ts` | Nothing: it builds the package itself | Pixie, in turns | `pixie-env lock api-surface --wait 1800 -- $X pnpm run api-surface:check -- --filter=$P` | `pixie-env lock api-surface --wait 1800 -- $X node scripts/generate-api-surface.mjs --check --filter=$P`, on the existing build | 11.5 s, or 2.6 s on the existing build, plus the wait for the turn |
++| declarations | Built `.d.ts` files that fail to compile for a consumer | A build, which the whole form runs | Pixie | `$X sh -c "pnpm turbo build --filter=$P && pnpm run declarations:check -- --filter=$P"` | `$X pnpm run declarations:check -- --filter=$P` | 3 s |
++| experimental | A wrong or missing experimental annotation, in any package | The install | Pixie | `$X pnpm run experimental:check` | the same: it reads every package | 7.2 s |
++| changesets | A changeset naming a private or unknown package, or a changed package without a changeset | Your change committed | This machine | `node scripts/check-changesets.mjs && BASE_SHA=$(git merge-base origin/main HEAD) HEAD_SHA=$(git rev-parse HEAD) node scripts/check-changesets.mjs --changed-packages` | `node scripts/check-changesets.mjs`: changeset names only | Light: 0.4 s |
++| changeset-semver | A bump that leaves the caret range users have | Your change committed | This machine | `BASE_SHA=$(git merge-base origin/main HEAD) HEAD_SHA=$(git rev-parse HEAD) node scripts/check-changeset-semver.mjs` | the same: it reads the changed changesets | Light: 0.1 s |
++| workspace-ranges | A published package's workspace dependency with the wrong range | Nothing | This machine | `node scripts/check-workspace-ranges.mjs` | the same: it reads every manifest | Light: 0.1 s |
++
++`api-surface` takes turns because it deletes and rewrites one folder, `.api-surface-tmp`, at the repo root.
++
++## Which to run
++
++- After each edit: `lint`, `format`, `typecheck` and `test`.
++- A change to an export: also `build`, `api-surface` and `declarations`.
++- A change to `package.json` or a changeset: `build`, `changesets`, `changeset-semver` and
++  `workspace-ranges`.
++- Before a push: all of them. CI runs lint and format on pushes to main, and
++  the others on pull requests, with the tests in their coverage form.
++- The tests use a fake endpoint. After a change to the proxy, also drive the real one with the
++  run-mcp-docs-server skill.
++
++## Reading a failure
++
++- A finding in the code names a file and line, or a failed test, and the command exits non-zero.
++- `api-surface` prints a diff. When the export change is intended, `pnpm api-surface` regenerates the
++  snapshot.
++- `coverage` passes with only one point of lines to spare, so new code without a test can fail it. It also
++  prints `Updating thresholds to configuration file`. It can raise the floors in the environment's copy of
++  `vitest.config.ts`, never in your worktree.
++
++## What fails on the trunk today
++
++Nothing: every check above passed.
++
++## Not checks
++
++- Running the proxy against the hosted docs endpoint starts the unit: it runs where the unit runs, with
++  the run-mcp-docs-server skill.
+diff --git a/.claude/skills/check-packages/SKILL.md b/.claude/skills/check-packages/SKILL.md
+new file mode 100644
+index 0000000..adafa55
+--- /dev/null
++++ b/.claude/skills/check-packages/SKILL.md
+@@ -0,0 +1,106 @@
++---
++name: check-packages
++description: Lint, format-check, build, typecheck, test, measure coverage and check the public API of the packages unit (the npm packages under packages/, except ui, setup-agent, cli, create-assistant-ui, agent-launcher and mcp-docs-server), for the whole unit, one package or one file. Use when asked to lint, format, typecheck, test, build or check a package such as core, react, store, tap or assistant-stream, to check React 18, the API surface, bundle size or a changeset, or before pushing a change to packages/.
++---
++
++## Where the checks run
++
++The checks that need the installed workspace run in the `workspace` service of this worktree's environment on
++Pixie; the changeset and version-range checks run on this machine and need only Node 24 and git. Two helpers sit beside this skill:
++
++- `in-env.sh <command...>` launches the environment (`pixie-env up --wait 1800`), runs the command in `/repo`
++  there for as long as it takes, prints its output and exits with its code.
++- `with-base.sh [--base <ref>] <command...>` does the same in a throwaway clone where `HEAD^1` is the commit the
++  branch left `origin/main` at. It sets `BASE_SHA` and `HEAD_SHA`.
++
++Set these in bash, from the worktree root, in the same call as the check:
++
++```bash
++X="bash .claude/skills/check-packages/in-env.sh"
++B="bash .claude/skills/check-packages/with-base.sh"
++O="--continue --output-logs=errors-only"
++P="--filter=./packages/* --filter=!@assistant-ui/ui --filter=!setup-agent --filter=!assistant-ui --filter=!create-assistant-ui --filter=!@assistant-ui/agent-launcher --filter=!@assistant-ui/mcp-docs-server"
++DIRS=$(ls -d packages/* | grep -vE "/(ui|setup-agent|cli|create-assistant-ui|agent-launcher|mcp-docs-server)$")
++```
++
++`<pkg>` is the name in the package's `package.json`, such as `@assistant-ui/core` or `assistant-stream`. Leave
++`$P`, `$O` and `$DIRS` unquoted. The other six packages have their own `check-` skills.
++
++## The checks
++
++Times are from one sitting on 8 vCPUs and 32 GB, with other checks running beside them. Each run through a helper
++includes 5 to 10 s of launch and polling, with the environment already up. Turbo replays a result whose inputs did
++not change, so a repeat takes seconds.
++
++| Check | Catches | Needs first | Runs | Whole unit | One file or package | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| lint | Bugs and broken hook rules (oxlint) | The install | Pixie | `$X pnpm exec oxlint $DIRS` (6 s) | `$X pnpm exec oxlint <path>` | Light, but this machine has no install |
++| format | Unformatted code (oxfmt) | The install | Pixie | `$X pnpm exec oxfmt --check $DIRS` (3 s) | `$X pnpm exec oxfmt --check <path>` | Light, but this machine has no install |
++| build | A package that doesn't build, an undeclared import | The install | Pixie | `$X pnpm turbo build $O $P` (23 s replayed from the image; a full build was not timed) | `$X pnpm turbo build --filter=<pkg>` | Heavy: all cores |
++| typecheck | Type errors, tests included | The packages it depends on, built by the command | Pixie | `$X bash scripts/typecheck.sh $O $P` (42 s) | `$X bash scripts/typecheck.sh --filter=<pkg>` | Heavy: all cores |
++| test | Broken behaviour, and the older majors of ai and ioredis | Built packages; Redis, which the environment runs | Pixie | `$X pnpm turbo test --concurrency=2 $O $P` (5 min, with 6 of 40 packages replayed) | `$X pnpm --filter <pkg> exec vitest run <path in the package>` (6 s) | Heavy: all cores for minutes |
++| test-coverage | The same tests, and coverage under a package's threshold | As test | Pixie | `$X sh -c "pnpm test:coverage $O $P; code=\$?; git checkout -q -- 'packages/*/vitest.config.ts'; exit \$code"` (3 min, with 7 of 40 packages replayed) | `$X sh -c "pnpm turbo test:coverage --filter=<pkg>; code=\$?; git checkout -q -- 'packages/*/vitest.config.ts'; exit \$code"` | Heavy: all cores for minutes |
++| test-react-compiler | Behaviour that breaks under the React Compiler, in ai-sdk, core and store | Built packages | Pixie | `$X pnpm test:react-compiler --output-logs=errors-only` (9 s) | `$X pnpm turbo test:react-compiler --filter=@assistant-ui/store` | Heavy: needs the build |
++| resource-memo | A tap resource the React Compiler no longer memoizes | The install | Pixie | `$X pnpm check:resource-memo` (11 s) | None: it scans all packages | Light, but this machine has no install |
++| react18-types | Published types that break on React 18 | Built packages | Pixie | `$X pnpm turbo run test:types:peer-react18 $O $P` (47 s) | `$X pnpm turbo run test:types:peer-react18 --filter=<pkg>` | Heavy: needs the build |
++| react18-test | Behaviour that breaks on React 18 | Built packages | Pixie | `$X pnpm turbo run test:peer-react18 --concurrency=1 $O $P` (4 min) | `$X pnpm --filter <pkg> exec vitest run --config vitest.peer-react18.config.ts <path in the package>` (7 s) | Heavy: all cores for minutes |
++| api-surface | A public API change missing from `api-surface/` | Built packages | Pixie | `pixie-env lock api-surface -- $X sh -c "pnpm turbo build $O $P && pnpm run api-surface:check -- --skip-build $P"` (41 s) | `pixie-env lock api-surface -- $X sh -c "pnpm turbo build --filter=<pkg> && pnpm run api-surface:check -- --skip-build --filter=<pkg>"` (7 s) | Heavy: needs the build |
++| declarations | Broken published `.d.ts` files | Built packages | Pixie | `$X sh -c "pnpm turbo build $O $P && pnpm run declarations:check -- $P"` (32 s) | `$X sh -c "pnpm turbo build --filter=<pkg> && pnpm run declarations:check -- --filter=<pkg>"` (7 s) | Heavy: needs the build |
++| standalone-shim-imports | A built file importing a name tap's React shims lack | Built packages | Pixie | `$X sh -c "pnpm turbo build $O $P && pnpm run standalone-shim-imports:check"` (26 s) | None: it reads every built package | Heavy: needs the build |
++| distributions | A shared export missing from the react, react-native or react-ink package | The install | Pixie | `$X pnpm run distributions:check` (13 s) | None: it compares the three | Light, but this machine has no install |
++| experimental | An `unstable_` or `experimental_` export without its notice | The install | Pixie | `$X pnpm run experimental:check` (8 s) | None: it scans all packages | Light, but this machine has no install |
++| public-surface-removals | A removed public export no changeset acknowledges | Up-to-date `api-surface/` files | Pixie | `$B node /repo/scripts/check-public-surface-removals.mjs .` (31 s) | None: it compares the branch with its base | Light, but this machine has no install |
++| bundle-size | Nothing on its own: it lists entries whose gzip size moved, and never fails on a size | An install in the clone, done by the command | Pixie | `$B sh -c "pnpm install --frozen-lockfile --filter=. --filter='@assistant-ui/react-devtools...' --filter='{./packages/*}...' && pnpm size --ref HEAD^1"` (69 s with nothing changed, 2 min with 4 packages) | None: it picks the changed packages itself | Heavy: installs twice, builds both sides |
++| changesets | A changeset naming a private package, or a changed package without one | A commit | This machine | `BASE_SHA=$(git merge-base origin/main HEAD) HEAD_SHA=$(git rev-parse HEAD) sh -c 'node scripts/check-changesets.mjs && node scripts/check-changesets.mjs --changed-packages'` (under 1 s) | `node scripts/check-changesets.mjs` | Light |
++| changeset-semver | A bump that breaks dependents' caret ranges | A commit | This machine | `BASE_SHA=$(git merge-base origin/main HEAD) HEAD_SHA=$(git rev-parse HEAD) node scripts/check-changeset-semver.mjs` (under 1 s) | None: it reads every changeset | Light |
++| workspace-ranges | A workspace dependency range that breaks a release | Nothing | This machine | `node scripts/check-workspace-ranges.mjs` (under 1 s) | None: it reads every manifest | Light |
++
++`x-buildutils` and `x-react18` test with Node's runner: `$X pnpm --filter @assistant-ui/x-buildutils exec node
++--test src/declared-imports.test.ts`.
++
++## Which to run
++
++- After an edit: lint, format, and the one-file form of test for what you touched, then typecheck for the package.
++- After changing an export: api-surface, declarations and public-surface-removals; for core, react, react-native or
++  react-ink, distributions too.
++- After touching hooks or resources in tap, store, core or ai-sdk: test-react-compiler, resource-memo and react18-test.
++- After bumping `@babel/core`, `babel-plugin-react-compiler` or `react-compiler`: resource-memo.
++- Before a push that changes a published package: changesets, once the change is committed.
++- On a pull request the team's CI runs every check here except workspace-wide lint, format, plain test and the two
++  React 18 checks. Its autofix job commits lint and format fixes to the pull request, `main` gets both checked after
++  the merge, and React 18 runs weekly.
++
++## Gotchas
++
++- **The checks see the source built into the image**, so the launch after an edit under `packages/` rebuilds that
++  image, installing and building again. That rebuild was not timed in the sitting that wrote this skill.
++- **`pixie-env exec` gives up after 120 s and leaves the command running** in the environment, with exit code 124. Use
++  `in-env.sh` for anything longer; it also stops the command when you stop it.
++- **A green coverage run rewrites the thresholds** in `packages/*/vitest.config.ts`. That file feeds the build's
++  cache key, so every later check would rebuild; the commands above put the files back.
++- **`with-base.sh` compares only** `packages`, `api-surface`, `.changeset`, `scripts` and the root manifests, and
++  includes uncommitted work. The two changeset checks read commits alone.
++- **The API surface check rewrites one fixed folder**, `.api-surface-tmp`, so runs take turns on the
++  `api-surface` lock.
++- **The react-o11y tests print about 28 MB of React 18 `useLayoutEffect` warnings.** Keep `--output-logs=errors-only`
++  on react18-test, or reading its output takes longer than the tests.
++
++## What a failure looks like
++
++- A finding names a file, a test or an export of the repo: `FAIL src/…`, `error TS…`, `removed export …`. A failing
++  turbo task prints its whole log, and the summary ends with `Failed:` and the task's name.
++- `exit 124` or `Command failed: ssh …` is the 120 s limit, not a failing check.
++- `ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL` with `No test files found` means the path is not relative to the package.
++- A launch that fails while building the image can be your own change: the image builds every package.
++- Redis tests in assistant-stream reported as skipped mean `REDIS_URL` is missing from the `workspace` service.
++
++## What fails on the trunk today
++
++Nothing: every check above passed on commit a690c95, with 17,221 unit tests passed and 1 skipped. Lint passes with 185 warnings: 175 `rules-of-hooks`,
++mostly in vue (120) and svelte (30), 9 `exhaustive-deps` and 1 `no-unsafe-optional-chaining`.
++
++## Not checks
++
++- `aui-perf compare` and `trace`, and each package's `bench` script, time code or drive a headless Chrome on fixture
++  pages. They measure and never pass or fail; `packages/x-performance/README.md` explains them.
++- `packages/react/scripts/test-integration.sh` calls the real Assistant Cloud API with a key.
+diff --git a/.claude/skills/check-packages/in-env.sh b/.claude/skills/check-packages/in-env.sh
+new file mode 100755
+index 0000000..9f1fe78
+--- /dev/null
++++ b/.claude/skills/check-packages/in-env.sh
+@@ -0,0 +1,41 @@
++#!/usr/bin/env bash
++# Runs a check in the environment's workspace service, for as long as it takes, and exits with its code.
++# Usage: in-env.sh <command...>
++# `pixie-env exec` stops waiting after 120 s, leaves the command running and returns only the last 64 KB,
++# so the command runs detached there and its log is read back in pieces.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++
++pixie-env up --wait 1800 >&2
++env=$(pixie-env status | awk 'NR==1{print $1}')
++remote() { pixie-env exec "$env" workspace -- "$@"; }
++
++dir=$(remote bash -c '
++dir=$(mktemp -d /tmp/check-packages-XXXXXX)
++setsid bash -c "dir=\$1; shift; \"\$@\"; echo \$? > \"\$dir/exit\"" _ "$dir" "$@" > "$dir/log" 2>&1 < /dev/null &
++echo $! > "$dir/pid"
++echo "$dir"' _ "$@")
++trap 'remote sh -c "pkill -TERM -s \$(cat \$1/pid); rm -rf \$1" _ "$dir"' EXIT
++
++offset=0
++while true; do
++  # The first line is the exit code, or "running", and the number of bytes that follow it; the final dot keeps
++  # the shell from dropping their last newlines.
++  piece=$(remote sh -c '
++    code=$(cat "$1/exit" 2>/dev/null || echo running)
++    size=$(($(stat -c %s "$1/log") - $2))
++    [ "$size" -le 50000 ] || size=50000
++    echo "$code $size"
++    tail -c +$(($2 + 1)) "$1/log" | head -c "$size"
++    echo .' _ "$dir" "$offset")
++  read -r code size <<< "${piece%%$'\n'*}"
++  if [ "$size" -gt 0 ]; then
++    piece=${piece#*$'\n'}
++    printf %s "${piece%.}"
++    offset=$((offset + size))
++  elif [ "$code" != running ]; then
++    exit "$code"
++  else
++    sleep 5
++  fi
++done
+diff --git a/.claude/skills/check-packages/with-base.sh b/.claude/skills/check-packages/with-base.sh
+new file mode 100755
+index 0000000..cdf62da
+--- /dev/null
++++ b/.claude/skills/check-packages/with-base.sh
+@@ -0,0 +1,38 @@
++#!/usr/bin/env bash
++# Runs a command in the environment, in a throwaway clone that has the branch's base as HEAD^1.
++# Usage: with-base.sh [--base <ref>] <command...>
++# The environment has no history, so the diff to the base travels in the arguments and is undone in the clone.
++# Only the paths the package checks read are compared.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++base=$(git merge-base origin/main HEAD)
++if [ "$1" = "--base" ]; then base=$(git rev-parse --verify "$2^{commit}"); shift 2; fi
++
++GIT_INDEX_FILE=$(mktemp)
++export GIT_INDEX_FILE
++trap 'rm -f "$GIT_INDEX_FILE"' EXIT
++git read-tree HEAD
++git add -A
++mapfile -t patch < <(git diff --cached --binary "$base" -- packages api-surface .changeset scripts package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json | gzip -9 | base64 -w 100000)
++
++bash .claude/skills/check-packages/in-env.sh bash -c '
++set -euo pipefail
++work=$(mktemp -d)
++trap "rm -rf \"$work\"" EXIT
++git clone -q /repo "$work/repo"
++cd "$work/repo"
++git config user.name env
++git config user.email env@localhost
++git config maintenance.auto false
++head=$(git rev-parse "HEAD^{tree}")
++n=$1; shift
++printf %s "${@:1:n}" | base64 -d | gunzip > "$work/patch"
++shift "$n"
++if [ -s "$work/patch" ]; then git apply -R --index --whitespace=nowarn "$work/patch"; fi
++git checkout -q --orphan trunk
++git commit -q -m base
++git read-tree -u --reset "$head"
++git commit -q --allow-empty -m head
++export BASE_SHA=$(git rev-parse HEAD^1) HEAD_SHA=$(git rev-parse HEAD) TMPDIR=$work
++"$@"
++' _ "${#patch[@]}" "${patch[@]}" "$@"
+diff --git a/.claude/skills/check-python-stream/SKILL.md b/.claude/skills/check-python-stream/SKILL.md
+new file mode 100644
+index 0000000..1a0477a
+--- /dev/null
++++ b/.claude/skills/check-python-stream/SKILL.md
+@@ -0,0 +1,135 @@
++---
++name: check-python-stream
++description: Test and build the python-stream unit (python/assistant-stream, the assistant-stream PyPI package), whole or for one test file, and check its version rule. Use when asked to test, pytest, build, check or validate the Python assistant-stream package, run its Redis tests, or before pushing a change to it.
++---
++
++## Where the checks run
++
++The checks that need installed packages run in the `python-stream` service of the repo's environment on
++Pixie. The three that only read the repo run on this machine. Run every command from the worktree root.
++
++Bring the environment up before a check on Pixie, and again after each edit:
++
++```bash
++pixie-env up --wait 1800
++```
++
++The image holds a copy of the source, so without this step the checks run the code from before your edit.
++
++In the commands below, `<env>` is the first word of `pixie-env status`'s first line:
++
++```bash
++pixie-env status | awk 'NR==1{print $1}'
++```
++
++## The checks
++
++Pick the checks that suit your change. Each one was run on its own, and its cost is what that run took
++once the environment was up.
++
++| Check | Catches | Needs first | Runs | Cost |
++| --- | --- | --- | --- | --- |
++| test | Broken behaviour on Python 3.10, 3.12 and 3.14 | The environment | Pixie, service `python-stream` | 21 s for all three versions, 2 s for one file |
++| test-redis | Broken behaviour of the resumable stream store against a live Redis | The environment, with its `redis` service | Pixie, service `python-stream` | 3 s |
++| build | A package that no longer builds into a wheel and a source archive | The environment | Pixie, service `python-stream` | 3 s |
++| python-version | A version bump in `pyproject.toml` mixed with other package edits | Committed changes | This machine | Under 1 s |
++| python-version-checker-test | A broken `scripts/check-python-versions.mjs` | Nothing | This machine | 1.3 s |
++| suite-selection-test | A broken "Select Python suite" step in `.github/workflows/python-tests.yaml` | Nothing | This machine | 0.5 s |
++
++The service's memory peaked at about 160 MB over all of these runs.
++
++### test
++
++Whole unit, the way CI runs it on each Python version:
++
++```bash
++pixie-env exec <env> python-stream -- sh -c 'rc=0; for v in 3.10 3.12 3.14; do echo "== Python $v"; UV_PYTHON=$v UV_PROJECT_ENVIRONMENT=/opt/venvs/$v sh -c "uv sync --all-extras && uv run pytest" || rc=1; done; exit $rc'
++```
++
++One file on Python 3.12, its path relative to `python/assistant-stream`:
++
++```bash
++pixie-env exec <env> python-stream -- uv run pytest tests/test_state.py
++```
++
++Each version ends with `240 passed, 7 skipped`. The seven skipped tests are the live Redis ones, which
++CI's Python job skips too.
++
++### test-redis
++
++```bash
++pixie-env exec <env> python-stream -- env REDIS_URL=redis://redis:6379 uv run pytest tests/test_resumable_redis.py
++```
++
++One test:
++
++```bash
++pixie-env exec <env> python-stream -- env REDIS_URL=redis://redis:6379 uv run pytest tests/test_resumable_redis.py -k test_elects_exactly_one_producer
++```
++
++It ends with `7 passed`. No CI job runs these tests, so run them here when you change
++`src/assistant_stream/resumable/`.
++
++### build
++
++```bash
++pixie-env exec <env> python-stream -- sh -c 'rm -rf dist && uv build && ls -la dist'
++```
++
++It lists one `.whl` and one `.tar.gz`, both named with the version in `pyproject.toml`. They stay in the
++container. It has no one-file form.
++
++### python-version
++
++```bash
++BASE_SHA=$(git merge-base origin/main HEAD) HEAD_SHA=$(git rev-parse HEAD) node scripts/check-python-versions.mjs
++```
++
++It prints `No Python package version changed.` on a branch that leaves versions alone. It reads commits
++only, so commit first. It has no one-file form.
++
++### python-version-checker-test
++
++```bash
++node --test scripts/check-python-versions.test.mjs
++node --test --test-name-pattern='an unknown commit fails' scripts/check-python-versions.test.mjs
++```
++
++### suite-selection-test
++
++```bash
++node --test scripts/python-test-selection.test.mjs
++node --test --test-name-pattern='a large mixed diff' scripts/python-test-selection.test.mjs
++```
++
++## Which to run
++
++- After an edit under `src/` or `tests/`: the test files that cover it, one file at a time.
++- After an edit under `src/assistant_stream/resumable/`: test-redis as well.
++- After an edit to `pyproject.toml` or `uv.lock`: test whole, build and python-version.
++- After an edit to a script or workflow a check covers: that check alone.
++- Before a push: test whole and python-version. CI runs both on a pull request that touches the package.
++  CI builds the package only when it publishes to PyPI.
++
++## Reading a failure
++
++- A finding in the code is a pytest `FAILED` line with its assertion, or a non-zero exit from `uv build`
++  that names a project file.
++- A broken setup is `uv` failing to resolve or install, `command not found`, or a Redis connection error
++  in test-redis.
++- `test_interop_fixture.py` compares the encoder's output with `python-encoder.sse`, a file the
++  TypeScript package `packages/assistant-stream` reads too. When you change the encoder's output on
++  purpose, `tests/generate_interop_fixture.py` says how to regenerate the file. The new file must land in
++  the worktree, not only in the container.
++- `uv` prints its install lines apart from the test output, so in a saved log they can appear after the
++  results they came before.
++
++## What fails on the trunk today
++
++Nothing: every check passed.
++
++## Not run here
++
++- CodeQL's Python scan (`.github/workflows/codeql.yaml`) covers the whole repo and runs only as GitHub's
++  own action in CI.
++- This package configures no linter, formatter or type checker.
+diff --git a/.claude/skills/check-registry/SKILL.md b/.claude/skills/check-registry/SKILL.md
+new file mode 100644
+index 0000000..199dbb1
+--- /dev/null
++++ b/.claude/skills/check-registry/SKILL.md
+@@ -0,0 +1,104 @@
++---
++name: check-registry
++description: Lint, format-check, typecheck, test, build and bundle the registry unit (apps/registry, packages/ui), and check that the templates match it, for the whole unit or one file. Use when asked to lint, format, typecheck, test, build or check the registry or the UI kit, or before pushing a change to them.
++---
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. The first group runs in
++the `workspace` service of the repo's environment on Pixie, because those checks need the installed
++workspace. The second group reads source files alone and runs on this machine.
++
++### On Pixie
++
++The image holds a copy of the source, so launch before a check and again after an edit. From the worktree
++root:
++
++```bash
++pixie-env up --wait 1800
++E=$(pixie-env status | awk 'NR==1{print $1}')
++on() { pixie-env exec "$E" workspace -- "$@"; }
++whole() {
++  local id="registry-$1-$$"
++  on bash -c '(bash -c "$2"; echo $? >"/tmp/$1.exit") >"/tmp/$1.log" 2>&1 </dev/null &' _ "$id" "$2"
++  until on test -f "/tmp/$id.exit"; do sleep 5; done
++  on bash -c 'tail -n 80 "/tmp/$1.log"; exit "$(cat "/tmp/$1.exit")"' _ "$id"
++}
++```
++
++`on <command>` runs a command in the service, but `pixie-env exec` gives up after two minutes with exit 124
++while the command goes on running there. `whole <name> '<command>'` has no such limit: it starts the command
++in the background of the service, waits, prints the last 80 lines and returns the command's exit code. The
++full log stays in the service's `/tmp`. Use `whole` for any command below when the packages need building.
++
++| Check | Catches | Needs first | Whole unit | One file or package | Cost |
++| --- | --- | --- | --- | --- | --- |
++| lint | Oxlint findings | The install | `on pnpm exec oxlint apps/registry packages/ui` (2 s) | `on pnpm exec oxlint <path>` (1 s) | Little |
++| format | Unformatted code | The install | `on pnpm exec oxfmt --check apps/registry packages/ui` (3 s) | `on pnpm exec oxfmt --check <path>` (1 s) | Little |
++| typecheck | Type errors in web, React Native, Vue and test files | A build, which turbo runs | `on bash scripts/typecheck.sh --continue --filter=@assistant-ui/shadcn-registry --filter=@assistant-ui/ui` (36 s) | `on pnpm --filter @assistant-ui/ui typecheck` (25 s) or `on pnpm --filter @assistant-ui/shadcn-registry typecheck` (2 s) | Several cores |
++| ui-test | Broken UI kit behaviour, and coverage below the thresholds | A build, which turbo runs | `whole ui-test 'pnpm turbo test:coverage --filter=@assistant-ui/ui'` (78 s) | `on pnpm --filter @assistant-ui/ui exec vitest run <path inside packages/ui>` (2 s) | All cores |
++| registry-build | Invalid registry items: missing dependencies, unresolved imports, Radix imports in the Base tree | A build of the packages, which turbo runs | `whole registry-build 'pnpm turbo build --filter=@assistant-ui/shadcn-registry'` (2 min building packages, 2 s cached) | `on pnpm --filter @assistant-ui/shadcn-registry build` (3 s) | All cores while packages build |
++| registry-test | Broken build script, or emitted items that differ from what the CLI and docs expect | The registry build, which turbo runs | `whole registry-test 'pnpm turbo test:coverage --filter=@assistant-ui/shadcn-registry'` (14 s) | `on pnpm --filter @assistant-ui/shadcn-registry exec node --test --test-name-pattern="<test name>" scripts/build-registry.test.mjs` (2 s) | Little |
++| react18-types | UI kit types that break under React 18 | A build, which turbo runs | `on pnpm turbo run test:types:peer-react18 --filter=@assistant-ui/ui` (19 s) | `on pnpm --filter @assistant-ui/ui exec aui-react18-types tsconfig.peer-react18.json`, the web half (12 s) | Several cores |
++| react18-test | UI kit behaviour that breaks under React 18 | A build, which turbo runs | `on pnpm turbo run test:peer-react18 --concurrency=1 --filter=@assistant-ui/ui` (49 s) | `on pnpm --filter @assistant-ui/ui exec vitest run --config vitest.peer-react18.config.ts <path inside packages/ui>` (2 s) | All cores |
++| template-build | A UI kit change that breaks `next build` of the default or minimal template | A build, which turbo runs, and internet access for Google Fonts | `on env $T pnpm turbo build --filter=./templates/default --filter=./templates/minimal` (27 s) | `on env $T pnpm turbo build --filter=./templates/minimal` (18 s) | All cores |
++| example-bundles | A UI kit change that breaks the standalone example bundles or their source archives | A build, which turbo runs | `on pnpm test:bundles` (15 s with bundles cached) | `on pnpm exec turbo preview:build --filter=bundle-ai-sdk` (78 s, not cached) | Several cores |
++| native-bundle | A UI kit change that Metro cannot bundle for Android or iOS | A build, which turbo runs | `whole native-bundle "$N"` (107 s) | `on pnpm -C examples/with-expo exec expo export --platform android --output-dir dist-android` (115 s, close to the two-minute limit) | Several cores |
++
++template-build and native-bundle use these, which are CI's own values and commands:
++
++```bash
++T="NEXT_PUBLIC_ASSISTANT_BASE_URL=https://example.com NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_placeholder"
++N='pnpm turbo build --filter=@assistant-ui/react-native --filter=@assistant-ui/ai-sdk --filter=@assistant-ui/metro && pnpm -C examples/with-expo exec expo export --platform android --output-dir dist-android && pnpm -C examples/with-expo exec expo export --platform ios --output-dir dist-ios'
++```
++
++After native-bundle, delete its output: `on rm -rf examples/with-expo/dist-android examples/with-expo/dist-ios`.
++
++The times come from an 8-core service that other checks were using too, and leave out the launch. ui-test ran
++1,498 tests in 115 files, and registry-test 87.
++
++### On this machine
++
++These need only node and git, use little, and have no one-file form.
++
++| Check | Catches | Command |
++| --- | --- | --- |
++| template-sync | A template copy that differs from `packages/ui` or `apps/registry`, or a needless copy | `bash scripts/sync-templates.sh` (5 s) |
++| template-sync-test | A broken sync script, or a sync workflow that misses one of its inputs | `node --test scripts/sync-templates.test.mjs` (1 s) |
++| template-footprint | A template more than 300 lines larger than at the merge base with main; over 50 only warns | `node scripts/template-metrics.mjs check .` (1 s) |
++
++## Which to run
++
++- After each edit: lint and format on the file, and the one-file form of ui-test or registry-test.
++- After an edit under `packages/ui/src` or to an `apps/registry` file a template mirrors: template-sync.
++- After a change to registry items or the build script: registry-build and registry-test.
++- After a change to types or props: typecheck.
++- After a change under `packages/ui/src/components/react-native`: typecheck and native-bundle.
++- After a change to a component the templates or examples import: template-build and example-bundles.
++- Before a push: lint, format, typecheck, ui-test, registry-test, template-sync and template-footprint. CI runs
++  the bundles and template builds on a pull request when their inputs changed. It runs the two React 18 checks
++  only weekly, so run them yourself after a change to hooks, refs or context.
++
++## What a failure looks like
++
++- A finding names a file and line, a test, or a registry item.
++- **Exit 124** with `Command failed: ssh` is the two-minute limit, not a finding. Use `whole`.
++- **`Cannot find module '@assistant-ui/…'` with many implicit `any` errors** in typecheck means a package's
++  `dist` was missing at that moment. It happened while another check was rebuilding `packages/store`, and
++  the same command passed once that build ended.
++- **`ENOTEMPTY` under `apps/registry/dist`** in registry-test probably means another command was building the
++  registry in the same service, as the docs checks do. The test passed when run alone.
++- **`whole` never returns** if the service restarts under it, so don't launch again while one runs.
++- A passing ui-test raises the coverage thresholds in `packages/ui/vitest.config.ts` **inside the service**.
++  Your worktree does not change. Undo it there with `on git checkout -- packages/ui/vitest.config.ts`.
++- react18-types prints counts of upstream errors that React 19 has too. They don't fail it.
++
++## What fails on the trunk today
++
++Nothing fails. lint prints one warning: the unused import `ReasoningRootProps` in
++`packages/ui/src/components/react-native/assistant-ui/elements/reasoning.aui.tsx`.
++
++## Not checks
++
++The unit has no end-to-end suite or eval. `.github/workflows/registry.yaml` builds and deploys the registry
++with Vercel, which is shipping, not checking.
+diff --git a/.claude/skills/run-checkout-worker/SKILL.md b/.claude/skills/run-checkout-worker/SKILL.md
+new file mode 100644
+index 0000000..0eb685d
+--- /dev/null
++++ b/.claude/skills/run-checkout-worker/SKILL.md
+@@ -0,0 +1,54 @@
++---
++name: run-checkout-worker
++description: Run, start, launch, serve and drive the checkout-worker unit, the Cloudflare worker behind a live setup and the setup-agent CLI that talks to it. Use when asked to run, start, serve, try or test checkout-worker or setup-agent end to end.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.checkout-worker.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- pnpm turbo build --filter='checkout-worker^...'` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$(pixie-env status \| awk '$1=="checkout-worker"{print $2}')/ready")" = 426` |
++| Surface | `server` |
++| Driver | `bash .claude/skills/run-checkout-worker/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The worker runs under `wrangler dev` as the `checkout-worker` service of this worktree's environment on
++Pixie, with its Durable Object local to the container. The CLI runs in the `workspace` service. The worker
++reads no credential.
++
++Run the Launch command above from the worktree root: it brings up every unit's service, and changes nothing
++when the environment is already up from the current source. Then:
++
++```bash
++bash .claude/skills/run-checkout-worker/drive.sh   # about 15 s; ends "run-checkout-worker: driven", exit 0
++```
++
++`drive.sh` checks the worker's public route, then plays both sides of one setup. The browser's side sends
++the commands the browser sends, through setup-agent's own client. The agent's side is the real
++`setup-agent` CLI. It covers the instructions, the event stream, the start of planning, a question, a model
++key written to an env file once, a plan's approval, a step and the finish. It prints one `ok` line for each,
++and the first failure ends it with a non-zero exit. It opens no page: the setup page belongs to the docs
++unit.
++
++The worker's own output, when something fails:
++
++```bash
++E=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env logs "$E" --service checkout-worker --tail 40
++```
++
++The environment outlives the drive. Take it down when you are done, unless another run shares it:
++`pixie-env down "$E" --wait 600`.
++
++## Gotchas
++
++- **A healthy worker answers 426 on `/ready`**, with the body `expected websocket`. There is no health
++  route: any path of one segment reaches a Durable Object, which refuses a plain GET. A 404 whose body
++  starts `pixie gateway:` means no environment serves the address.
++- **Each path is its own setup**: the first segment of the URL names the Durable Object. The driver uses a
++  new random name each run, so runs at the same time never meet.
++- **`pixie-env exec` does not forward standard input**: a script piped to it never arrives, and it still
++  exits 0. The driver passes its script as an argument.
++- **The CLI starts a coding agent when a person runs it**: with a terminal on both ends and no command, it
++  offers to launch Claude Code or another agent. Run from a script, it prints the instructions.
+diff --git a/.claude/skills/run-checkout-worker/drive.mjs b/.claude/skills/run-checkout-worker/drive.mjs
+new file mode 100644
+index 0000000..a758b0f
+--- /dev/null
++++ b/.claude/skills/run-checkout-worker/drive.mjs
+@@ -0,0 +1,113 @@
++import assert from "node:assert/strict";
++import { execFile, spawn } from "node:child_process";
++import { randomUUID } from "node:crypto";
++import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { promisify } from "node:util";
++
++const { connectCheckout } =
++  await import("/repo/packages/setup-agent/dist/index.js");
++const CLI = "/repo/packages/setup-agent/bin/setup-agent.js";
++const id = `drive-${randomUUID()}`;
++const url = `http://checkout-worker:8791/${id}`;
++const run = promisify(execFile);
++const cli = async (...args) =>
++  (await run("node", [CLI, url, ...args], { timeout: 30_000 })).stdout;
++const cliJson = async (...args) => JSON.parse(await cli(...args));
++const ok = (step) => console.log(`ok ${step}`);
++
++const until = async (what, check) => {
++  for (const end = Date.now() + 20_000; Date.now() < end;) {
++    if (check()) return;
++    await new Promise((resolve) => setTimeout(resolve, 100));
++  }
++  throw new Error(`timed out waiting for ${what}`);
++};
++
++setTimeout(() => {
++  console.error("the drive took over 120 s");
++  process.exit(1);
++}, 120_000).unref();
++
++const dir = await mkdtemp(join(tmpdir(), "run-checkout-worker-"));
++const browser = await connectCheckout(url);
++let stream;
++try {
++  await browser.commands["checkout/create"]({
++    id,
++    products: [{ slug: "assistant-ui", name: "assistant-ui" }],
++  });
++  assert.match(await cli(), /Current setup:[\s\S]*"status":"waiting"/);
++  ok("cli: instructions and a waiting setup");
++
++  let events = "";
++  stream = spawn("node", [CLI, url, "stream"], {
++    stdio: ["ignore", "pipe", "inherit"],
++  });
++  stream.stdout.on("data", (chunk) => (events += chunk));
++  const streamed = (name) =>
++    until(`${name} on the stream`, () => events.includes(`"event":"${name}"`));
++  await until("the agent's presence", () => browser.state.agent.connected);
++
++  await assert.rejects(cli("add-step", "too early"));
++  ok("cli: a step before approval is refused");
++
++  const start = cliJson("wait", "start");
++  await browser.commands["checkout/begin-plan"]();
++  assert.deepEqual(await start, { ok: true, status: "planning" });
++  await streamed("planning.started");
++  ok("planning starts on the browser's click");
++
++  const { inputId } = await cliJson(
++    "ask",
++    "Which package manager?",
++    "--choices",
++    "pnpm,npm",
++    "--icons",
++    "pnpm=package,npm=package",
++    "--single",
++  );
++  await browser.commands["checkout/answer"]({ inputId, answer: "pnpm" });
++  assert.equal((await cliJson("wait", inputId)).answer, "pnpm");
++  await streamed("input.answered");
++  ok("a question is answered");
++
++  const { inputId: model } = await cliJson("ask", "--preset", "llm-provider");
++  const answer = JSON.stringify({ provider: "openai", model: "gpt-5" });
++  const value = randomUUID();
++  const deposit = await fetch(
++    `${url}/secret/${model}?setup=${id}&answer=${encodeURIComponent(answer)}`,
++    { method: "PUT", body: value },
++  );
++  assert.equal(deposit.status, 204);
++  await browser.commands["checkout/answer"]({ inputId: model, answer });
++  const file = join(dir, ".env.local");
++  await cli("env", model, "DRIVE_VALUE", "--file", file);
++  assert.ok((await readFile(file, "utf8")) === `DRIVE_VALUE=${value}\n`);
++  assert.equal((await stat(file)).mode & 0o777, 0o600);
++  await assert.rejects(cli("env", model, "DRIVE_VALUE", "--file", file));
++  ok("a deposited key reaches the env file once");
++
++  const plan = cliJson("plan", "# Plan", "--wait");
++  await until("the plan", () => browser.state.plans.length === 1);
++  await browser.commands["checkout/plan"]({ decision: "approve" });
++  assert.equal((await plan).decision, "approve");
++  await streamed("plan.approved");
++  ok("a plan is approved");
++
++  const { stepId } = await cliJson("add-step", "Install", "--active");
++  await cli("step", stepId, "done", "--note", "installed");
++  await cli("done", "--summary", "driven");
++  await until("the proposal", () => browser.state.completion !== undefined);
++  await browser.commands["checkout/finish"]();
++  await streamed("finished");
++  const final = await cliJson("status");
++  assert.equal(final.status, "done");
++  assert.equal(final.steps[0].status, "done");
++  ok("the setup finishes");
++} finally {
++  stream?.kill();
++  browser.dispose();
++  await rm(dir, { recursive: true, force: true });
++}
+diff --git a/.claude/skills/run-checkout-worker/drive.sh b/.claude/skills/run-checkout-worker/drive.sh
+new file mode 100644
+index 0000000..712efaa
+--- /dev/null
++++ b/.claude/skills/run-checkout-worker/drive.sh
+@@ -0,0 +1,23 @@
++#!/usr/bin/env bash
++# Drives the running checkout-worker through its public route and the setup-agent CLI.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++here=.claude/skills/run-checkout-worker
++
++fail() { echo "run-checkout-worker: $*" >&2; exit 1; }
++
++status=$(pixie-env status)
++env=$(awk 'NR==1{print $1}' <<<"$status")
++url=$(awk '$1=="checkout-worker"{print $2}' <<<"$status")
++[ -n "$url" ] || fail "no checkout-worker route; run the launch first"
++
++answer=$(curl -s -m 20 -w ' %{http_code}' "$url/ready")
++[ "$answer" = "expected websocket 426" ] || fail "route answered: $answer"
++echo "ok route: the worker's Durable Object answers"
++code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -X OPTIONS "$url/ready")
++[ "$code" = 204 ] || fail "CORS preflight answered $code"
++echo "ok route: CORS preflight"
++
++# pixie-env exec does not forward stdin, so the script travels as an argument.
++pixie-env exec "$env" workspace -- node --input-type=module -e "$(cat "$here/drive.mjs")"
++echo "run-checkout-worker: driven"
+diff --git a/.claude/skills/run-cli/SKILL.md b/.claude/skills/run-cli/SKILL.md
+new file mode 100644
+index 0000000..95ec38d
+--- /dev/null
++++ b/.claude/skills/run-cli/SKILL.md
+@@ -0,0 +1,79 @@
++---
++name: run-cli
++description: Run, launch, try and drive the cli unit, the assistant-ui and create-assistant-ui commands (packages/cli, packages/create-assistant-ui, packages/agent-launcher), end to end. Use when asked to run, start, try or test the CLI, a scaffold, a codemod or the agent command.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.cli.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Setup | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- pnpm install --frozen-lockfile` |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- pnpm turbo build --filter=assistant-ui --filter=create-assistant-ui --filter=@assistant-ui/agent-launcher` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `test -n "$(pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- node packages/cli/bin/assistant-ui.js --help)"` |
++| Surface | `cli` |
++| Driver | `bash .claude/skills/run-cli/drive.sh --no-agent` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The commands run in the `workspace` service of this worktree's environment on Pixie, from the built
++`dist` of the three packages. Run the Launch command above from the worktree root: it builds the current
++source into the image. Then:
++
++```bash
++bash .claude/skills/run-cli/drive.sh --no-agent   # 43 to 99 s; ends "run-cli: driven, without the Claude Code session"
++```
++
++`--no-agent` leaves one thing untried: a real Claude Code session started by `assistant-ui agent`. That
++session needs `CLAUDE_CODE_OAUTH_TOKEN`, which was not stored when this skill was written, so that step has
++never passed. To include it:
++
++1. The engineer runs `claude setup-token`, then `pixie-env secret set CLAUDE_CODE_OAUTH_TOKEN` in their own
++   terminal, from the worktree root.
++2. Run the Launch command again, so the service gets the token.
++3. Run `bash .claude/skills/run-cli/drive.sh` with no flag. It ends `run-cli: driven`. Without the token it
++   stops at once with exit 1.
++
++The driver prints one `ok` line for each step, and the first failure prints the command's output and ends
++it with a non-zero exit. In a temporary folder of its own it:
++
++- scaffolds the minimal template through `create-assistant-ui`, installs it, builds it and loads its page;
++- runs `info`, `doctor`, `update --dry`, `add tooltip-icon-button` and `mcp --cursor` in that app;
++- runs one codemod on a file and checks the rewrite;
++- starts `cloud login`, checks that it prints a sign-in code, and stops it;
++- runs `agent --dry`, then, without `--no-agent`, a real `agent` session.
++
++One command by hand:
++
++```bash
++E=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$E" workspace -- node packages/cli/bin/assistant-ui.js --help
++```
++
++The environment outlives the drive. Take it down when you are done, unless another run shares it:
++`pixie-env down "$E" --wait 600`.
++
++## What the driver does not cover
++
++- **Downloading a template from GitHub.** `create` normally fetches the latest release. The driver copies
++  the template from the environment's source with `--debug-source-root`, because the environment this was
++  written in refused GitHub's repository downloads.
++- **`cloud login` to the end, and `cloud setup`.** Both need a signed-in test account, and `cloud setup`
++  creates a real project and harness.
++- **`init` in an existing project, and `upgrade`.**
++
++## Gotchas
++
++- **`pixie-env exec` does not forward standard input.** The driver passes its script as an argument.
++- **`agent` answers and exits when it has no terminal.** Signed out, it prints
++  `Not logged in · Please run /login` and exits 1.
++- **`cloud login` waits up to ten minutes** for someone to approve the code, so the driver stops it after
++  15 seconds. Each drive opens one sign-in request on accounts.assistant-ui.com, which nobody approves.
++- **A scaffolded app installs the published packages, never this checkout's.** `create` rewrites every
++  `workspace:` range to `latest`, so the app shows a change to the CLI but not a change to
++  `@assistant-ui/react`.
++
++## Troubleshooting
++
++- `Failed to download https://api.github.com/repos/assistant-ui/assistant-ui/tarball/main: 403 Forbidden`:
++  the network refused GitHub. Pass `--debug-source-root /repo`.
++- `add thread-list` fails with `ERR_PNPM_NO_MATCHING_VERSION` for `@assistant-ui/react@^0.16.0`: the hosted
++  registry asks for a version npm does not have yet (its latest was 0.15.28). It is not a fault in the CLI.
+diff --git a/.claude/skills/run-cli/drive.sh b/.claude/skills/run-cli/drive.sh
+new file mode 100755
+index 0000000..fd9630c
+--- /dev/null
++++ b/.claude/skills/run-cli/drive.sh
+@@ -0,0 +1,21 @@
++#!/usr/bin/env bash
++# Drives the built assistant-ui and create-assistant-ui commands in the workspace service.
++# --no-agent leaves out the Claude Code session, which needs CLAUDE_CODE_OAUTH_TOKEN.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++here=.claude/skills/run-cli
++
++case "${1:-}" in
++  "") agent=1 ;;
++  --no-agent) agent=0 ;;
++  *) echo "usage: drive.sh [--no-agent]" >&2; exit 64 ;;
++esac
++
++env=$(pixie-env status | awk 'NR==1{print $1}')
++# pixie-env exec does not forward stdin, so the script travels as an argument.
++pixie-env exec "$env" workspace -- bash -c "$(cat "$here/steps.sh")" steps "$agent"
++if [ "$agent" = 1 ]; then
++  echo "run-cli: driven"
++else
++  echo "run-cli: driven, without the Claude Code session"
++fi
+diff --git a/.claude/skills/run-cli/steps.sh b/.claude/skills/run-cli/steps.sh
+new file mode 100644
+index 0000000..aca4f04
+--- /dev/null
++++ b/.claude/skills/run-cli/steps.sh
+@@ -0,0 +1,93 @@
++# Runs inside the workspace service; drive.sh passes it as an argument.
++set -euo pipefail
++agent=$1
++repo=/repo
++work=$(mktemp -d)
++server=
++cleanup() {
++  [ -z "$server" ] || kill -- "-$server" 2>/dev/null || true
++  rm -rf "$work"
++}
++trap cleanup EXIT
++
++aui() { node "$repo/packages/cli/bin/assistant-ui.js" "$@"; }
++fail() { echo "FAILED $*" >&2; tail -n 40 "$work/out" >&2; exit 1; }
++ok() { echo "ok $*"; }
++# step <name> <pattern> <command...>: the command must exit 0 and print the pattern.
++step() {
++  local name=$1 pattern=$2 code=0
++  shift 2
++  "$@" > "$work/out" 2>&1 < /dev/null || code=$?
++  [ "$code" = 0 ] || fail "$name: exit $code"
++  grep -qE -- "$pattern" "$work/out" || fail "$name: output lacks $pattern"
++  ok "$name"
++}
++
++if [ "$agent" = 1 ] && [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
++  echo "FAILED agent: CLAUDE_CODE_OAUTH_TOKEN is not stored for this environment" >&2
++  exit 1
++fi
++
++cd "$work"
++step "help lists the commands" "launch Claude Code with assistant-ui" aui --help
++
++code=0
++node "$repo/packages/create-assistant-ui/dist/index.js" bad --template nope > out 2>&1 < /dev/null || code=$?
++[ "$code" = 1 ] && grep -q "Unknown template: nope" out || fail "unknown template: exit $code"
++ok "create-assistant-ui passes on the CLI's refusal of an unknown template"
++
++step "create-assistant-ui scaffolds and installs an app" "." \
++  node "$repo/packages/create-assistant-ui/dist/index.js" app --template minimal --use-pnpm --no-skills --debug-source-root "$repo"
++[ -d app/node_modules/@assistant-ui/react ] || fail "scaffold: @assistant-ui/react is not installed"
++
++cd app
++step "info reports the app's packages" "@assistant-ui/react +[0-9]" aui info
++step "doctor finds no duplicates" "No duplicate versions" aui doctor
++step "update --dry prints the package manager command" "pnpm add .*@assistant-ui/react@latest" aui update --dry
++step "add fetches a component from the hosted registry" "." aui add tooltip-icon-button --use-pnpm --overwrite
++[ -n "$(find . -name tooltip-icon-button.tsx -not -path './node_modules/*')" ] || fail "add: no component file"
++step "mcp writes Cursor's config" "." aui mcp --cursor
++grep -q "https://www.assistant-ui.com/mcp" .cursor/mcp.json || fail "mcp: .cursor/mcp.json lacks the server"
++
++step "the scaffolded app builds" "Generating static pages" pnpm build
++setsid pnpm exec next start -p 0 > "$work/server" 2>&1 < /dev/null &
++server=$!
++url=
++for _ in $(seq 30); do
++  url=$(grep -oE "http://localhost:[0-9]+" "$work/server" | head -1) || true
++  [ -z "$url" ] || break
++  sleep 1
++done
++[ -n "$url" ] || { cp "$work/server" "$work/out"; fail "the scaffolded app did not start"; }
++curl -fsS -m 30 "$url/" > "$work/out" || fail "the scaffolded app did not answer"
++grep -q "<html" "$work/out" || fail "the scaffolded app served no page"
++ok "the scaffolded app serves its page"
++
++mkdir "$work/mod" && cd "$work/mod"
++echo '{}' > package.json
++cat > a.tsx <<'TSX'
++import { ThreadPrimitive } from "@assistant-ui/react";
++export const A = () => (
++  <ThreadPrimitive.If empty>
++    <p>Empty</p>
++  </ThreadPrimitive.If>
++);
++TSX
++step "codemod runs" "." aui codemod v0-12/primitive-if-to-aui-if .
++grep -q "<AuiIf condition=" a.tsx || { cp a.tsx "$work/out"; fail "codemod: file not rewritten"; }
++ok "codemod rewrote the file"
++
++code=0
++timeout 15 node "$repo/packages/cli/bin/assistant-ui.js" cloud login --no-open > "$work/out" 2>&1 < /dev/null || code=$?
++[ "$code" = 124 ] && grep -qE "https://accounts.assistant-ui.com/device\?user_code=" "$work/out" \
++  || fail "cloud login: exit $code"
++ok "cloud login prints a sign-in code and waits"
++
++step "agent --dry prints the claude command" '^claude "/assistant-ui hello" --plugin-dir ' aui agent --dry hello
++if [ "$agent" = 1 ]; then
++  step "agent runs a Claude Code session with the skills" "AUI-DRIVEN" \
++    timeout 300 node "$repo/packages/cli/bin/assistant-ui.js" agent "Reply with the word AUI-DRIVEN and nothing else."
++  plugin=$(aui agent --dry x | sed 's/.*--plugin-dir //')
++  [ -f "$plugin/.claude-plugin/plugin.json" ] || fail "agent: the skills plugin is not in $plugin"
++  ok "the skills plugin is in place"
++fi
+diff --git a/.claude/skills/run-docs/SKILL.md b/.claude/skills/run-docs/SKILL.md
+new file mode 100644
+index 0000000..90a22fb
+--- /dev/null
++++ b/.claude/skills/run-docs/SKILL.md
+@@ -0,0 +1,56 @@
++---
++name: run-docs
++description: Launch and drive the docs site (apps/docs), the assistant-ui website, in this worktree's environment on Pixie. Use when asked to run, start, open, screenshot or try the docs site, or to see a change to it working.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.docs.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- pnpm turbo generate:type-docs --filter=@assistant-ui/docs` |
++| Config | `OPENAI_API_KEY=Model key for the chat and sample routes; not set, skipped by the engineer, NEXT_PUBLIC_ASSISTANT_BASE_URL=Frontend API URL of the Assistant Cloud project that keeps threads; the demo chat and AI playground need it; not set, skipped by the engineer, ASSISTANT_API_KEY=Key of the same Assistant Cloud project, for signed-in history; not set, skipped by the engineer, NEXT_PUBLIC_AUTH_URL=URL of the accounts service; not set, skipped by the engineer, DOCS_OIDC_CLIENT_ID=The site's sign-in client there; not set, skipped by the engineer, ENCRYPTION_KEY=64 hex characters that protect sessions; not set, skipped by the engineer, NEXT_PUBLIC_AUI_AI_PLAYGROUND_ENABLED=1 in the environment spec, as in production, NEXT_PUBLIC_WEBMCP_ENABLED=1 in the environment spec, as in production` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS -o /dev/null "$(pixie-env status \| awk '$1=="docs" && $2 ~ /^http/{print $2}')/robots.txt"` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-docs/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The site runs as the `docs` service of this worktree's environment on Pixie, with the app's own `dev` script.
++From the repo root, run the Launch command above, then the Driver command above.
++
++The driver took 1 min 48 s the first time and 36 s once the pages were compiled. It ends with
++`run-docs: driven; screenshots in <folder>` and exit 0. The environment stays up afterwards: take it down
++when you are done with it.
++
++The driver opens the site in Chromium inside the environment and checks:
++
++- `/docs/installation.md` answers with the page as markdown, and an unknown page answers 404;
++- `/docs/installation` renders, and searching there for `useLocalRuntime` finds it;
++- `/elements`, `/playground` and `/` render;
++- the demo chat on `/` answers a message, when `OPENAI_API_KEY` and `NEXT_PUBLIC_ASSISTANT_BASE_URL` are in
++  Pixie's store. Otherwise it prints `NOT TRIED: the demo chat` and goes on. No run has tried the chat step yet.
++
++It saves a screenshot of each page in `${TMPDIR:-/tmp}/run-docs-shots/`. Read them. It does not try signed-in pages.
++
++To look at one page or endpoint yourself:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" docs -- curl -s http://localhost:3000/api/auth/session
++pixie-env logs "$(pixie-env status | awk 'NR==1{print $1}')" --service docs --tail 30
++```
++
++## Gotchas
++
++- **The first request to a page compiles it**: `/docs` took 90 s and `/` 25 s. `pixie-env exec` stops a command
++  after 120 s, so request new pages one at a time.
++- **`pixie-env exec` passes no standard input and returns at most 64 KB.** The driver sends its script as an
++  argument and fetches screenshots in pieces.
++- **`Control+K` does nothing until the page has hydrated**, so the driver presses it until the search opens.
++- **Next's own error overlay is also a `dialog`**: name the dialog you want when you look for one.
++
++## Troubleshooting
++
++- Requests to `/undefined/v1/auth/tokens/anonymous`, `Authorization failed` in the chat, or a playground that
++  says it requires `NEXT_PUBLIC_ASSISTANT_BASE_URL`: that value is not in Pixie's store. Store it with
++  `pixie-env secret set NEXT_PUBLIC_ASSISTANT_BASE_URL`.
++- `GitHub responded 403` in the log: GitHub refused an anonymous read of the repo's numbers. The page still
++  answers 200.
+diff --git a/.claude/skills/run-docs/drive.mjs b/.claude/skills/run-docs/drive.mjs
+new file mode 100644
+index 0000000..7931793
+--- /dev/null
++++ b/.claude/skills/run-docs/drive.mjs
+@@ -0,0 +1,95 @@
++// Runs inside the docs container: opens the site in Chromium, checks real content and saves a screenshot of each page.
++import { mkdirSync } from "node:fs";
++import { createRequire } from "node:module";
++
++const { chromium } = createRequire("/usr/local/lib/node_modules/")(
++  "playwright",
++);
++const site = "http://localhost:3000";
++const shots = process.env.SHOTS;
++mkdirSync(shots, { recursive: true });
++
++function check(ok, what) {
++  if (!ok) throw new Error(`FAILED: ${what}`);
++  console.log(`ok: ${what}`);
++}
++
++const markdown = await fetch(`${site}/docs/installation.md`);
++check(
++  markdown.ok && (await markdown.text()).startsWith("# Installation"),
++  "/docs/installation.md serves the page as markdown",
++);
++const missing = await fetch(`${site}/no-such-page`);
++check(missing.status === 404, "an unknown page answers 404");
++
++const browser = await chromium.launch();
++try {
++  const page = await browser.newPage({
++    viewport: { width: 1280, height: 900 },
++  });
++  page.setDefaultTimeout(30_000);
++  const open = async (path) => {
++    const response = await page.goto(site + path, {
++      waitUntil: "domcontentloaded",
++      timeout: 120_000,
++    });
++    check(response.status() === 200, `${path} answers 200`);
++  };
++  const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` });
++
++  await open("/docs/installation");
++  await page.getByRole("heading", { level: 1, name: "Installation" }).waitFor();
++  await shot("installation");
++  // The shortcut works only once the page has hydrated.
++  const search = page.getByRole("dialog", { name: "Search documentation" });
++  for (let i = 0; i < 10 && !(await search.isVisible()); i++) {
++    await page.keyboard.press("Control+k");
++    await search.waitFor({ timeout: 3_000 }).catch(() => {});
++  }
++  await search.getByRole("combobox").fill("useLocalRuntime");
++  await search
++    .getByRole("option", { name: "useLocalRuntime" })
++    .first()
++    .waitFor();
++  await shot("search");
++  check(true, "search finds useLocalRuntime");
++
++  await open("/elements");
++  await page.getByRole("heading", { level: 1 }).first().waitFor();
++  await shot("elements");
++
++  await open("/playground");
++  await page.getByRole("button", { name: "AI Builder" }).waitFor();
++  await shot("playground");
++
++  await open("/");
++  await page
++    .getByRole("heading", {
++      level: 1,
++      name: /The frontend library for AI agents/,
++    })
++    .waitFor();
++  await shot("home");
++
++  if (
++    process.env.OPENAI_API_KEY &&
++    process.env.NEXT_PUBLIC_ASSISTANT_BASE_URL
++  ) {
++    await page
++      .getByPlaceholder("Send a message...")
++      .fill("Reply with exactly this word: pineapple");
++    await page.getByRole("button", { name: "Send message" }).click();
++    await page
++      .locator('[data-role="assistant"]')
++      .filter({ hasText: /pineapple/i })
++      .waitFor({ timeout: 90_000 });
++    await shot("chat");
++    check(true, "the demo chat answers");
++  } else {
++    console.log(
++      "NOT TRIED: the demo chat, which needs OPENAI_API_KEY and NEXT_PUBLIC_ASSISTANT_BASE_URL in Pixie's store",
++    );
++  }
++} finally {
++  await browser.close();
++}
+diff --git a/.claude/skills/run-docs/drive.sh b/.claude/skills/run-docs/drive.sh
+new file mode 100644
+index 0000000..82f5f6e
+--- /dev/null
++++ b/.claude/skills/run-docs/drive.sh
+@@ -0,0 +1,30 @@
++#!/usr/bin/env bash
++# Drives the docs site running in this worktree's Pixie environment; exits 0 only when every step it ran passed.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++env=$(pixie-env status | awk 'NR==1{print $1}')
++remote=/tmp/run-docs-shots-$(date +%s)-$$
++out="${TMPDIR:-/tmp}/run-docs-shots"
++in_docs() { pixie-env exec "$env" docs -- "$@"; }
++
++rm -rf "$out"
++mkdir -p "$out"
++# pixie-env exec stops a command after 120 s, and a page's first compile takes up to 90 s, so each is compiled first.
++for path in /docs/installation /elements /playground /; do
++  in_docs curl -fsS -o /dev/null --max-time 115 "http://localhost:3000$path"
++done
++
++status=0
++in_docs env "SHOTS=$remote" node --input-type=module -e "$(cat .claude/skills/run-docs/drive.mjs)" || status=$?
++
++# pixie-env exec returns at most 64 KB, so each screenshot comes back in pieces.
++for name in $(in_docs sh -c 'ls "$1" 2>/dev/null || true' _ "$remote"); do
++  size=$(in_docs stat -c %s "$remote/$name")
++  for ((at = 0; at < size; at += 45000)); do
++    in_docs sh -c 'tail -c +"$2" "$1" | head -c 45000 | base64 -w0' _ "$remote/$name" "$((at + 1))" | base64 -d
++  done >"$out/$name"
++  [ "$(stat -c %s "$out/$name")" = "$size" ] || { echo "run-docs: $name came back incomplete"; status=1; }
++done
++
++[ "$status" = 0 ] || { echo "run-docs: FAILED; screenshots in $out"; exit "$status"; }
++echo "run-docs: driven; screenshots in $out"
+diff --git a/.claude/skills/run-mcp-docs-server/SKILL.md b/.claude/skills/run-mcp-docs-server/SKILL.md
+new file mode 100644
+index 0000000..e4141d8
+--- /dev/null
++++ b/.claude/skills/run-mcp-docs-server/SKILL.md
+@@ -0,0 +1,52 @@
++---
++name: run-mcp-docs-server
++description: Launch, run, start and drive the assistant-ui docs MCP server (packages/mcp-docs-server), the stdio proxy to the hosted docs endpoint. Use when asked to run, start, try or test mcp-docs-server for real, or to confirm a change to the proxy works.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.mcp-docs-server.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- pnpm turbo build --filter=@assistant-ui/mcp-docs-server` |
++| Config | `ASSISTANT_UI_MCP_URL=Optional. The docs MCP endpoint the proxy forwards to; unset, it uses https://www.assistant-ui.com/mcp. Not a secret.` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- test -x packages/mcp-docs-server/dist/stdio.js` |
++| Surface | `cli` |
++| Driver | `bash .claude/skills/run-mcp-docs-server/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The proxy is a command-line program that speaks JSON-RPC on standard input and output, so nothing stays
++running between uses. It runs in the `workspace` service of this worktree's environment on Pixie. Run the
++Launch command above from the worktree root: it brings your source into the image and builds it. Then:
++
++```bash
++bash .claude/skills/run-mcp-docs-server/drive.sh
++```
++
++It took 6 s once the docs service was warm and 84 s the first time. It exits 0 and prints:
++
++```
++ok hosted endpoint: 7 tools, 20 search hits, read "Installation", clean exit
++ok this worktree's docs: 7 tools, 20 search hits, read "Installation", clean exit
++ok unreachable endpoint: JSON-RPC error -32603, clean exit
++run-mcp-docs-server: driven
++```
++
++The driver starts the built program, `dist/stdio.js`, three times and talks to it as an MCP client does:
++
++- against the hosted endpoint, which needs outbound internet and no credential. It lists the tools,
++  searches the docs and reads the installation page;
++- against this worktree's own docs service, through `ASSISTANT_UI_MCP_URL`, with the same steps;
++- against a closed port, where the client must get a JSON-RPC error instead of silence.
++
++Each run must also exit 0 when standard input closes. The first two must log nothing to standard error.
++
++The environment outlives the driver, and other units share it. Take it down with
++`pixie-env down <env> --wait 600` when nobody else needs it; `<env>` is the first word of
++`pixie-env status`.
++
++## Gotchas
++
++- **The first run looks stuck.** The docs service is a Next.js dev server that compiles its MCP route on the
++  first request, so the driver waits up to 120 s for each answer.
++- **The environment runs the image's build, not your worktree.** After an edit, launch again before you
++  drive, or you test the old proxy.
+diff --git a/.claude/skills/run-mcp-docs-server/drive.mjs b/.claude/skills/run-mcp-docs-server/drive.mjs
+new file mode 100644
+index 0000000..b6f4222
+--- /dev/null
++++ b/.claude/skills/run-mcp-docs-server/drive.mjs
+@@ -0,0 +1,114 @@
++import assert from "node:assert/strict";
++import { spawn } from "node:child_process";
++import { createInterface } from "node:readline";
++
++const BIN = "/repo/packages/mcp-docs-server/dist/stdio.js";
++
++function startProxy(url) {
++  const env = { ...process.env };
++  delete env.ASSISTANT_UI_MCP_URL;
++  if (url) env.ASSISTANT_UI_MCP_URL = url;
++  const child = spawn(BIN, { env });
++  const pending = new Map();
++  let stderr = "";
++  let nextId = 1;
++  child.stderr.on("data", (chunk) => (stderr += chunk));
++  createInterface({ input: child.stdout }).on("line", (line) => {
++    const message = JSON.parse(line);
++    pending.get(message.id)?.(message);
++  });
++  const exited = new Promise((resolve, reject) => {
++    child.on("error", reject);
++    child.on("exit", (code, signal) => resolve(signal ?? code));
++  });
++  const within = (promise, seconds, what) => {
++    let timer;
++    const late = new Promise((_, reject) => {
++      timer = setTimeout(() => {
++        child.kill("SIGKILL");
++        reject(new Error(`${what}: nothing within ${seconds} s\n${stderr}`));
++      }, seconds * 1000);
++    });
++    return Promise.race([promise, late]).finally(() => clearTimeout(timer));
++  };
++  const send = (message) =>
++    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
++  return {
++    notify: (method) => send({ method }),
++    request(method, params = {}) {
++      const id = nextId++;
++      const answer = new Promise((resolve) => pending.set(id, resolve));
++      send({ id, method, params });
++      return within(answer, 120, method);
++    },
++    async stop() {
++      child.stdin.end();
++      return {
++        code: await within(exited, 10, "exit after stdin closed"),
++        stderr,
++      };
++    },
++  };
++}
++
++const initialize = (proxy) =>
++  proxy.request("initialize", {
++    protocolVersion: "2025-11-25",
++    capabilities: {},
++    clientInfo: { name: "run-mcp-docs-server", version: "1.0.0" },
++  });
++
++async function callTool(proxy, name, args) {
++  const { result, error } = await proxy.request("tools/call", {
++    name,
++    arguments: args,
++  });
++  assert.ifError(error);
++  assert.ok(!result.isError, `${name}: ${result.content[0].text}`);
++  return result.content[0].text;
++}
++
++async function driveDocs(label, url) {
++  const proxy = startProxy(url);
++  const { result } = await initialize(proxy);
++  assert.equal(result?.serverInfo.name, "assistant-ui-docs");
++  proxy.notify("notifications/initialized");
++
++  const tools = (await proxy.request("tools/list")).result.tools.map(
++    (tool) => tool.name,
++  );
++  for (const name of ["list_pages", "search_docs", "read_page"])
++    assert.ok(tools.includes(name), `no ${name} in ${tools}`);
++
++  const hits = JSON.parse(
++    await callTool(proxy, "search_docs", { query: "installation" }),
++  );
++  assert.ok(hits.length > 0, "search_docs found nothing");
++
++  const page = JSON.parse(
++    await callTool(proxy, "read_page", { path: "/docs/installation" }),
++  );
++  assert.equal(page.url, "/docs/installation");
++  assert.match(page.content, /assistant-ui/);
++
++  const { code, stderr } = await proxy.stop();
++  assert.equal(code, 0);
++  assert.equal(stderr, "");
++  console.log(
++    `ok ${label}: ${tools.length} tools, ${hits.length} search hits, read "${page.title}", clean exit`,
++  );
++}
++
++async function driveUnreachable() {
++  const proxy = startProxy("http://127.0.0.1:9/mcp");
++  const { error } = await initialize(proxy);
++  assert.equal(error?.code, -32603);
++  const { code, stderr } = await proxy.stop();
++  assert.equal(code, 0);
++  assert.match(stderr, /failed to forward message to hosted endpoint/);
++  console.log("ok unreachable endpoint: JSON-RPC error -32603, clean exit");
++}
++
++await driveDocs("hosted endpoint");
++await driveDocs("this worktree's docs", "http://docs:3000/mcp");
++await driveUnreachable();
+diff --git a/.claude/skills/run-mcp-docs-server/drive.sh b/.claude/skills/run-mcp-docs-server/drive.sh
+new file mode 100755
+index 0000000..a834e37
+--- /dev/null
++++ b/.claude/skills/run-mcp-docs-server/drive.sh
+@@ -0,0 +1,13 @@
++#!/usr/bin/env bash
++# Drives the built stdio proxy in this worktree's environment; exits 0 only when every step passed.
++set -euo pipefail
++here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
++cd "$(git rev-parse --show-toplevel)"
++
++env_name=$(pixie-env status | awk 'NR==1{print $1}')
++in_env() { pixie-env exec "$env_name" workspace -- "$@"; }
++
++in_env test -x packages/mcp-docs-server/dist/stdio.js ||
++  { echo "run-mcp-docs-server: no built proxy in the environment; run the Launch command first" >&2; exit 1; }
++in_env node --input-type=module -e "$(cat "$here/drive.mjs")"
++echo "run-mcp-docs-server: driven"
+diff --git a/.claude/skills/run-packages/SKILL.md b/.claude/skills/run-packages/SKILL.md
+new file mode 100644
+index 0000000..0cf5aba
+--- /dev/null
++++ b/.claude/skills/run-packages/SKILL.md
+@@ -0,0 +1,15 @@
++---
++name: run-packages
++description: Install and build the published npm libraries under packages/. They are libraries, so there is nothing to launch. Use when asked to set up or build the packages.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.packages.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Setup | `pixie-env up --wait 1800` |
++| Build | `bash .claude/skills/check-packages/in-env.sh pnpm turbo build --filter='./packages/*' --filter='!@assistant-ui/ui' --filter='!setup-agent' --filter='!assistant-ui' --filter='!create-assistant-ui' --filter='!@assistant-ui/agent-launcher' --filter='!@assistant-ui/mcp-docs-server'` |
++<!-- ob:end generated -->
++## Libraries, not a program
++
++These packages have no server or command of their own, so there is no running copy and no driver. The Setup and
++Build commands above install and build them in the environment on Pixie. To try a change, use the
++`check-packages` skill, or see it in the docs site with the `run-docs` skill.
+diff --git a/.claude/skills/run-python-stream/SKILL.md b/.claude/skills/run-python-stream/SKILL.md
+new file mode 100644
+index 0000000..a6f6987
+--- /dev/null
++++ b/.claude/skills/run-python-stream/SKILL.md
+@@ -0,0 +1,15 @@
++---
++name: run-python-stream
++description: Install and build the python-stream unit (python/assistant-stream, the assistant-stream PyPI package). It is a library, so there is nothing to launch. Use when asked to set up or build the Python assistant-stream package.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.python-stream.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Setup | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" python-stream -- uv sync --all-extras` |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" python-stream -- sh -c 'rm -rf dist && uv build'` |
++<!-- ob:end generated -->
++## A library, not a program
++
++python-stream is a published library with no server or command, so there is no running copy and no driver. The
++Setup and Build commands above install and package it in its service of the environment on Pixie. To try a
++change, use the `check-python-stream` skill, which says how to bring the environment up and run the tests.
+diff --git a/.claude/skills/run-registry/SKILL.md b/.claude/skills/run-registry/SKILL.md
+new file mode 100644
+index 0000000..cad21eb
+--- /dev/null
++++ b/.claude/skills/run-registry/SKILL.md
+@@ -0,0 +1,15 @@
++---
++name: run-registry
++description: Install and build what the registry unit (apps/registry and packages/ui) needs. It builds static files, so there is nothing to launch. Use when asked to set up or build the shadcn registry or the ui kit.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.registry.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Setup | `pixie-env up --wait 1800` |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- pnpm turbo build --filter='@assistant-ui/shadcn-registry^...' --filter='@assistant-ui/ui^...'` |
++<!-- ob:end generated -->
++## Files, not a program
++
++registry builds static JSON and the components behind it, so there is no running copy and no driver. The Setup
++and Build commands above prepare what its checks read, in the environment on Pixie. To try a change, use the
++`check-registry` skill: its registry build and template build use the components for real.
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..c8d9024
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,32 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub and follow its commit, branch, changeset and pull request conventions. Use when asked to commit, push, branch, add a changeset, open or review a pull request, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view assistant-ui/assistant-ui --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++- **Trunk**: branch from and target `main`. Its full name on GitHub is `assistant-ui/assistant-ui`.
++- **Commits and pull request titles**: `<type>(<scope>): <observable outcome>`. The type is one of `fix`, `feat`, `docs`, `test`, `perf`, `refactor`, `chore`, `ci`, `build` or `revert` (`CONTRIBUTING.md`, "Opening a pull request"). The scope is the package's folder name, such as `react-langgraph`; leave it out when no name improves the title. No tool enforces a header length; the longest of the last 100 subjects is 130 characters.
++- **Branches**: the repo sets no name format. Agents work in a worktree of their own, as the `treeflow` skill describes. On `gitbutler/workspace`, use GitButler and never commit with Git unless asked (`AGENTS.md`).
++- **Merge method**: squash. GitHub allows all three methods, but the last 100 commits on the trunk are single commits ending in the pull request's number, with no merge commit.
++- **Before a merge**: the `review-tier` check reports the pull request's tier, T0 to T3, and the approvals it still needs (`CONTRIBUTING.md`, "Review policy").
++- **Pull request body**: the sections of `.github/pull_request_template.md`, without the ones that don't apply. State which AI tools wrote code and how the result was verified. Bots open drafts only.
++- **Changesets**: a change to a published npm package's shipped files needs a `patch` changeset in `.changeset/`. Tests, top-level Markdown, private packages and everything under `python/` take none (`CONTRIBUTING.md`, "Adding a changeset").
++- **Formatting**: oxfmt owns it, through `pnpm lint:fix`. The pre-commit hook (`.husky/pre-commit`) runs lint-staged, which runs oxlint and oxfmt on the staged files, so it needs installed dependencies.
++- **From a path to its package**: `packages/<folder>/package.json` holds the npm name, which can differ from the folder: `packages/cli` is `assistant-ui`, `packages/cloud` is `assistant-cloud`.
++
++```bash
++gh repo view assistant-ui/assistant-ui --json viewerPermission   # prints ADMIN, MAINTAIN or WRITE when you can push
++gh pr list --state merged --limit 20 --json headRefName
++jq -r .name packages/<folder>/package.json
++git log -100 --format=%s                                       # the subjects to match
++```
++
++## Gotchas
++
++- The pnpm workspace installs on its own before any `pnpm` script when dependencies are stale, so two `pnpm` commands at once can leave `node_modules` half installed. Run them one at a time.
+diff --git a/.gitignore b/.gitignore
+index c3d225c..195e611 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -108,3 +108,4 @@ packages/cli/templates/cloud-harness/
+ 
+ # Variants agent mailbox (packages/variants)
+ .variants/
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..d5ea339
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,123 @@
++schema_version: 9
++project:
++  name: assistant-ui
++  repo: assistant-ui/assistant-ui
++source_control:
++  trunk: main
++  check:
++    call: gh repo view assistant-ui/assistant-ui --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  docs:
++    paths:
++      - apps/docs/**
++    run:
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace --
++        pnpm turbo generate:type-docs --filter=@assistant-ui/docs
++      ready:
++        check: curl -fsS -o /dev/null "$(pixie-env status | awk '$1=="docs" && $2 ~
++          /^http/{print $2}')/robots.txt"
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-docs/drive.sh
++      config:
++        OPENAI_API_KEY: Model key for the chat and sample routes; not set, skipped by
++          the engineer
++        NEXT_PUBLIC_ASSISTANT_BASE_URL: Frontend API URL of the Assistant Cloud project
++          that keeps threads; the demo chat and AI playground need it; not set,
++          skipped by the engineer
++        ASSISTANT_API_KEY: Key of the same Assistant Cloud project, for signed-in
++          history; not set, skipped by the engineer
++        NEXT_PUBLIC_AUTH_URL: URL of the accounts service; not set, skipped by the engineer
++        DOCS_OIDC_CLIENT_ID: The site's sign-in client there; not set, skipped by the engineer
++        ENCRYPTION_KEY: 64 hex characters that protect sessions; not set, skipped by the
++          engineer
++        NEXT_PUBLIC_AUI_AI_PLAYGROUND_ENABLED: 1 in the environment spec, as in production
++        NEXT_PUBLIC_WEBMCP_ENABLED: 1 in the environment spec, as in production
++      launch: pixie-env up --wait 1800
++  registry:
++    paths:
++      - apps/registry/**
++      - packages/ui/**
++    run:
++      setup: pixie-env up --wait 1800
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace --
++        pnpm turbo build --filter='@assistant-ui/shadcn-registry^...'
++        --filter='@assistant-ui/ui^...'
++  checkout-worker:
++    paths:
++      - apps/checkout-worker/**
++      - packages/setup-agent/**
++    run:
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace --
++        pnpm turbo build --filter='checkout-worker^...'
++      ready:
++        check: test "$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$(pixie-env status
++          | awk '$1=="checkout-worker"{print $2}')/ready")" = 426
++      driver:
++        surface: server
++        command: bash .claude/skills/run-checkout-worker/drive.sh
++      launch: pixie-env up --wait 1800
++  cli:
++    paths:
++      - packages/cli/**
++      - packages/create-assistant-ui/**
++      - packages/agent-launcher/**
++    run:
++      setup: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace --
++        pnpm install --frozen-lockfile
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace --
++        pnpm turbo build --filter=assistant-ui --filter=create-assistant-ui
++        --filter=@assistant-ui/agent-launcher
++      ready:
++        check: test -n "$(pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
++          workspace -- node packages/cli/bin/assistant-ui.js --help)"
++      driver:
++        surface: cli
++        command: bash .claude/skills/run-cli/drive.sh --no-agent
++      launch: pixie-env up --wait 1800
++  mcp-docs-server:
++    paths:
++      - packages/mcp-docs-server/**
++    run:
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace --
++        pnpm turbo build --filter=@assistant-ui/mcp-docs-server
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace --
++          test -x packages/mcp-docs-server/dist/stdio.js
++      config:
++        ASSISTANT_UI_MCP_URL: Optional. The docs MCP endpoint the proxy forwards to;
++          unset, it uses https://www.assistant-ui.com/mcp. Not a secret.
++      driver:
++        surface: cli
++        command: bash .claude/skills/run-mcp-docs-server/drive.sh
++  python-stream:
++    paths:
++      - python/assistant-stream/**
++    run:
++      setup: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
++        python-stream -- uv sync --all-extras
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
++        python-stream -- sh -c 'rm -rf dist && uv build'
++  packages:
++    paths:
++      - packages/**
++    run:
++      setup: pixie-env up --wait 1800
++      build: bash .claude/skills/check-packages/in-env.sh pnpm turbo build
++        --filter='./packages/*' --filter='!@assistant-ui/ui'
++        --filter='!setup-agent' --filter='!assistant-ui'
++        --filter='!create-assistant-ui' --filter='!@assistant-ui/agent-launcher'
++        --filter='!@assistant-ui/mcp-docs-server'
++heavy:
++  place: pixie
++shared:
++  resources:
++    api-surface: "The api-surface check in the environment's workspace service: it
++      rewrites one fixed folder, so runs in one environment take turns"
+diff --git a/.ouroboros/skills/check-checkout-worker/SKILL.md b/.ouroboros/skills/check-checkout-worker/SKILL.md
+new file mode 100644
+index 0000000..d9a7f36
+--- /dev/null
++++ b/.ouroboros/skills/check-checkout-worker/SKILL.md
+@@ -0,0 +1,62 @@
++---
++name: check-checkout-worker
++description: Lint, format-check, typecheck, build, test and measure coverage of the checkout-worker unit (apps/checkout-worker and packages/setup-agent), and check setup-agent's API surface, declarations, changesets and dependency ranges, for the whole unit or one file. Use when asked to lint, format, typecheck, build, test or check checkout-worker or setup-agent, or before pushing a change to them.
++---
++
++## Where the checks run
++
++A check marked Pixie runs in the `workspace` service of the repo's environment, from `/repo`. Launch the
++environment first, as the run-checkout-worker skill does: it rebuilds the image when your source changed,
++and a check reads the source in the image, not your worktree. Then, from the worktree root:
++
++```bash
++E=$(pixie-env status | awk 'NR==1{print $1}')
++X="pixie-env exec $E workspace --"
++```
++
++A check marked "this machine" needs only Node 24, no install.
++
++## The checks
++
++Pick the checks that suit your change. Each was run on its own, whole and in its one-file form. `<pkg>` is
++`checkout-worker` or `setup-agent`; `<path>` is from the repo root; `<file>` is from the package's folder.
++
++| Check | Catches | Needs first | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| lint | Bugs and hook mistakes oxlint knows | The install | Pixie | `$X pnpm exec oxlint apps/checkout-worker packages/setup-agent` | `$X pnpm exec oxlint <path>` | Light: 1.4 s, 15 files |
++| format | Unformatted code | The install | Pixie | `$X pnpm exec oxfmt --check apps/checkout-worker packages/setup-agent` | `$X pnpm exec oxfmt --check <path>` | Light: 1.1 s, 20 files |
++| build | setup-agent failing to build, or a published import missing from its dependencies | The install | Pixie | `$X pnpm turbo build --filter=setup-agent` | the same: a package builds whole | 1.7 s from the build cache |
++| typecheck | Type errors, tests included | The build of tap and setup-agent, which turbo runs or takes from its cache | Pixie | `$X bash scripts/typecheck.sh --continue --filter=checkout-worker --filter=setup-agent` | `$X bash scripts/typecheck.sh --filter=<pkg>` | 2.6 s with the builds cached |
++| test | Broken behaviour in the worker, the host, the protocol or the CLI's helpers | The same builds | Pixie | `$X pnpm turbo test --continue --filter=checkout-worker --filter=setup-agent` | `$X pnpm --filter <pkg> exec vitest run <file>`, such as `src/protocol.test.ts` | 5.4 s: 111 tests in setup-agent, 17 in checkout-worker |
++| test-coverage | The same tests, with the coverage CI reports | The same builds | Pixie | `$X pnpm turbo test:coverage --continue --filter=checkout-worker --filter=setup-agent` | `$X pnpm --filter <pkg> exec vitest run --coverage --coverage.reporter=text <file>` | 5.9 s: lines 68.59% in setup-agent, 97.41% in checkout-worker |
++| api-surface | A public export of setup-agent that differs from `api-surface/setup-agent.ts` | setup-agent built | Pixie, in turns | `pixie-env lock api-surface --wait 1800 -- $X pnpm run api-surface:check -- --skip-build --filter=setup-agent` | the same: one package | 5.4 s, plus the wait for the turn |
++| declarations | setup-agent's built `.d.ts` files failing to compile for a consumer | setup-agent built | Pixie | `$X pnpm run declarations:check -- --filter=setup-agent` | the same: one package | 2 s |
++| changesets | A changeset that names a private or unknown package | Nothing | This machine | `node scripts/check-changesets.mjs` | the same: it reads every changeset | Light: 0.1 s |
++| workspace-ranges | A published package's workspace dependency with the wrong range | Nothing | This machine | `node scripts/check-workspace-ranges.mjs` | the same: it reads every manifest | Light: 0.1 s |
++
++## Which to run
++
++- After each edit: `lint`, `format` and the one-file `test` for what you touched.
++- A change to `packages/setup-agent/src`: also `typecheck` and `test` for both packages, because the worker
++  is built on setup-agent.
++- A change to setup-agent's exports: also `build`, `api-surface` and `declarations`.
++- A change to a `package.json` or a changeset: `workspace-ranges` and `changesets`.
++- Before a push: all of them. CI runs lint and format on pushes to {{profile:source_control.trunk}}, and the
++  others on pull requests, with the tests in their coverage form.
++
++## Reading a failure
++
++- A code finding names a file and line, or a failed test, and the command exits non-zero.
++- `api-surface` prints a diff. When the export change is intended, `pnpm api-surface` regenerates the
++  snapshot.
++- The worker's tests print `flushTapSync was called from inside a render or commit` many times and still
++  pass. Read the `Tests` line and the exit code.
++
++## What fails on the trunk today
++
++Nothing: every check above passed.
++
++## Not checks
++
++- `.claude/skills/run-checkout-worker/drive.sh` drives the running worker with the setup-agent CLI: it
++  belongs to the run-checkout-worker skill, where the unit runs.
+diff --git a/.ouroboros/skills/check-cli/SKILL.md b/.ouroboros/skills/check-cli/SKILL.md
+new file mode 100644
+index 0000000..1475935
+--- /dev/null
++++ b/.ouroboros/skills/check-cli/SKILL.md
+@@ -0,0 +1,86 @@
++---
++name: check-cli
++description: Lint, format-check, build, typecheck, test, measure coverage and check the API surface, declarations and changesets of the cli unit (packages/cli, packages/create-assistant-ui, packages/agent-launcher), for the whole unit or one file. Use when asked to lint, format, typecheck, test or check the CLI, or before pushing a change to it.
++---
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. The first group runs in
++the `workspace` service of the repo's environment on Pixie, because those checks need the installed
++workspace. The second group reads source files alone and runs on this machine.
++
++### On Pixie
++
++The image holds a copy of the source, so launch before a check and again after an edit. From the worktree
++root:
++
++```bash
++pixie-env up --wait 1800
++E=$(pixie-env status | awk 'NR==1{print $1}')
++F="--filter=assistant-ui --filter=create-assistant-ui --filter=@assistant-ui/agent-launcher"
++P="packages/cli packages/create-assistant-ui packages/agent-launcher"
++```
++
++Put `pixie-env exec "$E" workspace --` in front of each command below. `<pkg>` is `assistant-ui`,
++`create-assistant-ui` or `@assistant-ui/agent-launcher`. The times leave out the launch.
++
++| Check | Catches | Needs first | Whole unit | One file or package | Cost |
++| --- | --- | --- | --- | --- | --- |
++| lint | Oxlint findings | The install | `pnpm exec oxlint $P` (2 s) | `pnpm exec oxlint <path>` (1 s) | Little |
++| format | Unformatted code | The install | `pnpm exec oxfmt --check $P` (1 s) | `pnpm exec oxfmt --check <path>` (1 s) | Little |
++| build | A package that does not bundle | The install | `pnpm turbo build $F` (13 s) | `pnpm turbo build --filter=<pkg>` (1 s cached) | All cores for seconds |
++| typecheck | Type errors, tests of `assistant-ui` included | A build, which turbo runs | `pnpm turbo typecheck $F` (4 s) | `pnpm turbo typecheck --filter=<pkg>` (1 s) | All cores for seconds |
++| test | Broken behaviour (606 vitest tests and 2 of the template copy script) | A build, which turbo runs | `pnpm turbo test $F` (7 s) | `pnpm --filter <pkg> exec vitest run <path in the package>` (1 s) | All cores for seconds |
++| test-coverage | Coverage below each package's threshold | A build, which turbo runs | `pnpm turbo test:coverage $F --concurrency=2 --continue` (9 s) | `pnpm turbo test:coverage --filter=<pkg>` (2 s) | All cores for seconds |
++| declarations | Published types that do not compile | A build | `pnpm run declarations:check -- $F` (2 s) | `pnpm run declarations:check -- --filter=<pkg>` (1 s) | Little |
++| api-surface | A public API that differs from `api-surface/` | A build | `pnpm run api-surface:check -- --skip-build $F` (15 s with a wait for its turn) | `pnpm run api-surface:check -- --skip-build --filter=<pkg>` (3 s) | One core |
++| experimental | Experimental API without its annotation, in every package | The install | `pnpm run experimental:check` (3 to 6 s) | None: it reads every package | One core |
++
++- The test of the template copy script alone:
++  `node --test packages/cli/scripts/copy-cloud-harness-template.test.mjs` (1 s).
++- Run api-surface in turns, because runs in one service share its files:
++  `pixie-env lock api-surface --wait 1800 -- pixie-env exec "$E" workspace -- pnpm run api-surface:check -- --skip-build $F`.
++- declarations covers only `@assistant-ui/agent-launcher`: the other two packages export no types.
++
++### On this machine
++
++Each reads the whole repo in under half a second, needs no install, and has no one-file form.
++
++| Check | Catches | Command |
++| --- | --- | --- |
++| skills-commit | The CLI and the docs pinning different commits of assistant-ui/skills | `node scripts/check-skills-commit.mjs` |
++| workspace-ranges | A published package with a workspace range that is not a caret | `node scripts/check-workspace-ranges.mjs` |
++| unmanaged-pins | Stale pins the update script does not manage | `node scripts/check-unmanaged-pins.mjs` |
++| changesets | A changeset that names a private or unknown package | `node scripts/check-changesets.mjs` |
++| changeset-semver | A changeset whose bump breaks consumers' caret ranges | `node scripts/check-changeset-semver.mjs` |
++| changed-packages | A published package changed without a changeset | `BASE_SHA=$(git merge-base origin/{{profile:source_control.trunk}} HEAD) HEAD_SHA=$(git rev-parse HEAD) node scripts/check-changesets.mjs --changed-packages` |
++
++changed-packages reads commits, so commit first.
++
++## Which to run
++
++- After each edit: lint and format on the file, and the one-file form of test.
++- After a change to types or exports: typecheck, api-surface and declarations.
++- After a change to `SKILLS_COMMIT` in `packages/cli/src/lib/agent-skill.ts`: skills-commit.
++- Before a push: all of them. CI runs each of them on a pull request or on the push to {{profile:source_control.trunk}}, some only
++  when the files they read changed.
++
++## What a failure looks like
++
++- A finding names a file and line, a test, or an export. `command not found`, `Cannot find module` for a
++  workspace package, or a missing `dist` is a broken setup: launch again, then run build.
++- A coverage run that passes can raise the thresholds in the packages' `vitest.config.ts` **inside the
++  service**. Your worktree does not change. Undo it there with `git checkout -- <file>`.
++- An api-surface difference you meant: `pnpm api-surface` rewrites the snapshots, and autofix.ci commits
++  them on a pull request.
++
++## What fails on the trunk today
++
++Nothing: every check above passed.
++
++## Not checks
++
++- Driving the built commands, such as scaffolding an app or a real `agent` session, starts the unit. It
++  runs where the unit runs, with the run-cli skill.
++- `pnpm run public-surface-removals:check` compares API snapshots between two commits and also needs the
++  install. The service's copy of the repo has no history, so this check is left to CI.
+diff --git a/.ouroboros/skills/check-docs/SKILL.md b/.ouroboros/skills/check-docs/SKILL.md
+new file mode 100644
+index 0000000..5d5d47b
+--- /dev/null
++++ b/.ouroboros/skills/check-docs/SKILL.md
+@@ -0,0 +1,87 @@
++---
++name: check-docs
++description: Lint, format-check, type-check, unit-test, measure coverage, build and check the generated pages of the docs site (apps/docs), for the whole site or one file. Use when asked to lint, format, typecheck, test, build or check docs, or before pushing a change to it.
++---
++
++## The checks
++
++Pick the checks that suit your change; each one stands on its own. Run them from the repo root. The three
++light ones run on this machine. The heavy ones run in the `workspace` service of this worktree's environment
++on Pixie, which sees your code as of the last launch, so launch again after an edit:
++
++```bash
++{{profile:units.docs.run.launch}}
++```
++
++`P` below stands for `.claude/skills/check-docs/on-pixie.sh`, which runs one command there, waits for it,
++prints its output and exits with its code.
++
++| Check | Catches | Needs first | Runs | Whole site | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| lint | Likely bugs, hook mistakes | The install, which the image holds | Pixie | `P pnpm exec oxlint apps/docs` (6 s) | `P pnpm exec oxlint <path>` (1 s) | Light once installed |
++| format | Unformatted files | The install | Pixie | `P pnpm exec oxfmt --check apps/docs` (5 s) | `P pnpm exec oxfmt --check <path>` (1 s) | Light once installed |
++| typecheck | Type errors, tests included | The built packages, which turbo builds or takes from its cache | Pixie | `P bash scripts/typecheck.sh --filter=@assistant-ui/docs` (44 s) | None: `P pnpm -C apps/docs typecheck` checks the site without turbo (15 s) | Heavy |
++| test | Broken behaviour | The built packages; Redis, which the environment runs | Pixie | `P pnpm turbo test --filter=@assistant-ui/docs` (57 s of tests; 4.5 min when turbo had to rebuild packages on a busy machine) | `P pnpm -C apps/docs exec vitest run <path inside apps/docs>` (2 s) | Heavy: several cores, 1.6 GB of memory seen |
++| test-coverage | Coverage under the site's thresholds | As test | Pixie | `P pnpm turbo test:coverage --filter=@assistant-ui/docs` (73 s) | See below (5 s) | Heavy, as test |
++| api-reference-drift | API reference pages that no longer match the packages' exports and JSDoc | The install | Pixie | See below (19 s) | None: the generator covers every page | Heavy |
++| build | MDX that doesn't compile, pages that fail to prerender, routes missing the source snapshot | The built packages | Pixie | `P env NEXT_PUBLIC_AUI_AI_PLAYGROUND_ENABLED=1 NEXT_PUBLIC_WEBMCP_ENABLED=1 pnpm -C apps/docs build` (4 min 43 s on a busy machine) | None that works, see Gotchas | Heavy: all cores |
++| source-snapshot-budget | Tracked source too big for the site's snapshot | Node 24 | This machine | `(cd apps/docs && node scripts/generate-source-snapshot.mts)` (1 s) | None | Light |
++| skills-commit | The three pins of the assistant-ui/skills commit disagreeing | Node 24 | This machine | `node scripts/check-skills-commit.mjs` (under 1 s) | None | Light |
++| unmanaged-pins | Outdated pins in the Learn course projects | Node 24 and the network | This machine | `node scripts/check-unmanaged-pins.mjs` (under 1 s) | None | Light |
++
++Coverage of one source file by one test, without touching the thresholds:
++
++```bash
++.claude/skills/check-docs/on-pixie.sh pnpm -C apps/docs exec vitest run --coverage \
++  --coverage.include=lib/conversation-limit.ts --coverage.thresholds.autoUpdate=false \
++  --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 \
++  --coverage.thresholds.branches=0 --coverage.thresholds.statements=0 \
++  lib/conversation-limit.redis.test.ts
++```
++
++API reference drift, which lists the stale pages and exits 1 when there are any:
++
++```bash
++.claude/skills/check-docs/on-pixie.sh sh -c 'pnpm -C apps/docs generate:api-reference -- --strict && git status --porcelain -- "apps/docs/content/docs/(reference)/api-reference" && test -z "$(git status --porcelain -- "apps/docs/content/docs/(reference)/api-reference")"'
++```
++
++## Which to run
++
++- After each edit: `lint` and `format` on the file, and `test` on the test beside it.
++- After changing types or props: `typecheck`.
++- After changing MDX, `next.config.ts`, a route or anything prerendered: `build`. No pull request builds the
++  docs; Vercel builds them after the merge to {{profile:source_control.trunk}}, so this is the only early warning.
++- After changing a package's exports or JSDoc: `api-reference-drift`.
++- CI runs `typecheck`, `test-coverage` and `api-reference-drift` when the change touches their inputs, and the
++  three light checks. It runs `lint` and `format` only after the merge; on a pull request a bot commits the fixes.
++
++## Reading a failure
++
++- A finding names a file under `apps/docs` and a rule, a type error or a failed assertion.
++- `Cannot find name 'PageProps'` or a missing `.svg` or `.jpg` module is setup: `tsc` ran without
++  `next typegen`. Use `pnpm -C apps/docs typecheck`.
++- `the workspace container was replaced` means the environment was launched again during the check. Run it again.
++- `[api/doc/chat] TypeError` in the test output and `[Upstash Redis] Unable to find environment variable` in the
++  build output are noise: both runs pass with them.
++
++## Gotchas
++
++- **`pixie-env exec` stops a command after 120 s** and exits 124, and it returns only the last 64 KB of output.
++  `on-pixie.sh` gets past the time limit, not the output limit.
++- **The coverage run edits `apps/docs/vitest.config.ts`**: it raises the thresholds in the environment's copy.
++  Put it back with `.claude/skills/check-docs/on-pixie.sh git checkout -- apps/docs/vitest.config.ts`.
++- **The drift check rewrites the pages it finds stale**, in the environment's copy only.
++- **`next build --debug-build-paths=<route>` always fails here**: it type-checks the whole project, whose other
++  pages then have no route types.
++
++## What fails on the trunk today
++
++Nothing. `lint` prints one warning and still exits 0: a missing `center` dependency of the `useEffect` that ends
++at `apps/docs/components/pages/shop/setup-wizard.tsx:561`.
++
++## Not checks
++
++- Opening the site in a browser starts it: use the run-docs skill.
++- `lib/search/route-search.live.test.ts` is an eval of the search suggestions against a live service. `test`
++  skips it unless `RUN_JEV_SEARCH_EVAL` is set; it belongs with running the site.
++- `pnpm -C apps/docs capture:cloud-screenshots` makes screenshots and checks nothing.
+diff --git a/.ouroboros/skills/check-mcp-docs-server/SKILL.md b/.ouroboros/skills/check-mcp-docs-server/SKILL.md
+new file mode 100644
+index 0000000..1b99147
+--- /dev/null
++++ b/.ouroboros/skills/check-mcp-docs-server/SKILL.md
+@@ -0,0 +1,70 @@
++---
++name: check-mcp-docs-server
++description: Lint, format-check, typecheck, test, measure coverage of and build the mcp-docs-server unit (packages/mcp-docs-server), and check its API surface, declarations, experimental annotations, changesets and dependency ranges, for the whole unit or one file. Use when asked to lint, format, typecheck, test, build or check mcp-docs-server, or before pushing a change to it.
++---
++
++## Where the checks run
++
++A check marked Pixie runs in the `workspace` service of the repo's environment, from `/repo`. It reads the
++source in the image, not your worktree, so after an edit launch the environment again, as the
++run-mcp-docs-server skill does. Then, in bash, from the worktree root:
++
++```bash
++E=$(pixie-env status | awk 'NR==1{print $1}')
++X="pixie-env exec $E workspace --"
++P=@assistant-ui/mcp-docs-server
++```
++
++A check marked "this machine" needs only Node 24 and git, no install.
++
++## The checks
++
++Pick the checks that suit your change. Each was run on its own, whole and in its short form. The times are
++for an environment that is already up, and include about a second to reach it. `<path>` is from the repo
++root.
++
++| Check | Catches | Needs first | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| lint | Bugs oxlint knows | The install | Pixie | `$X pnpm exec oxlint packages/mcp-docs-server` | `$X pnpm exec oxlint <path>` | Light: 2.4 s |
++| format | Unformatted code | The install | Pixie | `$X pnpm exec oxfmt --check packages/mcp-docs-server` | `$X pnpm exec oxfmt --check <path>` | Light: 1.9 s |
++| typecheck | Type errors, tests included | The install | Pixie | `$X pnpm typecheck --filter=$P` | `$X pnpm --filter $P typecheck`: the package is the smallest unit | 2.3 s |
++| test | Broken proxying, error replies or shutdown | The install | Pixie | `$X pnpm turbo test --filter=$P` | `$X pnpm --filter $P exec vitest run src/proxy.test.ts` | 4.6 s, 6 tests |
++| coverage | The same tests, and coverage below the thresholds in `vitest.config.ts` | The install | Pixie | `$X pnpm turbo test:coverage --filter=$P` | `$X pnpm --filter $P test:coverage` | 4.2 s, 74.19% of lines against a floor of 73% |
++| build | A failing build, or an import missing from `package.json` | The install | Pixie | `$X pnpm turbo build --filter=$P` | `$X pnpm --filter $P build` | 2.2 s from turbo's cache, 3.4 s without |
++| api-surface | A public export that differs from `api-surface/assistant-ui__mcp-docs-server.ts` | Nothing: it builds the package itself | Pixie, in turns | `pixie-env lock api-surface --wait 1800 -- $X pnpm run api-surface:check -- --filter=$P` | `pixie-env lock api-surface --wait 1800 -- $X node scripts/generate-api-surface.mjs --check --filter=$P`, on the existing build | 11.5 s, or 2.6 s on the existing build, plus the wait for the turn |
++| declarations | Built `.d.ts` files that fail to compile for a consumer | A build, which the whole form runs | Pixie | `$X sh -c "pnpm turbo build --filter=$P && pnpm run declarations:check -- --filter=$P"` | `$X pnpm run declarations:check -- --filter=$P` | 3 s |
++| experimental | A wrong or missing experimental annotation, in any package | The install | Pixie | `$X pnpm run experimental:check` | the same: it reads every package | 7.2 s |
++| changesets | A changeset naming a private or unknown package, or a changed package without a changeset | Your change committed | This machine | `node scripts/check-changesets.mjs && BASE_SHA=$(git merge-base origin/{{profile:source_control.trunk}} HEAD) HEAD_SHA=$(git rev-parse HEAD) node scripts/check-changesets.mjs --changed-packages` | `node scripts/check-changesets.mjs`: changeset names only | Light: 0.4 s |
++| changeset-semver | A bump that leaves the caret range users have | Your change committed | This machine | `BASE_SHA=$(git merge-base origin/{{profile:source_control.trunk}} HEAD) HEAD_SHA=$(git rev-parse HEAD) node scripts/check-changeset-semver.mjs` | the same: it reads the changed changesets | Light: 0.1 s |
++| workspace-ranges | A published package's workspace dependency with the wrong range | Nothing | This machine | `node scripts/check-workspace-ranges.mjs` | the same: it reads every manifest | Light: 0.1 s |
++
++`api-surface` takes turns because it deletes and rewrites one folder, `.api-surface-tmp`, at the repo root.
++
++## Which to run
++
++- After each edit: `lint`, `format`, `typecheck` and `test`.
++- A change to an export: also `build`, `api-surface` and `declarations`.
++- A change to `package.json` or a changeset: `build`, `changesets`, `changeset-semver` and
++  `workspace-ranges`.
++- Before a push: all of them. CI runs lint and format on pushes to {{profile:source_control.trunk}}, and
++  the others on pull requests, with the tests in their coverage form.
++- The tests use a fake endpoint. After a change to the proxy, also drive the real one with the
++  run-mcp-docs-server skill.
++
++## Reading a failure
++
++- A finding in the code names a file and line, or a failed test, and the command exits non-zero.
++- `api-surface` prints a diff. When the export change is intended, `pnpm api-surface` regenerates the
++  snapshot.
++- `coverage` passes with only one point of lines to spare, so new code without a test can fail it. It also
++  prints `Updating thresholds to configuration file`. It can raise the floors in the environment's copy of
++  `vitest.config.ts`, never in your worktree.
++
++## What fails on the trunk today
++
++Nothing: every check above passed.
++
++## Not checks
++
++- Running the proxy against the hosted docs endpoint starts the unit: it runs where the unit runs, with
++  the run-mcp-docs-server skill.
+diff --git a/.ouroboros/skills/check-packages/SKILL.md b/.ouroboros/skills/check-packages/SKILL.md
+new file mode 100644
+index 0000000..ba1ec9d
+--- /dev/null
++++ b/.ouroboros/skills/check-packages/SKILL.md
+@@ -0,0 +1,106 @@
++---
++name: check-packages
++description: Lint, format-check, build, typecheck, test, measure coverage and check the public API of the packages unit (the npm packages under packages/, except ui, setup-agent, cli, create-assistant-ui, agent-launcher and mcp-docs-server), for the whole unit, one package or one file. Use when asked to lint, format, typecheck, test, build or check a package such as core, react, store, tap or assistant-stream, to check React 18, the API surface, bundle size or a changeset, or before pushing a change to packages/.
++---
++
++## Where the checks run
++
++The checks that need the installed workspace run in the `workspace` service of this worktree's environment on
++Pixie; the changeset and version-range checks run on this machine and need only Node 24 and git. Two helpers sit beside this skill:
++
++- `in-env.sh <command...>` launches the environment (`pixie-env up --wait 1800`), runs the command in `/repo`
++  there for as long as it takes, prints its output and exits with its code.
++- `with-base.sh [--base <ref>] <command...>` does the same in a throwaway clone where `HEAD^1` is the commit the
++  branch left `origin/{{profile:source_control.trunk}}` at. It sets `BASE_SHA` and `HEAD_SHA`.
++
++Set these in bash, from the worktree root, in the same call as the check:
++
++```bash
++X="bash .claude/skills/check-packages/in-env.sh"
++B="bash .claude/skills/check-packages/with-base.sh"
++O="--continue --output-logs=errors-only"
++P="--filter=./packages/* --filter=!@assistant-ui/ui --filter=!setup-agent --filter=!assistant-ui --filter=!create-assistant-ui --filter=!@assistant-ui/agent-launcher --filter=!@assistant-ui/mcp-docs-server"
++DIRS=$(ls -d packages/* | grep -vE "/(ui|setup-agent|cli|create-assistant-ui|agent-launcher|mcp-docs-server)$")
++```
++
++`<pkg>` is the name in the package's `package.json`, such as `@assistant-ui/core` or `assistant-stream`. Leave
++`$P`, `$O` and `$DIRS` unquoted. The other six packages have their own `check-` skills.
++
++## The checks
++
++Times are from one sitting on 8 vCPUs and 32 GB, with other checks running beside them. Each run through a helper
++includes 5 to 10 s of launch and polling, with the environment already up. Turbo replays a result whose inputs did
++not change, so a repeat takes seconds.
++
++| Check | Catches | Needs first | Runs | Whole unit | One file or package | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| lint | Bugs and broken hook rules (oxlint) | The install | Pixie | `$X pnpm exec oxlint $DIRS` (6 s) | `$X pnpm exec oxlint <path>` | Light, but this machine has no install |
++| format | Unformatted code (oxfmt) | The install | Pixie | `$X pnpm exec oxfmt --check $DIRS` (3 s) | `$X pnpm exec oxfmt --check <path>` | Light, but this machine has no install |
++| build | A package that doesn't build, an undeclared import | The install | Pixie | `$X pnpm turbo build $O $P` (23 s replayed from the image; a full build was not timed) | `$X pnpm turbo build --filter=<pkg>` | Heavy: all cores |
++| typecheck | Type errors, tests included | The packages it depends on, built by the command | Pixie | `$X bash scripts/typecheck.sh $O $P` (42 s) | `$X bash scripts/typecheck.sh --filter=<pkg>` | Heavy: all cores |
++| test | Broken behaviour, and the older majors of ai and ioredis | Built packages; Redis, which the environment runs | Pixie | `$X pnpm turbo test --concurrency=2 $O $P` (5 min, with 6 of 40 packages replayed) | `$X pnpm --filter <pkg> exec vitest run <path in the package>` (6 s) | Heavy: all cores for minutes |
++| test-coverage | The same tests, and coverage under a package's threshold | As test | Pixie | `$X sh -c "pnpm test:coverage $O $P; code=\$?; git checkout -q -- 'packages/*/vitest.config.ts'; exit \$code"` (3 min, with 7 of 40 packages replayed) | `$X sh -c "pnpm turbo test:coverage --filter=<pkg>; code=\$?; git checkout -q -- 'packages/*/vitest.config.ts'; exit \$code"` | Heavy: all cores for minutes |
++| test-react-compiler | Behaviour that breaks under the React Compiler, in ai-sdk, core and store | Built packages | Pixie | `$X pnpm test:react-compiler --output-logs=errors-only` (9 s) | `$X pnpm turbo test:react-compiler --filter=@assistant-ui/store` | Heavy: needs the build |
++| resource-memo | A tap resource the React Compiler no longer memoizes | The install | Pixie | `$X pnpm check:resource-memo` (11 s) | None: it scans all packages | Light, but this machine has no install |
++| react18-types | Published types that break on React 18 | Built packages | Pixie | `$X pnpm turbo run test:types:peer-react18 $O $P` (47 s) | `$X pnpm turbo run test:types:peer-react18 --filter=<pkg>` | Heavy: needs the build |
++| react18-test | Behaviour that breaks on React 18 | Built packages | Pixie | `$X pnpm turbo run test:peer-react18 --concurrency=1 $O $P` (4 min) | `$X pnpm --filter <pkg> exec vitest run --config vitest.peer-react18.config.ts <path in the package>` (7 s) | Heavy: all cores for minutes |
++| api-surface | A public API change missing from `api-surface/` | Built packages | Pixie | `pixie-env lock api-surface -- $X sh -c "pnpm turbo build $O $P && pnpm run api-surface:check -- --skip-build $P"` (41 s) | `pixie-env lock api-surface -- $X sh -c "pnpm turbo build --filter=<pkg> && pnpm run api-surface:check -- --skip-build --filter=<pkg>"` (7 s) | Heavy: needs the build |
++| declarations | Broken published `.d.ts` files | Built packages | Pixie | `$X sh -c "pnpm turbo build $O $P && pnpm run declarations:check -- $P"` (32 s) | `$X sh -c "pnpm turbo build --filter=<pkg> && pnpm run declarations:check -- --filter=<pkg>"` (7 s) | Heavy: needs the build |
++| standalone-shim-imports | A built file importing a name tap's React shims lack | Built packages | Pixie | `$X sh -c "pnpm turbo build $O $P && pnpm run standalone-shim-imports:check"` (26 s) | None: it reads every built package | Heavy: needs the build |
++| distributions | A shared export missing from the react, react-native or react-ink package | The install | Pixie | `$X pnpm run distributions:check` (13 s) | None: it compares the three | Light, but this machine has no install |
++| experimental | An `unstable_` or `experimental_` export without its notice | The install | Pixie | `$X pnpm run experimental:check` (8 s) | None: it scans all packages | Light, but this machine has no install |
++| public-surface-removals | A removed public export no changeset acknowledges | Up-to-date `api-surface/` files | Pixie | `$B node /repo/scripts/check-public-surface-removals.mjs .` (31 s) | None: it compares the branch with its base | Light, but this machine has no install |
++| bundle-size | Nothing on its own: it lists entries whose gzip size moved, and never fails on a size | An install in the clone, done by the command | Pixie | `$B sh -c "pnpm install --frozen-lockfile --filter=. --filter='@assistant-ui/react-devtools...' --filter='{./packages/*}...' && pnpm size --ref HEAD^1"` (69 s with nothing changed, 2 min with 4 packages) | None: it picks the changed packages itself | Heavy: installs twice, builds both sides |
++| changesets | A changeset naming a private package, or a changed package without one | A commit | This machine | `BASE_SHA=$(git merge-base origin/{{profile:source_control.trunk}} HEAD) HEAD_SHA=$(git rev-parse HEAD) sh -c 'node scripts/check-changesets.mjs && node scripts/check-changesets.mjs --changed-packages'` (under 1 s) | `node scripts/check-changesets.mjs` | Light |
++| changeset-semver | A bump that breaks dependents' caret ranges | A commit | This machine | `BASE_SHA=$(git merge-base origin/{{profile:source_control.trunk}} HEAD) HEAD_SHA=$(git rev-parse HEAD) node scripts/check-changeset-semver.mjs` (under 1 s) | None: it reads every changeset | Light |
++| workspace-ranges | A workspace dependency range that breaks a release | Nothing | This machine | `node scripts/check-workspace-ranges.mjs` (under 1 s) | None: it reads every manifest | Light |
++
++`x-buildutils` and `x-react18` test with Node's runner: `$X pnpm --filter @assistant-ui/x-buildutils exec node
++--test src/declared-imports.test.ts`.
++
++## Which to run
++
++- After an edit: lint, format, and the one-file form of test for what you touched, then typecheck for the package.
++- After changing an export: api-surface, declarations and public-surface-removals; for core, react, react-native or
++  react-ink, distributions too.
++- After touching hooks or resources in tap, store, core or ai-sdk: test-react-compiler, resource-memo and react18-test.
++- After bumping `@babel/core`, `babel-plugin-react-compiler` or `react-compiler`: resource-memo.
++- Before a push that changes a published package: changesets, once the change is committed.
++- On a pull request the team's CI runs every check here except workspace-wide lint, format, plain test and the two
++  React 18 checks. Its autofix job commits lint and format fixes to the pull request, `main` gets both checked after
++  the merge, and React 18 runs weekly.
++
++## Gotchas
++
++- **The checks see the source built into the image**, so the launch after an edit under `packages/` rebuilds that
++  image, installing and building again. That rebuild was not timed in the sitting that wrote this skill.
++- **`pixie-env exec` gives up after 120 s and leaves the command running** in the environment, with exit code 124. Use
++  `in-env.sh` for anything longer; it also stops the command when you stop it.
++- **A green coverage run rewrites the thresholds** in `packages/*/vitest.config.ts`. That file feeds the build's
++  cache key, so every later check would rebuild; the commands above put the files back.
++- **`with-base.sh` compares only** `packages`, `api-surface`, `.changeset`, `scripts` and the root manifests, and
++  includes uncommitted work. The two changeset checks read commits alone.
++- **The API surface check rewrites one fixed folder**, `.api-surface-tmp`, so runs take turns on the
++  `api-surface` lock.
++- **The react-o11y tests print about 28 MB of React 18 `useLayoutEffect` warnings.** Keep `--output-logs=errors-only`
++  on react18-test, or reading its output takes longer than the tests.
++
++## What a failure looks like
++
++- A finding names a file, a test or an export of the repo: `FAIL src/…`, `error TS…`, `removed export …`. A failing
++  turbo task prints its whole log, and the summary ends with `Failed:` and the task's name.
++- `exit 124` or `Command failed: ssh …` is the 120 s limit, not a failing check.
++- `ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL` with `No test files found` means the path is not relative to the package.
++- A launch that fails while building the image can be your own change: the image builds every package.
++- Redis tests in assistant-stream reported as skipped mean `REDIS_URL` is missing from the `workspace` service.
++
++## What fails on the trunk today
++
++Nothing: every check above passed on commit a690c95, with 17,221 unit tests passed and 1 skipped. Lint passes with 185 warnings: 175 `rules-of-hooks`,
++mostly in vue (120) and svelte (30), 9 `exhaustive-deps` and 1 `no-unsafe-optional-chaining`.
++
++## Not checks
++
++- `aui-perf compare` and `trace`, and each package's `bench` script, time code or drive a headless Chrome on fixture
++  pages. They measure and never pass or fail; `packages/x-performance/README.md` explains them.
++- `packages/react/scripts/test-integration.sh` calls the real Assistant Cloud API with a key.
+diff --git a/.ouroboros/skills/check-python-stream/SKILL.md b/.ouroboros/skills/check-python-stream/SKILL.md
+new file mode 100644
+index 0000000..168e66c
+--- /dev/null
++++ b/.ouroboros/skills/check-python-stream/SKILL.md
+@@ -0,0 +1,135 @@
++---
++name: check-python-stream
++description: Test and build the python-stream unit (python/assistant-stream, the assistant-stream PyPI package), whole or for one test file, and check its version rule. Use when asked to test, pytest, build, check or validate the Python assistant-stream package, run its Redis tests, or before pushing a change to it.
++---
++
++## Where the checks run
++
++The checks that need installed packages run in the `python-stream` service of the repo's environment on
++Pixie. The three that only read the repo run on this machine. Run every command from the worktree root.
++
++Bring the environment up before a check on Pixie, and again after each edit:
++
++```bash
++pixie-env up --wait 1800
++```
++
++The image holds a copy of the source, so without this step the checks run the code from before your edit.
++
++In the commands below, `<env>` is the first word of `pixie-env status`'s first line:
++
++```bash
++pixie-env status | awk 'NR==1{print $1}'
++```
++
++## The checks
++
++Pick the checks that suit your change. Each one was run on its own, and its cost is what that run took
++once the environment was up.
++
++| Check | Catches | Needs first | Runs | Cost |
++| --- | --- | --- | --- | --- |
++| test | Broken behaviour on Python 3.10, 3.12 and 3.14 | The environment | Pixie, service `python-stream` | 21 s for all three versions, 2 s for one file |
++| test-redis | Broken behaviour of the resumable stream store against a live Redis | The environment, with its `redis` service | Pixie, service `python-stream` | 3 s |
++| build | A package that no longer builds into a wheel and a source archive | The environment | Pixie, service `python-stream` | 3 s |
++| python-version | A version bump in `pyproject.toml` mixed with other package edits | Committed changes | This machine | Under 1 s |
++| python-version-checker-test | A broken `scripts/check-python-versions.mjs` | Nothing | This machine | 1.3 s |
++| suite-selection-test | A broken "Select Python suite" step in `.github/workflows/python-tests.yaml` | Nothing | This machine | 0.5 s |
++
++The service's memory peaked at about 160 MB over all of these runs.
++
++### test
++
++Whole unit, the way CI runs it on each Python version:
++
++```bash
++pixie-env exec <env> python-stream -- sh -c 'rc=0; for v in 3.10 3.12 3.14; do echo "== Python $v"; UV_PYTHON=$v UV_PROJECT_ENVIRONMENT=/opt/venvs/$v sh -c "uv sync --all-extras && uv run pytest" || rc=1; done; exit $rc'
++```
++
++One file on Python 3.12, its path relative to `python/assistant-stream`:
++
++```bash
++pixie-env exec <env> python-stream -- uv run pytest tests/test_state.py
++```
++
++Each version ends with `240 passed, 7 skipped`. The seven skipped tests are the live Redis ones, which
++CI's Python job skips too.
++
++### test-redis
++
++```bash
++pixie-env exec <env> python-stream -- env REDIS_URL=redis://redis:6379 uv run pytest tests/test_resumable_redis.py
++```
++
++One test:
++
++```bash
++pixie-env exec <env> python-stream -- env REDIS_URL=redis://redis:6379 uv run pytest tests/test_resumable_redis.py -k test_elects_exactly_one_producer
++```
++
++It ends with `7 passed`. No CI job runs these tests, so run them here when you change
++`src/assistant_stream/resumable/`.
++
++### build
++
++```bash
++pixie-env exec <env> python-stream -- sh -c 'rm -rf dist && uv build && ls -la dist'
++```
++
++It lists one `.whl` and one `.tar.gz`, both named with the version in `pyproject.toml`. They stay in the
++container. It has no one-file form.
++
++### python-version
++
++```bash
++BASE_SHA=$(git merge-base origin/{{profile:source_control.trunk}} HEAD) HEAD_SHA=$(git rev-parse HEAD) node scripts/check-python-versions.mjs
++```
++
++It prints `No Python package version changed.` on a branch that leaves versions alone. It reads commits
++only, so commit first. It has no one-file form.
++
++### python-version-checker-test
++
++```bash
++node --test scripts/check-python-versions.test.mjs
++node --test --test-name-pattern='an unknown commit fails' scripts/check-python-versions.test.mjs
++```
++
++### suite-selection-test
++
++```bash
++node --test scripts/python-test-selection.test.mjs
++node --test --test-name-pattern='a large mixed diff' scripts/python-test-selection.test.mjs
++```
++
++## Which to run
++
++- After an edit under `src/` or `tests/`: the test files that cover it, one file at a time.
++- After an edit under `src/assistant_stream/resumable/`: test-redis as well.
++- After an edit to `pyproject.toml` or `uv.lock`: test whole, build and python-version.
++- After an edit to a script or workflow a check covers: that check alone.
++- Before a push: test whole and python-version. CI runs both on a pull request that touches the package.
++  CI builds the package only when it publishes to PyPI.
++
++## Reading a failure
++
++- A finding in the code is a pytest `FAILED` line with its assertion, or a non-zero exit from `uv build`
++  that names a project file.
++- A broken setup is `uv` failing to resolve or install, `command not found`, or a Redis connection error
++  in test-redis.
++- `test_interop_fixture.py` compares the encoder's output with `python-encoder.sse`, a file the
++  TypeScript package `packages/assistant-stream` reads too. When you change the encoder's output on
++  purpose, `tests/generate_interop_fixture.py` says how to regenerate the file. The new file must land in
++  the worktree, not only in the container.
++- `uv` prints its install lines apart from the test output, so in a saved log they can appear after the
++  results they came before.
++
++## What fails on the trunk today
++
++Nothing: every check passed.
++
++## Not run here
++
++- CodeQL's Python scan (`.github/workflows/codeql.yaml`) covers the whole repo and runs only as GitHub's
++  own action in CI.
++- This package configures no linter, formatter or type checker.
+diff --git a/.ouroboros/skills/check-registry/SKILL.md b/.ouroboros/skills/check-registry/SKILL.md
+new file mode 100644
+index 0000000..3d0e798
+--- /dev/null
++++ b/.ouroboros/skills/check-registry/SKILL.md
+@@ -0,0 +1,104 @@
++---
++name: check-registry
++description: Lint, format-check, typecheck, test, build and bundle the registry unit (apps/registry, packages/ui), and check that the templates match it, for the whole unit or one file. Use when asked to lint, format, typecheck, test, build or check the registry or the UI kit, or before pushing a change to them.
++---
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. The first group runs in
++the `workspace` service of the repo's environment on Pixie, because those checks need the installed
++workspace. The second group reads source files alone and runs on this machine.
++
++### On Pixie
++
++The image holds a copy of the source, so launch before a check and again after an edit. From the worktree
++root:
++
++```bash
++pixie-env up --wait 1800
++E=$(pixie-env status | awk 'NR==1{print $1}')
++on() { pixie-env exec "$E" workspace -- "$@"; }
++whole() {
++  local id="registry-$1-$$"
++  on bash -c '(bash -c "$2"; echo $? >"/tmp/$1.exit") >"/tmp/$1.log" 2>&1 </dev/null &' _ "$id" "$2"
++  until on test -f "/tmp/$id.exit"; do sleep 5; done
++  on bash -c 'tail -n 80 "/tmp/$1.log"; exit "$(cat "/tmp/$1.exit")"' _ "$id"
++}
++```
++
++`on <command>` runs a command in the service, but `pixie-env exec` gives up after two minutes with exit 124
++while the command goes on running there. `whole <name> '<command>'` has no such limit: it starts the command
++in the background of the service, waits, prints the last 80 lines and returns the command's exit code. The
++full log stays in the service's `/tmp`. Use `whole` for any command below when the packages need building.
++
++| Check | Catches | Needs first | Whole unit | One file or package | Cost |
++| --- | --- | --- | --- | --- | --- |
++| lint | Oxlint findings | The install | `on pnpm exec oxlint apps/registry packages/ui` (2 s) | `on pnpm exec oxlint <path>` (1 s) | Little |
++| format | Unformatted code | The install | `on pnpm exec oxfmt --check apps/registry packages/ui` (3 s) | `on pnpm exec oxfmt --check <path>` (1 s) | Little |
++| typecheck | Type errors in web, React Native, Vue and test files | A build, which turbo runs | `on bash scripts/typecheck.sh --continue --filter=@assistant-ui/shadcn-registry --filter=@assistant-ui/ui` (36 s) | `on pnpm --filter @assistant-ui/ui typecheck` (25 s) or `on pnpm --filter @assistant-ui/shadcn-registry typecheck` (2 s) | Several cores |
++| ui-test | Broken UI kit behaviour, and coverage below the thresholds | A build, which turbo runs | `whole ui-test 'pnpm turbo test:coverage --filter=@assistant-ui/ui'` (78 s) | `on pnpm --filter @assistant-ui/ui exec vitest run <path inside packages/ui>` (2 s) | All cores |
++| registry-build | Invalid registry items: missing dependencies, unresolved imports, Radix imports in the Base tree | A build of the packages, which turbo runs | `whole registry-build 'pnpm turbo build --filter=@assistant-ui/shadcn-registry'` (2 min building packages, 2 s cached) | `on pnpm --filter @assistant-ui/shadcn-registry build` (3 s) | All cores while packages build |
++| registry-test | Broken build script, or emitted items that differ from what the CLI and docs expect | The registry build, which turbo runs | `whole registry-test 'pnpm turbo test:coverage --filter=@assistant-ui/shadcn-registry'` (14 s) | `on pnpm --filter @assistant-ui/shadcn-registry exec node --test --test-name-pattern="<test name>" scripts/build-registry.test.mjs` (2 s) | Little |
++| react18-types | UI kit types that break under React 18 | A build, which turbo runs | `on pnpm turbo run test:types:peer-react18 --filter=@assistant-ui/ui` (19 s) | `on pnpm --filter @assistant-ui/ui exec aui-react18-types tsconfig.peer-react18.json`, the web half (12 s) | Several cores |
++| react18-test | UI kit behaviour that breaks under React 18 | A build, which turbo runs | `on pnpm turbo run test:peer-react18 --concurrency=1 --filter=@assistant-ui/ui` (49 s) | `on pnpm --filter @assistant-ui/ui exec vitest run --config vitest.peer-react18.config.ts <path inside packages/ui>` (2 s) | All cores |
++| template-build | A UI kit change that breaks `next build` of the default or minimal template | A build, which turbo runs, and internet access for Google Fonts | `on env $T pnpm turbo build --filter=./templates/default --filter=./templates/minimal` (27 s) | `on env $T pnpm turbo build --filter=./templates/minimal` (18 s) | All cores |
++| example-bundles | A UI kit change that breaks the standalone example bundles or their source archives | A build, which turbo runs | `on pnpm test:bundles` (15 s with bundles cached) | `on pnpm exec turbo preview:build --filter=bundle-ai-sdk` (78 s, not cached) | Several cores |
++| native-bundle | A UI kit change that Metro cannot bundle for Android or iOS | A build, which turbo runs | `whole native-bundle "$N"` (107 s) | `on pnpm -C examples/with-expo exec expo export --platform android --output-dir dist-android` (115 s, close to the two-minute limit) | Several cores |
++
++template-build and native-bundle use these, which are CI's own values and commands:
++
++```bash
++T="NEXT_PUBLIC_ASSISTANT_BASE_URL=https://example.com NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_placeholder"
++N='pnpm turbo build --filter=@assistant-ui/react-native --filter=@assistant-ui/ai-sdk --filter=@assistant-ui/metro && pnpm -C examples/with-expo exec expo export --platform android --output-dir dist-android && pnpm -C examples/with-expo exec expo export --platform ios --output-dir dist-ios'
++```
++
++After native-bundle, delete its output: `on rm -rf examples/with-expo/dist-android examples/with-expo/dist-ios`.
++
++The times come from an 8-core service that other checks were using too, and leave out the launch. ui-test ran
++1,498 tests in 115 files, and registry-test 87.
++
++### On this machine
++
++These need only node and git, use little, and have no one-file form.
++
++| Check | Catches | Command |
++| --- | --- | --- |
++| template-sync | A template copy that differs from `packages/ui` or `apps/registry`, or a needless copy | `bash scripts/sync-templates.sh` (5 s) |
++| template-sync-test | A broken sync script, or a sync workflow that misses one of its inputs | `node --test scripts/sync-templates.test.mjs` (1 s) |
++| template-footprint | A template more than 300 lines larger than at the merge base with {{profile:source_control.trunk}}; over 50 only warns | `node scripts/template-metrics.mjs check .` (1 s) |
++
++## Which to run
++
++- After each edit: lint and format on the file, and the one-file form of ui-test or registry-test.
++- After an edit under `packages/ui/src` or to an `apps/registry` file a template mirrors: template-sync.
++- After a change to registry items or the build script: registry-build and registry-test.
++- After a change to types or props: typecheck.
++- After a change under `packages/ui/src/components/react-native`: typecheck and native-bundle.
++- After a change to a component the templates or examples import: template-build and example-bundles.
++- Before a push: lint, format, typecheck, ui-test, registry-test, template-sync and template-footprint. CI runs
++  the bundles and template builds on a pull request when their inputs changed. It runs the two React 18 checks
++  only weekly, so run them yourself after a change to hooks, refs or context.
++
++## What a failure looks like
++
++- A finding names a file and line, a test, or a registry item.
++- **Exit 124** with `Command failed: ssh` is the two-minute limit, not a finding. Use `whole`.
++- **`Cannot find module '@assistant-ui/…'` with many implicit `any` errors** in typecheck means a package's
++  `dist` was missing at that moment. It happened while another check was rebuilding `packages/store`, and
++  the same command passed once that build ended.
++- **`ENOTEMPTY` under `apps/registry/dist`** in registry-test probably means another command was building the
++  registry in the same service, as the docs checks do. The test passed when run alone.
++- **`whole` never returns** if the service restarts under it, so don't launch again while one runs.
++- A passing ui-test raises the coverage thresholds in `packages/ui/vitest.config.ts` **inside the service**.
++  Your worktree does not change. Undo it there with `on git checkout -- packages/ui/vitest.config.ts`.
++- react18-types prints counts of upstream errors that React 19 has too. They don't fail it.
++
++## What fails on the trunk today
++
++Nothing fails. lint prints one warning: the unused import `ReasoningRootProps` in
++`packages/ui/src/components/react-native/assistant-ui/elements/reasoning.aui.tsx`.
++
++## Not checks
++
++The unit has no end-to-end suite or eval. `.github/workflows/registry.yaml` builds and deploys the registry
++with Vercel, which is shipping, not checking.
+diff --git a/.ouroboros/skills/run-checkout-worker/SKILL.md b/.ouroboros/skills/run-checkout-worker/SKILL.md
+new file mode 100644
+index 0000000..cacff94
+--- /dev/null
++++ b/.ouroboros/skills/run-checkout-worker/SKILL.md
+@@ -0,0 +1,46 @@
++---
++name: run-checkout-worker
++description: Run, start, launch, serve and drive the checkout-worker unit, the Cloudflare worker behind a live setup and the setup-agent CLI that talks to it. Use when asked to run, start, serve, try or test checkout-worker or setup-agent end to end.
++---
++
++## Run (agent path)
++
++The worker runs under `wrangler dev` as the `checkout-worker` service of this worktree's environment on
++Pixie, with its Durable Object local to the container. The CLI runs in the `workspace` service. The worker
++reads no credential.
++
++Run the Launch command above from the worktree root: it brings up every unit's service, and changes nothing
++when the environment is already up from the current source. Then:
++
++```bash
++bash .claude/skills/run-checkout-worker/drive.sh   # about 15 s; ends "run-checkout-worker: driven", exit 0
++```
++
++`drive.sh` checks the worker's public route, then plays both sides of one setup. The browser's side sends
++the commands the browser sends, through setup-agent's own client. The agent's side is the real
++`setup-agent` CLI. It covers the instructions, the event stream, the start of planning, a question, a model
++key written to an env file once, a plan's approval, a step and the finish. It prints one `ok` line for each,
++and the first failure ends it with a non-zero exit. It opens no page: the setup page belongs to the docs
++unit.
++
++The worker's own output, when something fails:
++
++```bash
++E=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env logs "$E" --service checkout-worker --tail 40
++```
++
++The environment outlives the drive. Take it down when you are done, unless another run shares it:
++`pixie-env down "$E" --wait 600`.
++
++## Gotchas
++
++- **A healthy worker answers 426 on `/ready`**, with the body `expected websocket`. There is no health
++  route: any path of one segment reaches a Durable Object, which refuses a plain GET. A 404 whose body
++  starts `pixie gateway:` means no environment serves the address.
++- **Each path is its own setup**: the first segment of the URL names the Durable Object. The driver uses a
++  new random name each run, so runs at the same time never meet.
++- **`pixie-env exec` does not forward standard input**: a script piped to it never arrives, and it still
++  exits 0. The driver passes its script as an argument.
++- **The CLI starts a coding agent when a person runs it**: with a terminal on both ends and no command, it
++  offers to launch Claude Code or another agent. Run from a script, it prints the instructions.
+diff --git a/.ouroboros/skills/run-cli/SKILL.md b/.ouroboros/skills/run-cli/SKILL.md
+new file mode 100644
+index 0000000..2c587c7
+--- /dev/null
++++ b/.ouroboros/skills/run-cli/SKILL.md
+@@ -0,0 +1,70 @@
++---
++name: run-cli
++description: Run, launch, try and drive the cli unit, the assistant-ui and create-assistant-ui commands (packages/cli, packages/create-assistant-ui, packages/agent-launcher), end to end. Use when asked to run, start, try or test the CLI, a scaffold, a codemod or the agent command.
++---
++
++## Run (agent path)
++
++The commands run in the `workspace` service of this worktree's environment on Pixie, from the built
++`dist` of the three packages. Run the Launch command above from the worktree root: it builds the current
++source into the image. Then:
++
++```bash
++bash .claude/skills/run-cli/drive.sh --no-agent   # 43 to 99 s; ends "run-cli: driven, without the Claude Code session"
++```
++
++`--no-agent` leaves one thing untried: a real Claude Code session started by `assistant-ui agent`. That
++session needs `CLAUDE_CODE_OAUTH_TOKEN`, which was not stored when this skill was written, so that step has
++never passed. To include it:
++
++1. The engineer runs `claude setup-token`, then `pixie-env secret set CLAUDE_CODE_OAUTH_TOKEN` in their own
++   terminal, from the worktree root.
++2. Run the Launch command again, so the service gets the token.
++3. Run `bash .claude/skills/run-cli/drive.sh` with no flag. It ends `run-cli: driven`. Without the token it
++   stops at once with exit 1.
++
++The driver prints one `ok` line for each step, and the first failure prints the command's output and ends
++it with a non-zero exit. In a temporary folder of its own it:
++
++- scaffolds the minimal template through `create-assistant-ui`, installs it, builds it and loads its page;
++- runs `info`, `doctor`, `update --dry`, `add tooltip-icon-button` and `mcp --cursor` in that app;
++- runs one codemod on a file and checks the rewrite;
++- starts `cloud login`, checks that it prints a sign-in code, and stops it;
++- runs `agent --dry`, then, without `--no-agent`, a real `agent` session.
++
++One command by hand:
++
++```bash
++E=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$E" workspace -- node packages/cli/bin/assistant-ui.js --help
++```
++
++The environment outlives the drive. Take it down when you are done, unless another run shares it:
++`pixie-env down "$E" --wait 600`.
++
++## What the driver does not cover
++
++- **Downloading a template from GitHub.** `create` normally fetches the latest release. The driver copies
++  the template from the environment's source with `--debug-source-root`, because the environment this was
++  written in refused GitHub's repository downloads.
++- **`cloud login` to the end, and `cloud setup`.** Both need a signed-in test account, and `cloud setup`
++  creates a real project and harness.
++- **`init` in an existing project, and `upgrade`.**
++
++## Gotchas
++
++- **`pixie-env exec` does not forward standard input.** The driver passes its script as an argument.
++- **`agent` answers and exits when it has no terminal.** Signed out, it prints
++  `Not logged in · Please run /login` and exits 1.
++- **`cloud login` waits up to ten minutes** for someone to approve the code, so the driver stops it after
++  15 seconds. Each drive opens one sign-in request on accounts.assistant-ui.com, which nobody approves.
++- **A scaffolded app installs the published packages, never this checkout's.** `create` rewrites every
++  `workspace:` range to `latest`, so the app shows a change to the CLI but not a change to
++  `@assistant-ui/react`.
++
++## Troubleshooting
++
++- `Failed to download https://api.github.com/repos/assistant-ui/assistant-ui/tarball/main: 403 Forbidden`:
++  the network refused GitHub. Pass `--debug-source-root /repo`.
++- `add thread-list` fails with `ERR_PNPM_NO_MATCHING_VERSION` for `@assistant-ui/react@^0.16.0`: the hosted
++  registry asks for a version npm does not have yet (its latest was 0.15.28). It is not a fault in the CLI.
+diff --git a/.ouroboros/skills/run-docs/SKILL.md b/.ouroboros/skills/run-docs/SKILL.md
+new file mode 100644
+index 0000000..4c0d49e
+--- /dev/null
++++ b/.ouroboros/skills/run-docs/SKILL.md
+@@ -0,0 +1,47 @@
++---
++name: run-docs
++description: Launch and drive the docs site (apps/docs), the assistant-ui website, in this worktree's environment on Pixie. Use when asked to run, start, open, screenshot or try the docs site, or to see a change to it working.
++---
++
++## Run (agent path)
++
++The site runs as the `docs` service of this worktree's environment on Pixie, with the app's own `dev` script.
++From the repo root, run the Launch command above, then the Driver command above.
++
++The driver took 1 min 48 s the first time and 36 s once the pages were compiled. It ends with
++`run-docs: driven; screenshots in <folder>` and exit 0. The environment stays up afterwards: take it down
++when you are done with it.
++
++The driver opens the site in Chromium inside the environment and checks:
++
++- `/docs/installation.md` answers with the page as markdown, and an unknown page answers 404;
++- `/docs/installation` renders, and searching there for `useLocalRuntime` finds it;
++- `/elements`, `/playground` and `/` render;
++- the demo chat on `/` answers a message, when `OPENAI_API_KEY` and `NEXT_PUBLIC_ASSISTANT_BASE_URL` are in
++  Pixie's store. Otherwise it prints `NOT TRIED: the demo chat` and goes on. No run has tried the chat step yet.
++
++It saves a screenshot of each page in `${TMPDIR:-/tmp}/run-docs-shots/`. Read them. It does not try signed-in pages.
++
++To look at one page or endpoint yourself:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" docs -- curl -s http://localhost:3000/api/auth/session
++pixie-env logs "$(pixie-env status | awk 'NR==1{print $1}')" --service docs --tail 30
++```
++
++## Gotchas
++
++- **The first request to a page compiles it**: `/docs` took 90 s and `/` 25 s. `pixie-env exec` stops a command
++  after 120 s, so request new pages one at a time.
++- **`pixie-env exec` passes no standard input and returns at most 64 KB.** The driver sends its script as an
++  argument and fetches screenshots in pieces.
++- **`Control+K` does nothing until the page has hydrated**, so the driver presses it until the search opens.
++- **Next's own error overlay is also a `dialog`**: name the dialog you want when you look for one.
++
++## Troubleshooting
++
++- Requests to `/undefined/v1/auth/tokens/anonymous`, `Authorization failed` in the chat, or a playground that
++  says it requires `NEXT_PUBLIC_ASSISTANT_BASE_URL`: that value is not in Pixie's store. Store it with
++  `pixie-env secret set NEXT_PUBLIC_ASSISTANT_BASE_URL`.
++- `GitHub responded 403` in the log: GitHub refused an anonymous read of the repo's numbers. The page still
++  answers 200.
+diff --git a/.ouroboros/skills/run-mcp-docs-server/SKILL.md b/.ouroboros/skills/run-mcp-docs-server/SKILL.md
+new file mode 100644
+index 0000000..4e40274
+--- /dev/null
++++ b/.ouroboros/skills/run-mcp-docs-server/SKILL.md
+@@ -0,0 +1,43 @@
++---
++name: run-mcp-docs-server
++description: Launch, run, start and drive the assistant-ui docs MCP server (packages/mcp-docs-server), the stdio proxy to the hosted docs endpoint. Use when asked to run, start, try or test mcp-docs-server for real, or to confirm a change to the proxy works.
++---
++
++## Run (agent path)
++
++The proxy is a command-line program that speaks JSON-RPC on standard input and output, so nothing stays
++running between uses. It runs in the `workspace` service of this worktree's environment on Pixie. Run the
++Launch command above from the worktree root: it brings your source into the image and builds it. Then:
++
++```bash
++bash .claude/skills/run-mcp-docs-server/drive.sh
++```
++
++It took 6 s once the docs service was warm and 84 s the first time. It exits 0 and prints:
++
++```
++ok hosted endpoint: 7 tools, 20 search hits, read "Installation", clean exit
++ok this worktree's docs: 7 tools, 20 search hits, read "Installation", clean exit
++ok unreachable endpoint: JSON-RPC error -32603, clean exit
++run-mcp-docs-server: driven
++```
++
++The driver starts the built program, `dist/stdio.js`, three times and talks to it as an MCP client does:
++
++- against the hosted endpoint, which needs outbound internet and no credential. It lists the tools,
++  searches the docs and reads the installation page;
++- against this worktree's own docs service, through `ASSISTANT_UI_MCP_URL`, with the same steps;
++- against a closed port, where the client must get a JSON-RPC error instead of silence.
++
++Each run must also exit 0 when standard input closes. The first two must log nothing to standard error.
++
++The environment outlives the driver, and other units share it. Take it down with
++`pixie-env down <env> --wait 600` when nobody else needs it; `<env>` is the first word of
++`pixie-env status`.
++
++## Gotchas
++
++- **The first run looks stuck.** The docs service is a Next.js dev server that compiles its MCP route on the
++  first request, so the driver waits up to 120 s for each answer.
++- **The environment runs the image's build, not your worktree.** After an edit, launch again before you
++  drive, or you test the old proxy.
+diff --git a/.ouroboros/skills/run-packages/SKILL.md b/.ouroboros/skills/run-packages/SKILL.md
+new file mode 100644
+index 0000000..c0b7810
+--- /dev/null
++++ b/.ouroboros/skills/run-packages/SKILL.md
+@@ -0,0 +1,10 @@
++---
++name: run-packages
++description: Install and build the published npm libraries under packages/. They are libraries, so there is nothing to launch. Use when asked to set up or build the packages.
++---
++
++## Libraries, not a program
++
++These packages have no server or command of their own, so there is no running copy and no driver. The Setup and
++Build commands above install and build them in the environment on Pixie. To try a change, use the
++`check-packages` skill, or see it in the docs site with the `run-docs` skill.
+diff --git a/.ouroboros/skills/run-python-stream/SKILL.md b/.ouroboros/skills/run-python-stream/SKILL.md
+new file mode 100644
+index 0000000..77a41a3
+--- /dev/null
++++ b/.ouroboros/skills/run-python-stream/SKILL.md
+@@ -0,0 +1,10 @@
++---
++name: run-python-stream
++description: Install and build the python-stream unit (python/assistant-stream, the assistant-stream PyPI package). It is a library, so there is nothing to launch. Use when asked to set up or build the Python assistant-stream package.
++---
++
++## A library, not a program
++
++python-stream is a published library with no server or command, so there is no running copy and no driver. The
++Setup and Build commands above install and package it in its service of the environment on Pixie. To try a
++change, use the `check-python-stream` skill, which says how to bring the environment up and run the tests.
+diff --git a/.ouroboros/skills/run-registry/SKILL.md b/.ouroboros/skills/run-registry/SKILL.md
+new file mode 100644
+index 0000000..cac01dd
+--- /dev/null
++++ b/.ouroboros/skills/run-registry/SKILL.md
+@@ -0,0 +1,10 @@
++---
++name: run-registry
++description: Install and build what the registry unit (apps/registry and packages/ui) needs. It builds static files, so there is nothing to launch. Use when asked to set up or build the shadcn registry or the ui kit.
++---
++
++## Files, not a program
++
++registry builds static JSON and the components behind it, so there is no running copy and no driver. The Setup
++and Build commands above prepare what its checks read, in the environment on Pixie. To try a change, use the
++`check-registry` skill: its registry build and template build use the components for real.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..bc7241a
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,27 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub and follow its commit, branch, changeset and pull request conventions. Use when asked to commit, push, branch, add a changeset, open or review a pull request, merge, or check repo access.
++---
++
++## Work with the repository
++
++- **Trunk**: branch from and target `{{profile:source_control.trunk}}`. Its full name on GitHub is `{{profile:project.repo}}`.
++- **Commits and pull request titles**: `<type>(<scope>): <observable outcome>`. The type is one of `fix`, `feat`, `docs`, `test`, `perf`, `refactor`, `chore`, `ci`, `build` or `revert` (`CONTRIBUTING.md`, "Opening a pull request"). The scope is the package's folder name, such as `react-langgraph`; leave it out when no name improves the title. No tool enforces a header length; the longest of the last 100 subjects is 130 characters.
++- **Branches**: the repo sets no name format. Agents work in a worktree of their own, as the `treeflow` skill describes. On `gitbutler/workspace`, use GitButler and never commit with Git unless asked (`AGENTS.md`).
++- **Merge method**: squash. GitHub allows all three methods, but the last 100 commits on the trunk are single commits ending in the pull request's number, with no merge commit.
++- **Before a merge**: the `review-tier` check reports the pull request's tier, T0 to T3, and the approvals it still needs (`CONTRIBUTING.md`, "Review policy").
++- **Pull request body**: the sections of `.github/pull_request_template.md`, without the ones that don't apply. State which AI tools wrote code and how the result was verified. Bots open drafts only.
++- **Changesets**: a change to a published npm package's shipped files needs a `patch` changeset in `.changeset/`. Tests, top-level Markdown, private packages and everything under `python/` take none (`CONTRIBUTING.md`, "Adding a changeset").
++- **Formatting**: oxfmt owns it, through `pnpm lint:fix`. The pre-commit hook (`.husky/pre-commit`) runs lint-staged, which runs oxlint and oxfmt on the staged files, so it needs installed dependencies.
++- **From a path to its package**: `packages/<folder>/package.json` holds the npm name, which can differ from the folder: `packages/cli` is `assistant-ui`, `packages/cloud` is `assistant-cloud`.
++
++```bash
++gh repo view {{profile:project.repo}} --json viewerPermission   # prints ADMIN, MAINTAIN or WRITE when you can push
++gh pr list --state merged --limit 20 --json headRefName
++jq -r .name packages/<folder>/package.json
++git log -100 --format=%s                                       # the subjects to match
++```
++
++## Gotchas
++
++- The pnpm workspace installs on its own before any `pnpm` script when dependencies are stale, so two `pnpm` commands at once can leave `node_modules` half installed. Run them one at a time.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..13eccd6
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,79 @@
++x-env:
++  version: 1
++  project: assistant-ui
++  runtime:
++    resources: { cpus: 8, memory_gb: 32, disk_gb: 80 }
++  build:
++    workspace:
++      paths: ["*", ".changeset/**", ".github/**", ".husky/**", "api-surface/**", "apps/**", "env/**", "evals/**", "examples/**", "packages/**", "python/**", "scripts/**", "templates/**"]
++      resources: { cpus: 8, memory_gb: 16, disk_gb: 80 }
++    docs: { share_with: workspace }
++    checkout-worker: { share_with: workspace }
++    python-stream:
++      paths: ["env/python-stream.Dockerfile", "python/assistant-stream/**", "packages/assistant-stream/src/core/serialization/assistant-transport/__fixtures__/**"]
++  expose:
++    docs: { service: docs, port: 3000, websocket: true }
++    checkout-worker: { service: checkout-worker, port: 8791, websocket: true }
++  secrets:
++    CLAUDE_CODE_OAUTH_TOKEN: { target: workspace, as_env: true, required: false }
++    OPENAI_API_KEY: { target: docs, as_env: true, required: false }
++    NEXT_PUBLIC_ASSISTANT_BASE_URL: { target: docs, as_env: true, required: false }
++    ASSISTANT_API_KEY: { target: docs, as_env: true, required: false }
++    NEXT_PUBLIC_AUTH_URL: { target: docs, as_env: true, required: false }
++    DOCS_OIDC_CLIENT_ID: { target: docs, as_env: true, required: false }
++    ENCRYPTION_KEY: { target: docs, as_env: true, required: false }
++  ready:
++    healthy: [redis, workspace, docs, checkout-worker]
++    probes:
++      - { route: docs, path: /robots.txt, expect: [200] }
++      - { route: checkout-worker, path: /ready, expect: 426 }
++services:
++  workspace:
++    build: { context: ., dockerfile: env/Dockerfile }
++    init: true
++    command: ["sleep", "infinity"]
++    environment:
++      REDIS_URL: redis://redis:6379
++      OB_REMOTE_ENV: "1"
++    depends_on:
++      redis: { condition: service_healthy }
++    healthcheck:
++      test: ["CMD", "node", "/repo/packages/cli/bin/assistant-ui.js", "--help"]
++      interval: 10s
++      timeout: 10s
++      retries: 6
++  docs:
++    build: { context: ., dockerfile: env/Dockerfile }
++    init: true
++    command: ["pnpm", "-C", "apps/docs", "dev"]
++    environment:
++      NEXT_PUBLIC_AUI_AI_PLAYGROUND_ENABLED: "1"
++      NEXT_PUBLIC_WEBMCP_ENABLED: "1"
++    healthcheck:
++      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:3000/robots.txt"]
++      interval: 10s
++      timeout: 60s
++      retries: 30
++      start_period: 300s
++  checkout-worker:
++    build: { context: ., dockerfile: env/Dockerfile }
++    init: true
++    command: ["pnpm", "--filter", "checkout-worker", "dev", "--ip", "0.0.0.0"]
++    healthcheck:
++      test: ["CMD-SHELL", "[ \"$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8791/ready)\" = 426 ]"]
++      interval: 5s
++      timeout: 5s
++      retries: 24
++      start_period: 60s
++  python-stream:
++    build: { context: ., dockerfile: env/python-stream.Dockerfile }
++    init: true
++    depends_on:
++      redis: { condition: service_healthy }
++  redis:
++    image: redis:8-alpine
++    healthcheck:
++      test: ["CMD", "redis-cli", "ping"]
++      interval: 5s
++      timeout: 3s
++      retries: 10
+diff --git a/env/Dockerfile b/env/Dockerfile
+new file mode 100644
+index 0000000..e734ce5
+--- /dev/null
++++ b/env/Dockerfile
+@@ -0,0 +1,20 @@
++FROM node:24-bookworm
++ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
++RUN npm install -g pnpm@12.4.2 playwright@1.66.1 @anthropic-ai/claude-code@2.1.357 \
++ && playwright install --with-deps chromium \
++ && chmod -R a+rX /ms-playwright \
++ && install -d -o node -g node /repo
++ENV CI=true HUSKY=0 NEXT_TELEMETRY_DISABLED=1 TURBO_TELEMETRY_DISABLED=1 EXPO_NO_TELEMETRY=1
++USER node
++WORKDIR /repo
++COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
++COPY --chown=node:node templates/cloud-harness/vendor templates/cloud-harness/vendor
++RUN pnpm fetch
++COPY --chown=node:node . .
++# The build context has no .git, and turbo, the docs source snapshot and several checks read a repository.
++RUN git init -q && git add -A && git -c user.name=env -c user.email=env@localhost commit -qm source
++RUN pnpm install --frozen-lockfile
++RUN pnpm turbo build --filter='./packages/*' \
++ && pnpm turbo generate:type-docs --filter=@assistant-ui/docs \
++ && pnpm -C apps/docs generate:source-snapshot
++CMD ["sleep", "infinity"]
+diff --git a/env/python-stream.Dockerfile b/env/python-stream.Dockerfile
+new file mode 100644
+index 0000000..1b64233
+--- /dev/null
++++ b/env/python-stream.Dockerfile
+@@ -0,0 +1,11 @@
++FROM ghcr.io/astral-sh/uv:0.14.0-trixie-slim
++ENV UV_LINK_MODE=copy
++RUN uv python install 3.10 3.12 3.14
++WORKDIR /repo/python/assistant-stream
++COPY python/assistant-stream/pyproject.toml python/assistant-stream/uv.lock ./
++RUN for v in 3.10 3.12 3.14; do UV_PYTHON=$v UV_PROJECT_ENVIRONMENT=/opt/venvs/$v uv sync --all-extras --no-install-project || exit 1; done
++COPY packages/assistant-stream/src/core/serialization/assistant-transport/__fixtures__ /repo/packages/assistant-stream/src/core/serialization/assistant-transport/__fixtures__
++COPY python/assistant-stream ./
++RUN for v in 3.10 3.12 3.14; do UV_PYTHON=$v UV_PROJECT_ENVIRONMENT=/opt/venvs/$v uv sync --all-extras || exit 1; done
++ENV UV_PYTHON=3.12 UV_PROJECT_ENVIRONMENT=/opt/venvs/3.12
++CMD ["sleep", "infinity"]

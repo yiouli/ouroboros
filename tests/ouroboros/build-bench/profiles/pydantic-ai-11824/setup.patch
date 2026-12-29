@@ -1,0 +1,2710 @@
+diff --git a/.claude/skills/check-clai/SKILL.md b/.claude/skills/check-clai/SKILL.md
+new file mode 100644
+index 0000000..26875e7
+--- /dev/null
++++ b/.claude/skills/check-clai/SKILL.md
+@@ -0,0 +1,65 @@
++---
++name: check-clai
++description: Lint, format-check, type-check, test and build the clai package (clai/), and check its README help text, whole or for one file. Use when asked to lint, format, typecheck, test, build or check clai, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check runs in the `workspace` service of this worktree's environment on Pixie. That service has the
++packages and tools installed and holds no model provider's key, as in CI. From the worktree root:
++
++```bash
++pixie-env up --wait 1800
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++```
++
++The environment holds a copy of the source, so run `pixie-env up --wait 1800` again after an edit, before a check.
++
++`clai/` holds only the package and its README. The command's code is in `pydantic_ai_slim/pydantic_ai/_cli/`
++and `pydantic_ai_slim/pydantic_ai/ui/_web/`, which belong to the pydantic-ai unit: for a change there, run
++`test` and `readme-help` from here and the rest from the check-pydantic-ai skill.
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. The times leave out
++bringing the environment up.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| lint | Unformatted code, ruff's lint rules | `pixie-env exec "$E" workspace -- sh -c 'uv run ruff format --check clai && uv run ruff check clai'` | the same with `clai/clai/__init__.py` in place of `clai` | Light: under 1 s |
++| typecheck | Type errors, with pyright in strict mode | `pixie-env exec "$E" workspace -- uv run pyright clai` | `pixie-env exec "$E" workspace -- uv run pyright clai/clai/__init__.py` | 2 to 5 s, one or two cores |
++| readme-help | `clai --help` no longer matching the help text in `clai/README.md` | `pixie-env exec "$E" workspace -- env UV_PROJECT_ENVIRONMENT=/opt/venvs/clai-3.12 UV_PYTHON=3.12 uv run pytest clai/update_readme.py` | the same: it is one test | 3 s |
++| test | Broken terminal chat, slash commands, MCP config or web page | `pixie-env exec "$E" workspace -- uv run pytest tests/test_cli.py tests/test_ui_web.py -n logical --dist=loadgroup` | `pixie-env exec "$E" workspace -- uv run pytest tests/test_cli.py::test_cli_version` | Heavy: 206 tests in 27 s on all 8 cores; one test takes 2 s |
++| build | A package that does not build, or metadata PyPI refuses | `pixie-env exec "$E" workspace -- sh -c 'rm -rf /tmp/clai-dist && uv build --package clai --no-sources -o /tmp/clai-dist && uvx twine check --strict /tmp/clai-dist/*'` | wheel only: `pixie-env exec "$E" workspace -- uv build --package clai --no-sources --wheel -o /tmp/clai-wheel` | 1 s, and PyPI must answer |
++| text-hooks | Spelling, smart quotes, stray whitespace, RST syntax, bad TOML | `pixie-env exec "$E" workspace -- sh -c 'git ls-files clai \| SKIP=no-commit-to-branch,clai-help,format,lint,check-cassettes,complexity xargs pre-commit run --files'` | `pixie-env exec "$E" workspace -- env SKIP=no-commit-to-branch,clai-help,format,lint,check-cassettes,complexity pre-commit run --files clai/README.md` | Light: 1 s |
++
++The `\|` in the text-hooks row is a plain `|` in the shell.
++
++## Which to run
++
++- After an edit in `clai/`: `lint` and `typecheck`.
++- After changing a command-line option or its help text: `readme-help` and `test`.
++- After changing how the terminal chat or the web page behaves: `test`.
++- After changing `clai/pyproject.toml`: `build` and `text-hooks`.
++- After changing `clai/README.md`: `readme-help` and `text-hooks`.
++- Before a push: all six. CI runs them over the whole repository before a merge, except that its quality
++  job uses Python 3.13, where `readme-help` skips itself. Run that one here.
++
++## Reading a failure
++
++- `readme-help` rewrites `clai/README.md` inside the environment, then fails with "`clai --help` output
++  changed." The worktree's README stays as it was: copy the new help text into it, which
++  `pixie-env exec "$E" workspace -- git diff clai/README.md` shows.
++- `readme-help` reporting `1 skipped` means it ran on Python 3.13 or later and checked nothing. Keep both
++  variables in its command.
++- A plain `python`, `ruff` or `pytest` is not on the path in the environment. Start each through `uv run`.
++
++## What fails on the trunk today
++
++Nothing: all six passed whole.
++
++## Not checks
++
++- The run-clai skill's driver chats with clai for real. It runs where clai runs.
++- CI's release job installs the built packages in a clean environment and starts `clai --help`. It starts the
++  program, and it runs only for a release tag.
+diff --git a/.claude/skills/check-pydantic-ai-harness/SKILL.md b/.claude/skills/check-pydantic-ai-harness/SKILL.md
+new file mode 100644
+index 0000000..8e5dd59
+--- /dev/null
++++ b/.claude/skills/check-pydantic-ai-harness/SKILL.md
+@@ -0,0 +1,127 @@
++---
++name: check-pydantic-ai-harness
++description: Format-check, lint, type-check, test and build pydantic-ai-harness (src/pydantic_ai_harness/, tests/harness/), and run its Temporal, Render, Postgres, MongoDB, Redis, Azure Durable Task and Kubernetes tests, for the whole package or one capability. Use when asked to lint, format, typecheck, test, check or build the harness or one of its capabilities, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check runs on Pixie, in the `workspace` service of this repo's environment, which has every dependency and
++the databases. From the worktree root, start it and define two helpers, once per shell:
++
++```bash
++pixie-env up --wait 1800
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++short() { pixie-env exec "$E" workspace -- bash -c "$1"; }
++long() { pixie-env exec "$E" workspace -- bash -c 'setsid --fork bash -c "( $2 ); echo \"exit \$?\"" > "/tmp/$1.log" 2>&1 < /dev/null' _ "$1" "$2"; }
++```
++
++- The environment holds a copy of the source. Run `pixie-env up --wait 1800` again after an edit, before a check.
++- **`pixie-env exec` stops waiting after 120 seconds and exits 124.** That is not a result: the command goes on
++  inside. Start anything longer with `long <name> '<command>'`, then read
++  `short 'tail -n 20 /tmp/<name>.log'` until the last line is `exit <code>`. Before you start one again, look for
++  the first with `short 'pgrep -af pytest'`.
++- **Never start a check with `nohup`.** It makes every child ignore the hang-up signal, and the BoxLite sandbox
++  tests then fail with commands that never stop. `long` uses `setsid` for that reason.
++
++## The checks
++
++Pick the ones that suit your change. Each was run on its own. Times are from 8 cores shared with other work, and
++leave out starting the environment. `<capability>` is a folder name such as `planning`.
++
++| Check | Catches | Whole package | One file or capability | Cost |
++| --- | --- | --- | --- | --- |
++| format | Unformatted code | `short 'uv run ruff format --check src/pydantic_ai_harness tests/harness'` | `short 'uv run ruff format --check <path>'` | 1 s |
++| lint | Style, unused code, banned imports | `short 'uv run ruff check src/pydantic_ai_harness tests/harness'` | `short 'uv run ruff check <path>'` | 1 s |
++| typecheck | Type errors, in strict mode | `long harness-types 'NODE_OPTIONS=--max-old-space-size=6144 uv run pyright src/pydantic_ai_harness tests/harness'` | `short 'uv run pyright src/pydantic_ai_harness/pydantic_ai_harness/<capability> tests/harness/<capability>'` | Heavy: 2 min 25 s; one capability 7 to 30 s |
++| test | Broken behaviour, with every extra installed; includes the absurd and pgtask tests on PostgreSQL 16 | `long harness-test 'uv run pytest -n logical --dist=loadgroup --durations=20 -m "not temporal" tests/harness'` | `short 'uv run pytest -p no:cacheprovider tests/harness/<capability>'` | Heavy: 14,242 tests in 6 min 30 s on all cores; one capability 20 to 50 s |
++| test-temporal | Capabilities that break inside a Temporal workflow | `short 'TEMPORAL_DEBUG=1 uv run pytest -n logical --dist=loadgroup -m temporal $(git grep -liE temporal -- "tests/harness/**/test_*.py" "tests/harness/test_*.py")'` | `short 'TEMPORAL_DEBUG=1 uv run pytest -m temporal tests/harness/<capability>/test_temporal.py'` | Heavy: 70 s on all cores; one file 40 s. Use `long` when the environment is busy |
++| durable-contract | A changed durable engine whose record in `scripts/durable_exec_contract.json` is stale | `short 'uv run pytest tests/durable_exec/test_durable_exec_contract_manifest.py'` | The same: it is one file | 10 to 40 s |
++| test-render-runtime | Render workflows that break on Render's local runtime | `long harness-render 'PYDANTIC_AI_HARNESS_RENDER_LOCAL_RUNTIME=1 uv run pytest tests/harness/render/test_local_runtime_live.py'` | `short 'PYDANTIC_AI_HARNESS_RENDER_LOCAL_RUNTIME=1 uv run pytest tests/harness/render/test_local_runtime_live.py::test_nested_agents_run_as_lineaged_local_render_operations'` | 4 min 40 s on a busy environment; one test 80 s |
++| integration-postgres | Stores that break on a real PostgreSQL 17 | `short 'POSTGRES_REQUIRE_LIVE=1 make integration-postgres'` | `short 'POSTGRES_REQUIRE_LIVE=1 uv run pytest src/pydantic_ai_harness/integration_tests/postgres -k nul'` | 18 s |
++| integration-mongodb | Stores that break on a real MongoDB | `short 'MONGODB_REQUIRE_LIVE=1 make integration-mongodb'` | `short 'MONGODB_REQUIRE_LIVE=1 uv run pytest src/pydantic_ai_harness/integration_tests/mongodb -k media'` | 14 s |
++| integration-redis | The spend store breaking on a real Redis | `short 'REDIS_REQUIRE_LIVE=1 make integration-redis'` | `short 'REDIS_REQUIRE_LIVE=1 uv run pytest src/pydantic_ai_harness/integration_tests/redis -k expiry'` | 10 s. Fails today, see below |
++| integration-azure-durable-task | Agents that break on Azure's Durable Task emulator | `short 'AZURE_DURABLE_TASK_REQUIRE_LIVE=1 make integration-azure-durable-task'` | `short 'AZURE_DURABLE_TASK_REQUIRE_LIVE=1 uv run pytest src/pydantic_ai_harness/integration_tests/azure_durable_task/test_live_dispatch_cleanup.py'` | 26 s |
++| integration-kubernetes | The Kubernetes sandbox breaking against a real `sandboxd` process; it needs no cluster | `long harness-k8s 'SANDBOXD_REQUIRE_LIVE=1 make integration-kubernetes'` | `short 'SANDBOXD_REQUIRE_LIVE=1 uv run pytest src/pydantic_ai_harness/integration_tests/kubernetes/test_live_sandboxd.py -k timeout'` | 1 min 50 s; one test 25 s |
++| text-hooks | Spelling, whitespace, smart quotes, large files, RST syntax, recorded requests no test uses | `short 'git ls-files -z src/pydantic_ai_harness tests/harness \| SKIP=no-commit-to-branch,format,lint,clai-help,complexity xargs -0 pre-commit run --files'` | `short 'SKIP=no-commit-to-branch,format,lint,clai-help,complexity pre-commit run --files <path>'` | 21 s |
++| complexity | A function whose cognitive complexity is over 15 | None works here, see below | `short 'uv run complexipy src/pydantic_ai_harness/pydantic_ai_harness/<capability>'` | Seconds |
++| build | A package that doesn't build, or metadata PyPI would refuse | `short 'rm -rf /tmp/harness-dist; uv build --package pydantic-ai-harness --no-sources --out-dir /tmp/harness-dist && uvx twine check --strict /tmp/harness-dist/*'` | Wheel only: `short 'uv build --package pydantic-ai-harness --no-sources --wheel --out-dir /tmp/harness-wheel'` | 11 s; PyPI must answer |
++| gh-aw-engine-version | A broken `gh-aw/pydantic.md`, or a version it pins that PyPI doesn't have | `short 'env -u UV_FROZEN uv run --script src/pydantic_ai_harness/scripts/gh_aw_engine_version.py --published'` | The same without `--published`: it reads the file only | 3 s |
++
++The `\|` in the text-hooks row is a plain `|` in the shell. The script behind gh-aw-engine-version has no lockfile,
++so it stops with `Unable to find lockfile` while the environment's `UV_FROZEN=1` is set.
++
++### Checks that make an install of their own
++
++Each makes a fresh copy of the source under `/tmp`, so the shared install stays as it is. PyPI must answer.
++
++```bash
++copy() { echo "cd /workspace; rm -rf /tmp/$1; git worktree prune; git worktree add --detach /tmp/$1 HEAD && cd /tmp/$1"; }
++
++# base-import: the package imports with no extra installed, and brings in no package of an extra. 5 s.
++short "$(copy harness-base) && uv sync --package pydantic-ai-harness --no-default-groups && uv run python -c 'import importlib.util as u; assert not u.find_spec(\"pymongo\") and not u.find_spec(\"json_repair\"); import pydantic_ai_harness, pydantic_ai_harness.media, pydantic_ai_harness.step_persistence, pydantic_ai_harness.file_system, pydantic_ai_harness.shell'"
++
++# test-slim: the tests with only a few extras, failing on blocking calls in async code. Heavy: 2 to 5 min on all cores.
++long harness-slim "$(copy harness-slim) && uv sync --only-dev && uv sync --inexact --package pydantic-ai-harness --package pydantic-clai2 --extra code-mode --extra coder --extra logfire --extra render && uv sync --inexact --only-group gh-aw-tracing && BLOCKBUSTER_ENABLED=true uv run pytest -n logical --dist=loadgroup -m 'not temporal' tests/harness"
++# One capability, once that install is there:
++short 'cd /tmp/harness-slim && BLOCKBUSTER_ENABLED=true uv run pytest tests/harness/<capability>'
++
++# browser-use: tests and types of the BrowserUse capability, whose package the lockfile leaves out. 4 min, most of it the install.
++long harness-browser-use "$(copy harness-browser-use) && uv sync --all-packages --all-extras --no-extra mcp-tasks --group lint && uv pip install --no-config 'browser-use>=0.13.6,<0.14' && uv run pytest tests/harness/browser_use && uv run pyright -p tests/harness/browser_use"
++# One file, once that install is there:
++short 'cd /tmp/harness-browser-use && uv run pytest tests/harness/browser_use/test_model.py'
++```
++
++## Which to run
++
++- After each edit: `format`, `lint`, and the one-capability forms of `typecheck` and `test`.
++- A capability with a `test_temporal.py`: its `test-temporal` file. `browser_use`: `browser-use`, since `typecheck`
++  and `test` leave it out.
++- `absurd`, `aws_lambda`, `azure_durable_task`, `pgtask` or `render`: `durable-contract`. For `render` add
++  `test-render-runtime`, and for `azure_durable_task` its integration check.
++- `step_persistence` or `media`: `integration-postgres` and `integration-mongodb`. `spend_limits`:
++  `integration-postgres` and `integration-redis`. `kubernetes_sandbox`: `integration-kubernetes`.
++- A new import or a changed `pyproject.toml`: `base-import`, `test-slim` and `build`. `gh-aw/`: `gh-aw-engine-version`.
++- Before a push: the checks above for what you touched. `AGENTS.md` leaves whole-repository type checks and tests to
++  CI, which runs all of these before a merge to main, on Python 3.11 to 3.15. This
++  environment uses 3.13.
++
++## Reading a failure
++
++- A finding in the code names a file and line, or a failed test with its assertion.
++- Exit 124, `command not found`, or a refused connection to `postgres16`, `postgres17`, `mongodb`, `redis` or
++  `dts-emulator` is the environment's: look at `pixie-env status`.
++- About 850 skipped tests in `test` and 760 in `test-slim` are normal: they include the live provider tests, and
++  `test-slim` lacks most extras.
++
++## What fails on the trunk today
++
++- **integration-redis**: 20 pass, and the 2 `TestLiveCluster` tests can't connect. The `redis-cluster` service stops
++  at start with `cluster-bus-port-protected-mode is enabled but tls-cluster is disabled`. It is the environment's
++  setup, not the harness.
++- **integration-kubernetes** fails now and then: `TestLiveSandboxdConformance.test_cancellation_stops_foreground_work`
++  failed in one of three whole runs with `RuntimeError: Event loop is closed` from grpc, and passed five times out of
++  five alone.
++- **test-lowest-versions**, CI's run on the oldest allowed dependencies, can't install: `uv sync --resolution
++  lowest-direct` finds no `boxlite` in `>=0.10.7,<0.11`. PyPI's list showed only 0.10.8, uploaded after the cutoff
++  `pyproject.toml` sets for boxlite.
++- **mutation** (`src/pydantic_ai_harness/scripts/run-mutmut.sh`): it mutates all 391 files for 9 minutes, then stops
++  with `No files were found in testpaths`. The `[tool.mutmut]` settings the script names are in no `pyproject.toml`.
++  It also writes a `mutants/` folder beside the package, which pyright then reports on: run it only in a copy.
++
++## Checks this environment can't run
++
++- **complexity against the base** (`scripts/check_complexity.py --base <commit>`) and **api-compatibility**
++  (`.github/scripts/check_api_compatibility.py --against <release tag>`): both fetch from GitHub, which answers 403
++  here. CI runs both.
++- **integration-bubblewrap** (`make integration-bubblewrap`): `bwrap` has `No permissions to create new namespace`.
++  The rest of the bubblewrap tests use a stand-in and run in `test`.
++- **integration-localstack** (`make integration-localstack`): it needs a LocalStack token. CI has it switched off.
++- **The Windows tests** (`tests/harness/coder/test_windows.py` and the sandbox folders on Windows): CI's Windows job only.
++
++## Not checks
++
++- The `*_live.py` sandbox tests (Modal, E2B, Sprites, Daytona, boxd, OpenSandbox, Docker, smolvm, BoxLite, hosted
++  Render) and `make integration-kubernetes-cluster` drive real sandboxes, most on paid accounts. They run where
++  those are set up, some of them in CI's nightly run.
++- `src/pydantic_ai_harness/scripts/playwright_smoke.py` drives a real browser on the internet, by hand.
++- `src/pydantic_ai_harness/examples/` holds agents that need a model provider's key.
+diff --git a/.claude/skills/check-pydantic-ai/SKILL.md b/.claude/skills/check-pydantic-ai/SKILL.md
+new file mode 100644
+index 0000000..6a2b470
+--- /dev/null
++++ b/.claude/skills/check-pydantic-ai/SKILL.md
+@@ -0,0 +1,193 @@
++---
++name: check-pydantic-ai
++description: Lint, format-check, type-check, test and build the pydantic-ai unit (pydantic_ai_slim, the root pyproject.toml, and tests outside tests/harness, tests/clai2, tests/evals and tests/graph), whole or for one file. Also holds the repo-wide checks CI runs once, such as ruff, pyright, mypy, pre-commit and complexity. Use when asked to lint, format, typecheck, test, build or check pydantic-ai, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check runs in the `workspace` service of the worktree's environment on Pixie. From the worktree root:
++
++```bash
++pixie-env up --wait 1800     # seconds when it is already up
++pixie-env status             # the first word is the environment's name, <env> below
++```
++
++The environment holds a copy of the source. Run `pixie-env up --wait 1800` again after an edit, before you check it.
++
++**`pixie-env exec` stops waiting after 120 seconds and exits 124.** That is not the check's result: the command goes on
++inside. So there are two ways to run a command from this skill.
++
++A check that ends well within two minutes:
++
++```bash
++pixie-env exec <env> workspace -- bash -c '<command>'
++```
++
++A longer check starts in the background and writes to a log, which you read until its last line is `exit <code>`:
++
++```bash
++pixie-env exec <env> workspace -- bash -c 'setsid --fork bash -c "( $1 ); echo \"exit \$?\"" > "/tmp/$0.log" 2>&1 < /dev/null' <name> '<command>'
++pixie-env exec <env> workspace -- tail -n 40 /tmp/<name>.log
++```
++
++Never use `nohup` for this: it makes child processes ignore the hang-up signal, and tests that stop processes then fail.
++
++After an exit 124, look for the run before you start it again: `pixie-env exec <env> workspace -- pgrep -af pytest`.
++
++## The checks
++
++Each one was set up and run on its own, except where its cost says otherwise. The times come from 8 vCPUs and 32 GB
++that other suites were also using.
++
++| Check | Catches | Needs first | Whole | One file | Cost |
++| --- | --- | --- | --- | --- | --- |
++| lint | Formatting and ruff's rules, every package | Nothing | `make lint` | `uv run ruff format --check <path> && uv run ruff check <path>` | Light, 1 s |
++| typecheck | Type errors, every package and `.github/scripts` | Nothing | typecheck, below | `uv run pyright <path>` | Heavy: 5 min 33 s, three processes with a 6 GB heap limit each. One file: 3 s |
++| typecheck-mypy | Whether `Agent`'s public types also work in mypy; it reads only `tests/typed_agent.py` | Nothing | `make typecheck-mypy` | `uv run mypy tests/typed_agent.py` | 66 s on a busy machine |
++| complexity | A function that goes over the cognitive complexity limit of 15, or grows while over it | For the whole form, the base commit from GitHub | complexity, below | `uv run complexipy <path>` | One file: under 1 s. The whole form has not run here |
++| cassettes | A recorded response whose test is gone | Nothing | `uv run python scripts/check_cassettes.py` | None: it always reads all of `tests/` | 5 to 13 s |
++| pre-commit | YAML, TOML, spelling, whitespace, large files, RST syntax, workflow security, plus lint, cassettes and clai's help text | Nothing | `SKIP=no-commit-to-branch,complexity pre-commit run --all-files --verbose` | `SKIP=no-commit-to-branch,complexity,clai-help,format,lint,check-cassettes pre-commit run --files <path>` | 44 s. One file: 1 s |
++| tests | Broken behaviour, with every optional dependency installed | Nothing | tests, below | `CI=true BLOCKBUSTER_ENABLED=false TYPECHECK_EXAMPLES=false uv run pytest <path>` | Heavy: 9 min 52 s on every core. One file: 25 s |
++| tests-durable-exec | Broken Temporal, DBOS and Prefect integrations | Nothing: the Temporal server is in the image | tests-durable-exec, below | `CI=true BLOCKBUSTER_ENABLED=false TEMPORAL_DEBUG=1 uv run pytest <path>` | Heavy: 3 min 53 s. One small file: 8 s. `temporal/test_durability.py` alone takes over 2 min |
++| tests-ui-roundtrip | Conversations that change on the way through the Vercel AI and AG-UI JavaScript clients | Nothing: the clients are in the image | `UI_ROUNDTRIP_REQUIRED=1 uv run pytest tests/ui_roundtrip` | The whole form: it is one file | 77 s |
++| docs-examples | Code examples in docs and docstrings that fail to run, lint or type-check | Nothing | docs-examples, below | `CI=true BLOCKBUSTER_ENABLED=false uv run pytest tests/test_examples.py -k "docs/tools.md"` | Heavy: 2 min 22 s. One page: 44 s |
++| examples-import | An example app that no longer imports | Nothing | `CI=true uv run python tests/import_examples.py` | `OPENAI_API_KEY=fake-key GEMINI_API_KEY=fake-key GROQ_API_KEY=fake-key uv run python -c "import pydantic_ai_examples.<module>"` | 7 s. One: 4 s |
++| tests-slim-install | Code that needs an optional dependency a plain `pydantic-ai-slim` install lacks, and blocking calls in the event loop | PyPI, for its own install in `/tmp/venv-slim` | tests-slim-install, below | The same block with `<path>` for the options after `pytest` | Heavy: 3 min 54 s. One file: 7 s |
++| tests-standard-install | The same for a plain `pydantic-ai` install | PyPI, for its own install in `/tmp/venv-standard` | tests-standard-install, below | The same block with `<path>` for the options after `pytest` | Heavy: 4 min 8 s. One file: 68 s with the install |
++| tests-fastmcp-4 | MCP support that breaks on FastMCP 4 | PyPI, for its own install in `/tmp/venv-fastmcp4` | tests-fastmcp-4, below | The same block with one of its test files | 19 s once installed. The first run took 101 s with the install |
++| package-build | A package that does not build, or publishes the wrong HTTP dependencies | PyPI | package-build, below | `uv build --package pydantic-ai-slim --no-sources --out-dir /tmp/pydantic-ai-build-one && uvx twine check --strict /tmp/pydantic-ai-build-one/*` | 4 s. One package: 11 s on its first run |
++| runner-lock | A change to `pydantic_ai_slim`'s dependencies that left the GitHub agent runner's lockfile behind | PyPI | `uv lock --script .github/scripts/pydantic-ai-runner --check` | The whole form | 2 s |
++| runner-smoke | A change that stops that runner from importing | PyPI, for its own install | runner-smoke, below | The whole form | 24 s with the install |
++| tests-lowest-versions | Behaviour that breaks on the oldest dependency versions allowed | PyPI, for its own install in `/tmp/lowest` | tests-lowest-versions, below | The same block with `<path>` for the options after `pytest` | Not known: its install fails on main today |
++| tests-temporal-latest | A new Temporal release that breaks the integration | PyPI, for its own install in `/tmp/temporal-latest` | tests-temporal-latest, below | The same block with one of its two tests | Not known: its install fails on main today |
++| api-compatibility | A change that breaks the public API of the latest release | The release tag, from GitHub | api-compatibility, below | None | Has not run here |
++
++Start these in the background: typecheck, tests, tests-durable-exec, docs-examples, tests-slim-install,
++tests-standard-install, tests-lowest-versions, and the first run of tests-fastmcp-4.
++
++### typecheck
++
++```bash
++NODE_OPTIONS=--max-old-space-size=6144 make typecheck-pyright PYRIGHT_THREADS=3
++```
++
++### tests
++
++```bash
++CI=true BLOCKBUSTER_ENABLED=false TYPECHECK_EXAMPLES=false uv run pytest --durations=20 -n logical --dist=loadgroup -m "not temporal" --ignore=tests/durable_exec --ignore=tests/ui_roundtrip --ignore=tests/harness --ignore=tests/clai2 --ignore=tests/evals --ignore=tests/graph tests
++```
++
++### tests-durable-exec
++
++```bash
++CI=true BLOCKBUSTER_ENABLED=false TEMPORAL_DEBUG=1 uv run pytest --durations=20 -n logical --dist=loadgroup tests/durable_exec
++```
++
++### docs-examples
++
++```bash
++CI=true BLOCKBUSTER_ENABLED=false uv run pytest tests/test_examples.py tests/test_docs_parity.py tests/test_docs_navigation.py -n logical --dist=loadgroup
++```
++
++### tests-slim-install
++
++```bash
++unset UV_NO_SYNC; export CI=true UV_PROJECT_ENVIRONMENT=/tmp/venv-slim; uv sync --only-dev && uv run --package pydantic-ai-slim pytest --durations=20 -n logical --dist=loadgroup -m "not temporal" --ignore=tests/durable_exec --ignore=tests/ui_roundtrip --ignore=tests/harness --ignore=tests/clai2 --ignore=tests/evals --ignore=tests/graph tests
++```
++
++### tests-standard-install
++
++```bash
++unset UV_NO_SYNC; export CI=true UV_PROJECT_ENVIRONMENT=/tmp/venv-standard; uv sync --only-dev && uv run pytest --durations=20 -n logical --dist=loadgroup -m "not temporal" --ignore=tests/durable_exec --ignore=tests/ui_roundtrip --ignore=tests/harness --ignore=tests/clai2 --ignore=tests/evals --ignore=tests/graph tests
++```
++
++### tests-fastmcp-4
++
++```bash
++unset UV_NO_SYNC; export CI=true UV_PROJECT_ENVIRONMENT=/tmp/venv-fastmcp4; uv run --all-extras --no-extra mcp-tasks --all-packages --with "fastmcp[tasks]==4.0.0b2" --with "fastmcp-slim==4.0.0b2" --with "fastmcp-tasks==4.0.0b2" --exclude-newer-package "fastmcp=2026-08-08T00:00:00Z" --exclude-newer-package "fastmcp-slim=2026-08-08T00:00:00Z" --exclude-newer-package "fastmcp-tasks=2026-08-08T00:00:00Z" --exclude-newer-package "mcp=2026-08-08T00:00:00Z" --exclude-newer-package "mcp-types=2026-08-08T00:00:00Z" pytest tests/test_mcp.py tests/test_mcp_apps.py tests/models/test_mcp_sampling.py tests/test_conftest.py
++```
++
++### package-build
++
++```bash
++rm -rf /tmp/pydantic-ai-build && uv build --all-packages --no-sources --out-dir /tmp/pydantic-ai-build/dist && cd /tmp/pydantic-ai-build && uv run --project /workspace python /workspace/.github/scripts/check_http_dependencies.py && uvx twine check --strict dist/*
++```
++
++### tests-lowest-versions
++
++```bash
++(test -d /tmp/lowest || git worktree add --detach /tmp/lowest HEAD) && cd /tmp/lowest && export CI=true UV_FROZEN=0 UV_PYTHON=3.14 && uv sync --all-packages --all-extras --no-extra mcp-tasks --resolution lowest-direct && CI=true BLOCKBUSTER_ENABLED=false TYPECHECK_EXAMPLES=false uv run --no-sync pytest --durations=20 -n logical --dist=loadgroup -m "not temporal" --ignore=tests/durable_exec --ignore=tests/ui_roundtrip --ignore=tests/harness --ignore=tests/clai2 --ignore=tests/evals --ignore=tests/graph tests
++```
++
++### tests-temporal-latest
++
++```bash
++(test -d /tmp/temporal-latest || git worktree add --detach /tmp/temporal-latest HEAD) && cd /tmp/temporal-latest && export CI=true UV_FROZEN=0 UV_PYTHON=3.11 && uv sync --extra temporal --upgrade-package temporalio && uv run --no-sync pytest tests/durable_exec/temporal/test_durability.py::test_durability_rejects_unknown_activity_config_keys tests/durable_exec/temporal/test_durability.py::test_durability_coerces_activity_config_values
++```
++
++### runner-smoke
++
++```bash
++uv run --script .github/scripts/pydantic-ai-runner 2>&1 | tee /tmp/shim-smoke.log; grep -q "empty prompt" /tmp/shim-smoke.log
++```
++
++### complexity
++
++`<base commit>` is what `git merge-base HEAD origin/main` prints in the worktree.
++
++```bash
++git fetch -q --depth=1 https://github.com/pydantic/pydantic-ai.git <base commit> && uv run scripts/check_complexity.py --base FETCH_HEAD
++```
++
++### api-compatibility
++
++```bash
++tag=$(git ls-remote --tags --refs https://github.com/pydantic/pydantic-ai.git "v*" | sed "s#.*refs/tags/##" | grep -E "^v[0-9]+\.[0-9]+\.[0-9]+$" | sort -V | tail -1) && git fetch -q --depth=1 https://github.com/pydantic/pydantic-ai.git "refs/tags/$tag:refs/tags/$tag" && uv run python .github/scripts/check_api_compatibility.py --against "$tag"
++```
++
++## Which to run
++
++- After each edit: the one-file forms of lint and typecheck, and `tests` on the test file for what you touched.
++- A change under `durable_exec`: tests-durable-exec. Under `ui`: tests-ui-roundtrip. In MCP code: tests-fastmcp-4.
++- A new import, or a changed optional dependency: tests-slim-install and tests-standard-install.
++- A change to a `pyproject.toml` or `uv.lock`: package-build and runner-lock.
++- A change to docs or docstrings: docs-examples.
++- A change to the public API: api-compatibility.
++- CLAUDE.md says "Do not run repository-wide Pyright, pytest, or coverage locally". Leave the whole typecheck, tests
++  and coverage to CI. CI runs every check here before a merge, the tests on Python 3.11 to 3.15. These commands use 3.13,
++  except tests-lowest-versions (3.14) and tests-temporal-latest (3.11).
++
++## Reading a failure
++
++- A pytest failure is listed in the table at the end of the log, and an `E` line above it gives the reason.
++- `UserWarning: Snapshot mismatch` means a value differs from the one the test recorded. The first value is what the
++  code gave and the second is what was recorded.
++- `No solution found when resolving dependencies` is a failed install, before any test ran.
++- `returned error: 403` from github.com means the environment can't reach the repository, not that the check failed.
++- Many ruff or pyright errors under `src/pydantic_ai_harness/mutants/` come from the harness's mutation run, which leaves
++  generated files there while it works. Wait until the folder is gone, then run the check again.
++
++## What fails on main today
++
++Seen on 2026-12-26 at commit c6ea719.
++
++- **Gemini 4 Argon prices, 13 tests.** The locked `genai-prices` applies a new price from 2026-12-01, and the tests
++  recorded the old one, so each cost comes out doubled. They are 12 tests in `tests/models/google/test_long_decode.py` and
++  the example at line 951 of `docs/message-history.md`. The 12 also fail in tests-standard-install, and the example in
++  docs-examples.
++- **All 6 tests in `tests/test_retrying_transport_error_categories.py`**, in `tests`. The error's cause is the provider
++  SDK's own error, where the test expects `httpx2.HTTPStatusError`. The reason is not known.
++- **`test_exploration[gpt-live]`** in `tests/realtime/simulation/test_simulation.py` failed once with
++  `[wait.early] wait_for_reply() #0 returned while resp_1 ... was still in progress`. It tries random orders of events, so
++  it can pass on another run, as it did the next time.
++- **tests-lowest-versions and tests-temporal-latest can't install.** Both resolve dependencies afresh. PyPI no longer has
++  `boxlite` 0.10.7, and `exclude-newer-package` in `pyproject.toml` hides 0.10.8.
++
++## Not here
++
++- The 100% coverage gate and `strict-no-cover` join results from many Python versions and a Windows job, so only CI can
++  run them. The Windows tests need Windows.
++- The benchmarks in `tests/benchmarks` are measured by CodSpeed in CI. The `tests` check runs them once, as plain tests.
++- The live gateway tests (`--run-gateway-live`) call real models with real keys.
++- `docs`, `examples`, `scripts` and `.github` have checks of their own in CI that belong to no unit, such as the link check
++  and the tests of the workflow scripts.
+diff --git a/.claude/skills/check-pydantic-clai2/SKILL.md b/.claude/skills/check-pydantic-clai2/SKILL.md
+new file mode 100644
+index 0000000..4fa5cb5
+--- /dev/null
++++ b/.claude/skills/check-pydantic-clai2/SKILL.md
+@@ -0,0 +1,107 @@
++---
++name: check-pydantic-clai2
++description: Lint, format-check, type-check, test and build pydantic-clai2 (src/pydantic_clai2, tests/clai2) and its web UI, whole or for one file. Use when asked to check, lint, format, typecheck, test, measure coverage of or build clai2, or before pushing a change to it.
++---
++
++Every check runs in the `workspace` service of the repo's environment on Pixie, launched as the run-pydantic-clai2 skill
++launches it. That service holds no model provider's key, as in CI. From the worktree root:
++
++```bash
++pixie-env up --wait 1800     # also ships your latest edits
++env=$(pixie-env status | awk 'NR==1{print $1}')
++check() { pixie-env exec "$env" workspace -- bash -c "$1"; }
++detach() { pixie-env exec "$env" workspace -- bash -c 'setsid --fork bash -c "$2; echo \"exit \$?\"" > "/tmp/$1.log" 2>&1 < /dev/null' _ "$1" "$2"; }
++```
++
++**`pixie-env exec` stops waiting after 120 s**: it exits 124 with no output, and the command goes on inside. That is not
++a result. Start a check marked *detach* with `detach <name> '<command>'`, then poll until the log ends with `exit <code>`:
++
++```bash
++check 'tail -n 20 /tmp/<name>.log'
++```
++
++Keep `setsid --fork`. With `nohup` or `&` a command inherits ignored signals, and tests that start or stop processes can
++fail falsely.
++
++If one was cut off, look for it with `check 'ps -eo pid,etimes,args'` before you start it again.
++
++## The checks
++
++`U` stands for `src/pydantic_clai2 tests/clai2`. `OWN` stands for
++`CI=true UV_PROJECT_ENVIRONMENT=/opt/venvs/clai2-3.13 uv run --package pydantic-clai2 --extra typesafe`, clai2 installed
++on its own as CI tests it. Write both out in the command. The image already holds every install.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| format | Unformatted Python | `check 'uv run ruff format --check U'` | `check 'uv run ruff format --check <path>'` | Under 1 s |
++| lint | Style, unused code | `check 'uv run ruff check U'` | `check 'uv run ruff check <path>'` | Under 1 s |
++| typecheck | Type errors, strict | *detach* `uv run pyright U` | `check 'uv run pyright <path>'` | 2 min; one file 4 s |
++| test | Broken behaviour, missing dependencies, blocking calls | *detach* `BLOCKBUSTER_ENABLED=true OWN pytest --durations=100 -n logical --dist=loadgroup --ignore=tests/durable_exec -m "not temporal" tests/clai2` | `check 'BLOCKBUSTER_ENABLED=true OWN pytest <path>'` | 2.5 min on all 8 cores; one file seconds |
++| test-all-extras | The same tests beside every optional package, 49 fewer skipped | *detach* `CI=true uv run pytest -n logical --dist=loadgroup tests/clai2` | `check 'CI=true uv run pytest <path>'` | 5.5 min on all 8 cores, with other suites running |
++| coverage | Test lines that never run; CI wants 100% | *detach*, below | Below | 6 min on all 8 cores |
++| clipboard | Copy and paste against a real clipboard | `check 'CLAI_TEST_CLIPBOARD=1 xvfb-run -a env OWN pytest tests/clai2/test_image_input.py tests/clai2/test_image_clipboard_native.py'` | The same with one of the two files | 31 s |
++| hooks | Spelling, whitespace, smart quotes, RST syntax | `check 'git ls-files -z U \| SKIP=no-commit-to-branch,clai-help,format,lint,complexity,check-cassettes xargs -0 pre-commit run --files'` | `check 'SKIP=no-commit-to-branch,clai-help,format,lint,complexity,check-cassettes pre-commit run --files <files>'` | 3 s |
++| cassettes | Recorded requests no test uses, whole repo | `check 'uv run python scripts/check_cassettes.py'` | None | 30 s |
++| web-typecheck | Type errors in the web UI | `check 'cd src/pydantic_clai2/web-ui && npm run typecheck'` | None | Under 30 s |
++| web-build | A web UI that doesn't build | `check 'cd src/pydantic_clai2/web-ui && npm run build'`, then restore, below | None | 7 s |
++| web-bundle-workflow | A workflow that ships an unbuilt web UI | `check 'uv run pytest .github/scripts/test_clai2_web_bundle.py'` | None | 23 s |
++| package | A wheel or source package without its web UI files | Below | None | 14 s |
++| complexity | A function too complex, or more so than before | Can't run here, below | `check 'uv run complexipy <path>'` | Seconds |
++| api-compatibility | A public name removed since the last release | Can't run here, below | None | Not known |
++
++Coverage, as CI measures it over Python 3.11 and 3.14 together. For one file, put its path in place of both
++`tests/clai2` and `tests/clai2/*`, and drop `-n logical --dist=loadgroup`:
++
++```bash
++detach clai2-coverage 'export COVERAGE_FILE=/tmp/clai2-cov/.coverage COVERAGE_PROCESS_START=$PWD/pyproject.toml; rm -rf /tmp/clai2-cov; mkdir -p /tmp/clai2-cov; for v in 3.11 3.14; do CI=true BLOCKBUSTER_ENABLED=false UV_PYTHON=$v UV_PROJECT_ENVIRONMENT=/opt/venvs/clai2-$v uv run --package pydantic-clai2 --extra typesafe coverage run -m pytest -n logical --dist=loadgroup tests/clai2; echo "pytest $v exit $?"; done; uv run coverage combine && uv run coverage report --include="tests/clai2/*"'
++```
++
++`web-build` overwrites the committed bundle in the container, which the tests read. CI rebuilds it on
++main, so never commit it. Restore it after the build:
++
++```bash
++check 'git restore -- src/pydantic_clai2/pydantic_clai2/builtin_plugins/web/static'
++```
++
++The package check:
++
++```bash
++check 'd=$(mktemp -d); s=src/pydantic_clai2/pydantic_clai2/builtin_plugins/web/static; set -e; uv build --no-sources --package pydantic-clai2 --out-dir $d/dist; uv venv $d/venv; for kind in whl tar.gz; do uv pip install --python $d/venv/bin/python --no-deps --reinstall $d/dist/*.$kind; $d/venv/bin/python -I src/pydantic_clai2/scripts/check_web_assets.py $s; done; uvx twine check --strict $d/dist/*; rm -rf $d'
++```
++
++## Which to run
++
++- After each edit: `format`, `lint`, and the one-file `typecheck` and `test` for what you touched.
++- After a web UI edit: `web-typecheck`, then `web-build`.
++- After a dependency or packaging edit: `test` whole and `package`. After a clipboard edit: `clipboard`.
++- Before a push: `hooks` too. CLAUDE.md says "Do not run repository-wide Pyright, pytest, or coverage locally". Leave
++  the whole typecheck, suites and coverage to CI.
++
++CI runs all of these before a merge. It also runs the tests on Python 3.12 and 3.15 and the clipboard tests on macOS and
++Windows, which this environment doesn't.
++
++## Reading a failure
++
++- `command not found`, a missing module or `Failed to spawn` is a broken setup: run `pixie-env up --wait 1800` again.
++- `TimeoutExpired` in `test_reload.py` or `test_startup_imports.py` depends on load, as below. Run that file alone first.
++- `hooks` fixes files as it reports them, but only in the container. Make the same edit in the worktree.
++
++## What fails on the trunk today
++
++- `coverage` exits 2 at 99.68%, though every test passes. The missing 155 lines are all in `tests/clai2/test_sandbox.py`,
++  whose tests for the optional sandbox providers skip when clai2 is installed on its own.
++- `test-all-extras` had 5 failures in 5,664 tests on a busy machine, all `test_reload_running_shell` in `test_reload.py`
++  passing the 30 s limit they give a new process. The same tests passed when run
++  alone, about 9 s each.
++
++Everything else that could run passed.
++
++## What can't run in this environment
++
++`complexity` and `api-compatibility` compare with a commit or release tag from github.com/pydantic/pydantic-ai, and the
++environment has no history and got a 403 from there. CI runs `scripts/check_complexity.py --base` and
++`.github/scripts/check_api_compatibility.py --against`.
++
++## Not checks
++
++- `tests/clai2/browser` opens the web UI in a real browser: it runs where clai2 runs (the run-pydantic-clai2 skill).
+diff --git a/.claude/skills/check-pydantic-evals/SKILL.md b/.claude/skills/check-pydantic-evals/SKILL.md
+new file mode 100644
+index 0000000..460af5a
+--- /dev/null
++++ b/.claude/skills/check-pydantic-evals/SKILL.md
+@@ -0,0 +1,97 @@
++---
++name: check-pydantic-evals
++description: Format-check, lint, type-check, test, measure coverage of and build the pydantic-evals package (pydantic_evals/, tests/evals/), whole or for one file. Use when asked to lint, format, typecheck, test, check or build pydantic-evals, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check runs on Pixie, in the `workspace` service of this repo's environment, because each needs the
++installed dependencies. From the worktree root, launch it and name it once per shell:
++
++```bash
++pixie-env up --wait 1800
++ENV=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++Then put `pixie-env exec "$ENV" workspace --` in front of each command below, written `… --` in the table.
++Run `pixie-env up --wait 1800` again after an edit, so the environment holds your change.
++When you are done and nobody else uses the environment, take it down with `pixie-env down "$ENV" --wait 600`.
++
++**`pixie-env exec` stops waiting after 120 seconds and exits 124**, with no output from the command, which
++keeps running inside. Run anything longer the way Coverage below does.
++
++## The checks
++
++Pick the ones that suit your change. Each was set up and run on its own. Times are from an environment
++with 8 cores that other checks were using too.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| format | Unformatted code | `… -- uv run --no-sync ruff format --check pydantic_evals tests/evals` | `… -- uv run --no-sync ruff format --check <path>` | About a second |
++| lint | Style, imports, docstrings, unused code | `… -- uv run --no-sync ruff check pydantic_evals tests/evals` | `… -- uv run --no-sync ruff check <path>` | About a second |
++| typecheck | Type errors, in strict mode | `… -- uv run --no-sync pyright pydantic_evals tests/evals` | `… -- uv run --no-sync pyright <path>` | 16 s whole, one core |
++| test | Broken behaviour, with every extra installed | `… -- uv run --no-sync pytest tests/evals -n auto --dist=loadgroup --durations=20` | `… -- uv run --no-sync pytest <path>` | 30 s whole, several cores; a small file 3 to 13 s |
++| test-package-install | Broken behaviour when only pydantic-evals is installed, without logfire | `… -- env UV_PROJECT_ENVIRONMENT=/opt/venvs/pydantic-evals uv run --no-sync pytest tests/evals -n logical --dist=loadgroup` | `… -- env UV_PROJECT_ENVIRONMENT=/opt/venvs/pydantic-evals uv run --no-sync pytest <path>` | 22 s whole, all cores |
++| doc-examples | Broken, badly formatted or badly typed examples in `docs/evals*` and the package's docstrings | `… -- uv run --no-sync pytest tests/test_examples.py -k evals -n auto --dist=loadgroup` | `… -- uv run --no-sync pytest tests/test_examples.py -k docs/evals/quick-start.md` | 46 s whole, several cores; one page 9 s |
++| cassettes | Recorded requests that no test uses, across the repo | `… -- uv run --no-sync python scripts/check_cassettes.py` | None: it always reads every test | Seconds |
++| text hooks | Spelling, whitespace, smart quotes, RST syntax, invalid TOML or YAML, large files | `… -- sh -c 'SKIP=no-commit-to-branch,clai-help,format,lint,complexity,check-cassettes pre-commit run --files $(git ls-files -co --exclude-standard pydantic_evals tests/evals)'` | `… -- env SKIP=no-commit-to-branch,clai-help,format,lint,complexity,check-cassettes pre-commit run --files <path>` | 4 s |
++| package build | A package that doesn't build, or whose README PyPI would refuse | `… -- sh -c 'rm -rf /tmp/pydantic-evals-dist; uv build --package pydantic-evals --no-sources --out-dir /tmp/pydantic-evals-dist && uvx twine check --strict /tmp/pydantic-evals-dist/*'` | `… -- uv build --package pydantic-evals --no-sources --wheel --out-dir /tmp/pydantic-evals-dist` | 7 s; downloads from PyPI |
++| complexity | A function whose cognitive complexity is over 15 | `… -- uv run --no-sync complexipy pydantic_evals/pydantic_evals` | `… -- uv run --no-sync complexipy <path>` | Seconds |
++
++### Coverage
++
++It runs `tests/evals` against both installs, combines the two, and reports the package. It took 113 s on a
++busy environment, so start it in the background inside, then read its log until the last line is `exit <code>`:
++
++```bash
++pixie-env exec "$ENV" workspace -- sh -c 'd=/tmp/pydantic-evals-cov; rm -rf $d; mkdir -p $d; COVERAGE_FILE=$d/.coverage setsid --fork bash -c "uv run --no-sync coverage run -m pytest tests/evals && UV_PROJECT_ENVIRONMENT=/opt/venvs/pydantic-evals uv run --no-sync coverage run -m pytest tests/evals && uv run --no-sync coverage combine && uv run --no-sync coverage report --include=\"pydantic_evals/*\"; echo exit \$?" > $d/run.log 2>&1 < /dev/null'
++pixie-env exec "$ENV" workspace -- tail -n 40 /tmp/pydantic-evals-cov/run.log
++```
++
++For one file, name one test file in place of `tests/evals` (twice) and the source file in `--include`.
++
++## Which to run
++
++- After each edit: format, and the one-file form of lint, typecheck and test for what you touched.
++- A change to an optional import, logfire or OpenTelemetry code: test-package-install too.
++- A change to a docstring example, `docs/evals.md` or `docs/evals/`: doc-examples.
++- A new or changed branch: coverage. CI requires 100% over the repo's whole suite.
++- A renamed or removed test that replays recorded requests: cassettes.
++- A change to `pydantic_evals/pyproject.toml` or its README: package build.
++- Before a push: format, lint, typecheck, both tests, text hooks and doc-examples. CI runs all of them, with
++  the tests on Python 3.11 to 3.15; this environment runs 3.13. AGENTS.md asks you to leave the
++  repository-wide type check, tests and coverage to CI.
++
++## Reading a failure
++
++- format exits 1 with a diff and `would be reformatted`; lint and typecheck exit 1 and name the file and line.
++- Never pipe a check into `tail` or `grep`: the exit code is then the pipe's, not the check's.
++- A warning the repo's pytest settings don't list as ignored fails the test.
++- test-package-install skips 139 of the 804 tests, because that install has no logfire, OpenTelemetry
++  SDK, tenacity or typesafe-sdk. The 50 in `test_otel.py` say `pydantic-evals not installed`, but the missing
++  package is the OpenTelemetry SDK. `test` skips none.
++- doc-examples passes 278 examples and skips 13.
++- The text hooks rewrite the environment's copy of the file, not yours. Make the same edit in the worktree.
++- `command not found` or `ModuleNotFoundError` is the setup: check the environment is up and that
++  you kept `--no-sync`, without which `uv run` changes the install every package shares.
++- `mux_client_request_session: session request failed` and `ControlSocket … already exists` appear when
++  several commands connect at once. They are harmless: read the exit code.
++
++## What fails on the trunk today
++
++- coverage: 99.06%, exit 2, with every test passing. 33 statements in six files are not reached by
++  `tests/evals` alone, 25 of them in `online_capability.py`. This is not CI's gate, which also counts the rest of the repo's tests.
++
++Every other check above passes.
++
++## Checks that don't run here
++
++GitHub refuses this repository to the environment (403), and the environment holds no history. CI runs both:
++
++- The complexity comparison with the base commit, `scripts/check_complexity.py --base <commit>`. The
++  complexity check above stands in for it: no function of the package is over the limit today.
++- The public API comparison with the last release, `.github/scripts/check_api_compatibility.py --against <tag>`.
++
++## Not checks
++
++- `examples/pydantic_ai_examples/evals/` holds example evals that run agents. They run where the examples run.
+diff --git a/.claude/skills/check-pydantic-graph/SKILL.md b/.claude/skills/check-pydantic-graph/SKILL.md
+new file mode 100644
+index 0000000..e4abf90
+--- /dev/null
++++ b/.claude/skills/check-pydantic-graph/SKILL.md
+@@ -0,0 +1,109 @@
++---
++name: check-pydantic-graph
++description: Format-check, lint, type-check, test and build the pydantic-graph library (pydantic_graph/, tests/graph/), for the whole unit or one file. Use when asked to lint, format, typecheck, test, build or check pydantic-graph, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check runs in the `workspace` service of the repo's environment on Pixie, because each needs the workspace's
++installed dependencies. From the worktree root, start or update the environment, then put this prefix in front of a
++command below:
++
++```bash
++pixie-env up --wait 1800
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace -- <command>
++```
++
++**Run `pixie-env up` again after each edit.** The container holds a copy of the source made at the last `up`, so
++without it a check reads the old files.
++
++## The checks
++
++Each check stands alone. Times are from the container (8 vCPUs, shared with other work), without the launch.
++A path is relative to the repo root, such as `tests/graph/builder/test_paths.py`.
++
++| Check | Catches | Needs first | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- |
++| format | Unformatted code | The environment | `uv run ruff format --check pydantic_graph tests/graph tests/typed_graph.py` | `uv run ruff format --check <path>` | Light: under 1 s |
++| lint | Style, unused code, banned imports | The environment | `uv run ruff check pydantic_graph tests/graph tests/typed_graph.py` | `uv run ruff check <path>` | Light: under 1 s |
++| typecheck | Type errors in strict mode, and lost public typing through `tests/typed_graph.py` | The environment | `uv run pyright pydantic_graph tests/graph tests/typed_graph.py` | `uv run pyright <path>` | Heavy install, 8 s |
++| typecheck-mypy | Public types mypy users would lose; it checks only `tests/typed_agent.py`, which reaches this library through `pydantic_ai` | The environment | `make typecheck-mypy` | `uv run mypy tests/typed_agent.py` | About 1 min with no cache, 1 s after |
++| test | Broken graph behaviour | The environment | `uv run pytest -n logical --dist=loadgroup --durations=20 tests/graph` | `uv run pytest <path>` | Heavy: every core for 20 s; one file about 20 s, nearly all start-up |
++| test-no-logfire | Code that only works with Logfire installed | An install of its own, which the command makes from PyPI | Below | Below | Heavy: 37 s with the install |
++| test-docs-examples | Broken, unformatted or mistyped examples in `docs/graph.md`, `docs/graph/` and the library's docstrings | The environment | `uv run pytest -n logical --dist=loadgroup tests/test_examples.py -k "docs/graph or pydantic_graph/"` | `uv run pytest tests/test_examples.py -k "docs/graph/builder/steps.md"` | Heavy: every core for 40 s; one page 40 s |
++| complexity | A function this change pushed over the complexity limit of 15, or made worse above it | The base commit, fetched from GitHub | Below | `uv run complexipy <path>` | Light: under 1 s for one file |
++| pre-commit-hooks | Spelling, whitespace, smart quotes, large files, RST syntax in docstrings | The environment | Below | Below | Light: 4 s; one file 2 s |
++| package | A wheel or source archive that doesn't build, or metadata PyPI would refuse | PyPI, for the build tools | Below | None: it builds the package | Light: 12 s |
++| package-http-dependencies | An `httpx` dependency slipping into this library, and wrong HTTP client dependencies in its siblings | PyPI, for the build tools | Below | None: it reads every package's wheel | 10 s, a few cores |
++| api-compatibility | A public name or signature changed since the last release | The release tag, fetched from GitHub | Below | Below: this package alone | Not measured |
++
++The longer commands, each to put after the same prefix:
++
++```bash
++# test-no-logfire, whole; for one file, name it in place of `-n logical --dist=loadgroup tests/graph`
++sh -c 'export UV_PROJECT_ENVIRONMENT=/tmp/pydantic-graph-no-logfire; unset UV_NO_SYNC; uv sync --only-dev && uv run --package pydantic-ai-slim pytest -n logical --dist=loadgroup tests/graph'
++
++# pre-commit-hooks, whole, then one file
++sh -c 'git ls-files pydantic_graph tests/graph tests/typed_graph.py | SKIP=no-commit-to-branch,clai-help,format,lint,check-cassettes,complexity xargs pre-commit run --files'
++sh -c 'SKIP=no-commit-to-branch,clai-help,format,lint,check-cassettes,complexity pre-commit run --files <path>'
++
++# package
++sh -c 'rm -rf /tmp/pydantic-graph-dist && uv build --package pydantic-graph --no-sources --out-dir /tmp/pydantic-graph-dist && uvx twine check --strict /tmp/pydantic-graph-dist/*'
++
++# package-http-dependencies
++sh -c 'rm -rf /tmp/pydantic-graph-all && uv build --all-packages --no-sources --out-dir /tmp/pydantic-graph-all/dist && cd /tmp/pydantic-graph-all && uv run --project /workspace python /workspace/.github/scripts/check_http_dependencies.py'
++```
++
++### Two checks that have not run here
++
++`complexity` against the base and `api-compatibility` fetch from `github.com/pydantic/pydantic-ai`, which refused the
++environment with a 403 when this skill was written. The commands below follow CI's and are **not proven**. CI runs both
++on every pull request. Until the fetch works, use `complexipy <path>` and compare with the list of known functions below.
++
++`complexity`: find the base on this machine with `git merge-base origin/main HEAD`, then:
++
++```bash
++sh -c 'git fetch -q --depth=1 https://github.com/pydantic/pydantic-ai <base> && uv run scripts/check_complexity.py --base FETCH_HEAD'
++```
++
++`api-compatibility`, with `<tag>` the highest released `vX.Y.Z`; first every package, as CI does, then this one alone:
++
++```bash
++sh -c 'git fetch -q --depth=1 https://github.com/pydantic/pydantic-ai tag <tag> && uv run python .github/scripts/check_api_compatibility.py --against <tag>'
++sh -c 'git fetch -q --depth=1 https://github.com/pydantic/pydantic-ai tag <tag> && uvx --from griffecli==2.3.0 --with griffe-public-redundant-aliases==0.3.2 griffecli check pydantic_graph --search pydantic_graph --against <tag> --extensions griffe_public_redundant_aliases --format oneline'
++```
++
++## Which to run
++
++- After each edit: `format`, `lint` and `typecheck` on the file, and `test` on the test file that covers it.
++- After a change to the library's behaviour: the whole `test`. The agent loop runs on this library, so also run the
++  agent tests from the check-pydantic-ai skill.
++- After a change to tracing or `_utils.py`: `test-no-logfire`.
++- After a change to a docstring example or a graph page: `test-docs-examples`.
++- After a change to `pydantic_graph/pyproject.toml`: `package` and `package-http-dependencies`.
++- Before a push: `format`, `lint`, `typecheck`, `test` and `pre-commit-hooks`, all whole. CI runs every check in the
++  table before a merge, with the type check over the whole repo and the tests on Python 3.11 to 3.15. Here they run on
++  3.13 only.
++
++## Reading a failure
++
++- ruff, pyright and mypy print the file and line. pytest prints each failed test, then `N failed`. These are findings in the code.
++- A warning is an error in the tests (`filterwarnings = error`), so a new deprecation warning fails them.
++- `fix end of files` and the other fixing hooks fail and rewrite the container's copy. Make the same edit in the worktree.
++- `not_found: no env for this worktree`, `command not found` or `ModuleNotFoundError` is a broken setup: run `pixie-env up --wait 1800`.
++- `ControlSocket … already exists, disabling multiplexing` appears when several commands run at once. It is harmless: read the check's own output and exit code.
++
++## What fails on the trunk today
++
++- `complexipy pydantic_graph/pydantic_graph` exits 1 on nine functions, all in `graph_builder.py`:
++  `_GraphIterator.iter_graph` (166), `_validate_graph_structure` (64), `build_mermaid_graph` (28),
++  `GraphBuilder._edge_from_return_hint` (28), `_GraphIterator._handle_decision` (26), `MermaidGraph.render` (26),
++  `_flatten_paths` (22), `_collect_dominating_forks` (22) and `_GraphIterator._handle_fork_edges` (18). The team's gate
++  accepts them until a change raises their score.
++- Everything else that ran passes: `test` 214 passed and 1 skipped, `test-no-logfire` 213 passed and 2 skipped,
++  `test-docs-examples` 51 passed and 6 skipped. The one test `test` skips needs Logfire absent, and `test-no-logfire` runs it.
++
++## Not checks
++
++- The benchmarks in `tests/benchmarks/` run agents and measure them. CI runs them in its own CodSpeed workflow.
++- The 100% coverage gate joins the results of CI's whole test matrix, so it has no form for this library alone.
+diff --git a/.claude/skills/run-clai/SKILL.md b/.claude/skills/run-clai/SKILL.md
+new file mode 100644
+index 0000000..5db8657
+--- /dev/null
++++ b/.claude/skills/run-clai/SKILL.md
+@@ -0,0 +1,64 @@
++---
++name: run-clai
++description: Launch and drive clai, the Pydantic AI command line, and its web chat page (clai web). Use when asked to run, start, try, chat with or screenshot clai, or to verify a change to it for real.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.clai.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Config | `OPENAI_API_KEY=The OpenAI key clai's default model, openai:gpt-5, reads. Stored with pixie-env secret set OPENAI_API_KEY; only the cli service receives it.` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" cli -- .venv/bin/clai --version` |
++| Surface | `cli` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++clai runs in the `cli` service of this worktree's environment on Pixie. Run the Launch command above, then,
++from the worktree root:
++
++```bash
++bash .claude/skills/run-clai/drive.sh
++```
++
++It takes about 25 s without the real chats, prints one `ok` or `FAIL` line per step, and ends with
++`run-clai: driven; screenshots in …` and exit 0, or `run-clai: FAILED; …` and exit 1. Read the screenshots
++in `${TMPDIR:-/tmp}/run-clai-shots/`.
++
++The driver checks, on clai's built-in `test` model:
++
++- the version, the help text and the model list;
++- a one-shot prompt, streamed and with `--no-stream`;
++- `--agent` with an agent it writes itself, and with one that does not exist;
++- an interactive session with `/usage --json`, `/markdown`, an unknown command and `/exit`;
++- `clai web`: its API, its refusal of other content types and other host names, and a chat in headless Chromium.
++
++Then it chats with OpenAI on clai's default model: a one-shot prompt, an interactive session that must
++remember a code word, and the web page. These three steps need `OPENAI_API_KEY` and make four short paid requests.
++
++**The three OpenAI steps have not passed yet.** No key was stored when this skill was written, so they fail with
++"no OPENAI_API_KEY in the environment" and the driver exits 1. Store the key with
++`pixie-env secret set OPENAI_API_KEY`, which asks for it without showing it, then launch again.
++
++To try one command by hand:
++
++```bash
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env exec "$E" cli -- uv run clai -m test hi    # prints "success (no tool calls)"
++```
++
++## Gotchas
++
++- **The environment holds a copy of the source.** Launch again after an edit, or you drive the old code.
++- **`pixie-env exec` does not pass standard input on.** `uv run python - < script.py` does nothing and exits 0.
++  The driver sends its script as an argument.
++- **Chromium does not trust the environment's certificate authority**, so the web page stays blank with
++  `ERR_CERT_AUTHORITY_INVALID` on `cdn.jsdelivr.net`. The driver fetches those files with Python, which
++  does trust it, and hands them to the page.
++- **`clai web` with no key stops with a traceback** instead of the short message `clai` prints. The last line
++  names the missing variable.
++- **`openai:gpt-5` is not in `clai --list-models`**, though it is the default. The list is a chosen subset.
++- **`pixie-env exec` hides text that looks like a key**, such as the end of clai's own "Set the
++  `OPENAI_API_KEY`" message. The program printed it in full.
++
++## Troubleshooting
++
++- `clai: command not found` in the environment: start it as `uv run clai` or `.venv/bin/clai`.
+diff --git a/.claude/skills/run-clai/drive.py b/.claude/skills/run-clai/drive.py
+new file mode 100644
+index 0000000..3fe3be3
+--- /dev/null
++++ b/.claude/skills/run-clai/drive.py
+@@ -0,0 +1,230 @@
++"""The steps `drive.sh` runs inside the environment's `cli` service, from the repo root."""
++
++import atexit
++import base64
++import json
++import os
++import pty
++import re
++import select
++import shutil
++import socket
++import subprocess
++import sys
++import tempfile
++import time
++import traceback
++import urllib.error
++import urllib.request
++from collections.abc import Callable, Iterator
++from contextlib import contextmanager
++from pathlib import Path
++
++from playwright.sync_api import Route, sync_playwright
++
++CLAI = str(Path(sys.executable).parent / 'clai')
++# Each run gets its own home, so its prompt history and cached web page touch no other run's.
++WORK = Path(tempfile.mkdtemp(prefix='run-clai-'))
++atexit.register(shutil.rmtree, WORK, ignore_errors=True)
++KEY = os.environ.get('OPENAI_API_KEY', '')
++ENV = {**os.environ, 'HOME': str(WORK), 'TERM': 'xterm', 'COLUMNS': '150'}
++TEST_REPLY = 'success (no tool calls)'
++CDN = 'https://cdn.jsdelivr.net/'
++
++(WORK / 'my_agent.py').write_text(
++    'from pydantic_ai import Agent\n'
++    'from pydantic_ai.models.test import TestModel\n'
++    "agent = Agent(TestModel(custom_output_text='hello from my_agent'))\n"
++)
++
++
++def clai(*args: str, code: int = 0) -> str:
++    done = subprocess.run([CLAI, *args], capture_output=True, text=True, env=ENV, cwd=WORK, timeout=180)
++    output = done.stdout + done.stderr
++    assert done.returncode == code, f'exit {done.returncode}, expected {code}: {output[-600:]}'
++    return output
++
++
++def need_key() -> None:
++    assert KEY, 'no OPENAI_API_KEY in the environment; store it with `pixie-env secret set OPENAI_API_KEY`'
++
++
++class Chat:
++    """An interactive `clai` session on a terminal of its own."""
++
++    def __init__(self, *args: str):
++        self.raw = b''
++        self.matched = 0
++        self.pid, self.fd = pty.fork()
++        if self.pid == 0:
++            os.chdir(WORK)
++            os.execve(CLAI, [CLAI, *args], ENV)
++        self.expect('clai ➤')
++
++    def expect(self, text: str, timeout: float = 120) -> str:
++        """Read on until `text` appears, and return what came since the last match."""
++        end = time.monotonic() + timeout
++        while time.monotonic() < end:
++            unread = plain(self.raw)[self.matched :]
++            if text in unread:
++                length = unread.index(text) + len(text)
++                self.matched += length
++                return unread[:length]
++            if select.select([self.fd], [], [], 0.5)[0]:
++                try:
++                    self.raw += os.read(self.fd, 65536)
++                except OSError:
++                    break
++        raise AssertionError(f'{text!r} never appeared; saw {plain(self.raw)[self.matched :][-600:]!r}')
++
++    def say(self, line: str, reply: str) -> str:
++        os.write(self.fd, line.encode() + b'\r')
++        return self.expect(reply)
++
++    def exit(self) -> None:
++        os.write(self.fd, b'/exit\r')
++        self.expect('Exiting')
++        _, status = os.waitpid(self.pid, 0)
++        assert os.waitstatus_to_exitcode(status) == 0
++
++
++def plain(raw: bytes) -> str:
++    return re.sub(r'\x1b(\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07|[=>])', '', raw.decode(errors='replace'))
++
++
++@contextmanager
++def web(*args: str) -> Iterator[str]:
++    with socket.socket() as sock:
++        sock.bind(('127.0.0.1', 0))
++        port = sock.getsockname()[1]
++    log = WORK / f'web-{port}.log'
++    with log.open('w') as out:
++        server = subprocess.Popen([CLAI, 'web', '--port', str(port), *args], stdout=out, stderr=out, env=ENV, cwd=WORK)
++    url = f'http://127.0.0.1:{port}'
++    try:
++        for _ in range(120):
++            assert server.poll() is None, f'clai web stopped: {log.read_text()[-600:]}'
++            try:
++                urllib.request.urlopen(url + '/api/health')
++                break
++            except OSError:
++                time.sleep(0.5)
++        yield url
++    finally:
++        server.terminate()
++        server.wait()
++
++
++def status(url: str, **kwargs: object) -> int:
++    try:
++        return urllib.request.urlopen(urllib.request.Request(url, **kwargs)).status  # type: ignore[arg-type]
++    except urllib.error.HTTPError as error:
++        return error.code
++
++
++def serve_cdn(route: Route) -> None:
++    """Fetch the page's CDN files with Python, which trusts the environment's certificate authority; Chromium doesn't."""
++    with urllib.request.urlopen(route.request.url) as reply:
++        headers = {'content-type': reply.headers['content-type'], 'access-control-allow-origin': '*'}
++        route.fulfill(status=reply.status, headers=headers, body=reply.read())
++
++
++def chat_in_browser(url: str, prompt: str, reply: str, shot: str) -> None:
++    with sync_playwright() as playwright:
++        browser = playwright.chromium.launch()
++        page = browser.new_page(viewport={'width': 1100, 'height': 750})
++        page.route(CDN + '**', serve_cdn)
++        page.goto(url)
++        box = page.locator('textarea').first
++        box.fill(prompt)
++        box.press('Enter')
++        try:
++            page.get_by_text(re.compile(reply)).first.wait_for(timeout=120_000)
++        finally:
++            print(f'SHOT {shot}', base64.b64encode(page.screenshot()).decode())
++            browser.close()
++
++
++def version_help_models() -> None:
++    assert re.search(r'clai - Pydantic AI CLI v\d', clai('--version'))
++    assert 'usage: clai' in clai('--help')
++    assert re.search(r'^  openai:gpt-', clai('--list-models'), re.M)
++
++
++def one_shot_test_model() -> None:
++    assert TEST_REPLY in clai('-m', 'test', 'hi')
++    assert TEST_REPLY in clai('-m', 'test', '--no-stream', 'hi')
++
++
++def custom_agent() -> None:
++    assert 'hello from my_agent' in clai('--agent', 'my_agent:agent', 'hi')
++    assert 'Could not load agent from my_agent:nope' in clai('--agent', 'my_agent:nope', 'hi', code=1)
++
++
++def interactive_test_model() -> None:
++    chat = Chat('-m', 'test')
++    chat.say('hi', TEST_REPLY)
++    assert '"turns": 1' in chat.say('/usage --json', '"tool_calls"')
++    chat.say('/markdown', 'Markdown output of last question')
++    chat.say('/nope', 'Unknown command')
++    chat.exit()
++
++
++def web_test_model() -> None:
++    with web('-m', 'test') as url:
++        config = json.load(urllib.request.urlopen(url + '/api/configure'))
++        assert [model['id'] for model in config['models']] == ['test'], config
++        assert status(url + '/api/chat', data=b'{}', headers={'Content-Type': 'text/plain'}) == 415
++        refused = status(url + '/api/health', headers={'Host': 'evil.example'})
++        assert 400 <= refused < 500, f'a request for another host name got {refused}'
++        chat_in_browser(url, 'hi', re.escape(TEST_REPLY), 'web-test-model')
++
++
++def real_one_shot() -> None:
++    need_key()
++    answer = clai('What is 17 * 19 * 13? Reply with the digits only.').split('\n', 1)[1]
++    assert re.search(r'4,?199', answer), answer[-600:]
++
++
++def real_conversation() -> None:
++    need_key()
++    chat = Chat()
++    chat.say('The code word is plum-4821. What is 17 * 19? Reply with the digits only.', '323')
++    chat.expect('clai ➤')
++    chat.say('What is the code word? Reply with it only.', 'plum-4821')
++    chat.expect('clai ➤')
++    chat.exit()
++
++
++def real_web() -> None:
++    need_key()
++    with web() as url:
++        chat_in_browser(url, 'What is 17 * 19 * 13? Reply with the digits only.', r'4,?199', 'web-openai')
++
++
++STEPS: list[tuple[str, Callable[[], None]]] = [
++    ('version, help and model list', version_help_models),
++    ('one-shot prompt, built-in test model', one_shot_test_model),
++    ('custom agent, and one that does not exist', custom_agent),
++    ('interactive session and its commands, built-in test model', interactive_test_model),
++    ('web page and its API, built-in test model', web_test_model),
++    ('one-shot prompt, real answer from OpenAI', real_one_shot),
++    ('interactive session that remembers, real answers from OpenAI', real_conversation),
++    ('web page, real answer from OpenAI', real_web),
++]
++
++failed = 0
++for name, step in STEPS:
++    started = time.monotonic()
++    try:
++        step()
++    except Exception as error:
++        failed += 1
++        detail = str(error) if isinstance(error, AssertionError) and str(error) else traceback.format_exc()
++        print(f'FAIL {name}: {detail.replace(KEY, "***") if KEY else detail}')
++    else:
++        print(f'ok   {name} ({time.monotonic() - started:.0f} s)')
++
++if failed:
++    sys.exit(f'{failed} of {len(STEPS)} steps failed')
++print('all steps passed')
+diff --git a/.claude/skills/run-clai/drive.sh b/.claude/skills/run-clai/drive.sh
+new file mode 100644
+index 0000000..9bc37c1
+--- /dev/null
++++ b/.claude/skills/run-clai/drive.sh
+@@ -0,0 +1,29 @@
++#!/usr/bin/env bash
++# Drives clai in this worktree's environment on Pixie. Exits 0 only when every step passed.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++here=.claude/skills/run-clai
++out="${TMPDIR:-/tmp}/run-clai-shots"
++mkdir -p "$out"
++log="$(mktemp)"
++trap 'rm -f "$log"' EXIT
++
++env_name="$(pixie-env status | awk 'NR==1{print $1}')"
++# `pixie-env exec` does not forward standard input, so the script travels as an argument.
++script="$(base64 < "$here/drive.py" | tr -d '\n')"
++code=0
++pixie-env exec "$env_name" cli -- bash -c \
++  "f=\$(mktemp --suffix=.py); echo $script | base64 -d > \$f; .venv/bin/python \$f; code=\$?; rm -f \$f; exit \$code" \
++  > "$log" 2>&1 || code=$?
++
++# The script prints each screenshot as one line: SHOT <name> <base64>.
++grep -v '^SHOT ' "$log" || true
++while read -r _ name data; do
++  printf %s "$data" | base64 -d > "$out/$name.png"
++done < <(grep '^SHOT ' "$log" || true)
++
++if [ "$code" -ne 0 ] || ! grep -q '^all steps passed$' "$log"; then
++  echo "run-clai: FAILED; screenshots in $out"
++  exit 1
++fi
++echo "run-clai: driven; screenshots in $out"
+diff --git a/.claude/skills/run-pydantic-clai2/SKILL.md b/.claude/skills/run-pydantic-clai2/SKILL.md
+new file mode 100644
+index 0000000..761f81d
+--- /dev/null
++++ b/.claude/skills/run-pydantic-clai2/SKILL.md
+@@ -0,0 +1,69 @@
++---
++name: run-pydantic-clai2
++description: Launch and drive clai2 (src/pydantic_clai2), the terminal client and its web UI, in the repo's environment on Pixie. Use when asked to run, start, try or screenshot clai2 or its web UI, or to test a change to it on the running program.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.pydantic-clai2.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Config | `OPENAI_API_KEY=The OpenAI key clai2 uses with -m openai:gpt-5-mini, the model its driver picks. Stored with pixie-env secret set OPENAI_API_KEY; only the cli service receives it.` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" cli -- uv run clai2 --help` |
++| Surface | `cli` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++clai2 is a command, so the environment only keeps a container up, the service `cli`, and each run starts clai2 inside
++it. From the worktree root, run the Launch command above, then:
++
++```bash
++bash .claude/skills/run-pydantic-clai2/drive.sh     # about 45 s without a key
++```
++
++The driver prints `ok` or `FAIL` for each step and exits 0 only when all passed, ending
++`run-pydantic-clai2: driven; screenshots in …`. **It has not passed whole yet**: no `OPENAI_API_KEY` was stored when it
++was written, so its two steps with a real model fail and name the key. The other 12 passed. Those two steps make paid
++requests to `openai:gpt-5-mini` and have never run.
++
++It checks, in folders and settings of its own, so several drives can run at once:
++
++- the command line: `--help`, `config set` and `get`, and that a missing key exits 1 and is named;
++- the terminal prompt, in a pseudo-terminal: it starts, answers `/help`, and quits on `/exit`;
++- a real answer from `clai2 -p` (needs the key);
++- the web UI: it refuses a request without its token, connects in headless Chromium, lists and runs `/commands`, opens
++  New session, has a real model write a file (needs the key), raises no script errors, and stops on Ctrl-C.
++
++Read the screenshots it leaves in `${TMPDIR:-/tmp}/run-pydantic-clai2-shots`.
++
++To run one command yourself:
++
++```bash
++env=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$env" cli -- uv run clai2 --help
++```
++
++The environment outlives the drive and other packages share it. Take it down with `pixie-env down` when you are done.
++
++## Browser tests
++
++`tests/clai2/browser` starts the web UI with scripted models, so it belongs here and not with the checks. CI runs it with
++`CLAI2_BROWSER_TESTS=1` after building the web UI from source. It was not run when this skill was written.
++
++## Gotchas
++
++- **`pixie-env exec` stops waiting after 120 s** and exits 124 with no output, while the command goes on inside. The
++  driver starts its work detached and polls a log. Do the same for a long prompt.
++- **Detach with `setsid --fork`, not `nohup` or `&`.** A background job starts with Ctrl-C ignored, clai2 inherits that, and the web UI
++  then never stops on Ctrl-C.
++- **`exec` returns only the last 64 KB** and replaces text that looks like a token. The driver fetches screenshots in
++  pieces, as short base64 lines.
++- **`clai2 config set model …` is refused from a shell**, since the agent could run it too. Pass `-m` instead.
++- **The web UI can't be opened from outside.** It answers only requests addressed to its own local address, so the
++  browser runs in the container.
++- **`/help` in the web UI opens the command list** instead of writing to the conversation.
++- **The default model needs a ChatGPT sign-in**, so the driver always passes `-m openai:gpt-5-mini`.
++
++## Troubleshooting
++
++- `Codex is not connected. Run /login openai-codex.`: no `-m` was given.
++- "Set the `OPENAI_API_KEY` environment variable": the key isn't in the `cli` service. Store it with
++  `pixie-env secret set OPENAI_API_KEY`, then run the Launch command again. The `workspace` service never gets it.
+diff --git a/.claude/skills/run-pydantic-clai2/drive.py b/.claude/skills/run-pydantic-clai2/drive.py
+new file mode 100644
+index 0000000..9ddf998
+--- /dev/null
++++ b/.claude/skills/run-pydantic-clai2/drive.py
+@@ -0,0 +1,254 @@
++"""Run inside the `cli` service by drive.sh: drive clai2 as its users do, in a folder and settings of its own."""
++
++import json
++import os
++import pty
++import re
++import secrets
++import select
++import signal
++import subprocess
++import sys
++import time
++import urllib.error
++import urllib.request
++from collections.abc import Callable
++from pathlib import Path
++
++from playwright.sync_api import Locator, Page, expect, sync_playwright
++
++MODEL = 'openai:gpt-5-mini'
++CLAI = ['uv', 'run', '--project', '/workspace', 'clai2']
++ROOT = Path(sys.argv[1])
++SHOTS, PROJECT = ROOT / 'shots', ROOT / 'project'
++ENV = {**os.environ, 'XDG_CONFIG_HOME': str(ROOT / 'config'), 'XDG_STATE_HOME': str(ROOT / 'state')}
++NO_KEY = {name: value for name, value in ENV.items() if name != 'OPENAI_API_KEY'}
++failures: list[str] = []
++
++
++def step(name: str, check: Callable[[], None]) -> None:
++    try:
++        check()
++    except Exception as exc:
++        failures.append(name)
++        print(f'FAIL {name}: {str(exc).strip()[:600]}', flush=True)
++    else:
++        print(f'ok   {name}', flush=True)
++
++
++def clai(*args: str, env: dict[str, str] = ENV, code: int = 0) -> str:
++    ran = subprocess.run([*CLAI, *args], cwd=PROJECT, env=env, capture_output=True, text=True, timeout=180)
++    output = ran.stdout + ran.stderr
++    assert ran.returncode == code, f'exit {ran.returncode}, expected {code}: {output}'
++    return output
++
++
++def need_key() -> None:
++    assert os.environ.get('OPENAI_API_KEY'), (
++        'OPENAI_API_KEY is not set in the `cli` service, so no real model can answer. '
++        'Store it with `pixie-env secret set OPENAI_API_KEY`, then bring the environment up again.'
++    )
++
++
++def help_page() -> None:
++    assert '--web' in clai('--help')
++
++
++def settings() -> None:
++    clai('config', 'set', 'display.shell_lines', '7')
++    assert '7' in clai('config', 'get', 'display.shell_lines')
++
++
++def missing_key() -> None:
++    assert 'OPENAI_API_KEY' in clai('-m', MODEL, '-p', 'hi', env=NO_KEY, code=1)
++
++
++def terminal() -> None:
++    """The interactive prompt in a pseudo-terminal: it starts, answers /help, and quits on /exit."""
++    pid, fd = pty.fork()
++    if pid == 0:
++        os.chdir(PROJECT)
++        os.execvpe(CLAI[0], [*CLAI, '-m', MODEL], {**ENV, 'TERM': 'xterm-256color', 'LINES': '50'})
++    seen = ''
++
++    def until(pattern: str) -> None:
++        nonlocal seen
++        deadline = time.monotonic() + 60
++        while time.monotonic() < deadline:
++            if select.select([fd], [], [], 0.5)[0]:
++                try:
++                    seen += os.read(fd, 65536).decode(errors='replace')
++                except OSError:
++                    break
++            if re.search(pattern, plain(seen)):
++                return
++        raise AssertionError(f'the terminal never showed {pattern!r}; its last text: {plain(seen)[-400:]!r}')
++
++    try:
++        until('gpt-5-mini')
++        os.write(fd, b'/help\r')
++        until('/resume')
++        os.write(fd, b'/exit\r')
++        deadline = time.monotonic() + 30
++        while time.monotonic() < deadline:
++            if select.select([fd], [], [], 0.2)[0]:
++                try:
++                    os.read(fd, 65536)
++                except OSError:
++                    pass
++            done, status = os.waitpid(pid, os.WNOHANG)
++            if done:
++                pid = 0
++                assert os.waitstatus_to_exitcode(status) == 0, f'exit {os.waitstatus_to_exitcode(status)}'
++                return
++        raise AssertionError('/exit did not end clai2')
++    finally:
++        if pid:
++            os.kill(pid, signal.SIGKILL)
++            os.waitpid(pid, 0)
++        os.close(fd)
++
++
++def plain(text: str) -> str:
++    return re.sub(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)', '', text)
++
++
++def real_prompt() -> None:
++    need_key()
++    answer = clai('-m', MODEL, '-p', 'Reply with exactly the word: pong')
++    assert 'pong' in answer.lower(), answer
++
++
++def status_of(url: str, headers: dict[str, str]) -> tuple[int, str]:
++    try:
++        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as response:
++            return response.status, response.read().decode()
++    except urllib.error.HTTPError as exc:
++        return exc.code, exc.read().decode()
++
++
++def web() -> None:
++    token = secrets.token_urlsafe(32)
++    token_file, log = ROOT / 'token', ROOT / 'web.log'
++    token_file.touch(mode=0o600)
++    token_file.write_text(token)
++    with log.open('w') as output:
++        server = subprocess.Popen(
++            [*CLAI, '-m', MODEL, '--web', '--port', '0', '--token-file', str(token_file)],
++            cwd=PROJECT, env=ENV, stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
++        )
++    try:
++        found = None
++        deadline = time.monotonic() + 60
++        while found is None and time.monotonic() < deadline and server.poll() is None:
++            time.sleep(0.5)
++            found = re.search(r'Web UI running at (http://\S+)', log.read_text())
++        if found is None:
++            failures.append('web UI starts')
++            print(f'FAIL web UI starts: {log.read_text()[-600:]}', flush=True)
++            return
++        url = found[1]
++        print('ok   web UI starts', flush=True)
++        step('web UI refuses a request without its token', lambda: refuses(url))
++        step('web UI serves its state with the token', lambda: serves(url, token))
++        with sync_playwright() as playwright:
++            browser = playwright.chromium.launch()
++            page = browser.new_page(viewport={'width': 1280, 'height': 800})
++            errors: list[str] = []
++            page.on('pageerror', lambda error: errors.append(str(error)))
++            step('page connects and shows the composer', lambda: opens(page, f'{url}?token={token}'))
++            step('page lists and runs /commands', lambda: command(page))
++            step('page opens New session', lambda: new_session(page))
++            step('a real model answers and writes a file from the page', lambda: real_turn(page))
++            step('page raised no script errors', lambda: no_errors(errors))
++            browser.close()
++        step('web UI stops on Ctrl-C', lambda: stops(server))
++    finally:
++        if server.poll() is None:
++            os.killpg(server.pid, signal.SIGKILL)
++
++
++def refuses(url: str) -> None:
++    assert status_of(url, {})[0] == 403
++    assert status_of(f'{url}api/state', {})[0] == 403
++
++
++def serves(url: str, token: str) -> None:
++    code, body = status_of(f'{url}api/state', {'x-clai-token': token})
++    assert code == 200, f'{code}: {body}'
++    assert MODEL in json.dumps(json.loads(body)), body[:400]
++
++
++def composer(page: Page) -> Locator:
++    return page.get_by_role('combobox', name='Message CLAI')
++
++
++def enter(page: Page, text: str) -> None:
++    composer(page).fill(text)
++    composer(page).press('Escape')  # Closes the completion list, which Enter would otherwise pick from.
++    composer(page).press('Enter')
++
++
++def opens(page: Page, url: str) -> None:
++    page.goto(url)
++    expect(composer(page)).to_be_enabled(timeout=30_000)
++    page.screenshot(path=SHOTS / '1-start.png')
++
++
++def command(page: Page) -> None:
++    enter(page, '/help')
++    palette = page.get_by_placeholder('Search commands')
++    expect(palette).to_be_visible()
++    page.screenshot(path=SHOTS / '2-commands.png')
++    page.keyboard.press('Escape')
++    expect(palette).to_be_hidden()
++    enter(page, '/config get display.shell_lines')
++    try:
++        expect(page.get_by_role('main').get_by_text('7', exact=True)).to_be_visible()
++    finally:
++        page.screenshot(path=SHOTS / '3-config.png')
++
++
++def new_session(page: Page) -> None:
++    page.get_by_role('button', name='New session').first.click()
++    try:
++        expect(page.get_by_role('dialog', name='New session')).to_be_visible()
++    finally:
++        page.screenshot(path=SHOTS / '4-new-session.png')
++    page.keyboard.press('Escape')
++    expect(page.get_by_role('dialog', name='New session')).to_be_hidden()
++
++
++def real_turn(page: Page) -> None:
++    need_key()
++    enter(page, 'Create a file named hello.txt whose only content is the word pong. Then say done.')
++    target = PROJECT / 'hello.txt'
++    deadline = time.monotonic() + 180
++    try:
++        while not target.exists() and time.monotonic() < deadline:
++            page.wait_for_timeout(1000)
++        assert target.exists(), 'hello.txt was not written in 3 minutes'
++        assert target.read_text().strip() == 'pong', target.read_text()
++        expect(page.locator('.activity')).to_have_text('ready', timeout=120_000)
++    finally:
++        page.screenshot(path=SHOTS / '5-real-turn.png')
++
++
++def no_errors(errors: list[str]) -> None:
++    assert not errors, '; '.join(errors)
++
++
++def stops(server: subprocess.Popen[bytes]) -> None:
++    os.killpg(server.pid, signal.SIGINT)
++    server.wait(timeout=30)
++
++
++subprocess.run(['git', 'init', '-q', '-b', 'main', str(PROJECT)], check=True)
++step('--help', help_page)
++step('config set and get', settings)
++step('a missing key is named, exit 1', missing_key)
++step('terminal prompt starts, runs /help and quits', terminal)
++step('a real model answers -p', real_prompt)
++web()
++if failures:
++    sys.exit(f'{len(failures)} step(s) failed: {"; ".join(failures)}')
+diff --git a/.claude/skills/run-pydantic-clai2/drive.sh b/.claude/skills/run-pydantic-clai2/drive.sh
+new file mode 100644
+index 0000000..f83bbab
+--- /dev/null
++++ b/.claude/skills/run-pydantic-clai2/drive.sh
+@@ -0,0 +1,40 @@
++#!/usr/bin/env bash
++# Drives clai2 in the running environment: the command line, the terminal prompt and the web UI.
++# Exits 0 only when every step passed. The steps with a real model need OPENAI_API_KEY in the `cli` service.
++set -euo pipefail
++cd "$(git rev-parse --show-toplevel)"
++env=$(pixie-env status | awk 'NR==1{print $1}')
++shots="${TMPDIR:-/tmp}/run-pydantic-clai2-shots"
++rm -rf "$shots" && mkdir -p "$shots"
++remote="/tmp/run-pydantic-clai2-$(date +%s)-$$"
++cli() { pixie-env exec "$env" cli -- "$@"; }
++trap 'cli rm -rf "$remote" || true' EXIT
++
++# `pixie-env exec` gives up after 2 minutes, so the drive runs detached and its log is polled.
++# `setsid --fork`, not `&`: a background job starts with Ctrl-C ignored, which clai2 would inherit.
++cli sh -c 'mkdir -p "$1/shots" "$1/project" && printf %s "$2" > "$1/drive.py" &&
++  setsid --fork sh -c "uv run python $1/drive.py $1; echo exit \$?" > "$1/log" 2>&1 < /dev/null' \
++  _ "$remote" "$(cat .claude/skills/run-pydantic-clai2/drive.py)"
++status=
++for _ in $(seq 120); do
++  log=$(cli cat "$remote/log")
++  status=$(sed -n 's/^exit \([0-9][0-9]*\)$/\1/p' <<< "$log")
++  [ -z "$status" ] || break
++  sleep 5
++done
++echo "$log"
++
++# In pieces and short lines: exec returns only the last 64 KB and hides long strings that look like tokens.
++for name in $(cli ls "$remote/shots"); do
++  size=$(cli stat -c %s "$remote/shots/$name")
++  for ((from = 1; from <= size; from += 45000)); do
++    cli sh -c "tail -c +$from $remote/shots/$name | head -c 45000 | base64 -w 16" | base64 -d
++  done > "$shots/$name"
++done
++
++if [ "$status" = 0 ]; then
++  echo "run-pydantic-clai2: driven; screenshots in $shots"
++else
++  echo "run-pydantic-clai2: FAILED (${status:-no exit in 10 minutes}); screenshots in $shots" >&2
++  exit 1
++fi
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..e6281ef
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,62 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow its commit, branch and pull request conventions. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view pydantic/pydantic-ai --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Work with the repository
++
++Pull requests target `main` in `pydantic/pydantic-ai`. Before every push, follow
++the repo's own `pushing-commits-to-the-repo` skill: it holds the review gate, the CI loop, the labels, the
++pull request body and who may merge. This skill holds only what is needed before that one takes over.
++
++### Commits
++
++- Never add a `Co-Authored-By` trailer that names Claude (`CLAUDE.md`). It wins over any default attribution.
++- A `fix:`, `docs:` or `chore:` prefix belongs only on a branch commit's subject. No commit-lint config limits
++  the subject's length.
++- Never commit on `main`: the `no-commit-to-branch` hook refuses it.
++- Never force-push an open pull request. Push follow-up commits, which are squashed on merge
++  (`docs/contributing.md`).
++
++### Branches and merging
++
++- No branch form is written down. Use a short lowercase name with dashes.
++- Each pull request lands on `main` as one squashed commit, its title followed by
++  `(#<number>)`. All of the last 100 commits have that form. Merging goes through the merge queue.
++
++### Pull requests
++
++- The title feeds the release changelog. Write an imperative sentence with no `fix:` or `docs:` prefix, and
++  put every code name in backticks, such as "Add `ToolBudgets` to answer over-budget tool calls".
++- Start the body from `.github/pull_request_template.md`, with `Closes #<issue>` first. A non-trivial change
++  needs an issue a maintainer agreed on.
++
++### Formatting and hooks
++
++- `make format` formats, and `make lint` checks. Both run ruff over the whole workspace.
++- `.pre-commit-config.yaml` holds the hooks. On a Python change they run format, lint and the complexity
++  check, and on a change under `tests/` the cassette check. `make install` installs them.
++
++### From a changed path to its package
++
++`ob part of <path>` names the unit. The pull request carries that package's label:
++
++| Path | Label |
++| --- | --- |
++| `pydantic_ai_slim/`, repository infrastructure | `pkg:core` |
++| `src/pydantic_ai_harness/`, `tests/harness/` | `pkg:harness` |
++| `src/pydantic_clai2/`, `tests/clai2/` | `pkg:clai2` |
++| `pydantic_evals/`, `tests/evals/` | `pkg:evals` |
++| `pydantic_graph/`, `tests/graph/` | `pkg:graph` |
++| `clai/` | `pkg:clai` |
++
++## Gotchas
++
++- `.gitignore` ignores `.claude/skills/*` except the skills it names. A new skill's rendered files need
++  `git add -f`. Its template under `.ouroboros/skills/` does not.
++- `.gitignore` also ignores every folder whose name starts with `env`, so never put a tracked file in one.
+diff --git a/.gitignore b/.gitignore
+index 4ee1a59..5a8c399 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -116,3 +116,4 @@ AGENTS.override.md
+ /.devcontainer/
+ .claude/plans/
+ local-notes/
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/image/Dockerfile b/.ouroboros/image/Dockerfile
+new file mode 100644
+index 0000000..b161fe8
+--- /dev/null
++++ b/.ouroboros/image/Dockerfile
+@@ -0,0 +1,94 @@
++# The image every package of the workspace is checked and run in (compose.env.yaml at the repo root).
++# It installs what `make install` and CI's quality job do, dependencies before source.
++
++FROM golang:1-bookworm AS sandboxd
++RUN GOBIN=/out GOTOOLCHAIN=auto go install sigs.k8s.io/agent-sandbox/packages/sandboxd/cmd/sandboxd@v1.0.7
++
++FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
++
++# The web UI's version, from src/pydantic_clai2/web-ui/.nvmrc.
++FROM node:24.22.1-bookworm-slim AS node
++
++FROM ubuntu:24.04
++COPY --from=uv /uv /uvx /usr/local/bin/
++COPY --from=node /usr/local/bin/node /usr/local/bin/node
++COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
++COPY --from=sandboxd /out/sandboxd /usr/local/bin/sandboxd
++RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
++ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
++ && apt-get update \
++ && apt-get install -y --no-install-recommends \
++      bash bubblewrap ca-certificates curl git jq libatomic1 libgomp1 libstdc++6 make openssh-client perl \
++      procps python3 socat tzdata unzip util-linux xauth xclip xvfb xz-utils \
++ && rm -rf /var/lib/apt/lists/*
++# The Render CLI, at the version and checksum CI pins.
++RUN curl -fsSL -o /tmp/render.zip https://github.com/render-oss/cli/releases/download/v2.28.0/cli_2.28.0_linux_amd64.zip \
++ && echo '00d1ca6f3c31b1f4bc7316837b8ee24acbeb11cf372b7593c7d2c3106a1987b4  /tmp/render.zip' | sha256sum --check \
++ && unzip -q /tmp/render.zip cli_v2.28.0 -d /tmp \
++ && install -m 755 /tmp/cli_v2.28.0 /usr/local/bin/render \
++ && rm /tmp/render.zip /tmp/cli_v2.28.0
++
++# Not root: several test modules skip their file-permission tests as root, and CI does not run as root.
++RUN useradd --create-home --uid 1001 --shell /bin/bash app \
++ && install -d -o app -g app /workspace /opt/venvs /opt/ms-playwright /tmp/hooks
++USER app
++WORKDIR /workspace
++ENV PATH=/home/app/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
++    LANG=C.UTF-8 COLUMNS=150 PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright PYRIGHT_PYTHON_IGNORE_WARNINGS=1 \
++    UV_PYTHON=3.13 UV_PYTHON_PREFERENCE=only-managed UV_FROZEN=1
++RUN uv python install 3.11 3.12 3.13 3.14 \
++ && uv tool install pre-commit \
++ && git config --global user.name workspace \
++ && git config --global user.email workspace@localhost
++COPY --chown=app:app .pre-commit-config.yaml /tmp/hooks/
++RUN cd /tmp/hooks && git init -q && pre-commit install-hooks
++
++COPY --chown=app:app pyproject.toml uv.lock ./
++COPY --chown=app:app pydantic_ai_slim/pyproject.toml pydantic_ai_slim/
++COPY --chown=app:app pydantic_evals/pyproject.toml pydantic_evals/
++COPY --chown=app:app pydantic_graph/pyproject.toml pydantic_graph/
++COPY --chown=app:app clai/pyproject.toml clai/
++COPY --chown=app:app examples/pyproject.toml examples/
++COPY --chown=app:app src/pydantic_ai_harness/pyproject.toml src/pydantic_ai_harness/
++COPY --chown=app:app src/pydantic_clai2/pyproject.toml src/pydantic_clai2/
++RUN uv sync --all-extras --no-extra mcp-tasks --all-packages --group lint --group clai2-browser --no-install-workspace
++USER root
++RUN /workspace/.venv/bin/playwright install-deps chromium && rm -rf /var/lib/apt/lists/*
++USER app
++RUN .venv/bin/playwright install chromium && .venv/bin/pyright --version
++
++# Downloads some tests make on first use. A failure here only moves the download to the test.
++RUN mkdir -p ~/.cache/temporal-dev-server \
++ && (.venv/bin/python -c "import asyncio, os; from temporalio.testing import WorkflowEnvironment as W; loop = asyncio.new_event_loop(); env = loop.run_until_complete(W.start_local(download_dest_dir=os.path.expanduser('~/.cache/temporal-dev-server'))); loop.run_until_complete(env.shutdown())" \
++     || echo 'WARNING: the Temporal dev server was not cached') \
++ && (.venv/bin/python -c "from huggingface_hub import snapshot_download as d; from sentence_transformers import SentenceTransformer as S; n='sentence-transformers-testing/stsb-bert-tiny-safetensors'; r='f3cb857cba53019a20df283396bcca179cf051a4'; d(n, revision=r); S(n, revision=r)" \
++     || echo 'WARNING: the sentence-transformers test model was not cached')
++
++COPY --chown=app:app tests/ui_roundtrip/package.json tests/ui_roundtrip/package-lock.json tests/ui_roundtrip/
++RUN cd tests/ui_roundtrip && npm ci --ignore-scripts --no-audit --no-fund
++COPY --chown=app:app src/pydantic_clai2/web-ui/package.json src/pydantic_clai2/web-ui/package-lock.json src/pydantic_clai2/web-ui/
++RUN cd src/pydantic_clai2/web-ui && npm ci --ignore-scripts --no-audit --no-fund
++
++COPY --chown=app:app . .
++# The source arrives without its history, and the packages read their version from git.
++RUN rm -rf .git \
++ && git init -q -b main \
++ && git add -A \
++ && git commit -q -m "source snapshot" \
++ && mkdir -p .coverage \
++ && uv sync --all-extras --no-extra mcp-tasks --all-packages --group lint --group clai2-browser --reinstall-package griffelib
++# Installs of one package alone, as CI tests them. clai's README check needs Python 3.12.
++RUN set -e; \
++    for v in 3.11 3.13 3.14; do \
++      export UV_PROJECT_ENVIRONMENT=/opt/venvs/clai2-$v; \
++      uv sync --python $v --only-dev; \
++      uv sync --python $v --inexact --package pydantic-clai2 --extra typesafe; \
++    done; \
++    export UV_PROJECT_ENVIRONMENT=/opt/venvs/pydantic-evals; \
++    uv sync --only-dev; uv sync --inexact --package pydantic-evals; \
++    export UV_PROJECT_ENVIRONMENT=/opt/venvs/clai-3.12; \
++    uv sync --python 3.12 --only-dev; uv sync --python 3.12 --inexact --package clai
++
++# Keeps `uv run` from cutting down the shared install. A check that needs its own install unsets it.
++ENV UV_NO_SYNC=1
++CMD ["sleep", "infinity"]
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..f531f0b
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,72 @@
++schema_version: 9
++project:
++  name: pydantic-ai
++  repo: pydantic/pydantic-ai
++source_control:
++  trunk: main
++  check:
++    call: gh repo view pydantic/pydantic-ai --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  pydantic-clai2:
++    paths:
++      - src/pydantic_clai2/**
++      - tests/clai2/**
++    run:
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" cli -- uv
++          run clai2 --help
++      driver:
++        surface: cli
++      config:
++        OPENAI_API_KEY: The OpenAI key clai2 uses with -m openai:gpt-5-mini, the model
++          its driver picks. Stored with pixie-env secret set OPENAI_API_KEY;
++          only the cli service receives it.
++  pydantic-ai-harness:
++    paths:
++      - src/pydantic_ai_harness/**
++      - tests/harness/**
++  clai:
++    paths:
++      - clai/**
++    run:
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" cli --
++          .venv/bin/clai --version
++      driver:
++        surface: cli
++      config:
++        OPENAI_API_KEY: The OpenAI key clai's default model, openai:gpt-5, reads. Stored
++          with pixie-env secret set OPENAI_API_KEY; only the cli service
++          receives it.
++  pydantic-evals:
++    paths:
++      - pydantic_evals/**
++      - tests/evals/**
++  pydantic-graph:
++    paths:
++      - pydantic_graph/**
++      - tests/graph/**
++  pydantic-ai:
++    paths:
++      - pydantic_ai_slim/**
++      - pyproject.toml
++      - tests/**
++      - .ouroboros/image/**
++    footprint:
++      runner:
++        cpus: 8
++        memory_gb: 32
++        disk_gb: 80
++      builder:
++        memory_gb: 16
++        disk_gb: 80
++heavy:
++  place: pixie
+diff --git a/.ouroboros/skills/check-clai/SKILL.md b/.ouroboros/skills/check-clai/SKILL.md
+new file mode 100644
+index 0000000..26875e7
+--- /dev/null
++++ b/.ouroboros/skills/check-clai/SKILL.md
+@@ -0,0 +1,65 @@
++---
++name: check-clai
++description: Lint, format-check, type-check, test and build the clai package (clai/), and check its README help text, whole or for one file. Use when asked to lint, format, typecheck, test, build or check clai, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check runs in the `workspace` service of this worktree's environment on Pixie. That service has the
++packages and tools installed and holds no model provider's key, as in CI. From the worktree root:
++
++```bash
++pixie-env up --wait 1800
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++```
++
++The environment holds a copy of the source, so run `pixie-env up --wait 1800` again after an edit, before a check.
++
++`clai/` holds only the package and its README. The command's code is in `pydantic_ai_slim/pydantic_ai/_cli/`
++and `pydantic_ai_slim/pydantic_ai/ui/_web/`, which belong to the pydantic-ai unit: for a change there, run
++`test` and `readme-help` from here and the rest from the check-pydantic-ai skill.
++
++## The checks
++
++Pick the checks that suit your change. Each one was set up and proven on its own. The times leave out
++bringing the environment up.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| lint | Unformatted code, ruff's lint rules | `pixie-env exec "$E" workspace -- sh -c 'uv run ruff format --check clai && uv run ruff check clai'` | the same with `clai/clai/__init__.py` in place of `clai` | Light: under 1 s |
++| typecheck | Type errors, with pyright in strict mode | `pixie-env exec "$E" workspace -- uv run pyright clai` | `pixie-env exec "$E" workspace -- uv run pyright clai/clai/__init__.py` | 2 to 5 s, one or two cores |
++| readme-help | `clai --help` no longer matching the help text in `clai/README.md` | `pixie-env exec "$E" workspace -- env UV_PROJECT_ENVIRONMENT=/opt/venvs/clai-3.12 UV_PYTHON=3.12 uv run pytest clai/update_readme.py` | the same: it is one test | 3 s |
++| test | Broken terminal chat, slash commands, MCP config or web page | `pixie-env exec "$E" workspace -- uv run pytest tests/test_cli.py tests/test_ui_web.py -n logical --dist=loadgroup` | `pixie-env exec "$E" workspace -- uv run pytest tests/test_cli.py::test_cli_version` | Heavy: 206 tests in 27 s on all 8 cores; one test takes 2 s |
++| build | A package that does not build, or metadata PyPI refuses | `pixie-env exec "$E" workspace -- sh -c 'rm -rf /tmp/clai-dist && uv build --package clai --no-sources -o /tmp/clai-dist && uvx twine check --strict /tmp/clai-dist/*'` | wheel only: `pixie-env exec "$E" workspace -- uv build --package clai --no-sources --wheel -o /tmp/clai-wheel` | 1 s, and PyPI must answer |
++| text-hooks | Spelling, smart quotes, stray whitespace, RST syntax, bad TOML | `pixie-env exec "$E" workspace -- sh -c 'git ls-files clai \| SKIP=no-commit-to-branch,clai-help,format,lint,check-cassettes,complexity xargs pre-commit run --files'` | `pixie-env exec "$E" workspace -- env SKIP=no-commit-to-branch,clai-help,format,lint,check-cassettes,complexity pre-commit run --files clai/README.md` | Light: 1 s |
++
++The `\|` in the text-hooks row is a plain `|` in the shell.
++
++## Which to run
++
++- After an edit in `clai/`: `lint` and `typecheck`.
++- After changing a command-line option or its help text: `readme-help` and `test`.
++- After changing how the terminal chat or the web page behaves: `test`.
++- After changing `clai/pyproject.toml`: `build` and `text-hooks`.
++- After changing `clai/README.md`: `readme-help` and `text-hooks`.
++- Before a push: all six. CI runs them over the whole repository before a merge, except that its quality
++  job uses Python 3.13, where `readme-help` skips itself. Run that one here.
++
++## Reading a failure
++
++- `readme-help` rewrites `clai/README.md` inside the environment, then fails with "`clai --help` output
++  changed." The worktree's README stays as it was: copy the new help text into it, which
++  `pixie-env exec "$E" workspace -- git diff clai/README.md` shows.
++- `readme-help` reporting `1 skipped` means it ran on Python 3.13 or later and checked nothing. Keep both
++  variables in its command.
++- A plain `python`, `ruff` or `pytest` is not on the path in the environment. Start each through `uv run`.
++
++## What fails on the trunk today
++
++Nothing: all six passed whole.
++
++## Not checks
++
++- The run-clai skill's driver chats with clai for real. It runs where clai runs.
++- CI's release job installs the built packages in a clean environment and starts `clai --help`. It starts the
++  program, and it runs only for a release tag.
+diff --git a/.ouroboros/skills/check-pydantic-ai-harness/SKILL.md b/.ouroboros/skills/check-pydantic-ai-harness/SKILL.md
+new file mode 100644
+index 0000000..0b2d391
+--- /dev/null
++++ b/.ouroboros/skills/check-pydantic-ai-harness/SKILL.md
+@@ -0,0 +1,127 @@
++---
++name: check-pydantic-ai-harness
++description: Format-check, lint, type-check, test and build pydantic-ai-harness (src/pydantic_ai_harness/, tests/harness/), and run its Temporal, Render, Postgres, MongoDB, Redis, Azure Durable Task and Kubernetes tests, for the whole package or one capability. Use when asked to lint, format, typecheck, test, check or build the harness or one of its capabilities, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check runs on Pixie, in the `workspace` service of this repo's environment, which has every dependency and
++the databases. From the worktree root, start it and define two helpers, once per shell:
++
++```bash
++pixie-env up --wait 1800
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++short() { pixie-env exec "$E" workspace -- bash -c "$1"; }
++long() { pixie-env exec "$E" workspace -- bash -c 'setsid --fork bash -c "( $2 ); echo \"exit \$?\"" > "/tmp/$1.log" 2>&1 < /dev/null' _ "$1" "$2"; }
++```
++
++- The environment holds a copy of the source. Run `pixie-env up --wait 1800` again after an edit, before a check.
++- **`pixie-env exec` stops waiting after 120 seconds and exits 124.** That is not a result: the command goes on
++  inside. Start anything longer with `long <name> '<command>'`, then read
++  `short 'tail -n 20 /tmp/<name>.log'` until the last line is `exit <code>`. Before you start one again, look for
++  the first with `short 'pgrep -af pytest'`.
++- **Never start a check with `nohup`.** It makes every child ignore the hang-up signal, and the BoxLite sandbox
++  tests then fail with commands that never stop. `long` uses `setsid` for that reason.
++
++## The checks
++
++Pick the ones that suit your change. Each was run on its own. Times are from 8 cores shared with other work, and
++leave out starting the environment. `<capability>` is a folder name such as `planning`.
++
++| Check | Catches | Whole package | One file or capability | Cost |
++| --- | --- | --- | --- | --- |
++| format | Unformatted code | `short 'uv run ruff format --check src/pydantic_ai_harness tests/harness'` | `short 'uv run ruff format --check <path>'` | 1 s |
++| lint | Style, unused code, banned imports | `short 'uv run ruff check src/pydantic_ai_harness tests/harness'` | `short 'uv run ruff check <path>'` | 1 s |
++| typecheck | Type errors, in strict mode | `long harness-types 'NODE_OPTIONS=--max-old-space-size=6144 uv run pyright src/pydantic_ai_harness tests/harness'` | `short 'uv run pyright src/pydantic_ai_harness/pydantic_ai_harness/<capability> tests/harness/<capability>'` | Heavy: 2 min 25 s; one capability 7 to 30 s |
++| test | Broken behaviour, with every extra installed; includes the absurd and pgtask tests on PostgreSQL 16 | `long harness-test 'uv run pytest -n logical --dist=loadgroup --durations=20 -m "not temporal" tests/harness'` | `short 'uv run pytest -p no:cacheprovider tests/harness/<capability>'` | Heavy: 14,242 tests in 6 min 30 s on all cores; one capability 20 to 50 s |
++| test-temporal | Capabilities that break inside a Temporal workflow | `short 'TEMPORAL_DEBUG=1 uv run pytest -n logical --dist=loadgroup -m temporal $(git grep -liE temporal -- "tests/harness/**/test_*.py" "tests/harness/test_*.py")'` | `short 'TEMPORAL_DEBUG=1 uv run pytest -m temporal tests/harness/<capability>/test_temporal.py'` | Heavy: 70 s on all cores; one file 40 s. Use `long` when the environment is busy |
++| durable-contract | A changed durable engine whose record in `scripts/durable_exec_contract.json` is stale | `short 'uv run pytest tests/durable_exec/test_durable_exec_contract_manifest.py'` | The same: it is one file | 10 to 40 s |
++| test-render-runtime | Render workflows that break on Render's local runtime | `long harness-render 'PYDANTIC_AI_HARNESS_RENDER_LOCAL_RUNTIME=1 uv run pytest tests/harness/render/test_local_runtime_live.py'` | `short 'PYDANTIC_AI_HARNESS_RENDER_LOCAL_RUNTIME=1 uv run pytest tests/harness/render/test_local_runtime_live.py::test_nested_agents_run_as_lineaged_local_render_operations'` | 4 min 40 s on a busy environment; one test 80 s |
++| integration-postgres | Stores that break on a real PostgreSQL 17 | `short 'POSTGRES_REQUIRE_LIVE=1 make integration-postgres'` | `short 'POSTGRES_REQUIRE_LIVE=1 uv run pytest src/pydantic_ai_harness/integration_tests/postgres -k nul'` | 18 s |
++| integration-mongodb | Stores that break on a real MongoDB | `short 'MONGODB_REQUIRE_LIVE=1 make integration-mongodb'` | `short 'MONGODB_REQUIRE_LIVE=1 uv run pytest src/pydantic_ai_harness/integration_tests/mongodb -k media'` | 14 s |
++| integration-redis | The spend store breaking on a real Redis | `short 'REDIS_REQUIRE_LIVE=1 make integration-redis'` | `short 'REDIS_REQUIRE_LIVE=1 uv run pytest src/pydantic_ai_harness/integration_tests/redis -k expiry'` | 10 s. Fails today, see below |
++| integration-azure-durable-task | Agents that break on Azure's Durable Task emulator | `short 'AZURE_DURABLE_TASK_REQUIRE_LIVE=1 make integration-azure-durable-task'` | `short 'AZURE_DURABLE_TASK_REQUIRE_LIVE=1 uv run pytest src/pydantic_ai_harness/integration_tests/azure_durable_task/test_live_dispatch_cleanup.py'` | 26 s |
++| integration-kubernetes | The Kubernetes sandbox breaking against a real `sandboxd` process; it needs no cluster | `long harness-k8s 'SANDBOXD_REQUIRE_LIVE=1 make integration-kubernetes'` | `short 'SANDBOXD_REQUIRE_LIVE=1 uv run pytest src/pydantic_ai_harness/integration_tests/kubernetes/test_live_sandboxd.py -k timeout'` | 1 min 50 s; one test 25 s |
++| text-hooks | Spelling, whitespace, smart quotes, large files, RST syntax, recorded requests no test uses | `short 'git ls-files -z src/pydantic_ai_harness tests/harness \| SKIP=no-commit-to-branch,format,lint,clai-help,complexity xargs -0 pre-commit run --files'` | `short 'SKIP=no-commit-to-branch,format,lint,clai-help,complexity pre-commit run --files <path>'` | 21 s |
++| complexity | A function whose cognitive complexity is over 15 | None works here, see below | `short 'uv run complexipy src/pydantic_ai_harness/pydantic_ai_harness/<capability>'` | Seconds |
++| build | A package that doesn't build, or metadata PyPI would refuse | `short 'rm -rf /tmp/harness-dist; uv build --package pydantic-ai-harness --no-sources --out-dir /tmp/harness-dist && uvx twine check --strict /tmp/harness-dist/*'` | Wheel only: `short 'uv build --package pydantic-ai-harness --no-sources --wheel --out-dir /tmp/harness-wheel'` | 11 s; PyPI must answer |
++| gh-aw-engine-version | A broken `gh-aw/pydantic.md`, or a version it pins that PyPI doesn't have | `short 'env -u UV_FROZEN uv run --script src/pydantic_ai_harness/scripts/gh_aw_engine_version.py --published'` | The same without `--published`: it reads the file only | 3 s |
++
++The `\|` in the text-hooks row is a plain `|` in the shell. The script behind gh-aw-engine-version has no lockfile,
++so it stops with `Unable to find lockfile` while the environment's `UV_FROZEN=1` is set.
++
++### Checks that make an install of their own
++
++Each makes a fresh copy of the source under `/tmp`, so the shared install stays as it is. PyPI must answer.
++
++```bash
++copy() { echo "cd /workspace; rm -rf /tmp/$1; git worktree prune; git worktree add --detach /tmp/$1 HEAD && cd /tmp/$1"; }
++
++# base-import: the package imports with no extra installed, and brings in no package of an extra. 5 s.
++short "$(copy harness-base) && uv sync --package pydantic-ai-harness --no-default-groups && uv run python -c 'import importlib.util as u; assert not u.find_spec(\"pymongo\") and not u.find_spec(\"json_repair\"); import pydantic_ai_harness, pydantic_ai_harness.media, pydantic_ai_harness.step_persistence, pydantic_ai_harness.file_system, pydantic_ai_harness.shell'"
++
++# test-slim: the tests with only a few extras, failing on blocking calls in async code. Heavy: 2 to 5 min on all cores.
++long harness-slim "$(copy harness-slim) && uv sync --only-dev && uv sync --inexact --package pydantic-ai-harness --package pydantic-clai2 --extra code-mode --extra coder --extra logfire --extra render && uv sync --inexact --only-group gh-aw-tracing && BLOCKBUSTER_ENABLED=true uv run pytest -n logical --dist=loadgroup -m 'not temporal' tests/harness"
++# One capability, once that install is there:
++short 'cd /tmp/harness-slim && BLOCKBUSTER_ENABLED=true uv run pytest tests/harness/<capability>'
++
++# browser-use: tests and types of the BrowserUse capability, whose package the lockfile leaves out. 4 min, most of it the install.
++long harness-browser-use "$(copy harness-browser-use) && uv sync --all-packages --all-extras --no-extra mcp-tasks --group lint && uv pip install --no-config 'browser-use>=0.13.6,<0.14' && uv run pytest tests/harness/browser_use && uv run pyright -p tests/harness/browser_use"
++# One file, once that install is there:
++short 'cd /tmp/harness-browser-use && uv run pytest tests/harness/browser_use/test_model.py'
++```
++
++## Which to run
++
++- After each edit: `format`, `lint`, and the one-capability forms of `typecheck` and `test`.
++- A capability with a `test_temporal.py`: its `test-temporal` file. `browser_use`: `browser-use`, since `typecheck`
++  and `test` leave it out.
++- `absurd`, `aws_lambda`, `azure_durable_task`, `pgtask` or `render`: `durable-contract`. For `render` add
++  `test-render-runtime`, and for `azure_durable_task` its integration check.
++- `step_persistence` or `media`: `integration-postgres` and `integration-mongodb`. `spend_limits`:
++  `integration-postgres` and `integration-redis`. `kubernetes_sandbox`: `integration-kubernetes`.
++- A new import or a changed `pyproject.toml`: `base-import`, `test-slim` and `build`. `gh-aw/`: `gh-aw-engine-version`.
++- Before a push: the checks above for what you touched. `AGENTS.md` leaves whole-repository type checks and tests to
++  CI, which runs all of these before a merge to {{profile:source_control.trunk}}, on Python 3.11 to 3.15. This
++  environment uses 3.13.
++
++## Reading a failure
++
++- A finding in the code names a file and line, or a failed test with its assertion.
++- Exit 124, `command not found`, or a refused connection to `postgres16`, `postgres17`, `mongodb`, `redis` or
++  `dts-emulator` is the environment's: look at `pixie-env status`.
++- About 850 skipped tests in `test` and 760 in `test-slim` are normal: they include the live provider tests, and
++  `test-slim` lacks most extras.
++
++## What fails on the trunk today
++
++- **integration-redis**: 20 pass, and the 2 `TestLiveCluster` tests can't connect. The `redis-cluster` service stops
++  at start with `cluster-bus-port-protected-mode is enabled but tls-cluster is disabled`. It is the environment's
++  setup, not the harness.
++- **integration-kubernetes** fails now and then: `TestLiveSandboxdConformance.test_cancellation_stops_foreground_work`
++  failed in one of three whole runs with `RuntimeError: Event loop is closed` from grpc, and passed five times out of
++  five alone.
++- **test-lowest-versions**, CI's run on the oldest allowed dependencies, can't install: `uv sync --resolution
++  lowest-direct` finds no `boxlite` in `>=0.10.7,<0.11`. PyPI's list showed only 0.10.8, uploaded after the cutoff
++  `pyproject.toml` sets for boxlite.
++- **mutation** (`src/pydantic_ai_harness/scripts/run-mutmut.sh`): it mutates all 391 files for 9 minutes, then stops
++  with `No files were found in testpaths`. The `[tool.mutmut]` settings the script names are in no `pyproject.toml`.
++  It also writes a `mutants/` folder beside the package, which pyright then reports on: run it only in a copy.
++
++## Checks this environment can't run
++
++- **complexity against the base** (`scripts/check_complexity.py --base <commit>`) and **api-compatibility**
++  (`.github/scripts/check_api_compatibility.py --against <release tag>`): both fetch from GitHub, which answers 403
++  here. CI runs both.
++- **integration-bubblewrap** (`make integration-bubblewrap`): `bwrap` has `No permissions to create new namespace`.
++  The rest of the bubblewrap tests use a stand-in and run in `test`.
++- **integration-localstack** (`make integration-localstack`): it needs a LocalStack token. CI has it switched off.
++- **The Windows tests** (`tests/harness/coder/test_windows.py` and the sandbox folders on Windows): CI's Windows job only.
++
++## Not checks
++
++- The `*_live.py` sandbox tests (Modal, E2B, Sprites, Daytona, boxd, OpenSandbox, Docker, smolvm, BoxLite, hosted
++  Render) and `make integration-kubernetes-cluster` drive real sandboxes, most on paid accounts. They run where
++  those are set up, some of them in CI's nightly run.
++- `src/pydantic_ai_harness/scripts/playwright_smoke.py` drives a real browser on the internet, by hand.
++- `src/pydantic_ai_harness/examples/` holds agents that need a model provider's key.
+diff --git a/.ouroboros/skills/check-pydantic-ai/SKILL.md b/.ouroboros/skills/check-pydantic-ai/SKILL.md
+new file mode 100644
+index 0000000..795b27c
+--- /dev/null
++++ b/.ouroboros/skills/check-pydantic-ai/SKILL.md
+@@ -0,0 +1,193 @@
++---
++name: check-pydantic-ai
++description: Lint, format-check, type-check, test and build the pydantic-ai unit (pydantic_ai_slim, the root pyproject.toml, and tests outside tests/harness, tests/clai2, tests/evals and tests/graph), whole or for one file. Also holds the repo-wide checks CI runs once, such as ruff, pyright, mypy, pre-commit and complexity. Use when asked to lint, format, typecheck, test, build or check pydantic-ai, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check runs in the `workspace` service of the worktree's environment on Pixie. From the worktree root:
++
++```bash
++pixie-env up --wait 1800     # seconds when it is already up
++pixie-env status             # the first word is the environment's name, <env> below
++```
++
++The environment holds a copy of the source. Run `pixie-env up --wait 1800` again after an edit, before you check it.
++
++**`pixie-env exec` stops waiting after 120 seconds and exits 124.** That is not the check's result: the command goes on
++inside. So there are two ways to run a command from this skill.
++
++A check that ends well within two minutes:
++
++```bash
++pixie-env exec <env> workspace -- bash -c '<command>'
++```
++
++A longer check starts in the background and writes to a log, which you read until its last line is `exit <code>`:
++
++```bash
++pixie-env exec <env> workspace -- bash -c 'setsid --fork bash -c "( $1 ); echo \"exit \$?\"" > "/tmp/$0.log" 2>&1 < /dev/null' <name> '<command>'
++pixie-env exec <env> workspace -- tail -n 40 /tmp/<name>.log
++```
++
++Never use `nohup` for this: it makes child processes ignore the hang-up signal, and tests that stop processes then fail.
++
++After an exit 124, look for the run before you start it again: `pixie-env exec <env> workspace -- pgrep -af pytest`.
++
++## The checks
++
++Each one was set up and run on its own, except where its cost says otherwise. The times come from 8 vCPUs and 32 GB
++that other suites were also using.
++
++| Check | Catches | Needs first | Whole | One file | Cost |
++| --- | --- | --- | --- | --- | --- |
++| lint | Formatting and ruff's rules, every package | Nothing | `make lint` | `uv run ruff format --check <path> && uv run ruff check <path>` | Light, 1 s |
++| typecheck | Type errors, every package and `.github/scripts` | Nothing | typecheck, below | `uv run pyright <path>` | Heavy: 5 min 33 s, three processes with a 6 GB heap limit each. One file: 3 s |
++| typecheck-mypy | Whether `Agent`'s public types also work in mypy; it reads only `tests/typed_agent.py` | Nothing | `make typecheck-mypy` | `uv run mypy tests/typed_agent.py` | 66 s on a busy machine |
++| complexity | A function that goes over the cognitive complexity limit of 15, or grows while over it | For the whole form, the base commit from GitHub | complexity, below | `uv run complexipy <path>` | One file: under 1 s. The whole form has not run here |
++| cassettes | A recorded response whose test is gone | Nothing | `uv run python scripts/check_cassettes.py` | None: it always reads all of `tests/` | 5 to 13 s |
++| pre-commit | YAML, TOML, spelling, whitespace, large files, RST syntax, workflow security, plus lint, cassettes and clai's help text | Nothing | `SKIP=no-commit-to-branch,complexity pre-commit run --all-files --verbose` | `SKIP=no-commit-to-branch,complexity,clai-help,format,lint,check-cassettes pre-commit run --files <path>` | 44 s. One file: 1 s |
++| tests | Broken behaviour, with every optional dependency installed | Nothing | tests, below | `CI=true BLOCKBUSTER_ENABLED=false TYPECHECK_EXAMPLES=false uv run pytest <path>` | Heavy: 9 min 52 s on every core. One file: 25 s |
++| tests-durable-exec | Broken Temporal, DBOS and Prefect integrations | Nothing: the Temporal server is in the image | tests-durable-exec, below | `CI=true BLOCKBUSTER_ENABLED=false TEMPORAL_DEBUG=1 uv run pytest <path>` | Heavy: 3 min 53 s. One small file: 8 s. `temporal/test_durability.py` alone takes over 2 min |
++| tests-ui-roundtrip | Conversations that change on the way through the Vercel AI and AG-UI JavaScript clients | Nothing: the clients are in the image | `UI_ROUNDTRIP_REQUIRED=1 uv run pytest tests/ui_roundtrip` | The whole form: it is one file | 77 s |
++| docs-examples | Code examples in docs and docstrings that fail to run, lint or type-check | Nothing | docs-examples, below | `CI=true BLOCKBUSTER_ENABLED=false uv run pytest tests/test_examples.py -k "docs/tools.md"` | Heavy: 2 min 22 s. One page: 44 s |
++| examples-import | An example app that no longer imports | Nothing | `CI=true uv run python tests/import_examples.py` | `OPENAI_API_KEY=fake-key GEMINI_API_KEY=fake-key GROQ_API_KEY=fake-key uv run python -c "import pydantic_ai_examples.<module>"` | 7 s. One: 4 s |
++| tests-slim-install | Code that needs an optional dependency a plain `pydantic-ai-slim` install lacks, and blocking calls in the event loop | PyPI, for its own install in `/tmp/venv-slim` | tests-slim-install, below | The same block with `<path>` for the options after `pytest` | Heavy: 3 min 54 s. One file: 7 s |
++| tests-standard-install | The same for a plain `pydantic-ai` install | PyPI, for its own install in `/tmp/venv-standard` | tests-standard-install, below | The same block with `<path>` for the options after `pytest` | Heavy: 4 min 8 s. One file: 68 s with the install |
++| tests-fastmcp-4 | MCP support that breaks on FastMCP 4 | PyPI, for its own install in `/tmp/venv-fastmcp4` | tests-fastmcp-4, below | The same block with one of its test files | 19 s once installed. The first run took 101 s with the install |
++| package-build | A package that does not build, or publishes the wrong HTTP dependencies | PyPI | package-build, below | `uv build --package pydantic-ai-slim --no-sources --out-dir /tmp/pydantic-ai-build-one && uvx twine check --strict /tmp/pydantic-ai-build-one/*` | 4 s. One package: 11 s on its first run |
++| runner-lock | A change to `pydantic_ai_slim`'s dependencies that left the GitHub agent runner's lockfile behind | PyPI | `uv lock --script .github/scripts/pydantic-ai-runner --check` | The whole form | 2 s |
++| runner-smoke | A change that stops that runner from importing | PyPI, for its own install | runner-smoke, below | The whole form | 24 s with the install |
++| tests-lowest-versions | Behaviour that breaks on the oldest dependency versions allowed | PyPI, for its own install in `/tmp/lowest` | tests-lowest-versions, below | The same block with `<path>` for the options after `pytest` | Not known: its install fails on {{profile:source_control.trunk}} today |
++| tests-temporal-latest | A new Temporal release that breaks the integration | PyPI, for its own install in `/tmp/temporal-latest` | tests-temporal-latest, below | The same block with one of its two tests | Not known: its install fails on {{profile:source_control.trunk}} today |
++| api-compatibility | A change that breaks the public API of the latest release | The release tag, from GitHub | api-compatibility, below | None | Has not run here |
++
++Start these in the background: typecheck, tests, tests-durable-exec, docs-examples, tests-slim-install,
++tests-standard-install, tests-lowest-versions, and the first run of tests-fastmcp-4.
++
++### typecheck
++
++```bash
++NODE_OPTIONS=--max-old-space-size=6144 make typecheck-pyright PYRIGHT_THREADS=3
++```
++
++### tests
++
++```bash
++CI=true BLOCKBUSTER_ENABLED=false TYPECHECK_EXAMPLES=false uv run pytest --durations=20 -n logical --dist=loadgroup -m "not temporal" --ignore=tests/durable_exec --ignore=tests/ui_roundtrip --ignore=tests/harness --ignore=tests/clai2 --ignore=tests/evals --ignore=tests/graph tests
++```
++
++### tests-durable-exec
++
++```bash
++CI=true BLOCKBUSTER_ENABLED=false TEMPORAL_DEBUG=1 uv run pytest --durations=20 -n logical --dist=loadgroup tests/durable_exec
++```
++
++### docs-examples
++
++```bash
++CI=true BLOCKBUSTER_ENABLED=false uv run pytest tests/test_examples.py tests/test_docs_parity.py tests/test_docs_navigation.py -n logical --dist=loadgroup
++```
++
++### tests-slim-install
++
++```bash
++unset UV_NO_SYNC; export CI=true UV_PROJECT_ENVIRONMENT=/tmp/venv-slim; uv sync --only-dev && uv run --package pydantic-ai-slim pytest --durations=20 -n logical --dist=loadgroup -m "not temporal" --ignore=tests/durable_exec --ignore=tests/ui_roundtrip --ignore=tests/harness --ignore=tests/clai2 --ignore=tests/evals --ignore=tests/graph tests
++```
++
++### tests-standard-install
++
++```bash
++unset UV_NO_SYNC; export CI=true UV_PROJECT_ENVIRONMENT=/tmp/venv-standard; uv sync --only-dev && uv run pytest --durations=20 -n logical --dist=loadgroup -m "not temporal" --ignore=tests/durable_exec --ignore=tests/ui_roundtrip --ignore=tests/harness --ignore=tests/clai2 --ignore=tests/evals --ignore=tests/graph tests
++```
++
++### tests-fastmcp-4
++
++```bash
++unset UV_NO_SYNC; export CI=true UV_PROJECT_ENVIRONMENT=/tmp/venv-fastmcp4; uv run --all-extras --no-extra mcp-tasks --all-packages --with "fastmcp[tasks]==4.0.0b2" --with "fastmcp-slim==4.0.0b2" --with "fastmcp-tasks==4.0.0b2" --exclude-newer-package "fastmcp=2026-08-08T00:00:00Z" --exclude-newer-package "fastmcp-slim=2026-08-08T00:00:00Z" --exclude-newer-package "fastmcp-tasks=2026-08-08T00:00:00Z" --exclude-newer-package "mcp=2026-08-08T00:00:00Z" --exclude-newer-package "mcp-types=2026-08-08T00:00:00Z" pytest tests/test_mcp.py tests/test_mcp_apps.py tests/models/test_mcp_sampling.py tests/test_conftest.py
++```
++
++### package-build
++
++```bash
++rm -rf /tmp/pydantic-ai-build && uv build --all-packages --no-sources --out-dir /tmp/pydantic-ai-build/dist && cd /tmp/pydantic-ai-build && uv run --project /workspace python /workspace/.github/scripts/check_http_dependencies.py && uvx twine check --strict dist/*
++```
++
++### tests-lowest-versions
++
++```bash
++(test -d /tmp/lowest || git worktree add --detach /tmp/lowest HEAD) && cd /tmp/lowest && export CI=true UV_FROZEN=0 UV_PYTHON=3.14 && uv sync --all-packages --all-extras --no-extra mcp-tasks --resolution lowest-direct && CI=true BLOCKBUSTER_ENABLED=false TYPECHECK_EXAMPLES=false uv run --no-sync pytest --durations=20 -n logical --dist=loadgroup -m "not temporal" --ignore=tests/durable_exec --ignore=tests/ui_roundtrip --ignore=tests/harness --ignore=tests/clai2 --ignore=tests/evals --ignore=tests/graph tests
++```
++
++### tests-temporal-latest
++
++```bash
++(test -d /tmp/temporal-latest || git worktree add --detach /tmp/temporal-latest HEAD) && cd /tmp/temporal-latest && export CI=true UV_FROZEN=0 UV_PYTHON=3.11 && uv sync --extra temporal --upgrade-package temporalio && uv run --no-sync pytest tests/durable_exec/temporal/test_durability.py::test_durability_rejects_unknown_activity_config_keys tests/durable_exec/temporal/test_durability.py::test_durability_coerces_activity_config_values
++```
++
++### runner-smoke
++
++```bash
++uv run --script .github/scripts/pydantic-ai-runner 2>&1 | tee /tmp/shim-smoke.log; grep -q "empty prompt" /tmp/shim-smoke.log
++```
++
++### complexity
++
++`<base commit>` is what `git merge-base HEAD origin/{{profile:source_control.trunk}}` prints in the worktree.
++
++```bash
++git fetch -q --depth=1 https://github.com/pydantic/pydantic-ai.git <base commit> && uv run scripts/check_complexity.py --base FETCH_HEAD
++```
++
++### api-compatibility
++
++```bash
++tag=$(git ls-remote --tags --refs https://github.com/pydantic/pydantic-ai.git "v*" | sed "s#.*refs/tags/##" | grep -E "^v[0-9]+\.[0-9]+\.[0-9]+$" | sort -V | tail -1) && git fetch -q --depth=1 https://github.com/pydantic/pydantic-ai.git "refs/tags/$tag:refs/tags/$tag" && uv run python .github/scripts/check_api_compatibility.py --against "$tag"
++```
++
++## Which to run
++
++- After each edit: the one-file forms of lint and typecheck, and `tests` on the test file for what you touched.
++- A change under `durable_exec`: tests-durable-exec. Under `ui`: tests-ui-roundtrip. In MCP code: tests-fastmcp-4.
++- A new import, or a changed optional dependency: tests-slim-install and tests-standard-install.
++- A change to a `pyproject.toml` or `uv.lock`: package-build and runner-lock.
++- A change to docs or docstrings: docs-examples.
++- A change to the public API: api-compatibility.
++- CLAUDE.md says "Do not run repository-wide Pyright, pytest, or coverage locally". Leave the whole typecheck, tests
++  and coverage to CI. CI runs every check here before a merge, the tests on Python 3.11 to 3.15. These commands use 3.13,
++  except tests-lowest-versions (3.14) and tests-temporal-latest (3.11).
++
++## Reading a failure
++
++- A pytest failure is listed in the table at the end of the log, and an `E` line above it gives the reason.
++- `UserWarning: Snapshot mismatch` means a value differs from the one the test recorded. The first value is what the
++  code gave and the second is what was recorded.
++- `No solution found when resolving dependencies` is a failed install, before any test ran.
++- `returned error: 403` from github.com means the environment can't reach the repository, not that the check failed.
++- Many ruff or pyright errors under `src/pydantic_ai_harness/mutants/` come from the harness's mutation run, which leaves
++  generated files there while it works. Wait until the folder is gone, then run the check again.
++
++## What fails on {{profile:source_control.trunk}} today
++
++Seen on 2026-12-26 at commit c6ea719.
++
++- **Gemini 4 Argon prices, 13 tests.** The locked `genai-prices` applies a new price from 2026-12-01, and the tests
++  recorded the old one, so each cost comes out doubled. They are 12 tests in `tests/models/google/test_long_decode.py` and
++  the example at line 951 of `docs/message-history.md`. The 12 also fail in tests-standard-install, and the example in
++  docs-examples.
++- **All 6 tests in `tests/test_retrying_transport_error_categories.py`**, in `tests`. The error's cause is the provider
++  SDK's own error, where the test expects `httpx2.HTTPStatusError`. The reason is not known.
++- **`test_exploration[gpt-live]`** in `tests/realtime/simulation/test_simulation.py` failed once with
++  `[wait.early] wait_for_reply() #0 returned while resp_1 ... was still in progress`. It tries random orders of events, so
++  it can pass on another run, as it did the next time.
++- **tests-lowest-versions and tests-temporal-latest can't install.** Both resolve dependencies afresh. PyPI no longer has
++  `boxlite` 0.10.7, and `exclude-newer-package` in `pyproject.toml` hides 0.10.8.
++
++## Not here
++
++- The 100% coverage gate and `strict-no-cover` join results from many Python versions and a Windows job, so only CI can
++  run them. The Windows tests need Windows.
++- The benchmarks in `tests/benchmarks` are measured by CodSpeed in CI. The `tests` check runs them once, as plain tests.
++- The live gateway tests (`--run-gateway-live`) call real models with real keys.
++- `docs`, `examples`, `scripts` and `.github` have checks of their own in CI that belong to no unit, such as the link check
++  and the tests of the workflow scripts.
+diff --git a/.ouroboros/skills/check-pydantic-clai2/SKILL.md b/.ouroboros/skills/check-pydantic-clai2/SKILL.md
+new file mode 100644
+index 0000000..d664b7d
+--- /dev/null
++++ b/.ouroboros/skills/check-pydantic-clai2/SKILL.md
+@@ -0,0 +1,107 @@
++---
++name: check-pydantic-clai2
++description: Lint, format-check, type-check, test and build pydantic-clai2 (src/pydantic_clai2, tests/clai2) and its web UI, whole or for one file. Use when asked to check, lint, format, typecheck, test, measure coverage of or build clai2, or before pushing a change to it.
++---
++
++Every check runs in the `workspace` service of the repo's environment on Pixie, launched as the run-pydantic-clai2 skill
++launches it. That service holds no model provider's key, as in CI. From the worktree root:
++
++```bash
++pixie-env up --wait 1800     # also ships your latest edits
++env=$(pixie-env status | awk 'NR==1{print $1}')
++check() { pixie-env exec "$env" workspace -- bash -c "$1"; }
++detach() { pixie-env exec "$env" workspace -- bash -c 'setsid --fork bash -c "$2; echo \"exit \$?\"" > "/tmp/$1.log" 2>&1 < /dev/null' _ "$1" "$2"; }
++```
++
++**`pixie-env exec` stops waiting after 120 s**: it exits 124 with no output, and the command goes on inside. That is not
++a result. Start a check marked *detach* with `detach <name> '<command>'`, then poll until the log ends with `exit <code>`:
++
++```bash
++check 'tail -n 20 /tmp/<name>.log'
++```
++
++Keep `setsid --fork`. With `nohup` or `&` a command inherits ignored signals, and tests that start or stop processes can
++fail falsely.
++
++If one was cut off, look for it with `check 'ps -eo pid,etimes,args'` before you start it again.
++
++## The checks
++
++`U` stands for `src/pydantic_clai2 tests/clai2`. `OWN` stands for
++`CI=true UV_PROJECT_ENVIRONMENT=/opt/venvs/clai2-3.13 uv run --package pydantic-clai2 --extra typesafe`, clai2 installed
++on its own as CI tests it. Write both out in the command. The image already holds every install.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| format | Unformatted Python | `check 'uv run ruff format --check U'` | `check 'uv run ruff format --check <path>'` | Under 1 s |
++| lint | Style, unused code | `check 'uv run ruff check U'` | `check 'uv run ruff check <path>'` | Under 1 s |
++| typecheck | Type errors, strict | *detach* `uv run pyright U` | `check 'uv run pyright <path>'` | 2 min; one file 4 s |
++| test | Broken behaviour, missing dependencies, blocking calls | *detach* `BLOCKBUSTER_ENABLED=true OWN pytest --durations=100 -n logical --dist=loadgroup --ignore=tests/durable_exec -m "not temporal" tests/clai2` | `check 'BLOCKBUSTER_ENABLED=true OWN pytest <path>'` | 2.5 min on all 8 cores; one file seconds |
++| test-all-extras | The same tests beside every optional package, 49 fewer skipped | *detach* `CI=true uv run pytest -n logical --dist=loadgroup tests/clai2` | `check 'CI=true uv run pytest <path>'` | 5.5 min on all 8 cores, with other suites running |
++| coverage | Test lines that never run; CI wants 100% | *detach*, below | Below | 6 min on all 8 cores |
++| clipboard | Copy and paste against a real clipboard | `check 'CLAI_TEST_CLIPBOARD=1 xvfb-run -a env OWN pytest tests/clai2/test_image_input.py tests/clai2/test_image_clipboard_native.py'` | The same with one of the two files | 31 s |
++| hooks | Spelling, whitespace, smart quotes, RST syntax | `check 'git ls-files -z U \| SKIP=no-commit-to-branch,clai-help,format,lint,complexity,check-cassettes xargs -0 pre-commit run --files'` | `check 'SKIP=no-commit-to-branch,clai-help,format,lint,complexity,check-cassettes pre-commit run --files <files>'` | 3 s |
++| cassettes | Recorded requests no test uses, whole repo | `check 'uv run python scripts/check_cassettes.py'` | None | 30 s |
++| web-typecheck | Type errors in the web UI | `check 'cd src/pydantic_clai2/web-ui && npm run typecheck'` | None | Under 30 s |
++| web-build | A web UI that doesn't build | `check 'cd src/pydantic_clai2/web-ui && npm run build'`, then restore, below | None | 7 s |
++| web-bundle-workflow | A workflow that ships an unbuilt web UI | `check 'uv run pytest .github/scripts/test_clai2_web_bundle.py'` | None | 23 s |
++| package | A wheel or source package without its web UI files | Below | None | 14 s |
++| complexity | A function too complex, or more so than before | Can't run here, below | `check 'uv run complexipy <path>'` | Seconds |
++| api-compatibility | A public name removed since the last release | Can't run here, below | None | Not known |
++
++Coverage, as CI measures it over Python 3.11 and 3.14 together. For one file, put its path in place of both
++`tests/clai2` and `tests/clai2/*`, and drop `-n logical --dist=loadgroup`:
++
++```bash
++detach clai2-coverage 'export COVERAGE_FILE=/tmp/clai2-cov/.coverage COVERAGE_PROCESS_START=$PWD/pyproject.toml; rm -rf /tmp/clai2-cov; mkdir -p /tmp/clai2-cov; for v in 3.11 3.14; do CI=true BLOCKBUSTER_ENABLED=false UV_PYTHON=$v UV_PROJECT_ENVIRONMENT=/opt/venvs/clai2-$v uv run --package pydantic-clai2 --extra typesafe coverage run -m pytest -n logical --dist=loadgroup tests/clai2; echo "pytest $v exit $?"; done; uv run coverage combine && uv run coverage report --include="tests/clai2/*"'
++```
++
++`web-build` overwrites the committed bundle in the container, which the tests read. CI rebuilds it on
++{{profile:source_control.trunk}}, so never commit it. Restore it after the build:
++
++```bash
++check 'git restore -- src/pydantic_clai2/pydantic_clai2/builtin_plugins/web/static'
++```
++
++The package check:
++
++```bash
++check 'd=$(mktemp -d); s=src/pydantic_clai2/pydantic_clai2/builtin_plugins/web/static; set -e; uv build --no-sources --package pydantic-clai2 --out-dir $d/dist; uv venv $d/venv; for kind in whl tar.gz; do uv pip install --python $d/venv/bin/python --no-deps --reinstall $d/dist/*.$kind; $d/venv/bin/python -I src/pydantic_clai2/scripts/check_web_assets.py $s; done; uvx twine check --strict $d/dist/*; rm -rf $d'
++```
++
++## Which to run
++
++- After each edit: `format`, `lint`, and the one-file `typecheck` and `test` for what you touched.
++- After a web UI edit: `web-typecheck`, then `web-build`.
++- After a dependency or packaging edit: `test` whole and `package`. After a clipboard edit: `clipboard`.
++- Before a push: `hooks` too. CLAUDE.md says "Do not run repository-wide Pyright, pytest, or coverage locally". Leave
++  the whole typecheck, suites and coverage to CI.
++
++CI runs all of these before a merge. It also runs the tests on Python 3.12 and 3.15 and the clipboard tests on macOS and
++Windows, which this environment doesn't.
++
++## Reading a failure
++
++- `command not found`, a missing module or `Failed to spawn` is a broken setup: run `pixie-env up --wait 1800` again.
++- `TimeoutExpired` in `test_reload.py` or `test_startup_imports.py` depends on load, as below. Run that file alone first.
++- `hooks` fixes files as it reports them, but only in the container. Make the same edit in the worktree.
++
++## What fails on the trunk today
++
++- `coverage` exits 2 at 99.68%, though every test passes. The missing 155 lines are all in `tests/clai2/test_sandbox.py`,
++  whose tests for the optional sandbox providers skip when clai2 is installed on its own.
++- `test-all-extras` had 5 failures in 5,664 tests on a busy machine, all `test_reload_running_shell` in `test_reload.py`
++  passing the 30 s limit they give a new process. The same tests passed when run
++  alone, about 9 s each.
++
++Everything else that could run passed.
++
++## What can't run in this environment
++
++`complexity` and `api-compatibility` compare with a commit or release tag from github.com/pydantic/pydantic-ai, and the
++environment has no history and got a 403 from there. CI runs `scripts/check_complexity.py --base` and
++`.github/scripts/check_api_compatibility.py --against`.
++
++## Not checks
++
++- `tests/clai2/browser` opens the web UI in a real browser: it runs where clai2 runs (the run-pydantic-clai2 skill).
+diff --git a/.ouroboros/skills/check-pydantic-evals/SKILL.md b/.ouroboros/skills/check-pydantic-evals/SKILL.md
+new file mode 100644
+index 0000000..460af5a
+--- /dev/null
++++ b/.ouroboros/skills/check-pydantic-evals/SKILL.md
+@@ -0,0 +1,97 @@
++---
++name: check-pydantic-evals
++description: Format-check, lint, type-check, test, measure coverage of and build the pydantic-evals package (pydantic_evals/, tests/evals/), whole or for one file. Use when asked to lint, format, typecheck, test, check or build pydantic-evals, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check runs on Pixie, in the `workspace` service of this repo's environment, because each needs the
++installed dependencies. From the worktree root, launch it and name it once per shell:
++
++```bash
++pixie-env up --wait 1800
++ENV=$(pixie-env status | awk 'NR==1{print $1}')
++```
++
++Then put `pixie-env exec "$ENV" workspace --` in front of each command below, written `… --` in the table.
++Run `pixie-env up --wait 1800` again after an edit, so the environment holds your change.
++When you are done and nobody else uses the environment, take it down with `pixie-env down "$ENV" --wait 600`.
++
++**`pixie-env exec` stops waiting after 120 seconds and exits 124**, with no output from the command, which
++keeps running inside. Run anything longer the way Coverage below does.
++
++## The checks
++
++Pick the ones that suit your change. Each was set up and run on its own. Times are from an environment
++with 8 cores that other checks were using too.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| format | Unformatted code | `… -- uv run --no-sync ruff format --check pydantic_evals tests/evals` | `… -- uv run --no-sync ruff format --check <path>` | About a second |
++| lint | Style, imports, docstrings, unused code | `… -- uv run --no-sync ruff check pydantic_evals tests/evals` | `… -- uv run --no-sync ruff check <path>` | About a second |
++| typecheck | Type errors, in strict mode | `… -- uv run --no-sync pyright pydantic_evals tests/evals` | `… -- uv run --no-sync pyright <path>` | 16 s whole, one core |
++| test | Broken behaviour, with every extra installed | `… -- uv run --no-sync pytest tests/evals -n auto --dist=loadgroup --durations=20` | `… -- uv run --no-sync pytest <path>` | 30 s whole, several cores; a small file 3 to 13 s |
++| test-package-install | Broken behaviour when only pydantic-evals is installed, without logfire | `… -- env UV_PROJECT_ENVIRONMENT=/opt/venvs/pydantic-evals uv run --no-sync pytest tests/evals -n logical --dist=loadgroup` | `… -- env UV_PROJECT_ENVIRONMENT=/opt/venvs/pydantic-evals uv run --no-sync pytest <path>` | 22 s whole, all cores |
++| doc-examples | Broken, badly formatted or badly typed examples in `docs/evals*` and the package's docstrings | `… -- uv run --no-sync pytest tests/test_examples.py -k evals -n auto --dist=loadgroup` | `… -- uv run --no-sync pytest tests/test_examples.py -k docs/evals/quick-start.md` | 46 s whole, several cores; one page 9 s |
++| cassettes | Recorded requests that no test uses, across the repo | `… -- uv run --no-sync python scripts/check_cassettes.py` | None: it always reads every test | Seconds |
++| text hooks | Spelling, whitespace, smart quotes, RST syntax, invalid TOML or YAML, large files | `… -- sh -c 'SKIP=no-commit-to-branch,clai-help,format,lint,complexity,check-cassettes pre-commit run --files $(git ls-files -co --exclude-standard pydantic_evals tests/evals)'` | `… -- env SKIP=no-commit-to-branch,clai-help,format,lint,complexity,check-cassettes pre-commit run --files <path>` | 4 s |
++| package build | A package that doesn't build, or whose README PyPI would refuse | `… -- sh -c 'rm -rf /tmp/pydantic-evals-dist; uv build --package pydantic-evals --no-sources --out-dir /tmp/pydantic-evals-dist && uvx twine check --strict /tmp/pydantic-evals-dist/*'` | `… -- uv build --package pydantic-evals --no-sources --wheel --out-dir /tmp/pydantic-evals-dist` | 7 s; downloads from PyPI |
++| complexity | A function whose cognitive complexity is over 15 | `… -- uv run --no-sync complexipy pydantic_evals/pydantic_evals` | `… -- uv run --no-sync complexipy <path>` | Seconds |
++
++### Coverage
++
++It runs `tests/evals` against both installs, combines the two, and reports the package. It took 113 s on a
++busy environment, so start it in the background inside, then read its log until the last line is `exit <code>`:
++
++```bash
++pixie-env exec "$ENV" workspace -- sh -c 'd=/tmp/pydantic-evals-cov; rm -rf $d; mkdir -p $d; COVERAGE_FILE=$d/.coverage setsid --fork bash -c "uv run --no-sync coverage run -m pytest tests/evals && UV_PROJECT_ENVIRONMENT=/opt/venvs/pydantic-evals uv run --no-sync coverage run -m pytest tests/evals && uv run --no-sync coverage combine && uv run --no-sync coverage report --include=\"pydantic_evals/*\"; echo exit \$?" > $d/run.log 2>&1 < /dev/null'
++pixie-env exec "$ENV" workspace -- tail -n 40 /tmp/pydantic-evals-cov/run.log
++```
++
++For one file, name one test file in place of `tests/evals` (twice) and the source file in `--include`.
++
++## Which to run
++
++- After each edit: format, and the one-file form of lint, typecheck and test for what you touched.
++- A change to an optional import, logfire or OpenTelemetry code: test-package-install too.
++- A change to a docstring example, `docs/evals.md` or `docs/evals/`: doc-examples.
++- A new or changed branch: coverage. CI requires 100% over the repo's whole suite.
++- A renamed or removed test that replays recorded requests: cassettes.
++- A change to `pydantic_evals/pyproject.toml` or its README: package build.
++- Before a push: format, lint, typecheck, both tests, text hooks and doc-examples. CI runs all of them, with
++  the tests on Python 3.11 to 3.15; this environment runs 3.13. AGENTS.md asks you to leave the
++  repository-wide type check, tests and coverage to CI.
++
++## Reading a failure
++
++- format exits 1 with a diff and `would be reformatted`; lint and typecheck exit 1 and name the file and line.
++- Never pipe a check into `tail` or `grep`: the exit code is then the pipe's, not the check's.
++- A warning the repo's pytest settings don't list as ignored fails the test.
++- test-package-install skips 139 of the 804 tests, because that install has no logfire, OpenTelemetry
++  SDK, tenacity or typesafe-sdk. The 50 in `test_otel.py` say `pydantic-evals not installed`, but the missing
++  package is the OpenTelemetry SDK. `test` skips none.
++- doc-examples passes 278 examples and skips 13.
++- The text hooks rewrite the environment's copy of the file, not yours. Make the same edit in the worktree.
++- `command not found` or `ModuleNotFoundError` is the setup: check the environment is up and that
++  you kept `--no-sync`, without which `uv run` changes the install every package shares.
++- `mux_client_request_session: session request failed` and `ControlSocket … already exists` appear when
++  several commands connect at once. They are harmless: read the exit code.
++
++## What fails on the trunk today
++
++- coverage: 99.06%, exit 2, with every test passing. 33 statements in six files are not reached by
++  `tests/evals` alone, 25 of them in `online_capability.py`. This is not CI's gate, which also counts the rest of the repo's tests.
++
++Every other check above passes.
++
++## Checks that don't run here
++
++GitHub refuses this repository to the environment (403), and the environment holds no history. CI runs both:
++
++- The complexity comparison with the base commit, `scripts/check_complexity.py --base <commit>`. The
++  complexity check above stands in for it: no function of the package is over the limit today.
++- The public API comparison with the last release, `.github/scripts/check_api_compatibility.py --against <tag>`.
++
++## Not checks
++
++- `examples/pydantic_ai_examples/evals/` holds example evals that run agents. They run where the examples run.
+diff --git a/.ouroboros/skills/check-pydantic-graph/SKILL.md b/.ouroboros/skills/check-pydantic-graph/SKILL.md
+new file mode 100644
+index 0000000..1a75cd7
+--- /dev/null
++++ b/.ouroboros/skills/check-pydantic-graph/SKILL.md
+@@ -0,0 +1,109 @@
++---
++name: check-pydantic-graph
++description: Format-check, lint, type-check, test and build the pydantic-graph library (pydantic_graph/, tests/graph/), for the whole unit or one file. Use when asked to lint, format, typecheck, test, build or check pydantic-graph, or before pushing a change to it.
++---
++
++## Where the checks run
++
++Every check runs in the `workspace` service of the repo's environment on Pixie, because each needs the workspace's
++installed dependencies. From the worktree root, start or update the environment, then put this prefix in front of a
++command below:
++
++```bash
++pixie-env up --wait 1800
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace -- <command>
++```
++
++**Run `pixie-env up` again after each edit.** The container holds a copy of the source made at the last `up`, so
++without it a check reads the old files.
++
++## The checks
++
++Each check stands alone. Times are from the container (8 vCPUs, shared with other work), without the launch.
++A path is relative to the repo root, such as `tests/graph/builder/test_paths.py`.
++
++| Check | Catches | Needs first | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- |
++| format | Unformatted code | The environment | `uv run ruff format --check pydantic_graph tests/graph tests/typed_graph.py` | `uv run ruff format --check <path>` | Light: under 1 s |
++| lint | Style, unused code, banned imports | The environment | `uv run ruff check pydantic_graph tests/graph tests/typed_graph.py` | `uv run ruff check <path>` | Light: under 1 s |
++| typecheck | Type errors in strict mode, and lost public typing through `tests/typed_graph.py` | The environment | `uv run pyright pydantic_graph tests/graph tests/typed_graph.py` | `uv run pyright <path>` | Heavy install, 8 s |
++| typecheck-mypy | Public types mypy users would lose; it checks only `tests/typed_agent.py`, which reaches this library through `pydantic_ai` | The environment | `make typecheck-mypy` | `uv run mypy tests/typed_agent.py` | About 1 min with no cache, 1 s after |
++| test | Broken graph behaviour | The environment | `uv run pytest -n logical --dist=loadgroup --durations=20 tests/graph` | `uv run pytest <path>` | Heavy: every core for 20 s; one file about 20 s, nearly all start-up |
++| test-no-logfire | Code that only works with Logfire installed | An install of its own, which the command makes from PyPI | Below | Below | Heavy: 37 s with the install |
++| test-docs-examples | Broken, unformatted or mistyped examples in `docs/graph.md`, `docs/graph/` and the library's docstrings | The environment | `uv run pytest -n logical --dist=loadgroup tests/test_examples.py -k "docs/graph or pydantic_graph/"` | `uv run pytest tests/test_examples.py -k "docs/graph/builder/steps.md"` | Heavy: every core for 40 s; one page 40 s |
++| complexity | A function this change pushed over the complexity limit of 15, or made worse above it | The base commit, fetched from GitHub | Below | `uv run complexipy <path>` | Light: under 1 s for one file |
++| pre-commit-hooks | Spelling, whitespace, smart quotes, large files, RST syntax in docstrings | The environment | Below | Below | Light: 4 s; one file 2 s |
++| package | A wheel or source archive that doesn't build, or metadata PyPI would refuse | PyPI, for the build tools | Below | None: it builds the package | Light: 12 s |
++| package-http-dependencies | An `httpx` dependency slipping into this library, and wrong HTTP client dependencies in its siblings | PyPI, for the build tools | Below | None: it reads every package's wheel | 10 s, a few cores |
++| api-compatibility | A public name or signature changed since the last release | The release tag, fetched from GitHub | Below | Below: this package alone | Not measured |
++
++The longer commands, each to put after the same prefix:
++
++```bash
++# test-no-logfire, whole; for one file, name it in place of `-n logical --dist=loadgroup tests/graph`
++sh -c 'export UV_PROJECT_ENVIRONMENT=/tmp/pydantic-graph-no-logfire; unset UV_NO_SYNC; uv sync --only-dev && uv run --package pydantic-ai-slim pytest -n logical --dist=loadgroup tests/graph'
++
++# pre-commit-hooks, whole, then one file
++sh -c 'git ls-files pydantic_graph tests/graph tests/typed_graph.py | SKIP=no-commit-to-branch,clai-help,format,lint,check-cassettes,complexity xargs pre-commit run --files'
++sh -c 'SKIP=no-commit-to-branch,clai-help,format,lint,check-cassettes,complexity pre-commit run --files <path>'
++
++# package
++sh -c 'rm -rf /tmp/pydantic-graph-dist && uv build --package pydantic-graph --no-sources --out-dir /tmp/pydantic-graph-dist && uvx twine check --strict /tmp/pydantic-graph-dist/*'
++
++# package-http-dependencies
++sh -c 'rm -rf /tmp/pydantic-graph-all && uv build --all-packages --no-sources --out-dir /tmp/pydantic-graph-all/dist && cd /tmp/pydantic-graph-all && uv run --project /workspace python /workspace/.github/scripts/check_http_dependencies.py'
++```
++
++### Two checks that have not run here
++
++`complexity` against the base and `api-compatibility` fetch from `github.com/pydantic/pydantic-ai`, which refused the
++environment with a 403 when this skill was written. The commands below follow CI's and are **not proven**. CI runs both
++on every pull request. Until the fetch works, use `complexipy <path>` and compare with the list of known functions below.
++
++`complexity`: find the base on this machine with `git merge-base origin/{{profile:source_control.trunk}} HEAD`, then:
++
++```bash
++sh -c 'git fetch -q --depth=1 https://github.com/pydantic/pydantic-ai <base> && uv run scripts/check_complexity.py --base FETCH_HEAD'
++```
++
++`api-compatibility`, with `<tag>` the highest released `vX.Y.Z`; first every package, as CI does, then this one alone:
++
++```bash
++sh -c 'git fetch -q --depth=1 https://github.com/pydantic/pydantic-ai tag <tag> && uv run python .github/scripts/check_api_compatibility.py --against <tag>'
++sh -c 'git fetch -q --depth=1 https://github.com/pydantic/pydantic-ai tag <tag> && uvx --from griffecli==2.3.0 --with griffe-public-redundant-aliases==0.3.2 griffecli check pydantic_graph --search pydantic_graph --against <tag> --extensions griffe_public_redundant_aliases --format oneline'
++```
++
++## Which to run
++
++- After each edit: `format`, `lint` and `typecheck` on the file, and `test` on the test file that covers it.
++- After a change to the library's behaviour: the whole `test`. The agent loop runs on this library, so also run the
++  agent tests from the check-pydantic-ai skill.
++- After a change to tracing or `_utils.py`: `test-no-logfire`.
++- After a change to a docstring example or a graph page: `test-docs-examples`.
++- After a change to `pydantic_graph/pyproject.toml`: `package` and `package-http-dependencies`.
++- Before a push: `format`, `lint`, `typecheck`, `test` and `pre-commit-hooks`, all whole. CI runs every check in the
++  table before a merge, with the type check over the whole repo and the tests on Python 3.11 to 3.15. Here they run on
++  3.13 only.
++
++## Reading a failure
++
++- ruff, pyright and mypy print the file and line. pytest prints each failed test, then `N failed`. These are findings in the code.
++- A warning is an error in the tests (`filterwarnings = error`), so a new deprecation warning fails them.
++- `fix end of files` and the other fixing hooks fail and rewrite the container's copy. Make the same edit in the worktree.
++- `not_found: no env for this worktree`, `command not found` or `ModuleNotFoundError` is a broken setup: run `pixie-env up --wait 1800`.
++- `ControlSocket … already exists, disabling multiplexing` appears when several commands run at once. It is harmless: read the check's own output and exit code.
++
++## What fails on the trunk today
++
++- `complexipy pydantic_graph/pydantic_graph` exits 1 on nine functions, all in `graph_builder.py`:
++  `_GraphIterator.iter_graph` (166), `_validate_graph_structure` (64), `build_mermaid_graph` (28),
++  `GraphBuilder._edge_from_return_hint` (28), `_GraphIterator._handle_decision` (26), `MermaidGraph.render` (26),
++  `_flatten_paths` (22), `_collect_dominating_forks` (22) and `_GraphIterator._handle_fork_edges` (18). The team's gate
++  accepts them until a change raises their score.
++- Everything else that ran passes: `test` 214 passed and 1 skipped, `test-no-logfire` 213 passed and 2 skipped,
++  `test-docs-examples` 51 passed and 6 skipped. The one test `test` skips needs Logfire absent, and `test-no-logfire` runs it.
++
++## Not checks
++
++- The benchmarks in `tests/benchmarks/` run agents and measure them. CI runs them in its own CodSpeed workflow.
++- The 100% coverage gate joins the results of CI's whole test matrix, so it has no form for this library alone.
+diff --git a/.ouroboros/skills/run-clai/SKILL.md b/.ouroboros/skills/run-clai/SKILL.md
+new file mode 100644
+index 0000000..f0fd2ca
+--- /dev/null
++++ b/.ouroboros/skills/run-clai/SKILL.md
+@@ -0,0 +1,57 @@
++---
++name: run-clai
++description: Launch and drive clai, the Pydantic AI command line, and its web chat page (clai web). Use when asked to run, start, try, chat with or screenshot clai, or to verify a change to it for real.
++---
++
++## Run (agent path)
++
++clai runs in the `cli` service of this worktree's environment on Pixie. Run the Launch command above, then,
++from the worktree root:
++
++```bash
++bash .claude/skills/run-clai/drive.sh
++```
++
++It takes about 25 s without the real chats, prints one `ok` or `FAIL` line per step, and ends with
++`run-clai: driven; screenshots in …` and exit 0, or `run-clai: FAILED; …` and exit 1. Read the screenshots
++in `${TMPDIR:-/tmp}/run-clai-shots/`.
++
++The driver checks, on clai's built-in `test` model:
++
++- the version, the help text and the model list;
++- a one-shot prompt, streamed and with `--no-stream`;
++- `--agent` with an agent it writes itself, and with one that does not exist;
++- an interactive session with `/usage --json`, `/markdown`, an unknown command and `/exit`;
++- `clai web`: its API, its refusal of other content types and other host names, and a chat in headless Chromium.
++
++Then it chats with OpenAI on clai's default model: a one-shot prompt, an interactive session that must
++remember a code word, and the web page. These three steps need `OPENAI_API_KEY` and make four short paid requests.
++
++**The three OpenAI steps have not passed yet.** No key was stored when this skill was written, so they fail with
++"no OPENAI_API_KEY in the environment" and the driver exits 1. Store the key with
++`pixie-env secret set OPENAI_API_KEY`, which asks for it without showing it, then launch again.
++
++To try one command by hand:
++
++```bash
++E="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env exec "$E" cli -- uv run clai -m test hi    # prints "success (no tool calls)"
++```
++
++## Gotchas
++
++- **The environment holds a copy of the source.** Launch again after an edit, or you drive the old code.
++- **`pixie-env exec` does not pass standard input on.** `uv run python - < script.py` does nothing and exits 0.
++  The driver sends its script as an argument.
++- **Chromium does not trust the environment's certificate authority**, so the web page stays blank with
++  `ERR_CERT_AUTHORITY_INVALID` on `cdn.jsdelivr.net`. The driver fetches those files with Python, which
++  does trust it, and hands them to the page.
++- **`clai web` with no key stops with a traceback** instead of the short message `clai` prints. The last line
++  names the missing variable.
++- **`openai:gpt-5` is not in `clai --list-models`**, though it is the default. The list is a chosen subset.
++- **`pixie-env exec` hides text that looks like a key**, such as the end of clai's own "Set the
++  `OPENAI_API_KEY`" message. The program printed it in full.
++
++## Troubleshooting
++
++- `clai: command not found` in the environment: start it as `uv run clai` or `.venv/bin/clai`.
+diff --git a/.ouroboros/skills/run-pydantic-clai2/SKILL.md b/.ouroboros/skills/run-pydantic-clai2/SKILL.md
+new file mode 100644
+index 0000000..4ea4182
+--- /dev/null
++++ b/.ouroboros/skills/run-pydantic-clai2/SKILL.md
+@@ -0,0 +1,62 @@
++---
++name: run-pydantic-clai2
++description: Launch and drive clai2 (src/pydantic_clai2), the terminal client and its web UI, in the repo's environment on Pixie. Use when asked to run, start, try or screenshot clai2 or its web UI, or to test a change to it on the running program.
++---
++
++## Run (agent path)
++
++clai2 is a command, so the environment only keeps a container up, the service `cli`, and each run starts clai2 inside
++it. From the worktree root, run the Launch command above, then:
++
++```bash
++bash .claude/skills/run-pydantic-clai2/drive.sh     # about 45 s without a key
++```
++
++The driver prints `ok` or `FAIL` for each step and exits 0 only when all passed, ending
++`run-pydantic-clai2: driven; screenshots in …`. **It has not passed whole yet**: no `OPENAI_API_KEY` was stored when it
++was written, so its two steps with a real model fail and name the key. The other 12 passed. Those two steps make paid
++requests to `openai:gpt-5-mini` and have never run.
++
++It checks, in folders and settings of its own, so several drives can run at once:
++
++- the command line: `--help`, `config set` and `get`, and that a missing key exits 1 and is named;
++- the terminal prompt, in a pseudo-terminal: it starts, answers `/help`, and quits on `/exit`;
++- a real answer from `clai2 -p` (needs the key);
++- the web UI: it refuses a request without its token, connects in headless Chromium, lists and runs `/commands`, opens
++  New session, has a real model write a file (needs the key), raises no script errors, and stops on Ctrl-C.
++
++Read the screenshots it leaves in `${TMPDIR:-/tmp}/run-pydantic-clai2-shots`.
++
++To run one command yourself:
++
++```bash
++env=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env exec "$env" cli -- uv run clai2 --help
++```
++
++The environment outlives the drive and other packages share it. Take it down with `pixie-env down` when you are done.
++
++## Browser tests
++
++`tests/clai2/browser` starts the web UI with scripted models, so it belongs here and not with the checks. CI runs it with
++`CLAI2_BROWSER_TESTS=1` after building the web UI from source. It was not run when this skill was written.
++
++## Gotchas
++
++- **`pixie-env exec` stops waiting after 120 s** and exits 124 with no output, while the command goes on inside. The
++  driver starts its work detached and polls a log. Do the same for a long prompt.
++- **Detach with `setsid --fork`, not `nohup` or `&`.** A background job starts with Ctrl-C ignored, clai2 inherits that, and the web UI
++  then never stops on Ctrl-C.
++- **`exec` returns only the last 64 KB** and replaces text that looks like a token. The driver fetches screenshots in
++  pieces, as short base64 lines.
++- **`clai2 config set model …` is refused from a shell**, since the agent could run it too. Pass `-m` instead.
++- **The web UI can't be opened from outside.** It answers only requests addressed to its own local address, so the
++  browser runs in the container.
++- **`/help` in the web UI opens the command list** instead of writing to the conversation.
++- **The default model needs a ChatGPT sign-in**, so the driver always passes `-m openai:gpt-5-mini`.
++
++## Troubleshooting
++
++- `Codex is not connected. Run /login openai-codex.`: no `-m` was given.
++- "Set the `OPENAI_API_KEY` environment variable": the key isn't in the `cli` service. Store it with
++  `pixie-env secret set OPENAI_API_KEY`, then run the Launch command again. The `workspace` service never gets it.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..0718bef
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,57 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub with the access ob needs, and follow its commit, branch and pull request conventions. Use when asked to commit, push, open or review a pull request, merge, or check repo access.
++---
++
++## Work with the repository
++
++Pull requests target `{{profile:source_control.trunk}}` in `{{profile:project.repo}}`. Before every push, follow
++the repo's own `pushing-commits-to-the-repo` skill: it holds the review gate, the CI loop, the labels, the
++pull request body and who may merge. This skill holds only what is needed before that one takes over.
++
++### Commits
++
++- Never add a `Co-Authored-By` trailer that names Claude (`CLAUDE.md`). It wins over any default attribution.
++- A `fix:`, `docs:` or `chore:` prefix belongs only on a branch commit's subject. No commit-lint config limits
++  the subject's length.
++- Never commit on `{{profile:source_control.trunk}}`: the `no-commit-to-branch` hook refuses it.
++- Never force-push an open pull request. Push follow-up commits, which are squashed on merge
++  (`docs/contributing.md`).
++
++### Branches and merging
++
++- No branch form is written down. Use a short lowercase name with dashes.
++- Each pull request lands on `{{profile:source_control.trunk}}` as one squashed commit, its title followed by
++  `(#<number>)`. All of the last 100 commits have that form. Merging goes through the merge queue.
++
++### Pull requests
++
++- The title feeds the release changelog. Write an imperative sentence with no `fix:` or `docs:` prefix, and
++  put every code name in backticks, such as "Add `ToolBudgets` to answer over-budget tool calls".
++- Start the body from `.github/pull_request_template.md`, with `Closes #<issue>` first. A non-trivial change
++  needs an issue a maintainer agreed on.
++
++### Formatting and hooks
++
++- `make format` formats, and `make lint` checks. Both run ruff over the whole workspace.
++- `.pre-commit-config.yaml` holds the hooks. On a Python change they run format, lint and the complexity
++  check, and on a change under `tests/` the cassette check. `make install` installs them.
++
++### From a changed path to its package
++
++`ob part of <path>` names the unit. The pull request carries that package's label:
++
++| Path | Label |
++| --- | --- |
++| `pydantic_ai_slim/`, repository infrastructure | `pkg:core` |
++| `src/pydantic_ai_harness/`, `tests/harness/` | `pkg:harness` |
++| `src/pydantic_clai2/`, `tests/clai2/` | `pkg:clai2` |
++| `pydantic_evals/`, `tests/evals/` | `pkg:evals` |
++| `pydantic_graph/`, `tests/graph/` | `pkg:graph` |
++| `clai/` | `pkg:clai` |
++
++## Gotchas
++
++- `.gitignore` ignores `.claude/skills/*` except the skills it names. A new skill's rendered files need
++  `git add -f`. Its template under `.ouroboros/skills/` does not.
++- `.gitignore` also ignores every folder whose name starts with `env`, so never put a tracked file in one.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..5fd0310
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,65 @@
++# The environment every package of this workspace is checked and run in: `pixie-env up --wait 1800`.
++x-env:
++  version: 1
++  project: pydantic-ai
++  build:
++    cli:
++      share_with: workspace
++      resources: { memory_gb: 16, disk_gb: 80 }
++    workspace: { paths: [], resources: { memory_gb: 16, disk_gb: 80 } }
++  secrets:
++    OPENAI_API_KEY:
++      target: [cli]
++      as_env: true
++      required: false
++  lifecycle:
++    idle_ttl: 2h
++  runtime: { resources: { cpus: 8, memory_gb: 32, disk_gb: 80 } }
++services:
++  # Runs the checks. It holds no model provider's key, as in CI.
++  workspace:
++    build: &build
++      context: .
++      dockerfile: .ouroboros/image/Dockerfile
++    init: true
++    command: ["sleep", "infinity"]
++    shm_size: 1gb
++    environment:
++      ABSURD_REQUIRE_LIVE: "1"
++      ABSURD_TEST_DATABASE_URL: postgresql://postgres:postgres@postgres16:5432/postgres
++      PGTASK_REQUIRE_LIVE: "1"
++      PGTASK_TEST_DATABASE_URL: postgresql://postgres:postgres@postgres16:5432/postgres
++      POSTGRES_TEST_URL: postgresql://postgres:postgres@postgres17:5432/postgres
++      MONGODB_TEST_URL: mongodb://mongodb:27017
++      REDIS_TEST_URL: redis://redis:6379
++      REDIS_CLUSTER_TEST_URL: redis://redis-cluster:6380
++      AZURE_DURABLE_TASK_TEST_ENDPOINT: dts-emulator:8080
++      AZURE_DURABLE_TASK_TEST_TASKHUB: default
++  # Runs clai and clai2 for real, from the same image, with the model provider's key.
++  cli:
++    build: *build
++    init: true
++    command: ["sleep", "infinity"]
++    shm_size: 1gb
++  # The harness's integration tests, on the images CI uses.
++  postgres16:
++    image: postgres:16
++    environment: {POSTGRES_PASSWORD: postgres, TZ: Etc/UTC}
++    healthcheck: {test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, timeout: 5s, retries: 20}
++  postgres17:
++    image: postgres:17
++    environment: {POSTGRES_PASSWORD: postgres}
++    healthcheck: {test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, timeout: 5s, retries: 20}
++  mongodb:
++    image: quay.io/mongodb/mongodb-community-server:9.0-ubuntu2204
++    healthcheck: {test: ["CMD-SHELL", "mongosh --quiet --eval 'db.adminCommand({ping:1})'"], interval: 5s, timeout: 5s, retries: 20}
++  redis:
++    image: redis:8
++    healthcheck: {test: ["CMD-SHELL", "redis-cli ping"], interval: 5s, timeout: 5s, retries: 20}
++  redis-cluster:
++    image: redis:8
++    # A one-node cluster that announces a name the workspace service can reach.
++    command: ["sh", "-c", "redis-server --port 6380 --cluster-enabled yes --cluster-announce-hostname redis-cluster --cluster-preferred-endpoint-type hostname & until redis-cli -p 6380 ping; do sleep 1; done; redis-cli -p 6380 cluster addslotsrange 0 16383; wait"]
++    healthcheck: {test: ["CMD-SHELL", "redis-cli -p 6380 cluster info | grep -q cluster_state:ok"], interval: 5s, timeout: 5s, retries: 20}
++  dts-emulator:
++    image: mcr.microsoft.com/dts/dts-emulator:v0.0.9@sha256:e883ec67fa5adec9400f7389d44c851ad5353b686b69a66139770b1f908c0f35

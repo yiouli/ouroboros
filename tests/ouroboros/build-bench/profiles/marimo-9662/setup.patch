@@ -1,0 +1,1829 @@
+diff --git a/.claude/skills/check-docs/SKILL.md b/.claude/skills/check-docs/SKILL.md
+new file mode 100644
+index 0000000..e1f209b
+--- /dev/null
++++ b/.claude/skills/check-docs/SKILL.md
+@@ -0,0 +1,53 @@
++---
++name: check-docs
++description: Build strictly, lint, spell-check and YAML-check the docs unit (docs/ and mkdocs.yml), and check its generated lint-rule pages. Use when asked to check, lint, build or test the docs, or before pushing a change to them.
++---
++
++## The checks
++
++The first check runs on this machine. The rest run in the `docs` service of the repo's environment on Pixie,
++which must be up (the run-docs skill). From the repo root:
++
++```bash
++env="$(pixie-env status | awk 'NR==1{print $1}')"
++inside() { pixie-env exec "$env" docs -- "$@"; }
++```
++
++**The container holds a copy of the source**, taken when its image was built, so confirm that it has your
++change before you trust a result.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| docstring-backticks (this machine) | Double backticks in a docstring, which marimo renders as Markdown | `python3 scripts/check_docstring_backticks.py $(git ls-files 'docs/*.py')` | `python3 scripts/check_docstring_backticks.py docs/blocks/__init__.py` | Light: under 0.1 s |
++| build | A broken page, link, API reference or embedded example | `inside uv run --group docs mkdocs build --strict --site-dir /tmp/site-strict` | None: it always builds the whole site | 17 s |
++| markdownlint | Markdown style | `inside markdownlint -c configs/.markdownlint.yaml --disable MD028 -- docs` | `inside markdownlint -c configs/.markdownlint.yaml --disable MD028 -- docs/faq.md` | 4 s |
++| typos | Misspelled words | `inside typos docs mkdocs.yml` | `inside typos docs/faq.md` | 1 s |
++| yaml | A `mkdocs.yml` that does not parse | `inside check-yaml mkdocs.yml` | The same command | 1 s |
++| lint-rule-pages | Pages under `docs/guides/lint_rules` that no longer match the rules in `marimo/_lint` | `inside sh -c 'python scripts/generate_lint_docs.py && git diff --exit-code --stat -- docs/guides/lint_rules; c=$?; git checkout -q -- docs mkdocs.yml; exit $c'` | None: it always writes every page | 2 s |
++
++## Which to run
++
++- After editing a page: `markdownlint` and `typos` on it, then `build`.
++- After editing a Python file under `docs/`: `docstring-backticks` and `build`.
++- After changing a rule in `marimo/_lint`: `lint-rule-pages`.
++- Before a push: `build`, which CI runs as "Test docs", and `typos`, which CI runs on every pull request.
++  `markdownlint` and `yaml` are pre-commit hooks. No CI job for `lint-rule-pages` was found.
++
++## What a failure looks like
++
++- `build` ends with a Python traceback, or with a count of warnings. Its `INFO` lines about unrecognized
++  relative links, and `Static files not found`, appear on a passing run too.
++- `markdownlint` prints `<path>:<line> error <rule>` for each finding.
++- `lint-rule-pages` lists the pages that differ. To fix them, run the script in your checkout.
++
++## What fails on the trunk today
++
++- markdownlint: 456 findings in 74 files, most from the table, code block and blank line rules. The
++  pre-commit hook runs with `--fix`, which this command leaves out, so the hook reports fewer.
++- lint-rule-pages: 4 pages differ: `incompatible_import`, `incompatible_package`, `markdown_indentation` and
++  `unsafe_system_call`, all under `docs/guides/lint_rules/rules/`.
++
++## Not checks
++
++- `make docs-serve` starts the docs site: it belongs with running the unit (the run-docs skill).
++- `.github/workflows/link-check.yml` checks links in the root README files only, not in `docs/`.
+diff --git a/.claude/skills/check-frontend/SKILL.md b/.claude/skills/check-frontend/SKILL.md
+new file mode 100644
+index 0000000..27b4a95
+--- /dev/null
++++ b/.claude/skills/check-frontend/SKILL.md
+@@ -0,0 +1,89 @@
++---
++name: check-frontend
++description: Lint, format-check, spell-check, type-check, unit-test and build the frontend unit (frontend/, packages/openapi, packages/smart-cells, packages/llm-info, packages/ts-config), and check its dependencies, generated files and API schema. Use when asked to lint, format, typecheck, test, build or check the frontend, or before pushing a change to it.
++---
++
++## The checks
++
++Run every command from the repo root. Two checks run on this machine. The others run in the `frontend` service
++of the repo's environment on Pixie. `<env>` is the first word of `pixie-env status`'s first line.
++
++**The service checks the copy of the source in its image, not your working tree.** An edit reaches it only
++when the environment is brought up again (the run-frontend skill). Confirm that the service holds your change
++before you trust a result.
++
++| Check | Catches | Needs first | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| pinned-deps | `react-hook-form` moved off 7.54.2, which breaks `mo.ui.dataframe`, or `html-to-image` moved off 1.11.13, which breaks matplotlib toolbars | Nothing | This machine | `grep -q '"react-hook-form": "7.54.2"' frontend/package.json && grep -q '"html-to-image": "1.11.13"' frontend/package.json` (under 1 s) | The same command: it reads one file | Light |
++| dedupe | Duplicate versions in the lockfile that pnpm could merge | `pnpm` 10 and the network | This machine | `pnpm dedupe --check` (68 s with an empty pnpm store) | None: it always resolves the whole workspace | About 1.5 cores, and 1.5 GB of downloads the first time. A second run was not timed |
++| format | Unformatted code | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- sh -c 'pnpm exec oxfmt --config .oxfmtrc.json --check frontend/src packages/openapi packages/smart-cells packages/llm-info packages/ts-config'` (3 s) | `pixie-env exec <env> frontend -- pnpm exec oxfmt --config .oxfmtrc.json --check <path>` (1 s) | Seconds |
++| typos | Misspelled words | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- uv run typos frontend packages/openapi packages/smart-cells packages/llm-info packages/ts-config` (1 s) | `pixie-env exec <env> frontend -- uv run typos <path>` (1 s) | Seconds |
++| lint | oxlint and stylelint errors, and fixes they would make: both run with `--fix`, so the last part fails when a file changed | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- sh -c 'pnpm turbo lint --force && test -z "$(git status --porcelain \| tee /dev/stderr)"'` (6 s) | `pixie-env exec <env> frontend -- sh -c 'cd frontend && pnpm exec oxlint <path under frontend>'` (1 s); CSS: `pixie-env exec <env> frontend -- sh -c 'cd frontend && pnpm exec stylelint <path under frontend>'` (2 s) | Seconds |
++| typecheck | Type errors | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- pnpm turbo typecheck --force --filter=!@marimo-team/lsp` (16 s) | `pixie-env exec <env> frontend -- pnpm turbo typecheck --filter=@marimo-team/smart-cells` (2 s): one package, never one file | Seconds |
++| clean-tree | Generated files, such as `packages/openapi/src/api.ts`, that do not match their source | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- sh -c 'pnpm turbo codegen && test -z "$(git status --porcelain \| tee /dev/stderr)"'` (4 s) | `pixie-env exec <env> frontend -- sh -c 'pnpm turbo codegen --filter=@marimo-team/marimo-api && test -z "$(git status --porcelain packages/openapi \| tee /dev/stderr)"'` (4 s) | Seconds |
++| test | Broken behaviour, with vitest | The running environment | Pixie, service `frontend` | Detached, as below (269 s for the frontend's own tests, while another build ran) | `pixie-env exec <env> frontend -- sh -c 'cd frontend && CI=true pnpm exec vitest run src/utils/__tests__/lru.test.ts'` (4 s); from `packages/smart-cells` the same way | Heavy: several workers for minutes |
++| build | A production bundle that does not build | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- sh -c 'NODE_ENV=production pnpm turbo build --force --filter=!@marimo-team/lsp'` (54 s) | None: `smart-cells` and `llm-info` have no build step | Heavy: about a minute |
++| build-islands | An islands bundle that does not build, or fails `islands/validate.sh` | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- sh -c 'cd frontend && npm version 0.0.0 --no-git-tag-version && NODE_ENV=production VITE_MARIMO_ISLANDS=true VITE_MARIMO_VERSION=0.0.0 pnpm turbo build:islands && ./islands/validate.sh; rc=$?; git checkout -- package.json; exit $rc'` (66 s) | None | Heavy: about a minute. It replaces `frontend/dist` |
++| api-breaking-changes | A change to `packages/openapi/api.yaml` that breaks clients of the API on the trunk | The running environment and a fetched trunk | Pixie, service `frontend` | The command below (seconds) | The same command: it compares one file | Seconds |
++
++`packages/lsp` belongs to the marimo unit, so these commands filter it out where it has the same check.
++`--force` makes turbo run the check instead of replaying a stored result.
++
++### The whole test suite
++
++It takes longer than the 120 s `pixie-env exec` allows, so start it detached and read its log until the
++last line is `exit <code>`:
++
++```bash
++pixie-env exec <env> frontend -- sh -c '(CI=true pnpm turbo test --filter=!@marimo-team/lsp; echo "exit $?") > /tmp/test.log 2>&1 &'
++pixie-env exec <env> frontend -- tail -n 5 /tmp/test.log
++```
++
++### The API breaking-change check
++
++It sends the trunk's file from this checkout's git, compressed, because `pixie-env exec` forwards no
++standard input:
++
++```bash
++pixie-env exec <env> frontend -- sh -c 'echo "$1" | base64 -d | gunzip > /tmp/api-trunk.yaml && java -jar /opt/openapi-diff.jar /tmp/api-trunk.yaml packages/openapi/api.yaml --fail-on-incompatible' sh "$(git show origin/main:packages/openapi/api.yaml | gzip -9 | base64 -w0)"
++```
++
++## Which to run
++
++- After each edit: the one-file form of `format`, `lint` or `test` for what you touched, and `typecheck`.
++- After changing `packages/openapi/api.yaml`: `clean-tree` and `api-breaking-changes`.
++- After changing a `package.json`, `pnpm-workspace.yaml` or `pnpm-lock.yaml`: `pinned-deps` and `dedupe`.
++- Before a push: all of them. CI runs all but `format`, which is a pre-commit hook, on every change to the
++  frontend or `packages/`; `api-breaking-changes` runs when the schema changes.
++
++Run the whole checks one after another: they share one source tree, which `lint` and `build-islands` write to.
++
++## What a failure looks like
++
++- `pinned-deps` prints nothing either way: exit code 1 means a pin moved.
++- `lint` and `clean-tree` list the changed files as ` M <path>` when a tool rewrote them.
++- `test` prints many `stderr` lines and `ZodError` messages on a passing run. Read `Test Files` and `Tests`.
++- `dedupe` warns about deprecated packages and unmet peer dependencies on a passing run too.
++- Exit code 124 with `Command failed: ssh` means `pixie-env exec` hit its time limit. It says nothing about the code.
++
++## Gotchas
++
++- **A command cut off at 120 s keeps running in the service.** Look for it before starting another.
++- **`pixie-env exec` returns only the last 64 KiB of output.** Send long output to a file in the service.
++- **`frontend/AGENTS.md` names a test that is not there**, `src/__tests__/lru.test.ts`. It is in
++  `src/utils/__tests__/`.
++- In a checkout with no install, `pnpm dedupe --check` leaves a `node_modules` folder that is not an install.
++
++## What fails on the trunk today
++
++- `format`: `frontend/src/components/editor/documentation.css` and `frontend/src/css/globals.css` are
++  unformatted. The pre-commit hook covers only JavaScript and TypeScript, so it does not report them.
++- `lint` passes with 321 oxlint warnings.
++
++The other checks passed: 5,148 frontend tests with 7 skipped, 82 in `smart-cells` and 65 in `llm-info`.
++`api-breaking-changes` compared two equal files, so it has not been seen to catch a break.
++
++## Not checks
++
++- The Playwright suite in `frontend/e2e-tests` starts marimo servers and drives them in a browser: it runs
++  where the frontend runs. Its teardown kills every marimo process there, the served one included.
+diff --git a/.claude/skills/check-marimo/SKILL.md b/.claude/skills/check-marimo/SKILL.md
+new file mode 100644
+index 0000000..d2a7a13
+--- /dev/null
++++ b/.claude/skills/check-marimo/SKILL.md
+@@ -0,0 +1,99 @@
++---
++name: check-marimo
++description: Lint, format-check, spell-check, typecheck, test and build the marimo unit (marimo/, tests/, packages/lsp/, docker/), whole or one file. Use when asked to check, lint, format, typecheck or test marimo's Python code or its copilot language server, or before pushing a change to them.
++---
++
++## The checks
++
++Pick the ones that suit your change; each stands on its own. The first two run on this machine. The rest run
++in the `marimo` service of this worktree's environment on Pixie, which must be up. From the worktree root:
++
++```bash
++env="$(pixie-env status | awk 'NR==1{print $1}')"
++inside() { pixie-env exec "$env" marimo -- "$@"; }
++# For a command that can take over 120 s, where pixie-env exec gives up: run it in the background.
++whole() { inside bash -c '(eval "$1"; echo "exit $?") > "/tmp/$0.log" 2>&1 < /dev/null &' "$@"; }
++```
++
++After `whole <name> '<command>'`, read `inside tail -n 5 /tmp/<name>.log` until its last line is
++`exit <code>`. `pixie-env exec` shows only the last 64 KB of any output.
++
++**The container holds a copy of the source**, taken when its image was built. Bring the environment up again
++after an edit, or the check reads the old code.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| docstring-backticks (this machine) | Double backticks in a docstring, which marimo renders as Markdown | `git ls-files 'marimo/*.py' 'tests/*.py' \| xargs python3 scripts/check_docstring_backticks.py` | `python3 scripts/check_docstring_backticks.py <path>` | Light: 4 s |
++| test-filenames (this machine) | Two test files with one name, which breaks pytest's collection | `python3 scripts/check_test_filenames.py` | None: it reads all of `tests/` | Light: under 1 s |
++| lint | Style and likely bugs | `inside uv run ruff check` | `inside uv run ruff check <path>` | 1 s |
++| format | Unformatted code | `inside uv run ruff format --check` | `inside uv run ruff format --check <path>` | 1 s |
++| typos | Misspellings, in the whole repo | `inside uv run typos` | `inside uv run typos <path>` | 2 s |
++| typecheck | Type errors | `whole typecheck 'export UV_PROJECT_ENVIRONMENT=/opt/venvs/typecheck; uv sync --inexact && uv run --only-group typecheck mypy marimo --exclude=marimo/_tutorials/'` | `inside env UV_PROJECT_ENVIRONMENT=/opt/venvs/typecheck uv run --only-group typecheck mypy <path>` (36 s; over 120 s the first time) | 1 min |
++| test-core | Broken behaviour without the optional packages | `whole test-core './scripts/pytest.sh --py 3.13 tests/ -n auto -k "not test_cli" --durations=10 --inline-snapshot=disable'` | `inside ./scripts/pytest.sh --py 3.13 <path>` (10 s) | Heavy: 4 min, all 4 cores |
++| test-optional | The same, with pandas, polars, DuckDB and the other optional packages | `whole test-optional 'uv run --group test-optional pytest tests/ -n auto -k "not test_cli" --durations=10 --inline-snapshot=disable'` | `inside uv run --group test-optional pytest <path>` (3 to 8 s) | Heavy: 5 min 30 s, all 4 cores |
++| test-minimal | Use of a feature newer than the oldest dependency marimo allows, on Python 3.10 | `whole test-minimal 'cp uv.lock /tmp/uv.lock; UV_RESOLUTION=lowest-direct ./scripts/pytest.sh --py 3.10 tests/ -n auto -k "not test_cli" --durations=10 --inline-snapshot=disable; code=$?; cp /tmp/uv.lock uv.lock; (exit $code)'` | The same command with `tests/_ast/test_visitor.py`, say, for `tests/` | Heavy: 9 min, all 4 cores |
++| test-cli | Broken commands, run from the built wheel on Python 3.12 | `whole test-cli 'uv build --wheel && uv venv --clear --python 3.12 /tmp/cli && . /tmp/cli/bin/activate && uv pip install --group=test-optional --group=dev dist/marimo*.whl && UV_FIND_LINKS=/app/dist pytest -v tests/_cli/test_cli* --deselect tests/_cli/test_cli.py -p no:xdist'` | `inside uv run --group test-optional pytest -p no:xdist <path>` (4 s; from the source, on Python 3.13) | Heavy: 3 min, downloads torch and jax |
++| notebooks-examples | Notebook mistakes in the examples CI reads | `inside bash -c 'uv run marimo check --ignore-scripts --strict examples/**.py'` | `inside uv run marimo check --ignore-scripts --strict <path>` | 5 s |
++| notebooks-tutorials | Fixable notebook mistakes in the tutorials | `inside bash -c 'uv run marimo check --ignore-scripts --fix marimo/_tutorials/**.py > /dev/null; git diff --exit-code marimo/_tutorials'` | `inside uv run marimo check --ignore-scripts <path>` | 2 s |
++| wheel | A package that doesn't build, start, or hold the frontend | `inside bash -c 'uv build --wheel && for p in marimo/_static/ marimo/_lsp/ marimo/_tutorials/ third_party.txt third_party_licenses.txt; do unzip -l dist/*.whl \| grep -q "$p" \|\| { echo "missing $p"; exit 1; }; done; uv tool run --no-build --python=3.13 --from dist/*.whl marimo --version'` | `inside uv build --wheel` | 6 s |
++| schemas | A breaking change to a saved format, against `origin/main` | `for f in session notebook notifications; do p=marimo/_schemas/generated/$f.yaml; inside bash -c "echo $(git show origin/main:$p \| gzip \| base64 -w0) \| base64 -d \| gunzip > /tmp/main.yaml && java -jar /opt/openapi-diff.jar /tmp/main.yaml $p --fail-on-incompatible"; done` | The same with one name | 6 s |
++| marimo-lsp-compat | A change that breaks the marimo-lsp project's types | `inside bash -c 'rm -rf /tmp/marimo-lsp && git clone --depth 1 https://github.com/marimo-team/marimo-lsp /tmp/marimo-lsp && cd /tmp/marimo-lsp && uv add --editable /app && uv run ty check'` | After the whole one: `inside bash -c 'cd /tmp/marimo-lsp && uv run ty check src'` | 4 s |
++| lsp-binary | A copilot server that doesn't start | `inside ./scripts/test-lsp.sh` | None | 1 s |
++| lsp-typecheck | Type errors in `packages/lsp` | `inside pnpm --filter @marimo-team/lsp typecheck` | None | 6 s |
++| lsp-test | Broken behaviour in `packages/lsp` | `inside pnpm --filter @marimo-team/lsp test --run` | `inside pnpm --filter @marimo-team/lsp test --run index.test.ts` | 6 s |
++| lsp-format | Unformatted code in `packages/lsp` | `inside bash -c 'pnpm exec oxfmt --config .oxfmtrc.json --check $(git ls-files packages/lsp \| grep -E "\.(ts\|js)$")'` | `inside pnpm exec oxfmt --config .oxfmtrc.json --check <path>` | 1 s |
++
++A `\|` in the table is a plain `|` in the command.
++
++## Which to run
++
++- After an edit: the one-file forms of `format`, `lint` and `test-optional`.
++- A change to `marimo/_cli/`: also `test-cli`. To `marimo/_schemas/`: `schemas`. To `packages/lsp/`: the
++  four `lsp-` checks. To `pyproject.toml`: `wheel` and `test-minimal`.
++- Before a push: `lint`, `typecheck`, `test-core` and `test-optional`, which CI runs on every pull request
++  that touches Python. CI runs only the tests a pull request affects in most of its jobs, and more Python versions.
++- Run the four test suites one at a time: each uses every core.
++
++## What a failure looks like
++
++- mypy, ruff and pytest name the file and line. `exit 124` means `pixie-env exec` gave up after 120 s: start
++  the command with `whole`.
++- **A failed snapshot test rewrites its snapshot in the container, so it passes the next time.** Run
++  `inside git checkout tests` before you trust a second run.
++- **Never set `UV_PROJECT_ENVIRONMENT` for a test run.** `tests/_utils/test_uv_tree.py` calls uv itself,
++  which then replaces that environment's packages with old ones, and about 60 unrelated tests fail.
++- CI passes `--fix` to ruff, so it fails only on what ruff can't fix. The command here also reports the rest.
++
++## What fails on the trunk today
++
++Seen on commit 130fb23, with the newest package versions uv allows. The repo commits no lockfile, so a new
++release of a dependency can break these checks without a change here.
++
++- lint: 606 findings with ruff 0.17.8, most from rules newer than the 0.15.17 that pre-commit pins.
++- typecheck: 42 errors in 19 files, mostly in the code that uses mcp, pydantic-ai, DuckDB, msgspec and Plotly.
++- test-optional: 133 failed and 9 errors, 10080 passed. Most name an interface that a newer package
++  dropped or changed: DuckDB 2.0.1, mcp 2.4.0, pydantic-ai 2.82.0, pandas 3.1.2, Panel 1.11.2 with Bokeh
++  3.10.2, Plotly 7.2.0. All 8 tests that fail in `tests/_server/api/test_auth.py` do too.
++- test-core: 46 failed and 1 error, 7853 passed, mostly in the DuckDB, AI provider and sign-in tests.
++  `test_render_multiline_markdown` failed in an earlier run and passed in this one, after the rewrite above.
++- test-minimal, on the oldest versions: 8 failed, 7828 passed. Seven are the environment's, listed next. The
++  other is `test_render_multiline_markdown`, whose snapshot an earlier run had rewritten, so it may not be real.
++- test-cli: 1 failed, 138 passed. `test_openapi_up_to_date` says `packages/openapi/api.yaml` is out of date.
++- With Playwright installed, as in the container's own environment, `test_export_thumbnail_with_args` fails
++  too: `marimo export thumbnail` takes `--foo` for a notebook. CI has no Playwright and skips it.
++
++Seven tests fail in every suite because of this environment, not the code:
++
++- `test_validate_name_with_markdown_file_remote` and `test_get_dependencies_github` download from GitHub,
++  and the environment's network answered 403.
++- Three tests in `tests/_server/ai/test_ai_config.py` expect no certificate file, and the environment sets one.
++- `test_copilot_server_uses_typed_format` fails because the user is called `node`, and
++  `test_normalize_marimo_dependencies_editable` because the checkout folder is called `app`.
++
++## Not checks
++
++- `tests/_cli/test_cli.py` starts real marimo servers: it runs where marimo runs (the run-marimo skill).
++- `tests/_pyodide/test_pyodide_acceptance.mjs` starts a marimo session in Pyodide from a built wheel: it
++  runs where marimo runs.
++- The container test in `.github/workflows/publish-docker.yml` starts the published image and reads its
++  `/health`: it runs where marimo runs.
+diff --git a/.claude/skills/run-docs/SKILL.md b/.claude/skills/run-docs/SKILL.md
+new file mode 100644
+index 0000000..8fbd6d3
+--- /dev/null
++++ b/.claude/skills/run-docs/SKILL.md
+@@ -0,0 +1,41 @@
++---
++name: run-docs
++description: Launch the marimo documentation site and drive it in a headless browser with screenshots. Use when asked to run, serve, open, preview, drive or screenshot the docs, or to see a docs change rendered.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.docs.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" docs -- curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-docs/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++`mkdocs serve` runs as the `docs` service of the repo's environment on Pixie. From the repo root:
++
++```bash
++pixie-env up --wait 1800                # minutes when an image has to build, seconds when already up
++bash .claude/skills/run-docs/drive.sh   # ends "run-docs: driven; screenshots in ...", exit 0, about 30 s
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++The driver prints one `ok:` line a step:
++
++1. The home page shows the site's tabs (`home.png`).
++2. Searching for "slider" opens a page about it (`search.png`).
++3. The slider API page shows the signature, which mkdocs reads from the source in `marimo/` (`api.png`).
++4. The outputs guide embeds a notebook (`embed.png`). It checks that the frame is there, not that the
++   notebook, which marimo's own site serves, loads in it.
++5. A missing page answers 404.
++
++The screenshots land in `${TMPDIR:-/tmp}/run-docs-shots/`, with `failure.png` when a step fails. Read them.
++To see your own change, add a step to `drive.py` that opens its page.
++
++## Gotchas
++
++- **The pages embed files from `examples/`.** Without that folder in the image the server stops at start with
++  `ValueError: File not found: examples/...`, and `pixie-env up` exits 1 for every service.
++- **The server answers only after its first full build**, about 25 s after it starts.
++- **The first search results can be hidden links.** Pick the first visible one, as the driver does.
++- **The container holds a copy of the source**, taken when its image was built.
+diff --git a/.claude/skills/run-docs/drive.py b/.claude/skills/run-docs/drive.py
+new file mode 100644
+index 0000000..9bf1046
+--- /dev/null
++++ b/.claude/skills/run-docs/drive.py
+@@ -0,0 +1,57 @@
++"""Opens the running docs site in headless Chromium the way a reader does. Usage: drive.py <screenshot folder>"""
++
++import re
++import sys
++from pathlib import Path
++
++from playwright.sync_api import expect, sync_playwright
++
++SITE = "http://localhost:8000"
++shots = Path(sys.argv[1])
++shots.mkdir(parents=True)
++
++with sync_playwright() as p:
++    browser = p.chromium.launch()
++    page = browser.new_page(viewport={"width": 1280, "height": 900})
++    page.set_default_timeout(10_000)
++    expect.set_options(timeout=10_000)
++    try:
++        response = page.goto(SITE, wait_until="domcontentloaded")
++        assert response and response.ok, "the home page did not load"
++        expect(page).to_have_title(re.compile("marimo"))
++        expect(page.locator("nav.md-tabs")).to_contain_text("User Guide")
++        page.screenshot(path=shots / "home.png")
++        print("ok: the home page shows the site's tabs")
++
++        page.locator("input.md-search__input").click()
++        page.locator("input.md-search__input").press_sequentially(
++            "slider", delay=40
++        )
++        hit = page.locator("a.md-search-result__link:visible").first
++        expect(hit).to_be_visible()
++        page.screenshot(path=shots / "search.png")
++        hit.click()
++        expect(page.locator("article.md-content__inner")).to_contain_text(
++            re.compile("slider", re.I)
++        )
++        print(f"ok: searching for slider opens {page.url}")
++
++        page.goto(f"{SITE}/api/inputs/slider/", wait_until="domcontentloaded")
++        expect(page.locator(".doc-signature").first).to_contain_text("start")
++        page.screenshot(path=shots / "api.png")
++        print("ok: the slider API page shows the signature from the source")
++
++        page.goto(f"{SITE}/guides/outputs/", wait_until="domcontentloaded")
++        frame = page.locator("article.md-content__inner iframe").first
++        expect(frame).to_be_attached()
++        page.screenshot(path=shots / "embed.png")
++        print("ok: the outputs guide embeds a notebook")
++
++        missing = page.goto(f"{SITE}/no-such-page/")
++        assert missing and missing.status == 404, "a missing page is not a 404"
++        print("ok: a missing page answers 404")
++    except Exception:
++        page.screenshot(path=shots / "failure.png")
++        raise
++    finally:
++        browser.close()
+diff --git a/.claude/skills/run-docs/drive.sh b/.claude/skills/run-docs/drive.sh
+new file mode 100755
+index 0000000..e970f63
+--- /dev/null
++++ b/.claude/skills/run-docs/drive.sh
+@@ -0,0 +1,29 @@
++#!/usr/bin/env bash
++# Drives the docs service of this worktree's environment and saves its screenshots. Exits 0 only when
++# every step passed.
++set -uo pipefail
++here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++cd "$(git rev-parse --show-toplevel)" || exit 1
++env="$(pixie-env status | awk 'NR==1{print $1}')"
++shots="${TMPDIR:-/tmp}/run-docs-shots"
++remote="/tmp/run-docs-$$-$RANDOM"
++rm -rf "$shots" && mkdir -p "$shots"
++
++inside() { pixie-env exec "$env" docs -- "$@"; }
++
++# pixie-env exec takes no standard input, so the script travels as an argument.
++inside bash -c "mkdir -p $remote && echo $(base64 -w0 "$here/drive.py") | base64 -d > $remote/drive.py \
++  && /opt/playwright/bin/python $remote/drive.py $remote/shots"
++code=$?
++# pixie-env exec keeps only the last 64 KB a command prints, so each picture comes over in parts. The lines are
++# short so that nothing in them looks like a token, which it would blank out.
++for name in $(inside ls "$remote/shots"); do
++  size="$(inside stat -c %s "$remote/shots/$name")"
++  for ((from = 1; from <= size; from += 30000)); do
++    inside bash -c "tail -c +$from $remote/shots/$name | head -c 30000 | base64 -w 16" | base64 -d >> "$shots/$name"
++  done
++  [ "$(wc -c < "$shots/$name")" -eq "$size" ] || code=1
++done
++inside rm -rf "$remote"
++if [ "$code" -eq 0 ]; then echo "run-docs: driven; screenshots in $shots"; else echo "run-docs: failed; screenshots in $shots"; fi
++exit "$code"
+diff --git a/.claude/skills/run-frontend/SKILL.md b/.claude/skills/run-frontend/SKILL.md
+new file mode 100644
+index 0000000..8ef3f1f
+--- /dev/null
++++ b/.claude/skills/run-frontend/SKILL.md
+@@ -0,0 +1,60 @@
++---
++name: run-frontend
++description: Drive the running marimo frontend in a headless browser and take screenshots of its home page, notebook editor and app view. Use when asked to run, open, try, drive or screenshot the frontend, or to see a UI change working.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.frontend.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Setup | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" frontend -- pnpm install --ignore-scripts --frozen-lockfile` |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" frontend -- sh -c 'NODE_ENV=production pnpm turbo build --force --filter=!@marimo-team/lsp'` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" frontend -- curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:2718/health` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-frontend/drive.sh` |
++| Sign in | `None: the service runs marimo edit with --no-token` |
++| Seed | `None: each run copies two notebooks from frontend/e2e-tests/py into a folder of its own and removes it` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The production build of the frontend runs in the `frontend` service of the repo's environment on Pixie, served
++by `marimo edit` from this repo. From the repo root, with the environment already running:
++
++```bash
++curl -fsS "$(pixie-env status | awk '$1=="frontend"{print $2}')/health"   # prints {"status":"healthy"}
++bash .claude/skills/run-frontend/drive.sh                                  # about 20 s, exit 0
++```
++
++The driver prints one `ok:` line a step and ends with `run-frontend: driven; screenshots in <folder>`:
++
++1. The server is healthy.
++2. The home page offers a new notebook (`home.png`).
++3. In the editor, changing a number input recomputes the cell that depends on it (`editor.png`).
++4. In a notebook served as an app, clicking a button changes its value (`app.png`).
++5. No page threw an error.
++
++The screenshots land in `${TMPDIR:-/tmp}/run-frontend-shots`. Read them. A failed step saves `failure.png`.
++Each run copies its notebooks into a folder of its own and closes its own session, so runs can overlap in one
++environment. Give each run its own `TMPDIR`, or they overwrite each other's screenshots.
++
++To drive your own change, add a step to `drive.mjs` beside the driver. It runs inside the service.
++
++The Launch command above brings up every service of the repo, in seconds when they are already up. Stop them
++when you are done, since they outlive the launch:
++
++```bash
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++The service holds the source its image was built from, so check that it has your change before you drive it.
++
++## Gotchas
++
++- **The server opens only notebooks under `/app/frontend`.** Any other path answers `Access denied`, so the
++  driver copies its notebooks into `frontend/__marimo__`, which git ignores.
++- **Cells do not run when a notebook opens.** The repo's `pyproject.toml` sets `auto_instantiate = false`, and
++  marimo ignores the same setting inside a notebook. Press the run control.
++- **The run control starts inactive**, and a click then does nothing. Wait for the active one.
++- **`pixie-env exec` returns only the last 64 KiB of output**, which corrupts a screenshot sent in one piece.
++  The driver copies in chunks and compares checksums.
++- **The editor has no sign-in** (`--no-token`), and whoever opens it can run code in the service. Never make its
++  route public.
+diff --git a/.claude/skills/run-frontend/drive.mjs b/.claude/skills/run-frontend/drive.mjs
+new file mode 100644
+index 0000000..e50d650
+--- /dev/null
++++ b/.claude/skills/run-frontend/drive.mjs
+@@ -0,0 +1,139 @@
++// Runs inside the frontend service, from /app/frontend. drive.sh passes a folder of this run's own.
++import { spawn } from "node:child_process";
++import { copyFileSync, mkdirSync } from "node:fs";
++import { createServer } from "node:net";
++import { chromium, expect } from "@playwright/test";
++
++const dir = process.argv[1];
++const EDIT = "http://127.0.0.1:2718";
++const TIMEOUT = 30_000;
++mkdirSync(`${dir}/shots`, { recursive: true });
++for (const name of ["bugs.py", "components.py"]) {
++  copyFileSync(`e2e-tests/py/${name}`, `${dir}/${name}`);
++}
++
++const freePort = () =>
++  new Promise((resolve) => {
++    const probe = createServer().listen(0, "127.0.0.1", () => {
++      const { port } = probe.address();
++      probe.close(() => resolve(port));
++    });
++  });
++
++const step = async (name, run) => {
++  await run();
++  console.log(`ok: ${name}`);
++};
++
++const browser = await chromium.launch();
++const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
++page.setDefaultTimeout(TIMEOUT);
++const visible = (locator) => expect(locator).toBeVisible({ timeout: TIMEOUT });
++const pageErrors = [];
++page.on("pageerror", (error) => pageErrors.push(error.message));
++const shot = (name) => page.screenshot({ path: `${dir}/shots/${name}.png` });
++
++let appServer;
++try {
++  await step("the server is healthy", async () => {
++    const response = await fetch(`${EDIT}/health`);
++    expect(await response.json()).toEqual({ status: "healthy" });
++  });
++
++  await step("the home page offers a new notebook", async () => {
++    await page.goto(EDIT);
++    await visible(page.getByText("Create a new notebook"));
++    await shot("home");
++  });
++
++  await step(
++    "the editor recomputes a cell when a number input changes",
++    async () => {
++      await page.goto(`${EDIT}/?file=${encodeURIComponent(`${dir}/bugs.py`)}`);
++      // The project's config leaves cells unrun on open. The run control starts inactive, and a click then does nothing.
++      await page
++        .getByTestId("chrome-controls-bottom-right")
++        .locator("[data-testid=run-button]:not(.inactive-button)")
++        .click();
++      const input = page
++        .getByTestId("marimo-plugin-number-input")
++        .locator("input")
++        .first();
++      await expect(input).toHaveValue("1", { timeout: TIMEOUT });
++      await input.fill("5");
++      await input.blur();
++      const output = page
++        .locator(".marimo-cell")
++        .last()
++        .locator(".output-area");
++      await expect(output).toHaveText("5", { timeout: TIMEOUT });
++      await shot("editor");
++    },
++  );
++
++  await step("a button works in a notebook served as an app", async () => {
++    const port = await freePort();
++    appServer = spawn(
++      "/app/.venv/bin/marimo",
++      [
++        "-q",
++        "run",
++        `${dir}/components.py`,
++        "-p",
++        String(port),
++        "--headless",
++        "--no-token",
++      ],
++      { stdio: "ignore" },
++    );
++    const url = `http://127.0.0.1:${port}`;
++    await expect(async () => {
++      expect((await fetch(`${url}/health`)).ok).toBe(true);
++    }).toPass({ timeout: TIMEOUT });
++    await page.goto(url);
++    await visible(page.locator("h1").getByText("UI Elements"));
++    await page
++      .locator(".marimo-cell")
++      .nth(1)
++      .locator("select")
++      .selectOption({ label: "button" });
++    const value = (text) =>
++      page.getByText(`The element's current value is ${text}`);
++    await visible(value("0"));
++    await page.locator("button").getByText("click me").click();
++    await visible(value("1"));
++    await shot("app");
++  });
++
++  await step("no page threw an error", async () => {
++    expect(pageErrors).toEqual([]);
++  });
++} catch (error) {
++  await shot("failure");
++  throw error;
++} finally {
++  appServer?.kill();
++  // Closes only this run's notebook session, which would otherwise keep its kernel running.
++  await page.goto(EDIT);
++  const left = await page.evaluate(async (folder) => {
++    const post = (path, body) =>
++      fetch(`/api/home/${path}`, {
++        method: "POST",
++        headers: {
++          "Content-Type": "application/json",
++          "Marimo-Server-Token": window.__MARIMO_MOUNT_CONFIG__.serverToken,
++        },
++        body: JSON.stringify(body),
++      }).then((response) => response.json());
++    const mine = async () => {
++      const { files } = await post("running_notebooks", {});
++      return files.filter((f) => f.initializationId.startsWith(`${folder}/`));
++    };
++    for (const { sessionId } of await mine()) {
++      await post("shutdown_session", { sessionId });
++    }
++    return (await mine()).length;
++  }, dir);
++  await browser.close();
++  expect(left).toBe(0);
++}
+diff --git a/.claude/skills/run-frontend/drive.sh b/.claude/skills/run-frontend/drive.sh
+new file mode 100644
+index 0000000..557dbaf
+--- /dev/null
++++ b/.claude/skills/run-frontend/drive.sh
+@@ -0,0 +1,34 @@
++#!/usr/bin/env bash
++# Drives the running frontend in a headless browser inside its environment. Exits 0 only when every step passed.
++set -euo pipefail
++
++root=$(git rev-parse --show-toplevel)
++cd "$root"
++env=$(pixie-env status | awk 'NR==1{print $1}')
++shots="${TMPDIR:-/tmp}/run-frontend-shots"
++# The server opens only notebooks under /app/frontend; git ignores __marimo__ there.
++remote="/app/frontend/__marimo__/run-frontend-$$-$RANDOM"
++mkdir -p "$shots"
++rm -f "$shots"/*.png
++trap 'pixie-env exec "$env" frontend -- rm -rf "$remote"' EXIT
++
++status=0
++pixie-env exec "$env" frontend -- sh -c 'cd frontend && exec node --input-type=module -e "$1" "$2"' sh \
++  "$(cat "$root/.claude/skills/run-frontend/drive.mjs")" "$remote" || status=$?
++
++for name in $(pixie-env exec "$env" frontend -- sh -c 'cd "$1/shots" && ls' sh "$remote"); do
++  # exec returns only the last 64 KiB of a command's output, so copy in chunks and compare checksums.
++  size=$(pixie-env exec "$env" frontend -- sh -c 'wc -c < "$1"' sh "$remote/shots/$name")
++  for ((at = 0; at < size; at += 30000)); do
++    pixie-env exec "$env" frontend -- sh -c 'tail -c +$(($2 + 1)) "$1" | head -c 30000 | base64' sh \
++      "$remote/shots/$name" "$at" | base64 -d
++  done > "$shots/$name"
++  sum=$(pixie-env exec "$env" frontend -- sh -c 'cksum < "$1"' sh "$remote/shots/$name")
++  [ "$(cksum < "$shots/$name")" = "$sum" ] || { echo "run-frontend: $name was corrupted in the copy" >&2; status=1; }
++done
++
++if [ "$status" -ne 0 ]; then
++  echo "run-frontend: FAILED; screenshots in $shots" >&2
++  exit "$status"
++fi
++echo "run-frontend: driven; screenshots in $shots"
+diff --git a/.claude/skills/run-marimo/SKILL.md b/.claude/skills/run-marimo/SKILL.md
+new file mode 100644
+index 0000000..9228742
+--- /dev/null
++++ b/.claude/skills/run-marimo/SKILL.md
+@@ -0,0 +1,70 @@
++---
++name: run-marimo
++description: Drive the running marimo server, in edit mode and as a password-protected app, in a headless browser with screenshots. Use when asked to run, start, open, drive, screenshot or verify marimo, or to try a change to the server, the kernel or the command line for real.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.marimo.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" marimo -- uv build --wheel` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" marimo -- curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:2718/health` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-marimo/drive.sh` |
++| Sign in | `The driver starts marimo run with a random password on a free port, and signs in with it on the login page` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++marimo runs as the `marimo` service of this worktree's environment on Pixie: `marimo edit` on port 2718,
++without a password, over the notebooks in `/home/node/notebooks`. With the environment up, from the
++worktree root:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" marimo -- curl -fsS http://127.0.0.1:2718/health   # {"status":"healthy"}, 2 s
++bash .claude/skills/run-marimo/drive.sh   # ends "run-marimo: driven; screenshots in ...", exit 0, about 20 s
++```
++
++`drive.sh` runs `drive.py` inside the container, in headless Chromium, and prints one `ok:` line a step:
++
++1. `/health` answers healthy.
++2. In edit mode it opens a notebook of its own, runs it, moves a slider and sees the cell that reads the
++   slider run again. Then it edits a cell, runs it, saves, and finds the change in the notebook file.
++3. It starts `marimo run` with a random password on a free port. A signed-out visitor and a wrong password
++   stay on the login page; the right one opens the app, whose slider works and whose code is hidden.
++4. `marimo export html` writes a page that holds the computed output.
++
++The screenshots `edit.png`, `login.png` and `app.png` land in `${TMPDIR:-/tmp}/run-marimo-shots/`, with
++`failure.png` when a browser step fails. Read them. Each run makes notebooks with names of its own and
++deletes them, so runs don't touch each other's files, but two runs on one machine share the screenshots
++folder: give each its own `TMPDIR`.
++
++The Launch command above brings up every service of the repo. Stop them when you are done, since they outlive
++the launch: `pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600`.
++
++To see what the server printed:
++
++```bash
++pixie-env logs "$(pixie-env status | awk 'NR==1{print $1}')" --service marimo --tail 40
++```
++
++To test a change of your own, add a step to `drive.py` that does what a user would do with it.
++
++## Gotchas
++
++- **A notebook opens without running.** The server starts in `/app`, where `pyproject.toml` sets
++  `auto_instantiate = false`, so click the run button first.
++- **A click on the run button before the kernel is up is lost**, without an error. Wait for the page's
++  `/api/kernel/instantiate` request to answer, then click.
++- **The server opens only notebooks under `/home/node/notebooks`.** Any other path answers 403.
++- **`mo.md(...)` cells show as Markdown in the editor**, so typing Python into one doesn't work. The
++  driver edits a plain expression instead.
++- **`pixie-env exec` stops a command after 120 s** with exit 124, takes no standard input, and keeps only
++  the last 64 KB of output. `drive.sh` sends its script as an argument and fetches pictures in parts.
++- **The container holds a copy of the source**, taken when its image was built. An edit in the worktree
++  isn't in it until the environment is brought up again.
++
++## Troubleshooting
++
++- `Locator expected to be visible ... "square is 9"`, with yellow run buttons in `failure.png`: the
++  notebook never ran. See the first two gotchas.
++- A screenshot that isn't a valid picture: it came over in one piece and lost its start to the 64 KB
++  limit. Fetch it in parts, as `drive.sh` does.
+diff --git a/.claude/skills/run-marimo/drive.py b/.claude/skills/run-marimo/drive.py
+new file mode 100644
+index 0000000..baf45d2
+--- /dev/null
++++ b/.claude/skills/run-marimo/drive.py
+@@ -0,0 +1,161 @@
++"""Drives marimo inside its container, in headless Chromium: edit mode on the running server, then an app
++behind a password on a server of its own. Exits 0 only when every step passed.
++
++Usage: python drive.py <a folder for screenshots>
++"""
++
++import re
++import secrets
++import socket
++import subprocess
++import sys
++import urllib.request
++import uuid
++from pathlib import Path
++
++from playwright.sync_api import Page, expect, sync_playwright
++
++MARIMO = "/app/.venv/bin/marimo"
++SERVER = "http://127.0.0.1:2718"
++NOTEBOOK = '''import marimo
++
++app = marimo.App()
++
++
++@app.cell
++def _():
++    import marimo as mo
++    return (mo,)
++
++
++@app.cell
++def _(mo):
++    size = mo.ui.slider(1, 10, value=3, label="size")
++    size
++    return (size,)
++
++
++@app.cell
++def _(size):
++    f"square is {size.value ** 2}"
++    return
++
++
++if __name__ == "__main__":
++    app.run()
++'''
++
++
++def step(text: str) -> None:
++    print(f"ok: {text}", flush=True)
++
++
++def move_slider(page: Page) -> None:
++    expect(page.get_by_text("square is 9")).to_be_visible(timeout=60_000)
++    page.get_by_role("slider").first.focus()
++    page.keyboard.press("ArrowRight")
++    expect(page.get_by_text("square is 16")).to_be_visible(timeout=30_000)
++
++
++def edit_mode(page: Page, notebook: Path, shots: Path) -> None:
++    # A click on the run button before the kernel is up is lost, so wait for the page to start it.
++    with page.expect_response(re.compile("/api/kernel/instantiate"), timeout=60_000):
++        page.goto(f"{SERVER}/?file={notebook}")
++    # The repo's pyproject.toml turns auto_instantiate off, so a notebook opens without running.
++    with page.expect_response(re.compile("/api/kernel/run")):
++        page.get_by_test_id("run-button").last.click()
++    move_slider(page)
++    step("edit mode ran the notebook, and moving the slider re-ran the cell that reads it")
++
++    code = page.locator(".cm-content").filter(has_text="square is").first
++    code.click()
++    page.keyboard.press("ControlOrMeta+a")
++    page.keyboard.insert_text('f"cube is {size.value ** 3}"')
++    page.keyboard.press("ControlOrMeta+Enter")
++    expect(page.get_by_text("cube is 64")).to_be_visible(timeout=30_000)
++    page.keyboard.press("ControlOrMeta+s")
++    for _ in range(50):
++        if "cube is" in notebook.read_text():
++            break
++        page.wait_for_timeout(200)
++    else:
++        raise AssertionError("the edited cell never reached the notebook file")
++    page.screenshot(path=shots / "edit.png")
++    step("an edited cell ran and was saved to the notebook file")
++
++
++def signed_in_app(page: Page, notebook: Path, shots: Path) -> None:
++    with socket.socket() as s:
++        s.bind(("127.0.0.1", 0))
++        port = s.getsockname()[1]
++    password = secrets.token_hex(8)
++    server = subprocess.Popen(
++        [MARIMO, "run", str(notebook), "--headless", "--host", "127.0.0.1",
++         "--port", str(port), "--token-password", password],
++        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
++    )
++    try:
++        url = f"http://127.0.0.1:{port}"
++        for _ in range(100):
++            try:
++                urllib.request.urlopen(f"{url}/health", timeout=2)
++                break
++            except OSError:
++                page.wait_for_timeout(200)
++        page.goto(url)
++        expect(page).to_have_url(re.compile("/auth/login"))
++        page.locator("input[name=password]").fill("wrong")
++        page.keyboard.press("Enter")
++        expect(page.locator("input[name=password]")).to_be_visible()
++        expect(page.get_by_text("square is")).to_have_count(0)
++        page.screenshot(path=shots / "login.png")
++        step("a signed-out visitor and a wrong password both stay on the login page")
++        page.locator("input[name=password]").fill(password)
++        page.keyboard.press("Enter")
++        move_slider(page)
++        expect(page.locator(".cm-content")).to_have_count(0)
++        page.screenshot(path=shots / "app.png")
++        step("the password opens the app, its slider works, and its code is hidden")
++    finally:
++        server.terminate()
++        server.wait(timeout=20)
++
++
++def export(notebook: Path) -> None:
++    html = subprocess.run(
++        [MARIMO, "export", "html", str(notebook)],
++        capture_output=True, text=True, check=True, timeout=90,
++    ).stdout
++    assert "square is 9" in html, "the exported page lacks the computed output"
++    step("marimo export html wrote a page that holds the computed output")
++
++
++def main() -> None:
++    shots = Path(sys.argv[1])
++    shots.mkdir(parents=True, exist_ok=True)
++    health = urllib.request.urlopen(f"{SERVER}/health", timeout=10).read().decode()
++    assert "healthy" in health, health
++    step("/health answers healthy")
++    run_id = uuid.uuid4().hex[:8]
++    edited = Path(f"/home/node/notebooks/drive_{run_id}_edit.py")
++    served = Path(f"/home/node/notebooks/drive_{run_id}_app.py")
++    for path in (edited, served):
++        path.write_text(NOTEBOOK)
++    try:
++        with sync_playwright() as p:
++            browser = p.chromium.launch()
++            for drive, notebook in ((edit_mode, edited), (signed_in_app, served)):
++                page = browser.new_context().new_page()
++                try:
++                    drive(page, notebook, shots)
++                except BaseException:
++                    page.screenshot(path=shots / "failure.png")
++                    raise
++            browser.close()
++        export(served)
++    finally:
++        edited.unlink(missing_ok=True)
++        served.unlink(missing_ok=True)
++
++
++main()
+diff --git a/.claude/skills/run-marimo/drive.sh b/.claude/skills/run-marimo/drive.sh
+new file mode 100644
+index 0000000..df0e619
+--- /dev/null
++++ b/.claude/skills/run-marimo/drive.sh
+@@ -0,0 +1,29 @@
++#!/usr/bin/env bash
++# Drives the marimo service of this worktree's environment and saves its screenshots. Exits 0 only when
++# every step passed.
++set -uo pipefail
++here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++cd "$(git rev-parse --show-toplevel)" || exit 1
++env="$(pixie-env status | awk 'NR==1{print $1}')"
++shots="${TMPDIR:-/tmp}/run-marimo-shots"
++remote="/tmp/run-marimo-$$-$RANDOM"
++rm -rf "$shots" && mkdir -p "$shots"
++
++inside() { pixie-env exec "$env" marimo -- "$@"; }
++
++# pixie-env exec takes no standard input, so the script travels as an argument.
++inside bash -c "mkdir -p $remote && echo $(base64 -w0 "$here/drive.py") | base64 -d > $remote/drive.py \
++  && .venv/bin/python $remote/drive.py $remote/shots"
++code=$?
++# pixie-env exec keeps only the last 64 KB a command prints, so each picture comes over in parts. The lines are
++# short so that nothing in them looks like a token, which it would blank out.
++for name in $(inside ls "$remote/shots"); do
++  size="$(inside stat -c %s "$remote/shots/$name")"
++  for ((from = 1; from <= size; from += 30000)); do
++    inside bash -c "tail -c +$from $remote/shots/$name | head -c 30000 | base64 -w 16" | base64 -d >> "$shots/$name"
++  done
++  [ "$(wc -c < "$shots/$name")" -eq "$size" ] || code=1
++done
++inside rm -rf "$remote"
++if [ "$code" -eq 0 ]; then echo "run-marimo: driven; screenshots in $shots"; else echo "run-marimo: failed; screenshots in $shots"; fi
++exit "$code"
+diff --git a/.claude/skills/source-control/SKILL.md b/.claude/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..7632c6d
+--- /dev/null
++++ b/.claude/skills/source-control/SKILL.md
+@@ -0,0 +1,67 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub and follow its commit, branch, format and pull request conventions. Use when asked to commit, format, push, open or review a pull request, merge, or check repo access.
++---
++<!-- ob:generated from .ouroboros/profile.yaml source_control.check; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Call | `gh repo view marimo-team/marimo --json viewerPermission` |
++| Expect | `WRITE\|MAINTAIN\|ADMIN` |
++<!-- ob:end generated -->
++## Commits
++
++- Subjects read `<type>(<scope>): <summary>`, with the scope optional. The last 100 commits on
++  `main` use `fix` and `feat` most, then `refactor`, `test`, `release`, `docs`,
++  `perf`, `chore`, `ci` and `build`. No hook checks the form.
++- No limit is enforced on the subject. All but one of the last 100 are 93 characters or shorter, with the
++  ` (#<number>)` GitHub adds at the squash merge.
++- `AGENTS.md` asks for `make check` before a commit. It rewrites files (`typos -w`, `ruff --fix`,
++  `oxlint --fix`) and updates `pixi.lock`, so read `git status` after it.
++
++## Format
++
++These are the versions `.pre-commit-config.yaml` pins. Each one here only checks; drop `--check`, or put
++`--fix` for `--no-fix`, to rewrite.
++
++```bash
++uvx ruff@0.15.17 format --check .          # "... files already formatted"
++uvx ruff@0.15.17 check --no-fix .          # "All checks passed!"
++npx -y oxfmt@0.42.0 --check --config .oxfmtrc.json packages/llm-info/src
++python3 scripts/check_test_filenames.py    # silent when every test file name is unique
++```
++
++`oxfmt` covers `frontend/src/` and `packages/` only. The hooks are optional and not installed by a clone
++(`uvx pre-commit install` in `CONTRIBUTING.md`).
++
++## Branches and pull requests
++
++- Branch from `main`, and target it. The repo states no form for a branch name.
++- Pull requests are squash merged: the last 100 commits hold no merge commit, and each ends in its pull
++  request's number.
++- `AGENTS.md` sets the rules for an agent: open a pull request only when a person explicitly asked for it,
++  open it as a draft, and start its description with "**This pull request was authored by a coding agent.**"
++- Fill in `.github/PULL_REQUEST_TEMPLATE.md`. Its box about line-by-line review is the human author's to tick.
++- CI fails a pull request without one of these labels: `enhancement`, `bug`, `documentation`, `internal`,
++  `preview`, `dependencies`, `other`. The `test-all` label runs the tests of unchanged files too.
++- A first-time author signs the CLA with a comment on the pull request (`CONTRIBUTING.md`). Only the person
++  can do that.
++- `CONTRIBUTING.md` wants a large or opinionated change agreed in an issue first; the issue label `ready`
++  means it can have a pull request.
++
++## Which package a path belongs to
++
++| Path | Package |
++| --- | --- |
++| `marimo/`, `tests/` | The `marimo` Python package |
++| `packages/lsp/` | `@marimo-team/lsp`, built into `marimo/_lsp/` |
++| `frontend/` | `@marimo-team/frontend`, built into `marimo/_static/` |
++| `packages/openapi/` | `@marimo-team/marimo-api` |
++| `packages/smart-cells/` | `@marimo-team/smart-cells` |
++| `packages/llm-info/` | `@marimo-team/llm-info` |
++| `docs/`, `mkdocs.yml` | The documentation site |
++
++## Gotchas
++
++- `.gitignore` ignores `.claude/`, so `git status` never shows a change under `.claude/skills/`.
++- `uv run ruff` can pick a newer ruff than the pinned one. Use the `uvx ruff@…` commands above to match the
++  hooks.
+diff --git a/.gitignore b/.gitignore
+index a117d6d..9ad35b9 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -132,3 +132,4 @@ pixi.lock
+ 
+ # mkdocs
+ site
++.ouroboros/profile.local.yaml
+diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
+new file mode 100644
+index 0000000..9d7dba0
+--- /dev/null
++++ b/.ouroboros/profile.yaml
+@@ -0,0 +1,91 @@
++schema_version: 9
++project:
++  name: marimo
++  repo: marimo-team/marimo
++source_control:
++  trunk: main
++  check:
++    call: gh repo view marimo-team/marimo --json viewerPermission
++    expect: WRITE|MAINTAIN|ADMIN
++meta:
++  detected:
++    - project-name
++    - github-repo
++    - default-branch
++units:
++  marimo:
++    paths:
++      - marimo/**
++      - tests/**
++      - packages/lsp/**
++      - docker/**
++    footprint:
++      runner:
++        memory_gb: 16
++        disk_gb: 60
++      builder:
++        memory_gb: 7
++        disk_gb: 40
++    run:
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" marimo -- uv
++        build --wheel
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-marimo/drive.sh
++        sign_in: The driver starts marimo run with a random password on a free port, and
++          signs in with it on the login page
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" marimo --
++          curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:2718/health
++  frontend:
++    paths:
++      - frontend/**
++      - packages/openapi/**
++      - packages/smart-cells/**
++      - packages/llm-info/**
++      - packages/ts-config/**
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 21
++      builder:
++        memory_gb: 7
++        disk_gb: 21
++    run:
++      setup: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" frontend --
++        pnpm install --ignore-scripts --frozen-lockfile
++      build: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" frontend --
++        sh -c 'NODE_ENV=production pnpm turbo build --force
++        --filter=!@marimo-team/lsp'
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-frontend/drive.sh
++        sign_in: "None: the service runs marimo edit with --no-token"
++        seed: "None: each run copies two notebooks from frontend/e2e-tests/py into a
++          folder of its own and removes it"
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" frontend --
++          curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:2718/health
++  docs:
++    paths:
++      - docs/**
++      - mkdocs.yml
++    footprint:
++      runner:
++        memory_gb: 3
++        disk_gb: 21
++      builder:
++        memory_gb: 3
++        disk_gb: 12
++    run:
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" docs -- curl
++          -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-docs/drive.sh
++heavy:
++  place: pixie
+diff --git a/.ouroboros/skills/check-docs/SKILL.md b/.ouroboros/skills/check-docs/SKILL.md
+new file mode 100644
+index 0000000..e1f209b
+--- /dev/null
++++ b/.ouroboros/skills/check-docs/SKILL.md
+@@ -0,0 +1,53 @@
++---
++name: check-docs
++description: Build strictly, lint, spell-check and YAML-check the docs unit (docs/ and mkdocs.yml), and check its generated lint-rule pages. Use when asked to check, lint, build or test the docs, or before pushing a change to them.
++---
++
++## The checks
++
++The first check runs on this machine. The rest run in the `docs` service of the repo's environment on Pixie,
++which must be up (the run-docs skill). From the repo root:
++
++```bash
++env="$(pixie-env status | awk 'NR==1{print $1}')"
++inside() { pixie-env exec "$env" docs -- "$@"; }
++```
++
++**The container holds a copy of the source**, taken when its image was built, so confirm that it has your
++change before you trust a result.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| docstring-backticks (this machine) | Double backticks in a docstring, which marimo renders as Markdown | `python3 scripts/check_docstring_backticks.py $(git ls-files 'docs/*.py')` | `python3 scripts/check_docstring_backticks.py docs/blocks/__init__.py` | Light: under 0.1 s |
++| build | A broken page, link, API reference or embedded example | `inside uv run --group docs mkdocs build --strict --site-dir /tmp/site-strict` | None: it always builds the whole site | 17 s |
++| markdownlint | Markdown style | `inside markdownlint -c configs/.markdownlint.yaml --disable MD028 -- docs` | `inside markdownlint -c configs/.markdownlint.yaml --disable MD028 -- docs/faq.md` | 4 s |
++| typos | Misspelled words | `inside typos docs mkdocs.yml` | `inside typos docs/faq.md` | 1 s |
++| yaml | A `mkdocs.yml` that does not parse | `inside check-yaml mkdocs.yml` | The same command | 1 s |
++| lint-rule-pages | Pages under `docs/guides/lint_rules` that no longer match the rules in `marimo/_lint` | `inside sh -c 'python scripts/generate_lint_docs.py && git diff --exit-code --stat -- docs/guides/lint_rules; c=$?; git checkout -q -- docs mkdocs.yml; exit $c'` | None: it always writes every page | 2 s |
++
++## Which to run
++
++- After editing a page: `markdownlint` and `typos` on it, then `build`.
++- After editing a Python file under `docs/`: `docstring-backticks` and `build`.
++- After changing a rule in `marimo/_lint`: `lint-rule-pages`.
++- Before a push: `build`, which CI runs as "Test docs", and `typos`, which CI runs on every pull request.
++  `markdownlint` and `yaml` are pre-commit hooks. No CI job for `lint-rule-pages` was found.
++
++## What a failure looks like
++
++- `build` ends with a Python traceback, or with a count of warnings. Its `INFO` lines about unrecognized
++  relative links, and `Static files not found`, appear on a passing run too.
++- `markdownlint` prints `<path>:<line> error <rule>` for each finding.
++- `lint-rule-pages` lists the pages that differ. To fix them, run the script in your checkout.
++
++## What fails on the trunk today
++
++- markdownlint: 456 findings in 74 files, most from the table, code block and blank line rules. The
++  pre-commit hook runs with `--fix`, which this command leaves out, so the hook reports fewer.
++- lint-rule-pages: 4 pages differ: `incompatible_import`, `incompatible_package`, `markdown_indentation` and
++  `unsafe_system_call`, all under `docs/guides/lint_rules/rules/`.
++
++## Not checks
++
++- `make docs-serve` starts the docs site: it belongs with running the unit (the run-docs skill).
++- `.github/workflows/link-check.yml` checks links in the root README files only, not in `docs/`.
+diff --git a/.ouroboros/skills/check-frontend/SKILL.md b/.ouroboros/skills/check-frontend/SKILL.md
+new file mode 100644
+index 0000000..24c2ceb
+--- /dev/null
++++ b/.ouroboros/skills/check-frontend/SKILL.md
+@@ -0,0 +1,89 @@
++---
++name: check-frontend
++description: Lint, format-check, spell-check, type-check, unit-test and build the frontend unit (frontend/, packages/openapi, packages/smart-cells, packages/llm-info, packages/ts-config), and check its dependencies, generated files and API schema. Use when asked to lint, format, typecheck, test, build or check the frontend, or before pushing a change to it.
++---
++
++## The checks
++
++Run every command from the repo root. Two checks run on this machine. The others run in the `frontend` service
++of the repo's environment on Pixie. `<env>` is the first word of `pixie-env status`'s first line.
++
++**The service checks the copy of the source in its image, not your working tree.** An edit reaches it only
++when the environment is brought up again (the run-frontend skill). Confirm that the service holds your change
++before you trust a result.
++
++| Check | Catches | Needs first | Runs | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- | --- | --- |
++| pinned-deps | `react-hook-form` moved off 7.54.2, which breaks `mo.ui.dataframe`, or `html-to-image` moved off 1.11.13, which breaks matplotlib toolbars | Nothing | This machine | `grep -q '"react-hook-form": "7.54.2"' frontend/package.json && grep -q '"html-to-image": "1.11.13"' frontend/package.json` (under 1 s) | The same command: it reads one file | Light |
++| dedupe | Duplicate versions in the lockfile that pnpm could merge | `pnpm` 10 and the network | This machine | `pnpm dedupe --check` (68 s with an empty pnpm store) | None: it always resolves the whole workspace | About 1.5 cores, and 1.5 GB of downloads the first time. A second run was not timed |
++| format | Unformatted code | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- sh -c 'pnpm exec oxfmt --config .oxfmtrc.json --check frontend/src packages/openapi packages/smart-cells packages/llm-info packages/ts-config'` (3 s) | `pixie-env exec <env> frontend -- pnpm exec oxfmt --config .oxfmtrc.json --check <path>` (1 s) | Seconds |
++| typos | Misspelled words | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- uv run typos frontend packages/openapi packages/smart-cells packages/llm-info packages/ts-config` (1 s) | `pixie-env exec <env> frontend -- uv run typos <path>` (1 s) | Seconds |
++| lint | oxlint and stylelint errors, and fixes they would make: both run with `--fix`, so the last part fails when a file changed | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- sh -c 'pnpm turbo lint --force && test -z "$(git status --porcelain \| tee /dev/stderr)"'` (6 s) | `pixie-env exec <env> frontend -- sh -c 'cd frontend && pnpm exec oxlint <path under frontend>'` (1 s); CSS: `pixie-env exec <env> frontend -- sh -c 'cd frontend && pnpm exec stylelint <path under frontend>'` (2 s) | Seconds |
++| typecheck | Type errors | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- pnpm turbo typecheck --force --filter=!@marimo-team/lsp` (16 s) | `pixie-env exec <env> frontend -- pnpm turbo typecheck --filter=@marimo-team/smart-cells` (2 s): one package, never one file | Seconds |
++| clean-tree | Generated files, such as `packages/openapi/src/api.ts`, that do not match their source | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- sh -c 'pnpm turbo codegen && test -z "$(git status --porcelain \| tee /dev/stderr)"'` (4 s) | `pixie-env exec <env> frontend -- sh -c 'pnpm turbo codegen --filter=@marimo-team/marimo-api && test -z "$(git status --porcelain packages/openapi \| tee /dev/stderr)"'` (4 s) | Seconds |
++| test | Broken behaviour, with vitest | The running environment | Pixie, service `frontend` | Detached, as below (269 s for the frontend's own tests, while another build ran) | `pixie-env exec <env> frontend -- sh -c 'cd frontend && CI=true pnpm exec vitest run src/utils/__tests__/lru.test.ts'` (4 s); from `packages/smart-cells` the same way | Heavy: several workers for minutes |
++| build | A production bundle that does not build | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- sh -c 'NODE_ENV=production pnpm turbo build --force --filter=!@marimo-team/lsp'` (54 s) | None: `smart-cells` and `llm-info` have no build step | Heavy: about a minute |
++| build-islands | An islands bundle that does not build, or fails `islands/validate.sh` | The running environment | Pixie, service `frontend` | `pixie-env exec <env> frontend -- sh -c 'cd frontend && npm version 0.0.0 --no-git-tag-version && NODE_ENV=production VITE_MARIMO_ISLANDS=true VITE_MARIMO_VERSION=0.0.0 pnpm turbo build:islands && ./islands/validate.sh; rc=$?; git checkout -- package.json; exit $rc'` (66 s) | None | Heavy: about a minute. It replaces `frontend/dist` |
++| api-breaking-changes | A change to `packages/openapi/api.yaml` that breaks clients of the API on the trunk | The running environment and a fetched trunk | Pixie, service `frontend` | The command below (seconds) | The same command: it compares one file | Seconds |
++
++`packages/lsp` belongs to the marimo unit, so these commands filter it out where it has the same check.
++`--force` makes turbo run the check instead of replaying a stored result.
++
++### The whole test suite
++
++It takes longer than the 120 s `pixie-env exec` allows, so start it detached and read its log until the
++last line is `exit <code>`:
++
++```bash
++pixie-env exec <env> frontend -- sh -c '(CI=true pnpm turbo test --filter=!@marimo-team/lsp; echo "exit $?") > /tmp/test.log 2>&1 &'
++pixie-env exec <env> frontend -- tail -n 5 /tmp/test.log
++```
++
++### The API breaking-change check
++
++It sends the trunk's file from this checkout's git, compressed, because `pixie-env exec` forwards no
++standard input:
++
++```bash
++pixie-env exec <env> frontend -- sh -c 'echo "$1" | base64 -d | gunzip > /tmp/api-trunk.yaml && java -jar /opt/openapi-diff.jar /tmp/api-trunk.yaml packages/openapi/api.yaml --fail-on-incompatible' sh "$(git show origin/{{profile:source_control.trunk}}:packages/openapi/api.yaml | gzip -9 | base64 -w0)"
++```
++
++## Which to run
++
++- After each edit: the one-file form of `format`, `lint` or `test` for what you touched, and `typecheck`.
++- After changing `packages/openapi/api.yaml`: `clean-tree` and `api-breaking-changes`.
++- After changing a `package.json`, `pnpm-workspace.yaml` or `pnpm-lock.yaml`: `pinned-deps` and `dedupe`.
++- Before a push: all of them. CI runs all but `format`, which is a pre-commit hook, on every change to the
++  frontend or `packages/`; `api-breaking-changes` runs when the schema changes.
++
++Run the whole checks one after another: they share one source tree, which `lint` and `build-islands` write to.
++
++## What a failure looks like
++
++- `pinned-deps` prints nothing either way: exit code 1 means a pin moved.
++- `lint` and `clean-tree` list the changed files as ` M <path>` when a tool rewrote them.
++- `test` prints many `stderr` lines and `ZodError` messages on a passing run. Read `Test Files` and `Tests`.
++- `dedupe` warns about deprecated packages and unmet peer dependencies on a passing run too.
++- Exit code 124 with `Command failed: ssh` means `pixie-env exec` hit its time limit. It says nothing about the code.
++
++## Gotchas
++
++- **A command cut off at 120 s keeps running in the service.** Look for it before starting another.
++- **`pixie-env exec` returns only the last 64 KiB of output.** Send long output to a file in the service.
++- **`frontend/AGENTS.md` names a test that is not there**, `src/__tests__/lru.test.ts`. It is in
++  `src/utils/__tests__/`.
++- In a checkout with no install, `pnpm dedupe --check` leaves a `node_modules` folder that is not an install.
++
++## What fails on the trunk today
++
++- `format`: `frontend/src/components/editor/documentation.css` and `frontend/src/css/globals.css` are
++  unformatted. The pre-commit hook covers only JavaScript and TypeScript, so it does not report them.
++- `lint` passes with 321 oxlint warnings.
++
++The other checks passed: 5,148 frontend tests with 7 skipped, 82 in `smart-cells` and 65 in `llm-info`.
++`api-breaking-changes` compared two equal files, so it has not been seen to catch a break.
++
++## Not checks
++
++- The Playwright suite in `frontend/e2e-tests` starts marimo servers and drives them in a browser: it runs
++  where the frontend runs. Its teardown kills every marimo process there, the served one included.
+diff --git a/.ouroboros/skills/check-marimo/SKILL.md b/.ouroboros/skills/check-marimo/SKILL.md
+new file mode 100644
+index 0000000..d2a7a13
+--- /dev/null
++++ b/.ouroboros/skills/check-marimo/SKILL.md
+@@ -0,0 +1,99 @@
++---
++name: check-marimo
++description: Lint, format-check, spell-check, typecheck, test and build the marimo unit (marimo/, tests/, packages/lsp/, docker/), whole or one file. Use when asked to check, lint, format, typecheck or test marimo's Python code or its copilot language server, or before pushing a change to them.
++---
++
++## The checks
++
++Pick the ones that suit your change; each stands on its own. The first two run on this machine. The rest run
++in the `marimo` service of this worktree's environment on Pixie, which must be up. From the worktree root:
++
++```bash
++env="$(pixie-env status | awk 'NR==1{print $1}')"
++inside() { pixie-env exec "$env" marimo -- "$@"; }
++# For a command that can take over 120 s, where pixie-env exec gives up: run it in the background.
++whole() { inside bash -c '(eval "$1"; echo "exit $?") > "/tmp/$0.log" 2>&1 < /dev/null &' "$@"; }
++```
++
++After `whole <name> '<command>'`, read `inside tail -n 5 /tmp/<name>.log` until its last line is
++`exit <code>`. `pixie-env exec` shows only the last 64 KB of any output.
++
++**The container holds a copy of the source**, taken when its image was built. Bring the environment up again
++after an edit, or the check reads the old code.
++
++| Check | Catches | Whole unit | One file | Cost |
++| --- | --- | --- | --- | --- |
++| docstring-backticks (this machine) | Double backticks in a docstring, which marimo renders as Markdown | `git ls-files 'marimo/*.py' 'tests/*.py' \| xargs python3 scripts/check_docstring_backticks.py` | `python3 scripts/check_docstring_backticks.py <path>` | Light: 4 s |
++| test-filenames (this machine) | Two test files with one name, which breaks pytest's collection | `python3 scripts/check_test_filenames.py` | None: it reads all of `tests/` | Light: under 1 s |
++| lint | Style and likely bugs | `inside uv run ruff check` | `inside uv run ruff check <path>` | 1 s |
++| format | Unformatted code | `inside uv run ruff format --check` | `inside uv run ruff format --check <path>` | 1 s |
++| typos | Misspellings, in the whole repo | `inside uv run typos` | `inside uv run typos <path>` | 2 s |
++| typecheck | Type errors | `whole typecheck 'export UV_PROJECT_ENVIRONMENT=/opt/venvs/typecheck; uv sync --inexact && uv run --only-group typecheck mypy marimo --exclude=marimo/_tutorials/'` | `inside env UV_PROJECT_ENVIRONMENT=/opt/venvs/typecheck uv run --only-group typecheck mypy <path>` (36 s; over 120 s the first time) | 1 min |
++| test-core | Broken behaviour without the optional packages | `whole test-core './scripts/pytest.sh --py 3.13 tests/ -n auto -k "not test_cli" --durations=10 --inline-snapshot=disable'` | `inside ./scripts/pytest.sh --py 3.13 <path>` (10 s) | Heavy: 4 min, all 4 cores |
++| test-optional | The same, with pandas, polars, DuckDB and the other optional packages | `whole test-optional 'uv run --group test-optional pytest tests/ -n auto -k "not test_cli" --durations=10 --inline-snapshot=disable'` | `inside uv run --group test-optional pytest <path>` (3 to 8 s) | Heavy: 5 min 30 s, all 4 cores |
++| test-minimal | Use of a feature newer than the oldest dependency marimo allows, on Python 3.10 | `whole test-minimal 'cp uv.lock /tmp/uv.lock; UV_RESOLUTION=lowest-direct ./scripts/pytest.sh --py 3.10 tests/ -n auto -k "not test_cli" --durations=10 --inline-snapshot=disable; code=$?; cp /tmp/uv.lock uv.lock; (exit $code)'` | The same command with `tests/_ast/test_visitor.py`, say, for `tests/` | Heavy: 9 min, all 4 cores |
++| test-cli | Broken commands, run from the built wheel on Python 3.12 | `whole test-cli 'uv build --wheel && uv venv --clear --python 3.12 /tmp/cli && . /tmp/cli/bin/activate && uv pip install --group=test-optional --group=dev dist/marimo*.whl && UV_FIND_LINKS=/app/dist pytest -v tests/_cli/test_cli* --deselect tests/_cli/test_cli.py -p no:xdist'` | `inside uv run --group test-optional pytest -p no:xdist <path>` (4 s; from the source, on Python 3.13) | Heavy: 3 min, downloads torch and jax |
++| notebooks-examples | Notebook mistakes in the examples CI reads | `inside bash -c 'uv run marimo check --ignore-scripts --strict examples/**.py'` | `inside uv run marimo check --ignore-scripts --strict <path>` | 5 s |
++| notebooks-tutorials | Fixable notebook mistakes in the tutorials | `inside bash -c 'uv run marimo check --ignore-scripts --fix marimo/_tutorials/**.py > /dev/null; git diff --exit-code marimo/_tutorials'` | `inside uv run marimo check --ignore-scripts <path>` | 2 s |
++| wheel | A package that doesn't build, start, or hold the frontend | `inside bash -c 'uv build --wheel && for p in marimo/_static/ marimo/_lsp/ marimo/_tutorials/ third_party.txt third_party_licenses.txt; do unzip -l dist/*.whl \| grep -q "$p" \|\| { echo "missing $p"; exit 1; }; done; uv tool run --no-build --python=3.13 --from dist/*.whl marimo --version'` | `inside uv build --wheel` | 6 s |
++| schemas | A breaking change to a saved format, against `origin/main` | `for f in session notebook notifications; do p=marimo/_schemas/generated/$f.yaml; inside bash -c "echo $(git show origin/main:$p \| gzip \| base64 -w0) \| base64 -d \| gunzip > /tmp/main.yaml && java -jar /opt/openapi-diff.jar /tmp/main.yaml $p --fail-on-incompatible"; done` | The same with one name | 6 s |
++| marimo-lsp-compat | A change that breaks the marimo-lsp project's types | `inside bash -c 'rm -rf /tmp/marimo-lsp && git clone --depth 1 https://github.com/marimo-team/marimo-lsp /tmp/marimo-lsp && cd /tmp/marimo-lsp && uv add --editable /app && uv run ty check'` | After the whole one: `inside bash -c 'cd /tmp/marimo-lsp && uv run ty check src'` | 4 s |
++| lsp-binary | A copilot server that doesn't start | `inside ./scripts/test-lsp.sh` | None | 1 s |
++| lsp-typecheck | Type errors in `packages/lsp` | `inside pnpm --filter @marimo-team/lsp typecheck` | None | 6 s |
++| lsp-test | Broken behaviour in `packages/lsp` | `inside pnpm --filter @marimo-team/lsp test --run` | `inside pnpm --filter @marimo-team/lsp test --run index.test.ts` | 6 s |
++| lsp-format | Unformatted code in `packages/lsp` | `inside bash -c 'pnpm exec oxfmt --config .oxfmtrc.json --check $(git ls-files packages/lsp \| grep -E "\.(ts\|js)$")'` | `inside pnpm exec oxfmt --config .oxfmtrc.json --check <path>` | 1 s |
++
++A `\|` in the table is a plain `|` in the command.
++
++## Which to run
++
++- After an edit: the one-file forms of `format`, `lint` and `test-optional`.
++- A change to `marimo/_cli/`: also `test-cli`. To `marimo/_schemas/`: `schemas`. To `packages/lsp/`: the
++  four `lsp-` checks. To `pyproject.toml`: `wheel` and `test-minimal`.
++- Before a push: `lint`, `typecheck`, `test-core` and `test-optional`, which CI runs on every pull request
++  that touches Python. CI runs only the tests a pull request affects in most of its jobs, and more Python versions.
++- Run the four test suites one at a time: each uses every core.
++
++## What a failure looks like
++
++- mypy, ruff and pytest name the file and line. `exit 124` means `pixie-env exec` gave up after 120 s: start
++  the command with `whole`.
++- **A failed snapshot test rewrites its snapshot in the container, so it passes the next time.** Run
++  `inside git checkout tests` before you trust a second run.
++- **Never set `UV_PROJECT_ENVIRONMENT` for a test run.** `tests/_utils/test_uv_tree.py` calls uv itself,
++  which then replaces that environment's packages with old ones, and about 60 unrelated tests fail.
++- CI passes `--fix` to ruff, so it fails only on what ruff can't fix. The command here also reports the rest.
++
++## What fails on the trunk today
++
++Seen on commit 130fb23, with the newest package versions uv allows. The repo commits no lockfile, so a new
++release of a dependency can break these checks without a change here.
++
++- lint: 606 findings with ruff 0.17.8, most from rules newer than the 0.15.17 that pre-commit pins.
++- typecheck: 42 errors in 19 files, mostly in the code that uses mcp, pydantic-ai, DuckDB, msgspec and Plotly.
++- test-optional: 133 failed and 9 errors, 10080 passed. Most name an interface that a newer package
++  dropped or changed: DuckDB 2.0.1, mcp 2.4.0, pydantic-ai 2.82.0, pandas 3.1.2, Panel 1.11.2 with Bokeh
++  3.10.2, Plotly 7.2.0. All 8 tests that fail in `tests/_server/api/test_auth.py` do too.
++- test-core: 46 failed and 1 error, 7853 passed, mostly in the DuckDB, AI provider and sign-in tests.
++  `test_render_multiline_markdown` failed in an earlier run and passed in this one, after the rewrite above.
++- test-minimal, on the oldest versions: 8 failed, 7828 passed. Seven are the environment's, listed next. The
++  other is `test_render_multiline_markdown`, whose snapshot an earlier run had rewritten, so it may not be real.
++- test-cli: 1 failed, 138 passed. `test_openapi_up_to_date` says `packages/openapi/api.yaml` is out of date.
++- With Playwright installed, as in the container's own environment, `test_export_thumbnail_with_args` fails
++  too: `marimo export thumbnail` takes `--foo` for a notebook. CI has no Playwright and skips it.
++
++Seven tests fail in every suite because of this environment, not the code:
++
++- `test_validate_name_with_markdown_file_remote` and `test_get_dependencies_github` download from GitHub,
++  and the environment's network answered 403.
++- Three tests in `tests/_server/ai/test_ai_config.py` expect no certificate file, and the environment sets one.
++- `test_copilot_server_uses_typed_format` fails because the user is called `node`, and
++  `test_normalize_marimo_dependencies_editable` because the checkout folder is called `app`.
++
++## Not checks
++
++- `tests/_cli/test_cli.py` starts real marimo servers: it runs where marimo runs (the run-marimo skill).
++- `tests/_pyodide/test_pyodide_acceptance.mjs` starts a marimo session in Pyodide from a built wheel: it
++  runs where marimo runs.
++- The container test in `.github/workflows/publish-docker.yml` starts the published image and reads its
++  `/health`: it runs where marimo runs.
+diff --git a/.ouroboros/skills/run-docs/SKILL.md b/.ouroboros/skills/run-docs/SKILL.md
+new file mode 100644
+index 0000000..4592e51
+--- /dev/null
++++ b/.ouroboros/skills/run-docs/SKILL.md
+@@ -0,0 +1,34 @@
++---
++name: run-docs
++description: Launch the marimo documentation site and drive it in a headless browser with screenshots. Use when asked to run, serve, open, preview, drive or screenshot the docs, or to see a docs change rendered.
++---
++
++## Run (agent path)
++
++`mkdocs serve` runs as the `docs` service of the repo's environment on Pixie. From the repo root:
++
++```bash
++pixie-env up --wait 1800                # minutes when an image has to build, seconds when already up
++bash .claude/skills/run-docs/drive.sh   # ends "run-docs: driven; screenshots in ...", exit 0, about 30 s
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++The driver prints one `ok:` line a step:
++
++1. The home page shows the site's tabs (`home.png`).
++2. Searching for "slider" opens a page about it (`search.png`).
++3. The slider API page shows the signature, which mkdocs reads from the source in `marimo/` (`api.png`).
++4. The outputs guide embeds a notebook (`embed.png`). It checks that the frame is there, not that the
++   notebook, which marimo's own site serves, loads in it.
++5. A missing page answers 404.
++
++The screenshots land in `${TMPDIR:-/tmp}/run-docs-shots/`, with `failure.png` when a step fails. Read them.
++To see your own change, add a step to `drive.py` that opens its page.
++
++## Gotchas
++
++- **The pages embed files from `examples/`.** Without that folder in the image the server stops at start with
++  `ValueError: File not found: examples/...`, and `pixie-env up` exits 1 for every service.
++- **The server answers only after its first full build**, about 25 s after it starts.
++- **The first search results can be hidden links.** Pick the first visible one, as the driver does.
++- **The container holds a copy of the source**, taken when its image was built.
+diff --git a/.ouroboros/skills/run-frontend/SKILL.md b/.ouroboros/skills/run-frontend/SKILL.md
+new file mode 100644
+index 0000000..1b5fa6e
+--- /dev/null
++++ b/.ouroboros/skills/run-frontend/SKILL.md
+@@ -0,0 +1,49 @@
++---
++name: run-frontend
++description: Drive the running marimo frontend in a headless browser and take screenshots of its home page, notebook editor and app view. Use when asked to run, open, try, drive or screenshot the frontend, or to see a UI change working.
++---
++
++## Run (agent path)
++
++The production build of the frontend runs in the `frontend` service of the repo's environment on Pixie, served
++by `marimo edit` from this repo. From the repo root, with the environment already running:
++
++```bash
++curl -fsS "$(pixie-env status | awk '$1=="frontend"{print $2}')/health"   # prints {"status":"healthy"}
++bash .claude/skills/run-frontend/drive.sh                                  # about 20 s, exit 0
++```
++
++The driver prints one `ok:` line a step and ends with `run-frontend: driven; screenshots in <folder>`:
++
++1. The server is healthy.
++2. The home page offers a new notebook (`home.png`).
++3. In the editor, changing a number input recomputes the cell that depends on it (`editor.png`).
++4. In a notebook served as an app, clicking a button changes its value (`app.png`).
++5. No page threw an error.
++
++The screenshots land in `${TMPDIR:-/tmp}/run-frontend-shots`. Read them. A failed step saves `failure.png`.
++Each run copies its notebooks into a folder of its own and closes its own session, so runs can overlap in one
++environment. Give each run its own `TMPDIR`, or they overwrite each other's screenshots.
++
++To drive your own change, add a step to `drive.mjs` beside the driver. It runs inside the service.
++
++The Launch command above brings up every service of the repo, in seconds when they are already up. Stop them
++when you are done, since they outlive the launch:
++
++```bash
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++The service holds the source its image was built from, so check that it has your change before you drive it.
++
++## Gotchas
++
++- **The server opens only notebooks under `/app/frontend`.** Any other path answers `Access denied`, so the
++  driver copies its notebooks into `frontend/__marimo__`, which git ignores.
++- **Cells do not run when a notebook opens.** The repo's `pyproject.toml` sets `auto_instantiate = false`, and
++  marimo ignores the same setting inside a notebook. Press the run control.
++- **The run control starts inactive**, and a click then does nothing. Wait for the active one.
++- **`pixie-env exec` returns only the last 64 KiB of output**, which corrupts a screenshot sent in one piece.
++  The driver copies in chunks and compares checksums.
++- **The editor has no sign-in** (`--no-token`), and whoever opens it can run code in the service. Never make its
++  route public.
+diff --git a/.ouroboros/skills/run-marimo/SKILL.md b/.ouroboros/skills/run-marimo/SKILL.md
+new file mode 100644
+index 0000000..8b085e5
+--- /dev/null
++++ b/.ouroboros/skills/run-marimo/SKILL.md
+@@ -0,0 +1,61 @@
++---
++name: run-marimo
++description: Drive the running marimo server, in edit mode and as a password-protected app, in a headless browser with screenshots. Use when asked to run, start, open, drive, screenshot or verify marimo, or to try a change to the server, the kernel or the command line for real.
++---
++
++## Run (agent path)
++
++marimo runs as the `marimo` service of this worktree's environment on Pixie: `marimo edit` on port 2718,
++without a password, over the notebooks in `/home/node/notebooks`. With the environment up, from the
++worktree root:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" marimo -- curl -fsS http://127.0.0.1:2718/health   # {"status":"healthy"}, 2 s
++bash .claude/skills/run-marimo/drive.sh   # ends "run-marimo: driven; screenshots in ...", exit 0, about 20 s
++```
++
++`drive.sh` runs `drive.py` inside the container, in headless Chromium, and prints one `ok:` line a step:
++
++1. `/health` answers healthy.
++2. In edit mode it opens a notebook of its own, runs it, moves a slider and sees the cell that reads the
++   slider run again. Then it edits a cell, runs it, saves, and finds the change in the notebook file.
++3. It starts `marimo run` with a random password on a free port. A signed-out visitor and a wrong password
++   stay on the login page; the right one opens the app, whose slider works and whose code is hidden.
++4. `marimo export html` writes a page that holds the computed output.
++
++The screenshots `edit.png`, `login.png` and `app.png` land in `${TMPDIR:-/tmp}/run-marimo-shots/`, with
++`failure.png` when a browser step fails. Read them. Each run makes notebooks with names of its own and
++deletes them, so runs don't touch each other's files, but two runs on one machine share the screenshots
++folder: give each its own `TMPDIR`.
++
++The Launch command above brings up every service of the repo. Stop them when you are done, since they outlive
++the launch: `pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600`.
++
++To see what the server printed:
++
++```bash
++pixie-env logs "$(pixie-env status | awk 'NR==1{print $1}')" --service marimo --tail 40
++```
++
++To test a change of your own, add a step to `drive.py` that does what a user would do with it.
++
++## Gotchas
++
++- **A notebook opens without running.** The server starts in `/app`, where `pyproject.toml` sets
++  `auto_instantiate = false`, so click the run button first.
++- **A click on the run button before the kernel is up is lost**, without an error. Wait for the page's
++  `/api/kernel/instantiate` request to answer, then click.
++- **The server opens only notebooks under `/home/node/notebooks`.** Any other path answers 403.
++- **`mo.md(...)` cells show as Markdown in the editor**, so typing Python into one doesn't work. The
++  driver edits a plain expression instead.
++- **`pixie-env exec` stops a command after 120 s** with exit 124, takes no standard input, and keeps only
++  the last 64 KB of output. `drive.sh` sends its script as an argument and fetches pictures in parts.
++- **The container holds a copy of the source**, taken when its image was built. An edit in the worktree
++  isn't in it until the environment is brought up again.
++
++## Troubleshooting
++
++- `Locator expected to be visible ... "square is 9"`, with yellow run buttons in `failure.png`: the
++  notebook never ran. See the first two gotchas.
++- A screenshot that isn't a valid picture: it came over in one piece and lost its start to the 64 KB
++  limit. Fetch it in parts, as `drive.sh` does.
+diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
+new file mode 100644
+index 0000000..0a51b60
+--- /dev/null
++++ b/.ouroboros/skills/source-control/SKILL.md
+@@ -0,0 +1,62 @@
++---
++name: source-control
++description: Reach this project's repository on GitHub and follow its commit, branch, format and pull request conventions. Use when asked to commit, format, push, open or review a pull request, merge, or check repo access.
++---
++
++## Commits
++
++- Subjects read `<type>(<scope>): <summary>`, with the scope optional. The last 100 commits on
++  `{{profile:source_control.trunk}}` use `fix` and `feat` most, then `refactor`, `test`, `release`, `docs`,
++  `perf`, `chore`, `ci` and `build`. No hook checks the form.
++- No limit is enforced on the subject. All but one of the last 100 are 93 characters or shorter, with the
++  ` (#<number>)` GitHub adds at the squash merge.
++- `AGENTS.md` asks for `make check` before a commit. It rewrites files (`typos -w`, `ruff --fix`,
++  `oxlint --fix`) and updates `pixi.lock`, so read `git status` after it.
++
++## Format
++
++These are the versions `.pre-commit-config.yaml` pins. Each one here only checks; drop `--check`, or put
++`--fix` for `--no-fix`, to rewrite.
++
++```bash
++uvx ruff@0.15.17 format --check .          # "... files already formatted"
++uvx ruff@0.15.17 check --no-fix .          # "All checks passed!"
++npx -y oxfmt@0.42.0 --check --config .oxfmtrc.json packages/llm-info/src
++python3 scripts/check_test_filenames.py    # silent when every test file name is unique
++```
++
++`oxfmt` covers `frontend/src/` and `packages/` only. The hooks are optional and not installed by a clone
++(`uvx pre-commit install` in `CONTRIBUTING.md`).
++
++## Branches and pull requests
++
++- Branch from `{{profile:source_control.trunk}}`, and target it. The repo states no form for a branch name.
++- Pull requests are squash merged: the last 100 commits hold no merge commit, and each ends in its pull
++  request's number.
++- `AGENTS.md` sets the rules for an agent: open a pull request only when a person explicitly asked for it,
++  open it as a draft, and start its description with "**This pull request was authored by a coding agent.**"
++- Fill in `.github/PULL_REQUEST_TEMPLATE.md`. Its box about line-by-line review is the human author's to tick.
++- CI fails a pull request without one of these labels: `enhancement`, `bug`, `documentation`, `internal`,
++  `preview`, `dependencies`, `other`. The `test-all` label runs the tests of unchanged files too.
++- A first-time author signs the CLA with a comment on the pull request (`CONTRIBUTING.md`). Only the person
++  can do that.
++- `CONTRIBUTING.md` wants a large or opinionated change agreed in an issue first; the issue label `ready`
++  means it can have a pull request.
++
++## Which package a path belongs to
++
++| Path | Package |
++| --- | --- |
++| `marimo/`, `tests/` | The `marimo` Python package |
++| `packages/lsp/` | `@marimo-team/lsp`, built into `marimo/_lsp/` |
++| `frontend/` | `@marimo-team/frontend`, built into `marimo/_static/` |
++| `packages/openapi/` | `@marimo-team/marimo-api` |
++| `packages/smart-cells/` | `@marimo-team/smart-cells` |
++| `packages/llm-info/` | `@marimo-team/llm-info` |
++| `docs/`, `mkdocs.yml` | The documentation site |
++
++## Gotchas
++
++- `.gitignore` ignores `.claude/`, so `git status` never shows a change under `.claude/skills/`.
++- `uv run ruff` can pick a newer ruff than the pinned one. Use the `uvx ruff@…` commands above to match the
++  hooks.
+diff --git a/compose.env.yaml b/compose.env.yaml
+new file mode 100644
+index 0000000..07209ca
+--- /dev/null
++++ b/compose.env.yaml
+@@ -0,0 +1,52 @@
++# The environment ob runs and checks marimo in: one service for each part of the repo.
++x-env:
++  version: 1
++  project: marimo
++  expose:
++    marimo: { service: marimo, port: 2718, websocket: true }
++    frontend: { service: frontend, port: 2718, websocket: true }
++    docs: { service: docs, port: 8000 }
++  build:
++    marimo:
++      paths: ["*", ".github/**", "configs/**", "development_docs/**", "docker/**", "docs/**", "examples/**", "frontend/**", "marimo/**", "packages/**", "patches/**", "pyodide/**", "scripts/**", "tests/**"]
++      resources: { memory_gb: 7, disk_gb: 40 }
++    frontend:
++      paths: ["frontend/**", "packages/**", "marimo/**", "patches/**", "scripts/buildfrontend.sh", "docs/_static/CLAUDE.md", "docs/pyproject.toml", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "turbo.json", "tsconfig.json", ".oxfmtrc.json", "pyproject.toml", ".python-version", "README.md", "LICENSE", "Makefile", ".gitignore"]
++      resources: { memory_gb: 7, disk_gb: 21 }
++    docs:
++      paths: ["docs/**", "examples/**", "marimo/**", "docker/docs.env.Dockerfile", "mkdocs.yml", "pyproject.toml", ".python-version", "README.md", "LICENSE", "configs/.markdownlint.yaml", "scripts/generate_lint_docs.py"]
++      resources: { memory_gb: 7, disk_gb: 40 }
++  ready:
++    healthy: [marimo, frontend, docs]
++    probes:
++      - { route: marimo, path: /health, expect: 200 }
++      - { route: frontend, path: /health, expect: 200 }
++      - { route: docs, path: /, expect: 200 }
++  runtime: { resources: { memory_gb: 16, disk_gb: 60 } }
++services:
++  marimo:
++    build: { context: ., dockerfile: docker/marimo.env.Dockerfile }
++    init: true
++    healthcheck:
++      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:2718/health"]
++      interval: 5s
++      timeout: 5s
++      retries: 30
++      start_period: 60s
++  frontend:
++    build: { context: ., dockerfile: frontend/env.Dockerfile }
++    init: true
++    healthcheck:
++      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:2718/health"]
++      interval: 5s
++      timeout: 5s
++      retries: 24
++      start_period: 20s
++  docs:
++    build: { context: ., dockerfile: docker/docs.env.Dockerfile }
++    healthcheck:
++      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8000/"]
++      interval: 10s
++      timeout: 10s
++      retries: 12
++      start_period: 900s
+diff --git a/docker/docs.env.Dockerfile b/docker/docs.env.Dockerfile
+new file mode 100644
+index 0000000..e8a918b
+--- /dev/null
++++ b/docker/docs.env.Dockerfile
+@@ -0,0 +1,46 @@
++# The docs site (mkdocs) and its checks, for the environment in compose.env.yaml.
++FROM ghcr.io/astral-sh/uv:0.10.9 AS uv
++
++FROM node:24-bookworm
++COPY --from=uv /uv /uvx /usr/local/bin/
++
++# libcairo2: social cards.
++RUN apt-get update \
++  && apt-get install -y --no-install-recommends libcairo2 \
++  && rm -rf /var/lib/apt/lists/*
++RUN npm install --global markdownlint-cli@0.47.0
++
++ENV UV_LINK_MODE=copy UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin
++RUN uv tool install typos==1.29.10 && uv tool install pre-commit-hooks==6.0.0
++
++# Headless Chromium for the run-docs driver, outside the project's own environment.
++ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
++RUN uv venv /opt/playwright \
++  && uv pip install --python /opt/playwright/bin/python playwright==1.66.1 \
++  && /opt/playwright/bin/playwright install --with-deps chromium
++
++WORKDIR /app
++ENV MARIMO_SKIP_UPDATE_CHECK=1
++COPY pyproject.toml .python-version ./
++COPY docs/pyproject.toml docs/pyproject.toml
++RUN uv sync --group docs --no-install-project --no-install-package marimo-docs
++
++COPY README.md LICENSE mkdocs.yml ./
++COPY configs/.markdownlint.yaml configs/.markdownlint.yaml
++COPY scripts/generate_lint_docs.py scripts/generate_lint_docs.py
++COPY marimo marimo
++COPY docs docs
++# The pages embed these notebooks.
++COPY examples examples
++RUN uv sync --group docs
++# Last on the path, so the pinned typos above wins over the one in the project environment.
++ENV PATH=$PATH:/app/.venv/bin
++
++# The page-date plugin reads git history, which the build context doesn't carry.
++# One commit matches CI's depth-1 checkout.
++RUN git init -q \
++  && git add README.md LICENSE mkdocs.yml pyproject.toml configs scripts marimo docs examples \
++  && git -c user.name=env -c user.email=env@localhost commit -q -m "source"
++
++EXPOSE 8000
++CMD ["uv", "run", "--group", "docs", "mkdocs", "serve", "--clean", "--dev-addr", "0.0.0.0:8000"]
+diff --git a/docker/marimo.env.Dockerfile b/docker/marimo.env.Dockerfile
+new file mode 100644
+index 0000000..56db9aa
+--- /dev/null
++++ b/docker/marimo.env.Dockerfile
+@@ -0,0 +1,62 @@
++# The development image: marimo installed editable with its test groups, the built frontend and copilot
++# language server, and every program the checks start. docker/Dockerfile is the published image.
++FROM ghcr.io/astral-sh/uv:0.10.9 AS uv
++
++FROM node:24-bookworm
++COPY --from=uv /uv /uvx /usr/local/bin/
++
++RUN apt-get update \
++  && apt-get install -y --no-install-recommends default-jre-headless jq tree unzip zip \
++  && rm -rf /var/lib/apt/lists/*
++RUN npm install -g pnpm@10.28.2
++RUN curl -fsSL https://github.com/prefix-dev/pixi/releases/download/v0.87.0/pixi-$(uname -m)-unknown-linux-musl.tar.gz \
++  | tar -xz -C /usr/local/bin pixi
++RUN curl -fsSL -o /opt/openapi-diff.jar \
++  https://repo1.maven.org/maven2/org/openapitools/openapidiff/openapi-diff-cli/2.1.6/openapi-diff-cli-2.1.6-all.jar
++
++ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
++RUN npx -y playwright@1.59.1 install --with-deps chromium && chmod -R a+rX /ms-playwright
++
++RUN mkdir -p /app /opt/venvs && chown node:node /app /opt/venvs
++USER node
++WORKDIR /app
++ENV UV_LINK_MODE=copy MARIMO_SKIP_UPDATE_CHECK=1 TURBO_TELEMETRY_DISABLED=1
++ENV PATH=/home/node/.local/bin:$PATH
++RUN uv python install 3.10 3.12 3.13 && uv tool install poetry==2.5.3
++
++# Dependencies, before the source: the project's environment, then the ones CI builds with fewer groups.
++COPY --chown=node:node pyproject.toml .python-version ./
++COPY --chown=node:node docs/pyproject.toml docs/
++RUN uv sync --no-install-project --group test-optional \
++  && UV_PROJECT_ENVIRONMENT=/opt/venvs/core uv sync --no-install-project --group test \
++  && UV_PROJECT_ENVIRONMENT=/opt/venvs/typecheck uv sync --only-group typecheck
++COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
++COPY --chown=node:node patches patches
++COPY --chown=node:node frontend/package.json frontend/
++COPY --chown=node:node packages/llm-info/package.json packages/llm-info/
++COPY --chown=node:node packages/lsp/package.json packages/lsp/
++COPY --chown=node:node packages/openapi/package.json packages/openapi/
++COPY --chown=node:node packages/smart-cells/package.json packages/smart-cells/
++COPY --chown=node:node packages/ts-config/package.json packages/ts-config/
++RUN CI=true pnpm install --ignore-scripts --frozen-lockfile
++
++# The frontend and the language server, before the Python source, so a Python change keeps them.
++COPY --chown=node:node Makefile turbo.json tsconfig.json .oxfmtrc.json ./
++COPY --chown=node:node scripts scripts
++COPY --chown=node:node docs/_static/CLAUDE.md docs/_static/
++COPY --chown=node:node marimo/_schemas marimo/_schemas
++COPY --chown=node:node packages packages
++COPY --chown=node:node frontend frontend
++RUN CI=true make fe && test -f marimo/_static/index.html && test -f marimo/_lsp/index.cjs
++
++COPY --chown=node:node . .
++RUN uv sync --group test-optional \
++  && uv pip install playwright==1.59.0 \
++  && UV_PROJECT_ENVIRONMENT=/opt/venvs/core uv sync --group test
++# The checks read git status, and the environment's source arrives without its repository.
++RUN git init -q -b main && git add -A \
++  && git -c user.name=env -c user.email=env@localhost commit -q -m "environment source"
++
++RUN mkdir -p /home/node/notebooks
++EXPOSE 2718
++CMD [".venv/bin/marimo", "edit", "--no-token", "--headless", "--host", "0.0.0.0", "--port", "2718", "/home/node/notebooks"]
+diff --git a/frontend/env.Dockerfile b/frontend/env.Dockerfile
+new file mode 100644
+index 0000000..5063034
+--- /dev/null
++++ b/frontend/env.Dockerfile
+@@ -0,0 +1,44 @@
++# The frontend unit's image: its checks' tools, and the built frontend served by marimo.
++FROM ghcr.io/astral-sh/uv:0.10.9 AS uv
++
++FROM node:24-bookworm
++COPY --from=uv /uv /uvx /bin/
++ENV UV_LINK_MODE=copy MARIMO_SKIP_UPDATE_CHECK=1
++WORKDIR /app
++
++# openapi-diff (the API schema check) needs Java, as in .github/workflows/test_schemas.yaml
++RUN apt-get update \
++  && apt-get install -y --no-install-recommends default-jre-headless \
++  && rm -rf /var/lib/apt/lists/* \
++  && curl -fsSL https://repo1.maven.org/maven2/org/openapitools/openapidiff/openapi-diff-cli/2.1.6/openapi-diff-cli-2.1.6-all.jar -o /opt/openapi-diff.jar \
++  && npm install -g pnpm@10.28.2
++
++COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
++COPY patches patches
++COPY frontend/package.json frontend/.pnpmfile.cjs frontend/
++COPY packages/llm-info/package.json packages/llm-info/
++COPY packages/lsp/package.json packages/lsp/
++COPY packages/openapi/package.json packages/openapi/
++COPY packages/smart-cells/package.json packages/smart-cells/
++COPY packages/ts-config/package.json packages/ts-config/
++RUN pnpm install --ignore-scripts --frozen-lockfile
++RUN pnpm --filter @marimo-team/frontend exec playwright install --with-deps chromium
++
++COPY pyproject.toml .python-version README.md LICENSE ./
++COPY docs/pyproject.toml docs/
++RUN uv sync --no-install-project
++
++COPY .gitignore .oxfmtrc.json tsconfig.json turbo.json Makefile ./
++COPY docs/_static/CLAUDE.md docs/_static/
++COPY scripts/buildfrontend.sh scripts/
++COPY packages packages
++COPY marimo marimo
++COPY frontend frontend
++RUN uv sync
++# .git is not sent to the environment. The clean-tree check compares generated files with this commit.
++RUN git init -q && git add -A \
++  && git -c user.name=env -c user.email=env@localhost commit -qm source
++RUN ./scripts/buildfrontend.sh
++
++EXPOSE 2718
++CMD ["sh", "-c", "cd frontend && exec uv run --no-sync marimo edit --no-token --headless --host 0.0.0.0 -p 2718"]

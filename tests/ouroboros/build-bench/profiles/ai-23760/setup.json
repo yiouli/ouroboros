@@ -1,0 +1,117 @@
+{
+ "id": "ai-23760",
+ "repo": "vercel/ai",
+ "base_sha": "b4583507a127f2ec3d0223253671a00c310c1041",
+ "made": "2026-12-26",
+ "plugin": "21f4ed9e3d9accf511793b0c3b539cdc29c8e83e",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "session": "done",
+ "minutes": 126.90401666666666,
+ "closing_message": "#7 stays open for you to review and merge. This checkout stays on its branch, `ob/setup-261950`, so the setup keeps working here.\n\nBefore merging, check its CI results and whether the commit needs signing. The docs site is the one part that still can't run, until Pixie's network allows downloads from `vercel/ai`.\n\n**Try it out** with a small real task, a bug the setup found:\n\n`/ob:build make the codemod command's --verbose and --print options work as packages/codemod/README.md describes`",
+ "proven": false,
+ "units": {
+  "devtools": {
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 17.5,
+     "output": "bbprof-ai-23760-2-81f9  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 60 GB disk (claimed 8 vCPUs, 32 GB memory, 60 GB disk)\n  docs     http://docs.bbprof-ai-23760-2-81f9.localhost:7480\n  · bench-proxy running (healthy)\n  · devtools running (healthy)\n  · docs exited (unhealthy)\n  · typecheck running\n  · workspace running\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" devtools -- curl -fsS -o /dev/null http://localhost:4983/api/runs",
+     "code": 0,
+     "minutes": 0,
+     "output": ""
+    },
+    {
+     "step": "run.build",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" workspace -- pnpm exec turbo build --filter=@ai-sdk/devtools",
+     "code": 0,
+     "minutes": 0.1,
+     "output": "...-plugin-dts:generate load (43%, 2.6s, 250 calls)\nai:build: These rows add up to more than the total. Callbacks can overlap, so the same time counts for more than one row.\nai:build: 2 callbacks are listed without a time. Their calls overlapped, so the time inside one call includes work from other calls. To find their cost, profile the build with `node --cpu-prof`:\nai:build:   - plugin rolldown-plugin-dts:resolver resolveId (2406 calls)\nai:build:   - plugin rolldown-plugin-dts:fake-js transform (250 calls)\nai:build: See https://rolldown.rs/reference/InputOptions.checks#bundlertimings for more details.\nai:build: \nai:build: ✔ Build complete in 6204ms\n@ai-sdk/devtools:build: cache hit, replaying logs c81e1e83a28e01f2\n@ai-sdk/devtools:build: $ pnpm build:client && pnpm build:server\n@ai-sdk/devtools:build: $ vite build\n@ai-sdk/devtools:build: \u001b[36mvite v7.3.6 \u001b[32mbuilding client environment for production...\u001b[36m\u001b[39m\n@ai-sdk/devtools:build: transforming...\n@ai-sdk/devtools:build: \u001b[32m✓\u001b[39m 1783 modules transformed.\n@ai-sdk/devtools:build: rendering chunks...\n@ai-sdk/devtools:build: computing gzip size...\n@ai-sdk/devtools:build: \u001b[2m../../../dist/client/\u001b[22m\u001b[32mindex.html                 \u001b[39m\u001b[1m\u001b[2m  0.71 kB\u001b[22m\u001b[1m\u001b[22m\u001b[2m │ gzip:   0.39 kB\u001b[22m\n@ai-sdk/devtools:build: \u001b[2m../../../dist/client/\u001b[22m\u001b[2massets/\u001b[22m\u001b[35mindex-Vl4HUFTW.css  \u001b[39m\u001b[1m\u001b[2m 44.29 kB\u001b[22m\u001b[1m\u001b[22m\u001b[2m │ gzip:   8.10 kB\u001b[22m\n@ai-sdk/devtools:build: \u001b[2m../../../dist/client/\u001b[22m\u001b[2massets/\u001b[22m\u001b[36mindex-WAhJ3O1s.js   \u001b[39m\u001b[1m\u001b[2m410.64 kB\u001b[22m\u001b[1m\u001b[22m\u001b[2m │ gzip: 126.22 kB\u001b[22m\n@ai-sdk/devtools:build: \u001b[32m✓ built in 10.45s\u001b[39m\n@ai-sdk/devtools:build: $ tsdown\n@ai-sdk/devtools:build: ℹ tsdown v0.23.0 powered by rolldown v1.2.11\n@ai-sdk/devtools:build: ℹ config file: /repo/packages/devtools/tsdown.config.ts \n@ai-sdk/devtools:build: ℹ entry: src/viewer/server.ts\n@ai-sdk/devtools:build: ℹ target: es2022\n@ai-sdk/devtools:build: ℹ entry: src/index.ts\n@ai-sdk/devtools:build: ℹ target: es2022\n@ai-sdk/devtools:build: ℹ tsconfig: tsconfig.build.json\n@ai-sdk/devtools:build: ℹ tsconfig: tsconfig.build.json\n@ai-sdk/devtools:build: ℹ Build start\n@ai-sdk/devtools:build: ℹ dist/viewer/server.js  11.61 kB │ gzip: 4.09 kB\n@ai-sdk/devtools:build: ℹ 1 files, total: 11.61 kB\n@ai-sdk/devtools:build: ✔ Build complete in 1635ms\n@ai-sdk/devtools:build: ℹ dist/index.js        24.71 kB │ gzip:  5.58 kB\n@ai-sdk/devtools:build: ℹ dist/index.js.map    53.06 kB │ gzip: 12.22 kB\n@ai-sdk/devtools:build: ℹ dist/index.d.ts.map   0.21 kB │ gzip:  0.16 kB\n@ai-sdk/devtools:build: ℹ dist/index.d.ts       1.46 kB │ gzip:  0.68 kB\n@ai-sdk/devtools:build: ℹ 4 files, total: 79.44 kB\n@ai-sdk/devtools:build: ✔ Build complete in 1674ms\n\n Tasks:    16 successful, 16 total\nCached:    16 cached, 16 total\n  Time:    1.194s >>> FULL TURBO\n\n(node:41) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-devtools/drive.sh",
+     "code": 0,
+     "minutes": 0.3,
+     "output": "ok - the launched viewer serves its page and API\nok - the launched viewer refuses a request for another host\nok - an empty viewer says there are no runs\nok - runs from an app appear without a reload\nok - a run shows its steps, tool call and answer\nok - the timeline shows the same run\nok - a streamed run shows its text\nok - a failed run shows its error\nok - the light theme survives a reload\nok - Clear empties the list\nok - the page threw nothing and every viewer request succeeded\n(node:134) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.\n(Use `node --trace-warnings ...` to show where the warning was created)\n(node:150) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.\n(Use `node --trace-warnings ...` to show where the warning was created)\n(node:232) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.\n(Use `node --trace-warnings ...` to show where the warning was created)\nrun-devtools: driven; screenshots in /tmp/run-devtools-1798270559-60072\n"
+    }
+   ]
+  },
+  "codemod": {
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 0.1,
+     "output": "bbprof-ai-23760-2-81f9  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 60 GB disk (claimed 8 vCPUs, 32 GB memory, 60 GB disk)\n  docs     http://docs.bbprof-ai-23760-2-81f9.localhost:7480\n  · bench-proxy running (healthy)\n  · devtools running (healthy)\n  · docs exited (unhealthy)\n  · typecheck running\n  · workspace running\n  waiting: ready\n  notice: workspace's builder claim of 16 GB memory is much more than used: the last 5 builds used at most 3.8 GB (x-env.build.workspace.resources.memory_gb)\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" workspace -- node packages/codemod/dist/bin/codemod.js --help",
+     "code": 0,
+     "minutes": 0,
+     "output": "Usage: codemod [options] [command] <codemod> <source>\n\nCLI tool for running codemods\n\nArguments:\n  codemod                      Codemod to run (e.g., rewrite-framework-imports)\n  source                       Path to source files or directory to transform\n\nOptions:\n  -d, --dry                    Dry run (no changes are made to files)\n  -p, --print                  Print transformed files to stdout\n  --verbose                    Show more information about the transform\n                               process\n  -j, --jscodeshift <options>  Pass options directly to jscodeshift\n  -h, --help                   display help for command\n\nCommands:\n  upgrade [options]            Upgrade ai package dependencies and apply all\n                               codemods\n  v4 [options]                 Apply v4 codemods (v3 → v4 migration)\n  v5 [options]                 Apply v5 codemods (v4 → v5 migration)\n  v6 [options]                 Apply v6 codemods (v5 → v6 migration)\n  v7 [options]                 Apply v7 codemods (v6 → v7 migration)\n"
+    },
+    {
+     "step": "run.build",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" workspace -- pnpm exec turbo build --filter=@ai-sdk/codemod",
+     "code": 0,
+     "minutes": 0,
+     "output": "...ng-tokens.js.map                                            1.13 kB │ gzip: 0.58 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v7/rename-experimental-telemetry-to-telemetry.js.map                          1.13 kB │ gzip: 0.56 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v7/rename-experimental-on-start-to-on-start.js.map                            1.12 kB │ gzip: 0.56 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v5/rsc-package.js.map                                                         1.11 kB │ gzip: 0.60 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v7/rename-experimental-on-finish-to-on-end.js.map                             1.11 kB │ gzip: 0.56 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v7/rename-experimental-include-to-include.js.map                              1.11 kB │ gzip: 0.56 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v7/rename-on-step-finish-to-on-step-end.js.map                                1.10 kB │ gzip: 0.55 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v7/rename-on-finish-to-on-end.js.map                                          1.07 kB │ gzip: 0.55 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v5/move-react-to-ai-sdk.js.map                                                1.01 kB │ gzip: 0.54 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v4/rewrite-framework-imports.js.map                                           0.93 kB │ gzip: 0.53 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v7/rename-full-stream-to-stream.js.map                                        0.85 kB │ gzip: 0.49 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v5/move-ui-utils-to-ai.js.map                                                 0.77 kB │ gzip: 0.46 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v4/remove-anthropic-facade.js.map                                             0.44 kB │ gzip: 0.27 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v4/remove-google-facade.js.map                                                0.43 kB │ gzip: 0.28 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v4/remove-mistral-facade.js.map                                               0.43 kB │ gzip: 0.27 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v4/remove-openai-facade.js.map                                                0.42 kB │ gzip: 0.27 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v6/add-await-converttomodelmessages.js.map                                    0.34 kB │ gzip: 0.23 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v4/remove-await-streamobject.js.map                                           0.33 kB │ gzip: 0.22 kB\n@ai-sdk/codemod:build: ℹ dist/codemods/v4/remove-await-streamtext.js.map                                             0.32 kB │ gzip: 0.22 kB\n@ai-sdk/codemod:build: ℹ 242 files, total: 658.19 kB\n@ai-sdk/codemod:build: ✔ Build complete in 721ms\n\n Tasks:    16 successful, 16 total\nCached:    16 cached, 16 total\n  Time:    486ms >>> FULL TURBO\n\n(node:163) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-codemod/drive.sh",
+     "code": 0,
+     "minutes": 0.7,
+     "output": "ok help lists every upgrade command\nok a dry run changes nothing\nok one codemod rewrites a folder and leaves other code alone\nok v4 applies the v4 codemods and no v7 codemod\nok v7 applies the v7 codemods and no v4 codemod\nrun-codemod: driven in bbprof-ai-23760-2-81f9; output in /tmp/run-codemod.fNuttI\n"
+    }
+   ]
+  },
+  "sdk": {
+   "nothing_to_run": true,
+   "proven": false,
+   "steps": []
+  },
+  "docs": {
+   "proven": false,
+   "steps": [],
+   "why": "the setup recorded no launch and driver for it"
+  }
+ },
+ "files": [
+  ".dockerignore",
+  ".gitignore",
+  ".ouroboros/profile.yaml",
+  ".ouroboros/skills/check-codemod/SKILL.md",
+  ".ouroboros/skills/check-devtools/SKILL.md",
+  ".ouroboros/skills/check-docs/SKILL.md",
+  ".ouroboros/skills/check-sdk/SKILL.md",
+  ".ouroboros/skills/run-codemod/SKILL.md",
+  ".ouroboros/skills/run-devtools/SKILL.md",
+  ".ouroboros/skills/source-control/SKILL.md",
+  ".oxfmtrc.jsonc",
+  "compose.env.yaml",
+  "env/Dockerfile",
+  "skills/check-codemod/SKILL.md",
+  "skills/check-devtools/SKILL.md",
+  "skills/check-docs/SKILL.md",
+  "skills/check-sdk/SKILL.md",
+  "skills/run-codemod/SKILL.md",
+  "skills/run-codemod/drive.sh",
+  "skills/run-devtools/SKILL.md",
+  "skills/run-devtools/app.mjs",
+  "skills/run-devtools/drive.mjs",
+  "skills/run-devtools/drive.sh",
+  "skills/source-control/SKILL.md"
+ ]
+}

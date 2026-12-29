@@ -8,7 +8,7 @@
 //   node setup-profiles.mjs --prove [--case <id>]...  proves saved setups again, with no session
 //   node setup-profiles.mjs --save <run folder>      saves an earlier run's setups
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,17 +41,18 @@ function save(dir, id) {
   if (made) copyFileSync(patch, join(to, "setup.patch"));
   // A setup proven again keeps how it was made.
   const said = join(dir, id, "last-message.md");
-  const { made: day, plugin, model, effort, session, minutes, closing_message } = r.status === "proved" ? old : { ...r, closing_message: existsSync(said) ? readFileSync(said, "utf8") : undefined, made: new Date().toISOString().slice(0, 10), session: r.status };
+  const { made: day, plugin, model, effort, session, minutes, closing_message } = r.status === "proved" ? old : { ...r, closing_message: existsSync(said) ? readFileSync(said, "utf8") : undefined, made: (made ? statSync(join(dir, id, "stream.jsonl")).mtime : new Date()).toISOString().slice(0, 10), session: r.status };
   writeFileSync(join(to, "setup.json"), JSON.stringify({ id, repo: r.repo, base_sha: r.base_sha, made: day, plugin, model, effort, session, minutes, closing_message, proven: !!r.setup?.proven, ...(r.setup ?? { why: String(r.error ?? r.status).slice(0, 500), units: {} }) }, null, 1) + "\n");
 }
 
 function report() {
-  const cell = (s) => String(s ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|").slice(0, 300);
+  const cell = (s) => String(s ?? "").replace(/\s+/g, " ").replace(/\|/g, "\\|").slice(0, 400);
   const rows = cases.map(({ id }) => {
     const s = read(join(profileDir(id), "setup.json"));
     if (!s) return `| ${id} | not run | | |`;
     const units = Object.entries(s.units ?? {});
     const failed = units.filter(([, u]) => !u.proven && !u.nothing_to_run).map(([n, u]) => { const last = u.steps.at(-1); return `${n}: ${u.why}${last && last.code !== 0 ? `. \`${cell(last.output.trim().split("\n").at(-1))}\`` : ""}`; });
+    if (s.session === "timeout") failed.unshift(`the session was stopped at its limit of ${Math.round(s.minutes)} minutes, before it had recorded every unit`);
     return `| ${id} | ${s.proven ? "proven" : "not proven"} | ${units.map(([n, u]) => `${n} ${u.proven ? "✓" : u.nothing_to_run ? "(nothing to run)" : "✗"}`).join(", ")} | ${cell(s.why ?? failed.join("; "))} |`;
   });
   const proven = cases.filter(({ id }) => read(join(profileDir(id), "setup.json"))?.proven).length;

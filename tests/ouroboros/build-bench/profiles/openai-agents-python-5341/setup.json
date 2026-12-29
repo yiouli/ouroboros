@@ -1,0 +1,63 @@
+{
+ "id": "openai-agents-python-5341",
+ "repo": "openai/openai-agents-python",
+ "base_sha": "6fc4ab765c1f066bcaef01f2fd7b2c12cd4bcf20",
+ "made": "2026-12-26",
+ "plugin": "71d4026194c01dab0cca470566b7fdcc18e7f7d1",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "session": "done",
+ "minutes": 55.85776666666667,
+ "closing_message": "ob is set up for openai-agents. An agent can now check the SDK, and check, launch and browse the docs site, all on Pixie. The files are uncommitted on `main`; nothing was pushed, and both Pixie environments I used are shut down.\n\n| Project-wide | Status |\n| --- | --- |\n| Source control | Working at the desk only (4) |\n| Work tracking, documents, chat | Not picked |\n\n| Unit | Checks | Run | Deploy | Observe |\n| --- | --- | --- | --- | --- |\n| openai-agents | Working, with gaps (1, 2, 3) | Not needed | Not picked | Not needed |\n| docs | Working | Working | Not picked | Not needed |\n\nFormatting, lint, all type checks, the docs build and the wheel and extras tests pass. Of 12,216 parallel tests, 12,183 passed, 32 were skipped and 1 failed. Coverage is 92%.\n\n**What's still needed**\n\n1. **MCP 1.19.0 is broken with the newest pydantic.** `pyproject.toml` allows that MCP version, but `agents.mcp` can't import it alongside pydantic 2.14.4. The check stopped there, so MCP 1.29.0 is untested.\n2. **One sandbox test fails on Pixie.** It relies on a fake `rclone` that Debian's login shell hides. CI uses Ubuntu, so it probably passes there; I couldn't see a CI result. The failure also makes `make tests` skip the serial tests, which pass on their own.\n3. **Some checks can't run on Pixie.** The release contract check needs the `.git` folder, the container and security tests need Docker, and the macOS sandbox tests need a Mac.\n4. **GitHub access isn't proven for unattended sessions.** It works here, but the test session exited without giving a reason.\n5. **ob's project memory (the context graph) isn't running.** It needs Docker on this machine. Install Docker, then run `/ob:hello` again.\n6. **I couldn't tell whether ob is up to date.** Its version check failed.\n\n**Choices I made where you left it to me**\n- **Git:** I stayed in this checkout, as `CLAUDE.md` asks, so there is no pull request.\n- **Deploy for openai-agents:** I left it out because the repo already has its own release workflow.\n\n**To save the setup**, review and commit `.ouroboros/`, `.claude/skills/`, `compose.env.yaml` and the one-line `.gitignore` change.\n\nQuestion for you:\n- Should I keep these files out of the PyPI source package? Once committed, they would ship in it, as `docs/` and `tests/` already do. Preventing that takes three more entries in the `exclude` list in `pyproject.toml`, which I haven't touched.\n\n**Try it out** with the first finding: `/ob:build fix agents.mcp failing to import with MCP 1.19.0 and pydantic 2.14.4`",
+ "proven": true,
+ "units": {
+  "docs": {
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 7.4,
+     "output": "bbprof-openai-agents-09b6  ready  gen 1/1  ec2\n  size m7i-flex.large, 20 GB disk (claimed 3 GB memory, 20 GB disk)\n  docs     http://docs.bbprof-openai-agents-09b6.localhost:7480\n  · bench-proxy running (healthy)\n  · docs running (healthy)\n  · sdk running\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "pixie-env status | head -1 | grep -q \"  ready  gen\"",
+     "code": 0,
+     "minutes": 0,
+     "output": ""
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-docs/drive.sh",
+     "code": 0,
+     "minutes": 0.3,
+     "output": "ok / 'OpenAI Agents SDK'\nok /quickstart/ 'Quickstart'\nok /ref/agent/ 'Agents'\nok /ja/ 'OpenAI Agents SDK'\nok /ref/agent/ shows signatures\nok a link on the home page opens the quickstart\nok search finds http://127.0.0.1:8000/guardrails/\nwarning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.\nrun-docs: driven; screenshots in /tmp/run-docs-shots\n"
+    }
+   ]
+  },
+  "openai-agents": {
+   "nothing_to_run": true,
+   "proven": false,
+   "steps": []
+  }
+ },
+ "files": [
+  ".claude/skills/check-docs/SKILL.md",
+  ".claude/skills/check-openai-agents/SKILL.md",
+  ".claude/skills/check-openai-agents/on-pixie.sh",
+  ".claude/skills/run-docs/SKILL.md",
+  ".claude/skills/run-docs/drive.py",
+  ".claude/skills/run-docs/drive.sh",
+  ".claude/skills/source-control/SKILL.md",
+  ".gitignore",
+  ".ouroboros/environment/Dockerfile",
+  ".ouroboros/profile.yaml",
+  ".ouroboros/skills/check-docs/SKILL.md",
+  ".ouroboros/skills/check-openai-agents/SKILL.md",
+  ".ouroboros/skills/run-docs/SKILL.md",
+  ".ouroboros/skills/source-control/SKILL.md",
+  "compose.env.yaml"
+ ]
+}

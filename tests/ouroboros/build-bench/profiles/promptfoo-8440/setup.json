@@ -1,0 +1,153 @@
+{
+ "id": "promptfoo-8440",
+ "repo": "promptfoo/promptfoo",
+ "base_sha": "c5046bba54cbf846ead5b38b1aa55abc540ce5b3",
+ "made": "2026-12-26",
+ "plugin": "ce85f6d6080477366c59e2d03f1eb747811fb36f",
+ "model": "claude-opus-5-6",
+ "effort": "medium",
+ "session": "done",
+ "minutes": 73.20106666666666,
+ "proven": false,
+ "units": {
+  "web": {
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 17.6,
+     "output": "bbprof-promptfoo-844-84f5  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  web      http://web.bbprof-promptfoo-844-84f5.localhost:7480\n  site     http://site.bbprof-promptfoo-844-84f5.localhost:7480\n  promptfoo http://promptfoo.bbprof-promptfoo-844-84f5.localhost:7480\n  · bench-proxy running (healthy)\n  · code-scan-action running (healthy)\n  · promptfoo running (healthy)\n  · site running (healthy)\n  · web running (healthy)\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "curl -fsS \"$(pixie-env status | awk '$1==\"web\"{print $2}')/health\"",
+     "code": 0,
+     "minutes": 0,
+     "output": "{\"status\":\"OK\",\"version\":\"0.121.5\"}"
+    },
+    {
+     "step": "run.setup",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 0,
+     "output": "bbprof-promptfoo-844-84f5  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  web      http://web.bbprof-promptfoo-844-84f5.localhost:7480\n  site     http://site.bbprof-promptfoo-844-84f5.localhost:7480\n  promptfoo http://promptfoo.bbprof-promptfoo-844-84f5.localhost:7480\n  · bench-proxy running (healthy)\n  · code-scan-action running (healthy)\n  · promptfoo running (healthy)\n  · site running (healthy)\n  · web running (healthy)\n"
+    },
+    {
+     "step": "run.build",
+     "command": "pixie-env up --wait 1800 && bash .claude/skills/check-web/long.sh npm run build:app",
+     "code": 0,
+     "minutes": 0.6,
+     "output": "bbprof-promptfoo-844-84f5  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  web      http://web.bbprof-promptfoo-844-84f5.localhost:7480\n  site     http://site.bbprof-promptfoo-844-84f5.localhost:7480\n  promptfoo http://promptfoo.bbprof-promptfoo-844-84f5.localhost:7480\n  · bench-proxy running (healthy)\n  · code-scan-action running (healthy)\n  · promptfoo running (healthy)\n  · site running (healthy)\n  · web running (healthy)\n  waiting: ready\n\n> promptfoo@0.121.5 build:app\n> npm run build --prefix src/app\n\n\n> app@0.0.0 build\n> concurrently -g \"tsc -b\" \"vite build\"\n\n[0] tsc -b exited with code 0\n[1] vite v8.0.8 building client environment for production...\n[1] \u001b[2K\rtransforming...✓ 3203 modules transformed.\n[1] rendering chunks...\n[1] computing gzip size...\n[1] ../../dist/src/app/index.html                               1.75 kB │ gzip:   0.74 kB\n[1] ../../dist/src/app/assets/logo-BuYvzEyb.svg                 8.36 kB │ gzip:   3.24 kB\n[1] ../../dist/src/app/assets/index-B303cNCl.css              207.06 kB │ gzip:  28.87 kB\n[1] ../../dist/src/app/assets/Report-BxKgR2EN.js                0.06 kB │ gzip:   0.07 kB\n[1] ../../dist/src/app/assets/rolldown-runtime-COnpUsM8.js      0.81 kB │ gzip:   0.46 kB\n[1] ../../dist/src/app/assets/vendor-utils-BHPO71pu.js         48.16 kB │ gzip:  16.33 kB │ map:   214.37 kB\n[1] ../../dist/src/app/assets/sync-5gq6fmG4.js                 48.80 kB │ gzip:  13.23 kB │ map:   170.91 kB\n[1] ../../dist/src/app/assets/scroll-timeline-RpeTwOvs.js      59.02 kB │ gzip:  16.66 kB │ map:   180.00 kB\n[1] ../../dist/src/app/assets/vendor-markdown-BYsQqn7Z.js     153.30 kB │ gzip:  45.60 kB │ map:   899.73 kB\n[1] ../../dist/src/app/assets/vendor-react-CqWgVW6T.js        189.81 kB │ gzip:  59.75 kB │ map:   833.95 kB\n[1] ../../dist/src/app/assets/vendor-charts-BL9OMNU7.js       449.53 kB │ gzip: 144.21 kB │ map: 2,147.98 kB\n[1] ../../dist/src/app/assets/index-CO50MTbE.js             2,146.93 kB │ gzip: 633.10 kB │ map: 7,089.84 kB\n[1] \n[1] \u001b[33m[INEFFECTIVE_DYNAMIC_IMPORT] Warning:\u001b[0m src/pages/redteam/report/components/Report.tsx is dynamically imported by src/pages/eval/components/ResultsView.tsx but also statically imported by src/pages/redteam/report/page.tsx, dynamic import will not move module into another chunk.\n[1] \n[1] \u001b[33m[PLUGIN_TIMINGS] Warning:\u001b[0m Your build spent significant time in plugin `react-compiler`. See https://rolldown.rs/options/checks#plugintimings for more details.\n[1] \n[1] ✓ built in 15.64s\n[1] vite build exited with code 0\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-web/drive.sh",
+     "code": 0,
+     "minutes": 0.7,
+     "output": "ok   the web route answers\nok   create an eval\nok   run the eval and read its results\nok   evals list\nok   prompts\nok   datasets\nok   history\nok   red team setup\nok   scan a model\nok   login signed out\nskip login signed in: PROMPTFOO_LOGIN_API_KEY is not stored\nrun-web: driven; screenshots in /tmp/run-web-shots\n"
+    }
+   ]
+  },
+  "site": {
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 0,
+     "output": "bbprof-promptfoo-844-84f5  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  web      http://web.bbprof-promptfoo-844-84f5.localhost:7480\n  site     http://site.bbprof-promptfoo-844-84f5.localhost:7480\n  promptfoo http://promptfoo.bbprof-promptfoo-844-84f5.localhost:7480\n  · bench-proxy running (healthy)\n  · code-scan-action running (healthy)\n  · promptfoo running (healthy)\n  · site running (healthy)\n  · web running (healthy)\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "pixie-env status | grep -q 'site running (healthy)'",
+     "code": 0,
+     "minutes": 0,
+     "output": ""
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-site/drive.sh",
+     "code": 0,
+     "minutes": 0.7,
+     "output": "ok   the site answers on its route\nok   /config-schema.json is served and parses\nok   home: / \"Build Secure AI Applications | Promptfoo\"\nok   docs: /docs/intro/ \"Intro | Promptfoo\"\nok   docs-sidebar: /docs/getting-started/ \"Getting started | Promptfoo\"\nok   blog: /blog/ \"Blog | Promptfoo\"\nok   missing-page: /no-such-page/ \"Page Not Found | Promptfoo\"\nrun-site: driven; screenshots in /tmp/run-site-RNP5uu\n"
+    }
+   ]
+  },
+  "code-scan-action": {
+   "proven": false,
+   "steps": [],
+   "why": "the setup recorded no launch and driver for it"
+  },
+  "promptfoo": {
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 0,
+     "output": "bbprof-promptfoo-844-84f5  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  web      http://web.bbprof-promptfoo-844-84f5.localhost:7480\n  site     http://site.bbprof-promptfoo-844-84f5.localhost:7480\n  promptfoo http://promptfoo.bbprof-promptfoo-844-84f5.localhost:7480\n  · bench-proxy running (healthy)\n  · code-scan-action running (healthy)\n  · promptfoo running (healthy)\n  · site running (healthy)\n  · web running (healthy)\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "curl -fsS \"$(pixie-env status | awk '$1==\"promptfoo\"{print $2}')/health\"",
+     "code": 0,
+     "minutes": 0,
+     "output": "{\"status\":\"OK\",\"version\":\"0.121.5\"}"
+    },
+    {
+     "step": "run.build",
+     "command": "pixie-env up --wait 1800 && bash .claude/skills/check-promptfoo/long.sh npm run build",
+     "code": 0,
+     "minutes": 0.6,
+     "output": "...dist/src/app/index.html                               1.75 kB │ gzip:   0.74 kB\n[2] [1] ../../dist/src/app/assets/logo-BuYvzEyb.svg                 8.36 kB │ gzip:   3.24 kB\n[2] [1] ../../dist/src/app/assets/index-B303cNCl.css              207.06 kB │ gzip:  28.87 kB\n[2] [1] ../../dist/src/app/assets/Report-BxKgR2EN.js                0.06 kB │ gzip:   0.07 kB\n[2] [1] ../../dist/src/app/assets/rolldown-runtime-COnpUsM8.js      0.81 kB │ gzip:   0.46 kB\n[2] [1] ../../dist/src/app/assets/vendor-utils-BHPO71pu.js         48.16 kB │ gzip:  16.33 kB │ map:   214.37 kB\n[2] [1] ../../dist/src/app/assets/sync-5gq6fmG4.js                 48.80 kB │ gzip:  13.23 kB │ map:   170.91 kB\n[2] [1] ../../dist/src/app/assets/scroll-timeline-RpeTwOvs.js      59.02 kB │ gzip:  16.66 kB │ map:   180.00 kB\n[2] [1] ../../dist/src/app/assets/vendor-markdown-BYsQqn7Z.js     153.30 kB │ gzip:  45.60 kB │ map:   899.73 kB\n[2] [1] ../../dist/src/app/assets/vendor-react-CqWgVW6T.js        189.81 kB │ gzip:  59.75 kB │ map:   833.95 kB\n[2] [1] ../../dist/src/app/assets/vendor-charts-BL9OMNU7.js       449.53 kB │ gzip: 144.21 kB │ map: 2,147.98 kB\n[2] [1] ../../dist/src/app/assets/index-CO50MTbE.js             2,146.93 kB │ gzip: 633.10 kB │ map: 7,089.84 kB\n[2] [1] \n[2] [1] \u001b[33m[INEFFECTIVE_DYNAMIC_IMPORT] Warning:\u001b[0m src/pages/redteam/report/components/Report.tsx is dynamically imported by src/pages/eval/components/ResultsView.tsx but also statically imported by src/pages/redteam/report/page.tsx, dynamic import will not move module into another chunk.\n[2] [1] \n[2] [1] \u001b[33m[PLUGIN_TIMINGS] Warning:\u001b[0m Your build spent significant time in plugin `react-compiler`. See https://rolldown.rs/options/checks#plugintimings for more details.\n[2] [1] \n[2] [1] ✓ built in 18.50s\n[2] [1] vite build exited with code 0\n[2] npm run build:app exited with code 0\n\n> promptfoo@0.121.5 postbuild\n> tsx scripts/postbuild.ts\n\n[postbuild] Starting postbuild...\n[postbuild] Copied: ./src/tableOutput.html -> ./dist/src/tableOutput.html\n[postbuild] Copied: ./src/python/wrapper.py -> ./dist/src/python/wrapper.py\n[postbuild] Copied: ./src/python/wrapper.py -> ./dist/src/server/python/wrapper.py\n[postbuild] Copied: ./src/python/persistent_wrapper.py -> ./dist/src/python/persistent_wrapper.py\n[postbuild] Copied: ./src/python/persistent_wrapper.py -> ./dist/src/server/python/persistent_wrapper.py\n[postbuild] Copied: ./src/ruby/wrapper.rb -> ./dist/src/ruby/wrapper.rb\n[postbuild] Copied: ./src/ruby/wrapper.rb -> ./dist/src/server/ruby/wrapper.rb\n[postbuild] Copied: ./src/golang/wrapper.go -> ./dist/src/golang/wrapper.go\n[postbuild] Copied: ./src/golang/wrapper.go -> ./dist/src/server/golang/wrapper.go\n[postbuild] Copied: ./drizzle -> ./dist/drizzle\n[postbuild] Copied: ./src/tracing/proto -> ./dist/src/tracing/proto\n[postbuild] Created: ./dist/src/package.json\n[postbuild] Made executable: ./dist/src/entrypoint.js\n[postbuild] Made executable: ./dist/src/main.js\n[postbuild] Postbuild complete. Copied 11 items.\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-promptfoo/drive.sh",
+     "code": 0,
+     "minutes": 0.4,
+     "output": "ok   server answers on its route: {\"status\":\"OK\",\"version\":\"0.121.5\"}\nok   server ran an evaluation: one test passed and one failed, as they should\nok   command line is version 0.121.5\nok   validate accepts a good config\nok   eval with a python provider passes\nok   eval with a ruby provider passes\nok   eval with a go provider passes\nok   a failing evaluation exits 100\nok   eval --share reached the server\nok   MCP server lists 14 tools\nNOT TRIED: an evaluation against a real model; no OPENAI_API_KEY is stored for the environment\nrun-promptfoo: driven; output in /tmp/run-promptfoo\n"
+    }
+   ]
+  }
+ },
+ "files": [
+  ".claude/skills/check-code-scan-action/SKILL.md",
+  ".claude/skills/check-promptfoo/SKILL.md",
+  ".claude/skills/check-promptfoo/long.sh",
+  ".claude/skills/check-site/SKILL.md",
+  ".claude/skills/check-web/SKILL.md",
+  ".claude/skills/check-web/long.sh",
+  ".claude/skills/run-code-scan-action/SKILL.md",
+  ".claude/skills/run-code-scan-action/drive.mjs",
+  ".claude/skills/run-code-scan-action/drive.sh",
+  ".claude/skills/run-promptfoo/SKILL.md",
+  ".claude/skills/run-promptfoo/drive.sh",
+  ".claude/skills/run-promptfoo/inside.sh",
+  ".claude/skills/run-site/SKILL.md",
+  ".claude/skills/run-site/drive.sh",
+  ".claude/skills/run-site/pages.mjs",
+  ".claude/skills/run-web/SKILL.md",
+  ".claude/skills/run-web/drive.mjs",
+  ".claude/skills/run-web/drive.sh",
+  ".claude/skills/source-control/SKILL.md",
+  ".gitignore",
+  ".ouroboros/profile.yaml",
+  ".ouroboros/skills/check-code-scan-action/SKILL.md",
+  ".ouroboros/skills/check-promptfoo/SKILL.md",
+  ".ouroboros/skills/check-site/SKILL.md",
+  ".ouroboros/skills/check-web/SKILL.md",
+  ".ouroboros/skills/run-code-scan-action/SKILL.md",
+  ".ouroboros/skills/run-promptfoo/SKILL.md",
+  ".ouroboros/skills/run-site/SKILL.md",
+  ".ouroboros/skills/run-web/SKILL.md",
+  ".ouroboros/skills/source-control/SKILL.md",
+  "compose.env.yaml",
+  "env/Dockerfile",
+  "env/Dockerfile.dockerignore"
+ ]
+}
