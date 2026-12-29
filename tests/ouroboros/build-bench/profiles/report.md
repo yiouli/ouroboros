@@ -1,6 +1,6 @@
 # The cases' ob setups
 
-11 of 20 proven. Written by `setup-profiles.mjs` from each case's `setup.json`, which holds the commands and what they printed.
+12 of 20 proven. Written by `setup-profiles.mjs` from each case's `setup.json`, which holds the commands and what they printed.
 Proven means that, on a clean checkout of the base with only the saved files added, each unit launched with its profile's own command and its run driver exited 0.
 A unit has nothing to run when /ob:hello itself offered no launch for it, as for a library; its checks are set up, and it doesn't count.
 
@@ -15,9 +15,9 @@ A unit has nothing to run when /ob:hello itself offered no launch for it, as for
 | jupyterlab-19816 | proven | jupyterlab ✓ |  |
 | vitest-11915 | proven | docs ✓, vitest ✓ |  |
 | marimo-9662 | proven | marimo ✓, frontend ✓, docs ✓ |  |
-| pydantic-ai-11824 | not proven | pydantic-clai2 ✗, pydantic-ai-harness (nothing to run), clai ✗, pydantic-evals ✗, pydantic-graph ✗, pydantic-ai (nothing to run) | pydantic-clai2: the setup recorded no launch and driver for it; clai: the setup recorded no launch and driver for it; pydantic-evals: the setup recorded no launch and driver for it; pydantic-graph: the setup recorded no launch and driver for it |
+| pydantic-ai-11824 | not proven | pydantic-clai2 ✗, pydantic-ai-harness (nothing to run), clai ✗, pydantic-evals (nothing to run), pydantic-graph (nothing to run), pydantic-ai (nothing to run) | pydantic-clai2: the setup recorded no launch and driver for it; clai: the setup recorded no launch and driver for it |
 | pytest-14675 | proven | pytest ✓ |  |
-| payload-18333 | not proven | create-payload-app ✓, claude-plugin ✗, payload ✓ | claude-plugin: the setup recorded no launch and driver for it |
+| payload-18333 | proven | create-payload-app ✓, claude-plugin ✓, payload ✓ |  |
 | pytest-13893 | proven | pytest ✓ |  |
 | scrapy-6916 | proven | scrapy ✓ |  |
 | gitnexus-2959 | not proven | gitnexus ✓, gitnexus-web ✓, gitnexus-claude-plugin ✗ | gitnexus-claude-plugin: the setup recorded no launch and driver for it |

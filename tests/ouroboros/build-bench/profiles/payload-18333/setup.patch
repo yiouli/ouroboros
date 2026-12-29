@@ -306,10 +306,10 @@ index 0000000..2c95fed
 +exit "$code"
 diff --git a/.claude/skills/run-claude-plugin/SKILL.md b/.claude/skills/run-claude-plugin/SKILL.md
 new file mode 100644
-index 0000000..a7fc833
+index 0000000..3ab7eb0
 --- /dev/null
 +++ b/.claude/skills/run-claude-plugin/SKILL.md
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,60 @@
 +---
 +name: run-claude-plugin
 +description: Launch and drive the Payload plugin for Claude Code (tools/claude-plugin, .claude-plugin) by installing it and asking a real Claude Code session a Payload question. Use when asked to run, start, install, try, test or verify the plugin or its payload skill.
@@ -317,8 +317,13 @@ index 0000000..a7fc833
 +<!-- ob:generated from .ouroboros/profile.yaml units.claude-plugin.run; ob skills sync rewrites this block -->
 +| Fact | Value |
 +| --- | --- |
++| Config | `CLAUDE_CODE_OAUTH_TOKEN=The Claude Code token the driver's session signs in with; a secret stored for the project on Pixie` |
 +| Launch | `pixie-env up --wait 1800` |
 +| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" claude-plugin -- claude --version` |
++| Surface | `agent` |
++| Driver | `bash .claude/skills/run-claude-plugin/drive.sh` |
++| Sign in | `The Claude Code session signs in with CLAUDE_CODE_OAUTH_TOKEN, a token from claude setup-token stored for the project on Pixie. The plugin has no sign-in of its own.` |
++| Seed | `None: each run installs the plugin into its own Claude Code settings folder and removes it at the end.` |
 +<!-- ob:end generated -->
 +## Run (agent path)
 +
@@ -339,13 +344,12 @@ index 0000000..a7fc833
 +5. The session, asked a Payload question that doesn't name the skill, uses the skill and answers with
 +   `overrideAccess: false`.
 +
-+**The last step has not passed yet.** It needs `CLAUDE_CODE_OAUTH_TOKEN` stored for the project on Pixie.
-+Until then the driver passes the first four, about 5 s in, and exits 1.
++The last step signs in with `CLAUDE_CODE_OAUTH_TOKEN`, stored for the project on Pixie. Without it the driver
++passes the first four and exits 1.
 +
 +Each run uses its own Claude Code settings folder and deletes it, so runs don't disturb each other. The
 +environment stays up after the driver and is shared by the worktree's other units: take it down with
-+`pixie-env down <env>` only when nobody else in the worktree needs it. That command was not tried when this skill was
-+written.
++`pixie-env down <env> --wait 600` only when nobody else in the worktree needs it.
 +
 +## Gotchas
 +
@@ -353,6 +357,9 @@ index 0000000..a7fc833
 +  the Launch command runs again. The driver compares checksums first and stops when they differ.
 +- **`claude` runs without a token far enough to look healthy.** An unsigned session still loads the plugin and
 +  lists the skill, so those two steps don't prove the skill works.
++- **The session's question decides whether the skill is used.** Asked "What is the fix?" about the same problem,
++  Claude Code 2.1.357 answered correctly without the skill in 5 of 5 sessions. Asked to help debug it in a
++  Payload project, it used the skill in 4 of 4. Keep the driver's question a piece of project work.
 +- **`pixie-env status` can say `ready (behind)`** while this unit's files are current. Trust the driver's
 +  checksum step instead.
 +
@@ -361,9 +368,11 @@ index 0000000..a7fc833
 +- `Not logged in · Please run /login`: the environment has no token. Run `claude setup-token`, then
 +  `pixie-env secret set CLAUDE_CODE_OAUTH_TOKEN`, in your own terminal, then the Launch command.
 +- `holds other plugin files than this worktree`: run the Launch command again.
++- `internal: envd closed the connection` during the launch: the environment keeps building. Run the Launch
++  command again, and it rejoins that build.
 diff --git a/.claude/skills/run-claude-plugin/drive.sh b/.claude/skills/run-claude-plugin/drive.sh
 new file mode 100644
-index 0000000..9195402
+index 0000000..bfb6bbc
 --- /dev/null
 +++ b/.claude/skills/run-claude-plugin/drive.sh
 @@ -0,0 +1,76 @@
@@ -410,7 +419,7 @@ index 0000000..9195402
 +  diff -r /repo/tools/claude-plugin/skills "$CLAUDE_CONFIG_DIR/plugins/cache/payload-marketplace/payload/$(node -p 'require("/repo/tools/claude-plugin/.claude-plugin/plugin.json").version')/skills"
 +
 +cd "$work/project"
-+timeout 300 claude -p "In a Payload CMS project, a Local API call passes a user but ignores that user's access control. What is the fix?" \
++timeout 300 claude -p "I'm working on a Payload project. My Local API call passes a user, but that user's access control is ignored. Help me debug it and show the corrected call." \
 +  --output-format stream-json --verbose --allowedTools "Skill Read" </dev/null >"$work/session" 2>"$work/session-errors"
 +
 +node - "$work/session" <<'NODE'
@@ -992,10 +1001,10 @@ index 68095c3..3b2006d 100644
 +.ouroboros/profile.local.yaml
 diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
 new file mode 100644
-index 0000000..6ff0642
+index 0000000..9827a7a
 --- /dev/null
 +++ b/.ouroboros/profile.yaml
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,109 @@
 +schema_version: 9
 +project:
 +  name: payload
@@ -1059,6 +1068,17 @@ index 0000000..6ff0642
 +      ready:
 +        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
 +          claude-plugin -- claude --version
++      driver:
++        surface: agent
++        command: bash .claude/skills/run-claude-plugin/drive.sh
++        sign_in: The Claude Code session signs in with CLAUDE_CODE_OAUTH_TOKEN, a token
++          from claude setup-token stored for the project on Pixie. The plugin
++          has no sign-in of its own.
++        seed: "None: each run installs the plugin into its own Claude Code settings
++          folder and removes it at the end."
++      config:
++        CLAUDE_CODE_OAUTH_TOKEN: The Claude Code token the driver's session signs in
++          with; a secret stored for the project on Pixie
 +  payload:
 +    paths:
 +      - packages/**
@@ -1353,10 +1373,10 @@ index 0000000..cc4a16f
 +- CI's Supabase run needs a Docker daemon, and its Content API run needs a private image, so both stay in CI.
 diff --git a/.ouroboros/skills/run-claude-plugin/SKILL.md b/.ouroboros/skills/run-claude-plugin/SKILL.md
 new file mode 100644
-index 0000000..9a1d4ea
+index 0000000..f7cf5ed
 --- /dev/null
 +++ b/.ouroboros/skills/run-claude-plugin/SKILL.md
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,50 @@
 +---
 +name: run-claude-plugin
 +description: Launch and drive the Payload plugin for Claude Code (tools/claude-plugin, .claude-plugin) by installing it and asking a real Claude Code session a Payload question. Use when asked to run, start, install, try, test or verify the plugin or its payload skill.
@@ -1381,13 +1401,12 @@ index 0000000..9a1d4ea
 +5. The session, asked a Payload question that doesn't name the skill, uses the skill and answers with
 +   `overrideAccess: false`.
 +
-+**The last step has not passed yet.** It needs `CLAUDE_CODE_OAUTH_TOKEN` stored for the project on Pixie.
-+Until then the driver passes the first four, about 5 s in, and exits 1.
++The last step signs in with `CLAUDE_CODE_OAUTH_TOKEN`, stored for the project on Pixie. Without it the driver
++passes the first four and exits 1.
 +
 +Each run uses its own Claude Code settings folder and deletes it, so runs don't disturb each other. The
 +environment stays up after the driver and is shared by the worktree's other units: take it down with
-+`pixie-env down <env>` only when nobody else in the worktree needs it. That command was not tried when this skill was
-+written.
++`pixie-env down <env> --wait 600` only when nobody else in the worktree needs it.
 +
 +## Gotchas
 +
@@ -1395,6 +1414,9 @@ index 0000000..9a1d4ea
 +  the Launch command runs again. The driver compares checksums first and stops when they differ.
 +- **`claude` runs without a token far enough to look healthy.** An unsigned session still loads the plugin and
 +  lists the skill, so those two steps don't prove the skill works.
++- **The session's question decides whether the skill is used.** Asked "What is the fix?" about the same problem,
++  Claude Code 2.1.357 answered correctly without the skill in 5 of 5 sessions. Asked to help debug it in a
++  Payload project, it used the skill in 4 of 4. Keep the driver's question a piece of project work.
 +- **`pixie-env status` can say `ready (behind)`** while this unit's files are current. Trust the driver's
 +  checksum step instead.
 +
@@ -1403,6 +1425,8 @@ index 0000000..9a1d4ea
 +- `Not logged in · Please run /login`: the environment has no token. Run `claude setup-token`, then
 +  `pixie-env secret set CLAUDE_CODE_OAUTH_TOKEN`, in your own terminal, then the Launch command.
 +- `holds other plugin files than this worktree`: run the Launch command again.
++- `internal: envd closed the connection` during the launch: the environment keeps building. Run the Launch
++  command again, and it rejoins that build.
 diff --git a/.ouroboros/skills/run-create-payload-app/SKILL.md b/.ouroboros/skills/run-create-payload-app/SKILL.md
 new file mode 100644
 index 0000000..b1202dc
