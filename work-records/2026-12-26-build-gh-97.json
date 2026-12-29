@@ -94,7 +94,7 @@
     {
       "id": "T14",
       "title": "Documentation, tests, review, pull request and merge.",
-      "state": "pending"
+      "state": "building"
     }
   ],
   "prs": [
@@ -105,5 +105,5 @@
     "criteria": 27,
     "tasks": 14
   },
-  "updated_at": "2026-12-29T14:07:15.136Z"
+  "updated_at": "2026-12-29T14:07:15.274Z"
 }
