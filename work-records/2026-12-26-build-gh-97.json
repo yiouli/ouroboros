@@ -22,7 +22,7 @@
     {
       "id": "C20",
       "text": "All 20 cases in cases.json went through that command, and profiles/report.md has one row for each, saying proven or not proven and, for the latter, the step that failed and its error. Verified by reading the report beside the run folders.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C21",
@@ -105,5 +105,5 @@
     "criteria": 27,
     "tasks": 14
   },
-  "updated_at": "2026-12-26T09:14:10.085Z"
+  "updated_at": "2026-12-29T14:05:47.308Z"
 }
