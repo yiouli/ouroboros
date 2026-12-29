@@ -6,7 +6,7 @@
   ],
   "ticket": "GH-100",
   "stage": "understanding",
-  "requirements": "",
+  "requirements": "Problem: 9 of build-bench's 20 saved ob setups are incomplete, so /ob:build in those cases may stop to set up the missing part and the comparison isn't apple to apple. The owner: \"you are supposed to make sure the setup are complete\". Also PR #101 (envd keeps reaching environments past about 70) was merged without a test at that scale, and the owner asks why a Claude token and a GitHub test account were asked for.\n\nWhat caused the gaps: the bench's own preset answered Skip to every credential question; the bench's broker told every session that no secrets are stored, although the bench has the Claude token its own sessions run on; the filter refuses even old commits of the project's own repository that the base itself names; one session hit its time limit; one app's outside server refuses its old version; one project's image build failed and was given up on.\n\nGoals:\n1. All 20 cases proven: every unit /ob:hello can run has a launch and a run driver that pass on a clean checkout with only the saved files.\n2. No new account or key from the owner: the bench's own Claude token where a unit runs Claude Code; a stand-in inside the project's environment for any other outside service that needs a key or account.\n3. envd with #101 shown to keep reaching environments after more than 100 on the hosted service.\n\nOut of scope: a new comparison run; changing what the cases build.",
   "designs": [],
   "criteria": [],
   "tasks": [],
@@ -16,5 +16,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-29T21:21:19.647Z"
+  "updated_at": "2026-12-29T21:28:09.423Z"
 }
