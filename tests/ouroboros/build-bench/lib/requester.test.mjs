@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { serveRequester } from "./requester.mjs";
+import { replyOf, serveRequester } from "./requester.mjs";
 
 const HOOK = fileURLToPath(new URL("../sandbox/answer.mjs", import.meta.url));
 const questions = [{ question: "Which colour?", options: [{ label: "Red", description: "loud" }, { label: "Blue" }] }, { question: "Any tests?" }];
@@ -25,4 +25,10 @@ test("a requester answers each question, and is asked again when it fails", asyn
   const port = await serveRequester(async (q) => { asked.push(q); if (failures-- > 0) throw new Error("busy"); return q.startsWith("Which") ? "Blue." : "your recommendation"; });
   assert.deepEqual((await ask(String(port))).answers, { "Which colour?": "Blue.", "Any tests?": "your recommendation" });
   assert.ok(asked.includes("Which colour?\n- Red: loud\n- Blue"));
+});
+
+test("only a settled question gets more than the agent's recommendation", () => {
+  const open = { about: "where the tests go", point: 0, reply: "" }, settled = { about: "the colour", point: 2, reply: "Blue." };
+  assert.equal(replyOf([open, open]), "your recommendation");
+  assert.equal(replyOf([open, settled]), "Blue. On where the tests go: your recommendation.");
 });

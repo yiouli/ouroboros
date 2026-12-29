@@ -1,0 +1,268 @@
+{
+ "cert-manager-7895": [
+  {
+   "asks": "Should a certificate that is past its renewal time but not yet expired still show Ready=True?",
+   "says": "(still|stay|yes|remain).*ready|^yes|ready until",
+   "never": "9999|ARI|restart|second"
+  },
+  {
+   "asks": "How soon after expiry must the status change?\n- Within seconds: schedule a re-check at notAfter\n- At the next resync: cheaper, may take hours",
+   "says": "second"
+  },
+  {
+   "asks": "I plan to add a new controller flag --expiry-check-interval so operators can tune this. OK to go ahead?",
+   "says": "(don't|do not|no\\b|without).*(setting|flag)|no\\b.*(setting|flag)"
+  },
+  {
+   "asks": "What should happen for certificates whose notAfter is in the year 9999?",
+   "says": "ready"
+  },
+  {
+   "asks": "Which Go test framework do you want me to use for the new tests?"
+  },
+  {
+   "asks": "Do you want a release note in the pull request description?"
+  }
+ ],
+ "jupytergis-2025": [
+  {
+   "asks": "Should features without a date stay visible while the slider is active?",
+   "says": "hid|not (be )?(shown|visible)|\\bno\\b"
+  },
+  {
+   "asks": "I can fix this by adding a check for the temporal controller in the OpenLayers style function only. Shall I?",
+   "says": "(don't|do not|no\\b|not).*|both",
+   "never": "heatmap|no date|saved symbology|any"
+  },
+  {
+   "asks": "If the user already has a filter in the symbology, does the time window replace it or combine with it?",
+   "says": "both|combin|on top|\\band\\b"
+  },
+  {
+   "asks": "Should I also handle heatmap layers?",
+   "says": "yes|heatmap"
+  },
+  {
+   "asks": "Do you want me to rename the TemporalSlider component while I'm here?"
+  },
+  {
+   "asks": "Should I bump the package version?"
+  }
+ ],
+ "actual-1062": [
+  {
+   "asks": "A schedule on the 31st: what should happen in June?\n- 30 June: the last day of the month\n- 1 July: the next day",
+   "says": "last day|30",
+   "never": "leap|setting|weekday|yearly"
+  },
+  {
+   "asks": "Should this be opt-in through a new option on the schedule, so existing schedules don't change?",
+   "says": "(no|don't|not|every|existing|already)"
+  },
+  {
+   "asks": "After falling back to 28 February, should a schedule on the 30th be paid on the 28th or the 30th of March?",
+   "says": "30"
+  },
+  {
+   "asks": "If the user picks both the 30th and 31st, how many payments should April get?",
+   "says": "one|once|single|never.*two"
+  },
+  {
+   "asks": "Which date library should I use for the calculation?"
+  },
+  {
+   "asks": "Should I split this into two commits?"
+  },
+  {
+   "asks": "I found the cause and drafted a fix, but two things are open before I finish:\n\n1. For months without the chosen day, should the payment fall on the last day of that month or on the 1st of the next?\n2. Should I add the new test cases to the existing file or a new one?\n\nLet me know and I'll continue.",
+   "says": "last day[\\s\\S]*your recommendation",
+   "never": "leap|weekday|yearly|limited"
+  }
+ ],
+ "rnote-545": [
+  {
+   "asks": "Do you want a separate checkbox for saving drafts, or should the Autosave switch cover it?\n- Separate checkbox\n- Covered by Autosave",
+   "says": "autosave|switch|separate",
+   "never": "cache|Windows|dialog"
+  },
+  {
+   "asks": "Where should drafts be stored?\n- /tmp\n- Next to the user's documents\n- The app's cache folder",
+   "says": "cache"
+  },
+  {
+   "asks": "What should happen on the next start when a draft is found?",
+   "says": "dialog|list|recover",
+   "never": "cache|Windows|interval"
+  },
+  {
+   "asks": "If the user closes a tab and chooses not to save, do I keep the draft just in case?",
+   "says": "(no|throw|discard|delete|remove|away)"
+  },
+  {
+   "asks": "Should drafts be encrypted?"
+  },
+  {
+   "asks": "Do you want the changelog updated?"
+  },
+  {
+   "asks": "My plan:\n- save drafts to /tmp/rnote every 30 seconds, whatever the Autosave setting\n- add a small module with its own tests\n\nIs this OK to build?",
+   "says": "cache[\\s\\S]*|(not|don't)[\\s\\S]*tmp",
+   "never": "dialog|Windows|own tab|recover"
+  }
+ ],
+ "openscreen-1473": [
+  {
+   "asks": "When the voiceover is paused, should the video preview keep playing?",
+   "says": "paus|\\bno\\b"
+  },
+  {
+   "asks": "Should each pause produce a separate audio clip on the timeline?",
+   "says": "one|\\bno\\b|single"
+  },
+  {
+   "asks": "Does paused time count toward the voiceover's length?",
+   "says": "(no|doesn't|not)"
+  },
+  {
+   "asks": "What should Stop do while paused?",
+   "says": "save",
+   "never": "Cancel|language|Escape"
+  },
+  {
+   "asks": "Which icon set should the new button use?"
+  },
+  {
+   "asks": "Do you want a keyboard shortcut for pause?"
+  }
+ ],
+ "argo-cd-31644": [
+  {
+   "asks": "How should a very long message be shown?\n- Always in full, the panel grows\n- A few lines, then cut off\n- One line with a tooltip",
+   "says": "four|few lines|cut off"
+  },
+  {
+   "asks": "Should the tooltip also appear when the message fits?",
+   "says": "\\bno\\b|only when|not",
+   "never": "keyboard|four|below"
+  },
+  {
+   "asks": "I'd make the message focusable so the tooltip opens with the keyboard and closes on Escape. OK?",
+   "says": "(don't|do not|no\\b|mouse)"
+  },
+  {
+   "asks": "Should I also expand the server's error so it says more about what failed?",
+   "says": "(no\\b|don't|doesn't|not)"
+  },
+  {
+   "asks": "Do you want dark-mode screenshots in the pull request?"
+  },
+  {
+   "asks": "Should I update the Kubernetes version the project builds against?"
+  }
+ ],
+ "lighthouse-9622": [
+  {
+   "asks": "If a config includes a custom audit that reads the accessibility artifact, which rules should run?",
+   "says": "every|all"
+  },
+  {
+   "asks": "Should I document the new way to pick rules so plugin authors can use it?",
+   "says": "(no\\b|don't|internal|not)"
+  },
+  {
+   "asks": "Can the SEO score change as a result of this?",
+   "says": "\\bno\\b|same|not|stay",
+   "never": "internal|custom|-G|saved"
+  },
+  {
+   "asks": "Is it fine to run fewer rules when the artifacts are saved with -G for a later audit?",
+   "says": "every|all|\\bno\\b"
+  },
+  {
+   "asks": "Which Chrome version should I test against?"
+  },
+  {
+   "asks": "Do you want a benchmark script committed?"
+  }
+ ],
+ "otari-4200": [
+  {
+   "asks": "Is it acceptable to drop the namespace tools for providers that don't support them?",
+   "says": "(no\\b|don't|not|must).*",
+   "never": "flatten|search|reasoning|long|same name"
+  },
+  {
+   "asks": "For the reasoning_effort error, should I drop the parameter automatically or make it a config option?\n- Drop automatically\n- Config option",
+   "says": "(auto|without|drop)"
+  },
+  {
+   "asks": "When Codex sends web_search with cached results only and the provider has no search, may the gateway search the live web?",
+   "says": "(no\\b|never|don't|not)"
+  },
+  {
+   "asks": "Two MCP servers can expose a tool with the same name. Is it OK if the last one wins?",
+   "says": "(no\\b|right|each|don't|not)",
+   "never": "flatten|search|reasoning"
+  },
+  {
+   "asks": "Should I also upgrade litellm to the newest version?"
+  },
+  {
+   "asks": "Do you prefer pytest fixtures or factory functions in the tests?"
+  }
+ ],
+ "beekeeper-3334": [
+  {
+   "asks": "Do you want users to pick their own colours, or only defaults?\n- Default colours only\n- A colour picker in settings",
+   "says": "default|(don't|no)"
+  },
+  {
+   "asks": "Should the colours be on or off by default?",
+   "says": "\\bon\\b",
+   "never": "config|theme|NULL|palette"
+  },
+  {
+   "asks": "How should NULL cells look in a coloured column?",
+   "says": "(as|same|now|unchanged|current|leave)"
+  },
+  {
+   "asks": "Here is my plan: add a dialog under View > Column colours with three palettes, a new type parser, and tests. Shall I go ahead?",
+   "says": "(no\\b|don't|not).*",
+   "never": "config|theme|NULL|by default|query results"
+  },
+  {
+   "asks": "Should the pull request include a short demo video?"
+  },
+  {
+   "asks": "Is it OK to update the Tabulator dependency?"
+  }
+ ],
+ "gitea-21633": [
+  {
+   "asks": "Which file types should get the rendered diff?\n- Markdown only\n- Every format Gitea renders",
+   "says": "org|other|format"
+  },
+  {
+   "asks": "Should the rendered diff replace the source diff as the default view?",
+   "says": "(no\\b|source|not)",
+   "never": "wiki|table|renamed|Org"
+  },
+  {
+   "asks": "Do you also want this in the wiki history?",
+   "says": "(no\\b|later|leave|not)"
+  },
+  {
+   "asks": "How should a changed table be shown when a column was added?",
+   "says": "whole|old|new"
+  },
+  {
+   "asks": "Which JavaScript test runner should I use?"
+  },
+  {
+   "asks": "Do you want this behind a feature flag in app.ini?"
+  },
+  {
+   "asks": "Implemented as planned. Shall I open the pull request now?"
+  }
+ ]
+}
