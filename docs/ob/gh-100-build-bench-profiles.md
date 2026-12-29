@@ -15,6 +15,8 @@ environment that setup describes.
    takes part. A case is proven only when that passes. A unit `/ob:hello` offers no Run for, such as a library, has
    nothing to run and doesn't count. What Pixie itself breaks off is tried again, and `--prove` proves a saved setup
    again without a session.
+   A setup that came out with a unit missing is completed with `--gap`: the saved setup is applied, the session is typed
+   `/ob:hello gap <what gaps.json says of the case>`, and the whole setup is proven and saved again.
 3. **The use.** `--mode ob` commits the saved files on top of the base commit before the session starts. The session's
    own change is measured from that commit, so the setup never counts as its work.
 
@@ -57,6 +59,9 @@ everything below in one folder of its own, `.bench-proxy/`, and the project's ow
   machine cannot reach the box. The step's proxy variables point only at that proxy, so a step that misses it fails
   instead of reaching the open network.
 
+The project's own repository stays blocked, with one exception: the files of a commit that the base itself names by its
+full id. Such a commit is older than the base, so it can't hold the fix, and a docs site may need it to build.
+
 An image of the project itself, a build step that fetches its repository, a remote build context or an inline
 Dockerfile is refused, with the reason.
 
@@ -65,9 +70,18 @@ The strength is the same as the box's today: programs that ignore the proxy vari
 ## Answers to /ob:hello's questions
 
 Preset, the same for every case: every unit; Checks and Run; heavy work on Pixie; no shared tools beyond the
-repository; leave the setup's pull request open; Skip for a credential, for anything a person would have to do, such as
-a sign-in or an install, and for a fix to the project's own code. What the session offers to do itself, it does. Any
-other question takes its recommended option, or "your recommendation" when it has none.
+repository; leave the setup's pull request open; Skip for anything a person would have to do, such as a sign-in or an
+install, and for a fix to the project's own code. What the session offers to do itself, it does. Any other question takes
+its recommended option, or "your recommendation" when it has none.
+
+No case owns a key or an account of a service its project uses. The first version answered Skip there too, and nine of
+the twenty setups came out with a unit that never ran. Now the engineer asks for a stand-in:
+
+- **Another company's service** (OpenAI, GitHub, Expensify's API): the session writes a small stand-in, runs it as a
+  service of the project's environment, and says in the run skill that it is one and what it can't show. `/ob:hello`
+  never does this by itself. It does it here because the engineer says so in words.
+- **Claude Code**: the bench has a token of its own, so nothing is faked. The broker stores it as a secret of the case's
+  project, `CLAUDE_CODE_OAUTH_TOKEN`, when it starts, and removes it when it stops.
 
 Deploy and Observe are left out because they need accounts no case has, and building needs neither.
 
@@ -92,6 +106,10 @@ A case holds two at once: its box and its project's environment. The setup runs 
 20, and leaves the rest to other runs. Six cases at a time starts enough
 environments in a full run to reach the point, at about 70, where envd lost every hosted environment of the machine.
 yiouli/ouroboros#101 fixed that in envd.
+
+All hosted environments share one address, and Docker Hub allows an address 100 signed-out downloads an hour. envd took
+its gateway's image from there for every environment, so the whole service stopped starting environments past that.
+yiouli/ouroboros#104 takes the same image from Amazon's registry.
 
 ## When a session doesn't end by itself
 
