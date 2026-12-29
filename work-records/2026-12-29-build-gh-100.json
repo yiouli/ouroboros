@@ -90,10 +90,26 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/104"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "1. Run `aws login --profile pixie-service` (or the profile that owns the hosted service's executor machine) in a terminal on this machine. 2. Answer the question below and name the profile if it is another one. To do it yourself instead: grow the executor machine's 30 GB root volume to 100 GB, and delete the folders under /var/lib/pixie-executor/sources, and under its checkouts folder, whose names contain bbprof-, envdscale or gemdebug.",
+      "why": "The machine that runs Pixie's hosted service has no disk space left, so nobody can start a hosted environment, not even a tiny one. The service keeps every uploaded project tree for 7 days on what its template says is a 30 GB disk, and the bench's setup runs uploaded large repositories many times. Seven of the 20 setups can't be proven until this is cleared, the test of PR 101 is paused at 56 of the 100 environments, and other sessions on this machine are stopped too. I tried again after the failures, looked for a pixie-env command that removes a project's uploads (there is none), and found this session has no AWS sign-in.",
+      "question": {
+        "text": "May I free the hosted service's disk by changing its executor machine?",
+        "options": [
+          "Yes, both: grow its disk from 30 to 100 GB, and delete only the source my bench runs uploaded (projects bbprof-*, envdscale and gemdebug)",
+          "Only delete the source my bench runs uploaded, and leave the disk at 30 GB",
+          "Leave it to me, I will fix the machine myself"
+        ]
+      },
+      "opened_at": "2026-12-29T23:12:41.397Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-29T22:08:49.535Z"
+  "updated_at": "2026-12-29T23:12:41.397Z"
 }
