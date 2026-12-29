@@ -82,10 +82,27 @@
     }
   ],
   "prs": [],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Free space on the machine that runs Pixie's hosted service (staging). 1. Grow its disk from 30 GB, for example to 100 GB. 2. Or approve deleting old source copies under /var/lib/pixie-executor/sources: the other session's bench projects (bbprof-*, envdscale, gemdebug), and trees of the project `ouroboros` that no running environment uses, which is where this build's test runs upload. If a session should do it, sign in to the AWS connector again with /mcp first: its sign-in has expired. The other session, ouroboros-ee, has already asked for the same.",
+      "why": "Since about 15:01 on 29 December every new hosted environment fails with \"No space left on device\". Without environments, the checks of the ten vaguer cases can't be proven in a clean run and the end-to-end run can't start. I read the service's code: it deletes old copies once a day and only after seven idle days. I have no access to the machine. Everything that needs no environment is done.",
+      "question": {
+        "text": "How should the hosted service's full disk be cleared?",
+        "options": [
+          "Grow the disk to 100 GB and delete the bench's unused source copies",
+          "Only grow the disk",
+          "Only delete the bench's unused source copies",
+          "I'll handle it myself"
+        ]
+      },
+      "opened_at": "2026-12-29T23:56:05.845Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 6,
     "tasks": 7
   },
-  "updated_at": "2026-12-29T23:55:59.061Z"
+  "updated_at": "2026-12-29T23:56:05.845Z"
 }
