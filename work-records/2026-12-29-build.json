@@ -7,13 +7,44 @@
   "stage": "setting_criteria",
   "requirements": "Problem: in 14 of build-bench's 20 cases the task text names the cause or the fix, so the bench mostly tests careful execution. The owner said yes to adding vaguer tasks. Users: the owner, who compares ways of building (plain, ob and the others). Goal: add the ten top picks from the owner's candidate list of 30 vague real requests (https://claude.ai/artifact/UKnMs1kDVL7LRWnMRKc4F6) as a second set of cases, scored apart from the first 20, each with a task text that gives only what the reporter wrote, and a verification method drawn from how people reviewed, tested and later fixed the real change, proven on that change and on the untouched base. My calls, open to correction: start with the ten top picks; these cases skip the rule that an issue must say what done means; when an agent asks something, a stand-in requester answers with what was really decided for that case, only when asked, and says 'your recommendation' otherwise. Out of scope: changing the first 20 tasks, and running and comparing the five modes on the new set, which costs a lot and was not asked for; one smoke run proves the new set works end to end.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "The ten top picks from the candidate list are cases in cases.json marked as the vague set, and each task file holds only the issue's title and body as they stood before the fix, with no comments and no mention of the fixing PR. Verified by make-tasks.mjs rebuilding the ten files with no difference, and a search for each PR's number finding nothing.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Each of the ten cases has a method folder whose method.md links how people reviewed, tested and later fixed the real change, and whose asked items hold only what any good answer must do. Verified by check-methods.mjs --controls printing the ten rows with no problems: the real change passes every check, and the untouched base fails every core check.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "When a session on a vague case asks something the project really decided, the reply gives that decision and nothing else, and when it asks anything else the reply is 'your recommendation'. The first 20 cases still get 'your recommendation' every time. Verified by an eval that puts at least three covered and two uncovered questions for each of the ten cases, with every reply read, and by a test for the first 20.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "Running, comparing and setting up without naming cases still covers exactly the first 20, and the vague set is run and compared apart by naming it. Verified by printing the cases each command picks, with and without the set named.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "One plain run on one vague case goes through end to end: run, checks, grade and comparison. Verified by showing its result, the questions it asked with their answers, and its grade.",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "The published 24 December comparison shows the ten corrected grades in the page, the results repository and pull request 96. Verified by reading each back.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 6,
     "tasks": 0
   },
-  "updated_at": "2026-12-29T21:38:52.211Z"
+  "updated_at": "2026-12-29T21:39:25.708Z"
 }
