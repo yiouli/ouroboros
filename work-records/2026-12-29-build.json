@@ -68,7 +68,7 @@
     {
       "id": "T5",
       "title": "Update the README: selection rules, the requester, running and comparing the set.",
-      "state": "pending"
+      "state": "done"
     },
     {
       "id": "T6",
@@ -87,5 +87,5 @@
     "criteria": 6,
     "tasks": 7
   },
-  "updated_at": "2026-12-29T21:58:51.805Z"
+  "updated_at": "2026-12-29T23:55:58.555Z"
 }
