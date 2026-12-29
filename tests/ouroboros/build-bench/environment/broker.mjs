@@ -5,6 +5,8 @@
 //   - launches from a copy it makes here of the box's worktree, with the filter put in (filter.py), so the box never
 //     names a folder of this machine and the environment never sees more of the network than the box does;
 //   - forwards web requests to the case's own environments and nowhere else;
+//   - lends the case the Claude Code token the bench's own sessions run on, as a secret stored for the case's project
+//     while the case runs, for a project that itself runs Claude Code; no other secret is there;
 //   - keeps the case to MAX_ENVS environments, and takes them all down at the end.
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -16,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { mux } from "./mux.mjs";
 import { filterCa } from "./ca.mjs";
-import { baseTime, packagesAt } from "../lib/packages.mjs";
+import { baseTime, ownCommits, packagesAt } from "../lib/packages.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MAX_ENVS = 2;
@@ -87,7 +89,12 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
     }
   }
   const cfg = join(dir, "filter.json");
-  writeFileSync(cfg, JSON.stringify({ project, repo: c.repo, packages: await packagesAt(c, baseTime(store, c.base_sha)), ca_dir: filterCa(cache) }));
+  writeFileSync(cfg, JSON.stringify({ project, repo: c.repo, packages: { ...(await packagesAt(c, baseTime(store, c.base_sha))), own_commits: ownCommits(store, c.base_sha) }, ca_dir: filterCa(cache) }));
+
+  // Straight from the box into the store: the value is never read here.
+  const LENT = "CLAUDE_CODE_OAUTH_TOKEN";
+  await run("bash", ["-c", `set -o pipefail; pixie-env ssh "$1" -- 'docker exec "$(docker ps -q --filter label=com.docker.compose.service=ob)" printenv ${LENT}' | tr -d '\\n' | pixie-env secret set ${LENT} --project "$2" >/dev/null`, "-", box, project], { timeout: 120_000 })
+    .catch(() => { throw new Error(`${LENT} could not be stored for ${project}`); });
 
   const copies = new Map(); // the box's worktree -> its copy here
   const toBox = (v) => { let t = JSON.stringify(v); for (const [there, here] of copies) t = t.replaceAll(here.path, there); return JSON.parse(t); };
@@ -189,7 +196,7 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
   }
   async function answer(e, method, p, progress) {
     if (method === "env.up") return up(e, p, progress);
-    if (method === "secret.list") return { project, names: [] };
+    if (method === "secret.list") return { project, names: [LENT] };
     if (method === "lock.ask") {
       const held = locks.get(p.name), free = !held || held.holder === p.holder || Date.now() - held.at > 60_000;
       if (free) locks.set(p.name, { holder: p.holder, machine: p.machine, since: held?.holder === p.holder ? held.since : Date.now(), at: Date.now() });
@@ -267,6 +274,7 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
     child?.kill();
     const e = api();
     for (const x of await live(e).catch(() => [])) await e.call("env.down", { env: x.id }).then(() => log(`${x.slug} taken down`), (err) => log(`${x.slug} not taken down: ${err.message}`));
+    await run("pixie-env", ["secret", "rm", LENT, "--project", project]).catch((err) => log(`${LENT} still stored for ${project}: ${String(err.stderr).trim()}`));
     e.close(); control.close();
     for (const path of [join(dir, `${stamp}-0`), ...[...copies.values()].map((x) => x.path)]) rmSync(path, { recursive: true, force: true });
     await git(store, ["worktree", "prune"]).catch(() => {});

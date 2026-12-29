@@ -15,7 +15,8 @@
 // A mode's "profile" says what the case's ob setup (lib/profile.mjs) is to it. "use": the saved setup is committed on
 // the base before the session starts, and the change is measured from there. "make": the session is /ob:hello, its
 // change is the setup, and a clean checkout then proves it (--prove yes: the saved setup is proven again, with no
-// session). Either way the session can launch the project's own environments, through the broker the runner starts on
+// session; --gap yes: the session is /ob:hello gap on top of the saved setup, with the case's words in gaps.json, and
+// the setup is saved whole again). Either way the session can launch the project's own environments, through the broker the runner starts on
 // its machine (hosted/beside.mjs).
 // Unlike the local Docker box, nothing but the proxy variables keeps the session off the open network.
 // The session's limits are the case's PR-count band's (lib/limits.mjs), unless --max-replies or --timeout-min says otherwise.
@@ -28,7 +29,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runSession } from "../lib/session.mjs";
 import { makeJudge } from "../lib/judge.mjs";
-import { baseTime, packagesAt } from "../lib/packages.mjs";
+import { baseTime, ownCommits, packagesAt } from "../lib/packages.mjs";
 import { captureChanges } from "../lib/capture.mjs";
 import { serveOrigin, standInGh } from "../lib/origin.mjs";
 import { applyPatch, applyProfile, profileDir, prove } from "../lib/profile.mjs";
@@ -38,7 +39,7 @@ import { copyState, hostedCase } from "../../hosted/case.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BENCH = join(HERE, "..");
 const opt = { case: null, model: "claude-opus-5-6", effort: "medium", "judge-model": "claude-sonnet-5-5",
-  "max-replies": null, "timeout-min": null, "stray-grace-min": 10, "quiet-sec": 20, depth: 200, mode: "plain", prove: false };
+  "max-replies": null, "timeout-min": null, "stray-grace-min": 10, "quiet-sec": 20, depth: 200, mode: "plain", prove: false, gap: false };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) { const k = argv[i].replace(/^--/, ""); opt[k] = typeof opt[k] === "number" || k === "max-replies" || k === "timeout-min" ? Number(argv[++i]) : argv[++i]; }
 // The way the session builds: its steps, and the toolkit it installs and loads (modes.json).
@@ -73,13 +74,16 @@ if (!making) writeFileSync(join(work, "issue.md"), issue);
 const vars = { issue, issue_file: join(work, "issue.md"), home, work, ob_plugin: PLUGIN };
 const fill = (t) => t.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 if (mode.toolkit?.repo) vars.toolkit = fill(mode.toolkit.into ?? "{work}/toolkit");
-const [task, ...next] = mode.steps.map(fill);
+const gap = opt.gap ? JSON.parse(readFileSync(join(BENCH, "gaps.json"), "utf8"))[c.id] : null;
+const [task, ...next] = gap ? [`/ob:hello gap ${gap}`] : mode.steps.map(fill);
 writeFileSync(join(out, "task.md"), [task, ...next].join("\n\n---\n\n"));
 
 /** What /ob:hello wrote, as setup.patch, and whether it holds on a clean checkout of the base with nothing else on it. */
 async function proveSetup(env) {
-  // Its pull request's branch, which the session leaves checked out; the working files when it committed none.
-  const committed = git("-C", repo, "diff", "--binary", c.base_sha, "HEAD");
+  // A gap's branch is in a worktree of its own: the setup is everything past the base. A first setup is its pull
+  // request's branch, which the session leaves checked out; the working files when it committed none.
+  if (gap) captureChanges(repo, c.base_sha, out, { origin: join(work, "origin.git") });
+  const committed = gap ? "" : git("-C", repo, "diff", "--binary", c.base_sha, "HEAD");
   const patch = join(out, "setup.patch");
   writeFileSync(patch, opt.prove ? readFileSync(join(profileDir(c.id), "setup.patch"), "utf8") : committed || readFileSync(join(out, "changes.patch"), "utf8"));
   if (!/^\+\+\+ b\/\.ouroboros\/profile\.yaml$/m.test(readFileSync(patch, "utf8"))) return { proven: false, why: "/ob:hello wrote no profile", units: {} };
@@ -112,14 +116,14 @@ try {
   git("-C", repo, "config", "user.name", "Eval Agent");
   git("-C", repo, "config", "user.email", "eval-agent@example.invalid");
   log(`checkout ${c.repo} at ${c.base_sha.slice(0, 10)}`);
-  const setupFiles = mode.profile === "use" ? applyProfile(c.id, repo) : [];
+  const setupFiles = mode.profile === "use" || gap ? applyProfile(c.id, repo) : [];
   // Where the session starts: the base, with the case's ob setup on it in a mode that uses one.
   const start = git("-C", repo, "rev-parse", "HEAD").trim();
   const origin = join(work, "origin.git");
   const originPort = await serveOrigin({ checkout: repo, bare: origin, repo: c.repo });
   standInGh({ bin: join(work, "bin"), state: join(out, "gh"), repo: c.repo });
 
-  const packages = await packagesAt(c, baseTime(repo, c.base_sha));
+  const packages = { ...(await packagesAt(c, baseTime(repo, c.base_sha))), own_commits: ownCommits(repo, c.base_sha) };
   const pkgNote = [...Object.entries(packages.npm).map(([n, r]) => `npm ${n} <= ${r.latest}`), ...Object.entries(packages.pypi).map(([n, r]) => `pypi ${n} <= ${r.latest}`)];
   log(`own packages held at the base (${packages.cutoff}): ${pkgNote.length ? pkgNote.slice(0, 6).join(", ") + (pkgNote.length > 6 ? `, and ${pkgNote.length - 6} more` : "") : "none published"}`);
   writeFileSync(join(work, "proxy-config/packages.json"), JSON.stringify(packages));
@@ -230,7 +234,9 @@ try {
     ...(isOb ? { holding: () => lanes(join(work, "ob-state")) } : {}),
     // /ob:hello commits the profile only at its close, and closes with "Try it out"; anything before is a question the
     // preset answers did not reach. A reply after the close would start other work on top of the setup.
-    decide: making ? async (last) => (spawnSync("git", ["-C", repo, "cat-file", "-e", "HEAD:.ouroboros/profile.yaml"]).status === 0 || /\bTry it out\b/.test(last ?? "")
+    // A gap ends with its pull request.
+    decide: gap ? async (last) => (/\/pull\/\d+/.test(last ?? "") ? { verdict: "done", reason: "the gap's pull request is open" } : { verdict: "asking", reason: "stopped before the pull request" })
+      : making ? async (last) => (spawnSync("git", ["-C", repo, "cat-file", "-e", "HEAD:.ouroboros/profile.yaml"]).status === 0 || /\bTry it out\b/.test(last ?? "")
       ? { verdict: "done", reason: "/ob:hello has closed" } : { verdict: "asking", reason: "stopped before the close" })
       : (last) => judge(task, last),
     limits: { maxReplies: lim.maxReplies, timeoutMin: lim.timeoutMin, strayGraceMin: opt["stray-grace-min"], quietSec: opt["quiet-sec"] }, log,
@@ -252,7 +258,7 @@ try {
   const blocked = existsSync(blockedF) ? readFileSync(blockedF, "utf8").trim().split("\n").filter(Boolean).length : 0;
   result = { id: c.id, repo: c.repo, issue: c.issue, base_sha: c.base_sha, model: opt.model, effort: opt.effort, where: "hosted envd", plugin: git("-C", "/repo", "rev-parse", "HEAD").trim(), mode: opt.mode, ob: isOb,
     toolkit: mode.toolkit ?? null, ...s,
-    changes, ...(setup ? { setup } : {}), blocked_requests: blocked, peak, own_packages: { cutoff: packages.cutoff, held_at: pkgNote },
+    changes, ...(setup ? { setup } : {}), ...(gap ? { gap } : {}), blocked_requests: blocked, peak, own_packages: { cutoff: packages.cutoff, held_at: pkgNote },
     judge_cost_usd: s.verdicts.reduce((a, v) => a + (v.cost ?? 0), 0) };
   log(`${s.status} after ${s.minutes.toFixed(1)} min, ${s.replies} replies; change ${changes.lines} lines in ${changes.files} files; ${blocked} blocked request(s)`);
 } catch (e) {

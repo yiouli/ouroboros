@@ -1,0 +1,10 @@
+{
+ "lightrag-4125": "lightrag: no OpenAI key is stored, so the run driver exits 3 before it adds a document and asks about it",
+ "pydantic-ai-11824": "clai and clai2: neither has a run driver recorded, because no OpenAI key is stored and no command has given an answer yet",
+ "payload-18333": "claude-plugin: its run driver is not recorded, because no Claude Code token was stored when it was set up; CLAUDE_CODE_OAUTH_TOKEN is stored now",
+ "gitnexus-2959": "gitnexus-claude-plugin: its run driver is not recorded, because no Claude Code token was stored when it was set up; CLAUDE_CODE_OAUTH_TOKEN is stored now",
+ "promptfoo-8440": "code-scan-action: it has no run driver recorded, because there is no GitHub test account and no pull request to try it on",
+ "ai-23760": "docs: it has no launch and no run driver recorded, because the environment could not download the pinned v5 and v6 docs; the environment can reach those two commits now",
+ "expensify-82193": "app: its run driver is not recorded, because Expensify's staging server refuses this version of the app (426) and always will; the app needs a stand-in for Expensify's API inside the environment, for the signed-in pages too",
+ "expensify-97971": "web, mobile and victory-chart-renderer: the setup was stopped before it recorded their launch and proved it. Expensify's servers refuse older versions of the app (426), so web and mobile need a stand-in for Expensify's API inside the environment, for the signed-in pages too"
+}
