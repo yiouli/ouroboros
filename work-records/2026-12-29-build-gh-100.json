@@ -8,13 +8,49 @@
   "stage": "setting_criteria",
   "requirements": "Problem: 9 of build-bench's 20 saved ob setups are incomplete, so /ob:build in those cases may stop to set up the missing part and the comparison isn't apple to apple. The owner: \"you are supposed to make sure the setup are complete\". Also PR #101 (envd keeps reaching environments past about 70) was merged without a test at that scale, and the owner asks why a Claude token and a GitHub test account were asked for.\n\nWhat caused the gaps: the bench's own preset answered Skip to every credential question; the bench's broker told every session that no secrets are stored, although the bench has the Claude token its own sessions run on; the filter refuses even old commits of the project's own repository that the base itself names; one session hit its time limit; one app's outside server refuses its old version; one project's image build failed and was given up on.\n\nGoals:\n1. All 20 cases proven: every unit /ob:hello can run has a launch and a run driver that pass on a clean checkout with only the saved files.\n2. No new account or key from the owner: the bench's own Claude token where a unit runs Claude Code; a stand-in inside the project's environment for any other outside service that needs a key or account.\n3. envd with #101 shown to keep reaching environments after more than 100 on the hosted service.\n\nOut of scope: a new comparison run; changing what the cases build.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "`profiles/report.md` says 20 of 20 proven, with no unit marked ✗. Verified by reading the report and by a script that compares every verdict with the exit codes kept in each setup.json.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "Every unit in the 20 saved setups either has a launch and a run driver that exited 0 on a clean checkout with only the saved files, or is one /ob:hello itself offers no Run for. Verified by that model-free proof, run once more from merged main for the 9 cases that were incomplete.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "No account or key was asked of the owner. payload's and gitnexus's Claude plugins run a real Claude Code session on the token the bench already uses, and the token's value is in no saved file, log or result. Verified by each driver's printed output and a search for the value's prefix.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "Where a unit's outside service needs a key or account nobody gave, its run skill says in words that it runs against a stand-in, and names the service. Verified by reading each such run skill's text.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "The ai case's docs site starts, using an old commit of its own repository that the base itself names, while the repository's main branch, its other commits and its web pages still answer 403. Verified by the printed answers from inside its environment.",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "envd with PR 101, on the hosted service: after more than 100 environments in one run of the service, each new one answers a command, and so does one kept from the start, also 11 minutes after the last. Verified by the test's printed counts.",
+      "status": "pending"
+    },
+    {
+      "id": "C7",
+      "text": "A real `--mode ob` run on one of the 9 cases starts from its completed setup, launches its environment, runs its driver or checks there, and runs no /ob:hello. Verified in its transcript.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 7,
     "tasks": 0
   },
-  "updated_at": "2026-12-29T21:34:49.577Z"
+  "updated_at": "2026-12-29T21:34:53.041Z"
 }
