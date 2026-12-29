@@ -16,8 +16,8 @@
 // the base before the session starts, and the change is measured from there. "make": the session is /ob:hello, its
 // change is the setup, and a clean checkout then proves it (--prove yes: the saved setup is proven again, with no
 // session; --gap yes: the session is /ob:hello gap on top of the saved setup, with the case's words in gaps.json, and
-// the setup is saved whole again). Either way the session can launch the project's own environments, through the broker the runner starts on
-// its machine (hosted/beside.mjs).
+// the setup is saved whole again). Either way the session can launch the project's own environments, through the broker
+// the runner starts on its machine (hosted/beside.mjs).
 // Unlike the local Docker box, nothing but the proxy variables keeps the session off the open network.
 // The session's limits are the case's PR-count band's (lib/limits.mjs), unless --max-replies or --timeout-min says otherwise.
 //   node driver.mjs --case <id> [--mode plain|ob|gstack|...] [--model M] [--effort E] [--judge-model M] [--max-replies N] [--timeout-min N] ...
