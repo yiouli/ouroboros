@@ -45,12 +45,48 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Test envd with PR 101 past 100 hosted environments. Done when the counts are printed.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Let a case use the bench's Claude token: the runner stores it for the case's project while the case runs, says it is stored, and removes it at the end. Done when an environment launched from a box can start Claude Code.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "Let a case reach the old commits of its own repository that its base names, and nothing else of it. Done when a test allows such a commit and refuses main, other commits and pages.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "Preset answer for a key or account nobody has: use a stand-in inside the environment and finish the unit. Plus a gap run: /ob:hello gap on top of a saved setup, saved and proven like the first. Done when one case's gap is filled and proven.",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "Find why gemini-cli's image build fails, and set the case up again.",
+      "state": "pending"
+    },
+    {
+      "id": "T6",
+      "title": "Fill the gaps of the other 8 cases. Needs the three changes before.",
+      "state": "pending"
+    },
+    {
+      "id": "T7",
+      "title": "One real ob run on a completed case, documentation, review, pull request, merge, and the proof again from main.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 7,
-    "tasks": 0
+    "tasks": 7
   },
-  "updated_at": "2026-12-29T21:34:53.041Z"
+  "updated_at": "2026-12-29T21:34:53.172Z"
 }
