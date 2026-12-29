@@ -102,5 +102,5 @@ then is saved and proven like any other.
 ## What the use was checked for
 
 A real `--mode ob` run runs no `/ob:hello`, tests its change in the project's own environment and opens its pull
-request. How it ends is reported and not required: the runs so far ended blocked, because no person was there to
-answer.
+request. How it ends is reported and not required: three of the first four runs ended blocked, and the one from merged
+`main` ended done.
