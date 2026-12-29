@@ -39,12 +39,48 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Add the ten cases to cases.json as the vague set, with task files that hold only the issue as it stood. Done when make-tasks.mjs rebuilds them unchanged and no file names its fixing PR.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Make every command that names no case take the first 20, and take the vague set with --set vague. Done when a test prints the picked cases both ways.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "Build the requester who answers from a case's decided points, for the question menu and for plain-text questions. Done when tests pass for the first 20 and an eval's replies are right for the ten.",
+      "state": "pending"
+    },
+    {
+      "id": "T4",
+      "title": "Write each of the ten cases' verification method and decided points from the real change's review, tests and later fixes. Done when the real change passes every check and the base fails every core check on the hosted service.",
+      "state": "pending"
+    },
+    {
+      "id": "T5",
+      "title": "Update the README: selection rules, the requester, running and comparing the set.",
+      "state": "pending"
+    },
+    {
+      "id": "T6",
+      "title": "Run one vague case in plain mode end to end, grade it and compare it. Done when its result, questions, answers and grade are shown.",
+      "state": "pending"
+    },
+    {
+      "id": "T7",
+      "title": "Open the pull request with proof, merge it, rerun the checks on main and clean up.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 6,
-    "tasks": 0
+    "tasks": 7
   },
-  "updated_at": "2026-12-29T21:43:00.100Z"
+  "updated_at": "2026-12-29T21:44:39.779Z"
 }
