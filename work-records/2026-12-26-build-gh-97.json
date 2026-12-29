@@ -47,7 +47,7 @@
     {
       "id": "C25",
       "text": "Each setup session's first message is only /ob:hello, and the issue's title appears nowhere in its transcript. Verified by searching all 20 transcripts.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C26",
@@ -105,5 +105,5 @@
     "criteria": 27,
     "tasks": 14
   },
-  "updated_at": "2026-12-29T14:07:14.829Z"
+  "updated_at": "2026-12-29T14:07:14.933Z"
 }
