@@ -274157,7 +274157,16 @@ var PROJECT_VERBS = ["source", "images"];
 var ADMIN_VERBS = ["ssh", "forward"];
 var SECRETS_VERBS = ["secrets"];
 var RENEW_BEFORE_MS2 = 3 * 6e4;
+var MAX_GRANTS = 60;
 var CODES2 = ["unauthorized", "forbidden", "not_found", "invalid", "busy", "internal"];
+function sendGrants(s3, grants) {
+  for (const key of [...grants.at.keys()].slice(0, -MAX_GRANTS)) grants.at.delete(key);
+  const held = [...grants.at.values()];
+  held.forEach((g10, i9) => {
+    g10.index = i9;
+  });
+  s3.renew({ grants: held.map((g10) => g10.token) });
+}
 var toIpc = (e9) => {
   if (e9 instanceof IpcError) return e9;
   if (e9 instanceof RelayRefused) return new IpcError("forbidden", e9.message);
@@ -274221,7 +274230,7 @@ var RelayClient = class {
     const opening = (async () => {
       step("asking the control plane for a grant");
       const g10 = await this.grant(first.target, first.verbs);
-      const grants = { list: [g10.token], at: /* @__PURE__ */ new Map([[first.key, { index: 0, expiresAt: g10.expiresAt, target: first.target, verbs: first.verbs }]]), pending: /* @__PURE__ */ new Map() };
+      const grants = { at: /* @__PURE__ */ new Map([[first.key, { index: 0, token: g10.token, expiresAt: g10.expiresAt, target: first.target, verbs: first.verbs }]]), pending: /* @__PURE__ */ new Map() };
       const executorKey = Buffer.from(ex.relayKey, "base64");
       await this.d.sawKey?.(ex.id, fingerprint(executorKey));
       const wire = await this.dialWhenLinked(ex.brokerUrl, ex.id, step);
@@ -274230,7 +274239,7 @@ var RelayClient = class {
         key: this.d.key,
         executorKey,
         pinned: this.d.pinned(),
-        proofs: { grants: grants.list }
+        proofs: { grants: [g10.token] }
       });
       s3.onClose(() => {
         if (this.sessions.get(ex.id) === opening) this.sessions.delete(ex.id);
@@ -274278,17 +274287,18 @@ var RelayClient = class {
           p5 = (async () => {
             step("asking the control plane for a grant");
             const fresh = await this.grant(scope, verbs);
-            const old = grants.at.get(key);
-            const index = old ? old.index : grants.list.push(fresh.token) - 1;
-            grants.list[index] = fresh.token;
-            const at = { index, expiresAt: fresh.expiresAt, target: scope, verbs };
+            const at = { index: 0, token: fresh.token, expiresAt: fresh.expiresAt, target: scope, verbs };
+            grants.at.delete(key);
             grants.at.set(key, at);
-            s3.renew({ grants: grants.list });
+            sendGrants(s3, grants);
             return at;
           })().finally(() => grants.pending.delete(key));
           grants.pending.set(key, p5);
         }
         g10 = await p5;
+      } else {
+        grants.at.delete(key);
+        grants.at.set(key, g10);
       }
       return s3.open({ verb, grant: g10.index, env: scope.env ?? null, args: { project, ...args } });
     } catch (e9) {
@@ -274342,12 +274352,12 @@ var RelayClient = class {
       if (!got || got.s.closed) continue;
       const soon = [...got.grants.at.values()].some((g10) => g10.expiresAt - this.d.now() < RENEW_BEFORE_MS2);
       if (!soon) continue;
-      for (const g10 of got.grants.at.values()) {
+      for (const g10 of [...got.grants.at.values()]) {
         const fresh = await this.grant(g10.target, g10.verbs);
-        got.grants.list[g10.index] = fresh.token;
+        g10.token = fresh.token;
         g10.expiresAt = fresh.expiresAt;
       }
-      got.s.renew({ grants: got.grants.list });
+      sendGrants(got.s, got.grants);
     }
   }
   exec(envId, t, req) {
