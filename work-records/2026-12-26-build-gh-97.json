@@ -27,7 +27,7 @@
     {
       "id": "C21",
       "text": "A case is called proven only when its saved files, on a fresh checkout of the base with nothing else added, launch with the profile's own command and the run driver of every unit that can run exits 0. A unit /ob:hello itself offers no Run for, such as a library, is shown as nothing to run, and a case where no unit runs is not proven. Verified by that second run's log, kept in each setup.json.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C22",
@@ -105,5 +105,5 @@
     "criteria": 27,
     "tasks": 14
   },
-  "updated_at": "2026-12-29T14:05:47.308Z"
+  "updated_at": "2026-12-29T14:07:14.829Z"
 }
