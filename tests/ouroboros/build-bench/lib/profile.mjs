@@ -27,15 +27,15 @@ export function applyPatch(patch, repo) {
 const NO_RUN = "the setup recorded no launch and driver for it";
 /**
  * A proof's result, with the units that have nothing to run told from those whose launch is missing: /ob:hello asks what
- * to set up for each unit, and offers no Run for a library. Such a unit doesn't count against the setup, unless no other
- * runs either. stream: the setup session's stream-json.
+ * to set up for each unit, and offers no Run for a library, or no menu when checks are all there is. Such a unit doesn't
+ * count against the setup, unless no other runs either. stream: the setup session's stream-json.
  */
 export function judged(setup, stream) {
   const menus = stream.split("\n").filter((l) => l.includes("AskUserQuestion")).flatMap((l) => { try { return JSON.parse(l).message.content; } catch { return []; } })
     .flatMap((b) => (b.name === "AskUserQuestion" ? b.input.questions ?? [] : [])).filter((q) => q.options?.some((o) => o.label === "Checks"));
   const units = Object.fromEntries(Object.entries(setup.units).map(([name, u]) => {
     const mine = menus.filter((q) => q.question.endsWith(` ${name}?`));
-    const nothing = u.why === NO_RUN && mine.length > 0 && !mine.some((q) => q.options.some((o) => o.label === "Run"));
+    const nothing = u.why === NO_RUN && menus.length > 0 && !mine.some((q) => q.options.some((o) => o.label === "Run"));
     return [name, nothing ? { nothing_to_run: true, proven: false, steps: [] } : u];
   }));
   return { ...setup, units, proven: Object.values(units).some((u) => u.proven) && Object.values(units).every((u) => u.proven || u.nothing_to_run) };

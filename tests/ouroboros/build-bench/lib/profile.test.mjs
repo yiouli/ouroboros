@@ -17,3 +17,9 @@ test("a unit whose menu offers no Run doesn't count against the setup, and one t
   assert.equal(judged({ proven: false, units: { lib: ok, app: none } }, stream).proven, false);
   assert.equal(judged({ proven: false, units: { lib: none } }, stream).proven, false, "a setup that runs nothing proves nothing");
 });
+
+test("a unit with checks alone gets no menu while the others do, and doesn't count either", () => {
+  const setup = { proven: false, units: { lib: { ...none }, app: ok } };
+  assert.equal(judged(setup, menu("app", "Checks", "Run")).proven, true);
+  assert.equal(judged(setup, "").proven, false, "with no menu at all, nothing is known");
+});

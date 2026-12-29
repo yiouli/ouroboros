@@ -27,14 +27,14 @@
    "why": "the setup recorded no launch and driver for it"
   },
   "pydantic-evals": {
+   "nothing_to_run": true,
    "proven": false,
-   "steps": [],
-   "why": "the setup recorded no launch and driver for it"
+   "steps": []
   },
   "pydantic-graph": {
+   "nothing_to_run": true,
    "proven": false,
-   "steps": [],
-   "why": "the setup recorded no launch and driver for it"
+   "steps": []
   },
   "pydantic-ai": {
    "nothing_to_run": true,
