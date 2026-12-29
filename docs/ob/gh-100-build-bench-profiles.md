@@ -89,4 +89,18 @@ The case's driver starts the proxy again whenever it dies, so `pkill -f mitmdump
 ## Environments used
 
 A case holds two at once: its box and its project's environment. The setup runs six cases at a time, 12 of the plan's
-20, and leaves the rest to other runs.
+20, and leaves the rest to other runs. Six cases at a time starts enough
+environments in a full run to reach the point, at about 70, where envd lost every hosted environment of the machine.
+yiouli/ouroboros#101 fixed that in envd.
+
+## When a session doesn't end by itself
+
+ob holds a session open while a helper of /ob:hello still has a "running" note. A helper can leave that note behind, so
+the hold counts for at most 90 quiet minutes. A setup session is stopped after six hours, and what it had committed by
+then is saved and proven like any other.
+
+## What the use was checked for
+
+A real `--mode ob` run runs no `/ob:hello`, tests its change in the project's own environment and opens its pull
+request. How it ends is reported and not required: the runs so far ended blocked, because no person was there to
+answer.
