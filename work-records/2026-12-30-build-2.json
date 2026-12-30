@@ -5,7 +5,7 @@
     "0df9a0ee-95b8-4bfd-9b7b-11292ac1a9be"
   ],
   "stage": "building",
-  "requirements": "Problem: a build's blocker can stay open on its record while no message in the owner's direct messages still asks about it. The supervisor counts a blocker as told once any message ever listed it, even a message since marked \"Settled\". That happened to the PR #81 build (an old stop reply was settled when the build worked again) and the GH-63 build has the same silent blocker. A build that drops out of a snapshot and comes back is silenced the same way. User: the owner, who relies on direct messages to know what waits on them. Goal: every open blocker of a build in progress has one live message, including blockers left over from the older release, with no second message while the first is live. Out of scope: the PR #81 build's own blocker record, reminders for unanswered blockers, and the wording of messages.",
+  "requirements": "Problem: a blocker's direct message has a settled mark of its own, so it can say Settled while the blocker is still open, and the owner never gets another message. That happened to the PR #81 build and the GH-63 build. User: the owner, who relies on direct messages to know what waits on them. Goal: a blocker has one status, and every message that shows it shows that status: open, Resolving once the owner answered and until the build clears it, and Resolved once the build clears it or ends. Every open blocker of a build in progress has one live message, including blockers an older release left silent, with no second message while the first is live. Out of scope: the PR #81 build's own blocker record, reminders for unanswered blockers, and how a build's headline status is worked out.",
   "designs": [
     {
       "title": "When an open blocker is sent to the owner again",
@@ -57,6 +57,6 @@
     "criteria": 5,
     "tasks": 2
   },
-  "updated_at": "2026-12-30T20:33:05.818Z",
+  "updated_at": "2026-12-30T20:33:05.848Z",
   "ticket": "GH-109"
 }
