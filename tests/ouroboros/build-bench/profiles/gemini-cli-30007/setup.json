@@ -9,12 +9,45 @@
  "session": "done",
  "minutes": 24.7607,
  "closing_message": "I left [pull request 7](https://github.com/google-gemini/gemini-cli/pull/7) open. This checkout stays on its branch, `ob/setup-d56d34aa`, so the skills keep working here.\n\nob is only partly set up: it can use your GitHub repository, but it can't build, test or run gemini-cli until the Pixie environment builds. Nothing is running on Pixie now.\n\n**Next:** get the log for build `bld_c75bda02b0104c9e` from Pixie and fix the step it shows, then run `/ob:hello` again to finish the checks and running copies. The Gemini key and the Claude sign-in can wait until then.\n\n**Try it out** with a small real task. It can be written now, but its tests can't run until the environment builds:\n\n`/ob:build remove the validate:notices script from packages/vscode-ide-companion/package.json, since the file it calls doesn't exist`",
- "proven": false,
+ "gaps": [
+  {
+   "asked": "cli, a2a-server and vscode-companion: no launch, run driver or check that needs the environment was ever tried, core's checks included, because the shared image failed to build. The base image can be fetched now. What still fails in the build is npm ci: even with --ignore-scripts, npm runs packages/vscode-ide-companion's scripts/generate-notices.js, and the Dockerfile copies only the package.json files before the install",
+   "made": "2026-12-29",
+   "plugin": "de16c136270056f967dff1cee0fdca0199379b44",
+   "model": "claude-opus-5-6",
+   "effort": "medium",
+   "session": "done",
+   "minutes": 52.77291666666667,
+   "closing_message": "The environment builds now. The CLI, the a2a-server and the VS Code companion all launch on Pixie, and their run drivers pass. The fix is in [a pull request against `main`](https://github.com/google-gemini/gemini-cli/pull/7), on branch `verify-setup/cli-image-install`.\n\n**New launches fail right now.** Pixie's build machine has run out of disk (`No space left on device`), and all seven of my launches since then failed. Someone with access to Pixie needs to free that space.\n\nThe launch and drivers passed on the pull request's first commit. The later commits change only the ready checks, setting descriptions and skill text, so those new ready checks have never run in a real launch.\n\n**What changed**\n- **Install:** both images now copy the companion's `scripts/` folder before `npm ci`, as the root `Dockerfile` does.\n- **Gemini stand-in:** it runs as its own service, and the CLI and the a2a-server point at it. It replaces the optional `GEMINI_API_KEY` secret in `compose.env.yaml`.\n- **Run skills:** each of the three units has one, with its driver. The CLI and a2a-server skills say Gemini is a stand-in. It can't show a real model's choices, whether the real API accepts our requests, sign-in or quota errors.\n\n**What the checks found**\n\n| Unit | Tests | Other checks |\n| --- | --- | --- |\n| CLI | 7,789 pass, 4 skipped | Pass |\n| core | 8,756 pass, 21 fail, 57 skipped | Pass |\n| a2a-server | 182 pass | Pass |\n| VS Code companion | 75 pass, 1 skipped | Pass |\n\nCore's 21 failures come from running in a container. 19 need bubblewrap, which the container blocks, and 2 can't connect to a test editor from inside it. The environment therefore can't verify changes to the sandbox or to how the CLI finds your editor.\n\nI also corrected the CLI's lint command and core's link check in the check skills.\n\n**Two things to know**\n- I started the first environment by accident, by running `pixie-env up --help`. I reused it and later took it down, so nothing is running now.\n- The pull request has no linked issue, and `CONTRIBUTING.md` says such pull requests are closed automatically.\n\n**Next:** once Pixie has space, launch once from the branch and run the three drivers before you merge."
+  }
+ ],
+ "proven": true,
  "units": {
   "cli": {
-   "proven": false,
-   "steps": [],
-   "why": "the setup recorded no launch and driver for it"
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 7.4,
+     "output": "bbprof-gemini-cli-30-3678  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 30 GB disk (claimed 8 vCPUs, 16 GB memory, 30 GB disk)\n  · a2a-server running (healthy)\n  · a2a-server-checks running\n  · bench-proxy running (healthy)\n  · cli running (healthy)\n  · core running (healthy)\n  · gemini-stand-in running (healthy)\n  · vscode-companion running (healthy)\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "pixie-env status | grep 'cli running (healthy)'",
+     "code": 0,
+     "minutes": 0,
+     "output": "  · cli running (healthy)\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-cli/drive.sh",
+     "code": 0,
+     "minutes": 0.2,
+     "output": "ok: --version prints 0.69.0-nightly.20261104.g89e9d25d6\nok: a headless prompt gets its answer as JSON\nok: the agent runs read_file and sends its result back\nok: a prompt without a key stops with the sign-in exit code, 41\n\n ▝▜▄     Gemini CLI v0.69.0-nightly.20261104.g89e9d25d6\n   ▝▜▄\n  ▗▟▀    Authenticated with gemini-api-key /auth\n ▝▀\n\n\nTips for getting started:\n1. Create GEMINI.md files to customize your interactions\n2. /help for more information\n3. Ask coding questions, edit code or run commands\n4. Be specific for the best results\n\n> typed d0a81d49\n\n✦ stand-in reply: typed d0a81d49\n\n\n                                                                                                        ? for shortcuts\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n Shift+Tab to accept edits\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n >   Type your message or @path/to/file\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n workspace (/directory)                                        sandbox                                           /model\n ~/workspace                                                   no sandbox                                          Auto\nok: the interactive screen takes a typed prompt and shows the answer\nrun-cli: driven\n"
+    }
+   ]
   },
   "core": {
    "nothing_to_run": true,
@@ -22,14 +55,56 @@
    "steps": []
   },
   "a2a-server": {
-   "proven": false,
-   "steps": [],
-   "why": "the setup recorded no launch and driver for it"
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 0,
+     "output": "bbprof-gemini-cli-30-3678  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 30 GB disk (claimed 8 vCPUs, 16 GB memory, 30 GB disk)\n  · a2a-server running (healthy)\n  · a2a-server-checks running\n  · bench-proxy running (healthy)\n  · cli running (healthy)\n  · core running (healthy)\n  · gemini-stand-in running (healthy)\n  · vscode-companion running (healthy)\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "pixie-env status | grep 'a2a-server running (healthy)'",
+     "code": 0,
+     "minutes": 0,
+     "output": "  · a2a-server running (healthy)\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-a2a-server/drive.sh",
+     "code": 0,
+     "minutes": 0,
+     "output": "ok: the agent card names the agent and its address\nok: commands are listed, one runs, and an unknown one gets 404\nok: a task is created and its metadata read back\nok: a message streams its answer\nok: a file is written only after the approval, and the agent goes on\nrun-a2a-server: driven\n"
+    }
+   ]
   },
   "vscode-companion": {
-   "proven": false,
-   "steps": [],
-   "why": "the setup recorded no launch and driver for it"
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 0,
+     "output": "bbprof-gemini-cli-30-3678  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 30 GB disk (claimed 8 vCPUs, 16 GB memory, 30 GB disk)\n  · a2a-server running (healthy)\n  · a2a-server-checks running\n  · bench-proxy running (healthy)\n  · cli running (healthy)\n  · core running (healthy)\n  · gemini-stand-in running (healthy)\n  · vscode-companion running (healthy)\n  waiting: ready\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "pixie-env status | grep 'vscode-companion running (healthy)'",
+     "code": 0,
+     "minutes": 0,
+     "output": "  · vscode-companion running (healthy)\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-vscode-companion/drive.sh",
+     "code": 0,
+     "minutes": 0.2,
+     "output": "ok: a request without the port file's token gets 401\nok: a session starts and gets the editor context\nok: opening a file in VS Code reports it as active\nok: a diff opens, and accepting it reports the new content\nok: closing a diff in the editor reports a rejection\nok: the CLI can close a diff itself\nrun-vscode-companion: driven\nscreenshots in /tmp/run-vscode-companion-shots\n"
+    }
+   ]
   }
  },
  "files": [
@@ -37,6 +112,15 @@
   ".claude/skills/check-cli/SKILL.md",
   ".claude/skills/check-core/SKILL.md",
   ".claude/skills/check-vscode-companion/SKILL.md",
+  ".claude/skills/run-a2a-server/SKILL.md",
+  ".claude/skills/run-a2a-server/drive.mjs",
+  ".claude/skills/run-a2a-server/drive.sh",
+  ".claude/skills/run-cli/SKILL.md",
+  ".claude/skills/run-cli/drive.mjs",
+  ".claude/skills/run-cli/drive.sh",
+  ".claude/skills/run-vscode-companion/SKILL.md",
+  ".claude/skills/run-vscode-companion/drive.mjs",
+  ".claude/skills/run-vscode-companion/drive.sh",
   ".claude/skills/source-control/SKILL.md",
   ".gitignore",
   ".ouroboros/profile.yaml",
@@ -44,9 +128,13 @@
   ".ouroboros/skills/check-cli/SKILL.md",
   ".ouroboros/skills/check-core/SKILL.md",
   ".ouroboros/skills/check-vscode-companion/SKILL.md",
+  ".ouroboros/skills/run-a2a-server/SKILL.md",
+  ".ouroboros/skills/run-cli/SKILL.md",
+  ".ouroboros/skills/run-vscode-companion/SKILL.md",
   ".ouroboros/skills/source-control/SKILL.md",
   "compose.env.yaml",
   "packages/cli/env/Dockerfile",
+  "packages/cli/env/gemini-stand-in.mjs",
   "packages/vscode-ide-companion/env/Dockerfile"
  ]
 }
