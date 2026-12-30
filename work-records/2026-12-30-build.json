@@ -7,13 +7,29 @@
   "stage": "setting_criteria",
   "requirements": "Problem: a ticket has one chat thread, however many work records (builds) it takes. When a session moves to a new record of the same ticket, the status card moves to it, but the stored row of the thread's root message keeps the old record. A reply in the thread is looked up through that row, finds the old record with no session, and is refused with \"No session works on …\". GH-100's thread is in this state now.\n\nUser: the owner, replying in Slack or Discord.\n\nGoal: whatever is looked up from a build's thread leads to the record its status card shows, and that record's session: replies, answers to a session's open question, what a new supervisor agent is told the thread is about, watches set before the move, a build named by its ticket, and the build's thread link in the work overview. Threads already stale are repaired when the command center starts, with nothing for the owner to do.\n\nOut of scope: two records of different tickets, merging a build's past activity across its records, and an exact work key the supervisor agent names (abandon by key must never hit another build).",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "In the test Slack, a build's record is delivered and its session starts a second record of the same ticket. Once the status card shows the second record, the test user's reply in that thread gets \"Delivered to the session working on …\", never \"No session works on …\", and the session's transcript holds the reply's exact words. Verified by driving the test copy as the Slack test user, with a screenshot.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "A thread already stale is repaired at start: with the test copy's stored root row set back to the old record, as GH-100's is, the copy is restarted, and the test user's next reply in the thread gets \"Delivered to the session working on …\". Verified the same way.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "Unit tests, each seen failing before the change, cover: the root row following the card, the repair of a stale row when the database opens, a reply and an answer to an open question reaching the new record's session, a build named by its ticket, a watch set on the old record, and the overview's thread link. CI's command-center job passes on the pull request and on main.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 3,
     "tasks": 0
   },
-  "updated_at": "2026-12-30T01:00:40.896Z"
+  "updated_at": "2026-12-30T01:00:41.022Z"
 }
