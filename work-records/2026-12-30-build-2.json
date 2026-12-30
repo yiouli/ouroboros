@@ -36,7 +36,7 @@
     {
       "id": "C10",
       "text": "A blocker listed in an older release's message that is still live gets no second message until that one is settled. Verified by a unit test in Reports.test.ts.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C11",
@@ -62,6 +62,6 @@
     "criteria": 11,
     "tasks": 4
   },
-  "updated_at": "2026-12-30T20:35:58.649Z",
+  "updated_at": "2026-12-30T20:35:58.680Z",
   "ticket": "GH-109"
 }
