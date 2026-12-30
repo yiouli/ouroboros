@@ -3,7 +3,7 @@ export CARGO_HOME=/work/cargo RUSTUP_HOME=/work/rustup
 export PATH="/work/git/bin:/work/cargo/bin:/work/py-8017/bin:$PATH"
 if [ ! -f /work/tools-8017 ]; then
   apt-get update -q
-  apt-get install -yq --no-install-recommends build-essential curl git mold gnupg gpgsm openssh-client python3-venv pkg-config xz-utils zlib1g-dev
+  apt-get install -yq --no-install-recommends build-essential curl git mold gnupg openssh-client python3-venv pkg-config xz-utils zlib1g-dev
   curl -fsSL --retry 3 https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
   # The compiler of the CI's test job, and the stable and nightly of the day of the merge for its lint jobs.
   rustup toolchain install 1.97.1 --profile minimal

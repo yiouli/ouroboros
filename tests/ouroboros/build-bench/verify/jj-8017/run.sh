@@ -7,8 +7,9 @@ timeout 10m python3 -I "$VERIFY/files/checks.py" target/debug/jj
 [ -n "${ONLY:-}" ] && exit 0
 
 L=$(mktemp -d) CFG="--config .cargo/config-ci.toml"
-# The test left out needs a file it may not remove, and the checks run as root, who may.
-timeout 40m cargo +1.97.1 nextest run $CFG --workspace --all-targets --all-features --profile ci --retries 1 --status-level fail -E "not test(test_check_out_existing_file_cannot_be_removed)" > "$L/tests.log" 2>&1; code=$?
+# Left out, since they fail on the base too: one test needs a file it may not remove, and the checks run as root, who may;
+# the gpgsm tests can't sign with the certificate they import into Debian's gpgsm.
+timeout 40m cargo +1.97.1 nextest run $CFG --workspace --all-targets --all-features --profile ci --retries 1 --status-level fail -E "not test(test_check_out_existing_file_cannot_be_removed) and not test(gpgsm_)" > "$L/tests.log" 2>&1; code=$?
 tail -c 6000 "$L/tests.log"
 if [ $code = 0 ]; then echo "CHECK project-tests pass"
 else echo "CHECK project-tests fail $(grep -aE '^ +(TRY [0-9]+ )?(FAIL|TIMEOUT)|^error' "$L/tests.log" | sed 's/.*\] *//' | sort -u | head -12 | tr '\n' ';')" | cut -c1-900; fi

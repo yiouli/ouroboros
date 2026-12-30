@@ -32,7 +32,7 @@ of names are free. More than 20 names count as too many; the untouched hint has 
 
 For the built-in templates, the script asks `jj` for its list and looks for each in the hint.
 
-`run.sh` then runs the project's tests and the checks that CI requires.
+`run.sh` then runs the project's tests and the checks that CI requires. Three tests are left out, because they fail on the base in this environment as well: two sign with gpgsm, and one needs a file that root could not remove.
 
 ## Left out
 
