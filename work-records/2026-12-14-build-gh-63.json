@@ -89,11 +89,26 @@
       },
       "opened_at": "2026-12-14T05:00:59.780Z",
       "cleared_at": null
+    },
+    {
+      "id": "B2",
+      "needs": "Either clear the hosted image service's records of the missing images (ouroboros-ob, ouroboros-command-center, ouroboros-graphiti for org_1ba6bb82d387), so the next `pixie-env up` builds them again, or say to run the demo on this machine's own command center instead.",
+      "why": "The proof the owner asked for (a real Slack and command center run, with the context graph before and after) needs this worktree's Pixie environment, and it no longer starts. Pixie's hosted service reports each environment image as held, but its registry has lost them (ouroboros-ob@sha256:732a23f4…, ouroboros-command-center@sha256:5b35be30…, ouroboros-graphiti before that). A rebuild resolves to the same missing digests, so each start fails with \"a pinned image is gone from the registry\". Tried: destroying and recreating the environment three times, and starting it without the command center to force a rebuild.",
+      "question": {
+        "text": "How should the Slack demo run while the Pixie environment can't start?",
+        "options": [
+          "Fix the hosted image records, then I run it in the Pixie environment with the test Slack app",
+          "Run it on this machine's own command center and your real Slack, on a throwaway build",
+          "Wait for a Pixie fix and leave GH-63's PR open"
+        ]
+      },
+      "opened_at": "2026-12-30T19:29:31.869Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 17,
     "tasks": 10
   },
-  "updated_at": "2026-12-14T19:32:07.364Z"
+  "updated_at": "2026-12-30T19:29:31.869Z"
 }
