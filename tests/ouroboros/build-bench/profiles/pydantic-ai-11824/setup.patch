@@ -734,10 +734,10 @@ index 0000000..e4abf90
 +- The 100% coverage gate joins the results of CI's whole test matrix, so it has no form for this library alone.
 diff --git a/.claude/skills/run-clai/SKILL.md b/.claude/skills/run-clai/SKILL.md
 new file mode 100644
-index 0000000..5db8657
+index 0000000..b319d1c
 --- /dev/null
 +++ b/.claude/skills/run-clai/SKILL.md
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,79 @@
 +---
 +name: run-clai
 +description: Launch and drive clai, the Pydantic AI command line, and its web chat page (clai web). Use when asked to run, start, try, chat with or screenshot clai, or to verify a change to it for real.
@@ -745,10 +745,11 @@ index 0000000..5db8657
 +<!-- ob:generated from .ouroboros/profile.yaml units.clai.run; ob skills sync rewrites this block -->
 +| Fact | Value |
 +| --- | --- |
-+| Config | `OPENAI_API_KEY=The OpenAI key clai's default model, openai:gpt-5, reads. Stored with pixie-env secret set OPENAI_API_KEY; only the cli service receives it.` |
++| Config | `OPENAI_BASE_URL=The address of the OpenAI stand-in on the cli service, set in compose.env.yaml, OPENAI_API_KEY=A fixed value that only the OpenAI stand-in accepts, not a real key` |
 +| Launch | `pixie-env up --wait 1800` |
 +| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" cli -- .venv/bin/clai --version` |
 +| Surface | `cli` |
++| Driver | `bash .claude/skills/run-clai/drive.sh` |
 +<!-- ob:end generated -->
 +## Run (agent path)
 +
@@ -759,7 +760,7 @@ index 0000000..5db8657
 +bash .claude/skills/run-clai/drive.sh
 +```
 +
-+It takes about 25 s without the real chats, prints one `ok` or `FAIL` line per step, and ends with
++It takes about 35 s, prints one `ok` or `FAIL` line per step, and ends with
 +`run-clai: driven; screenshots in …` and exit 0, or `run-clai: FAILED; …` and exit 1. Read the screenshots
 +in `${TMPDIR:-/tmp}/run-clai-shots/`.
 +
@@ -771,12 +772,8 @@ index 0000000..5db8657
 +- an interactive session with `/usage --json`, `/markdown`, an unknown command and `/exit`;
 +- `clai web`: its API, its refusal of other content types and other host names, and a chat in headless Chromium.
 +
-+Then it chats with OpenAI on clai's default model: a one-shot prompt, an interactive session that must
-+remember a code word, and the web page. These three steps need `OPENAI_API_KEY` and make four short paid requests.
-+
-+**The three OpenAI steps have not passed yet.** No key was stored when this skill was written, so they fail with
-+"no OPENAI_API_KEY in the environment" and the driver exits 1. Store the key with
-+`pixie-env secret set OPENAI_API_KEY`, which asks for it without showing it, then launch again.
++Then it chats on clai's default model, `openai:gpt-5`, with a stand-in answering in OpenAI's place: a one-shot prompt,
++an interactive session that must send its history to get a code word back, and the web page.
 +
 +To try one command by hand:
 +
@@ -785,11 +782,27 @@ index 0000000..5db8657
 +pixie-env exec "$E" cli -- uv run clai -m test hi    # prints "success (no tool calls)"
 +```
 +
++## The OpenAI stand-in
++
++**No real model answers in this environment.** The project has no OpenAI key, so the service `openai-stand-in`
++(`.ouroboros/openai-stand-in/server.py`) takes OpenAI's place. It speaks the Responses API, streamed and whole, and
++answers by rule only the prompts the driver sends. Any other prompt gets "This is the OpenAI stand-in. It has no answer
++for this prompt." It refuses every model but `gpt-5` and `gpt-5-mini`. A new driver step with a new prompt or model
++needs a rule there.
++
++A pass shows that clai builds the request for its default model, sends the conversation's history, and shows the
++streamed answer in the terminal and on the web page.
++
++**A pass can't show** that OpenAI accepts the request or the key, that the model's name exists there, how a real model
++answers or picks its tools, or how clai handles reasoning, rate limits, real token counts and costs. Say so when you
++report a check that rests on it.
++
 +## Gotchas
 +
 +- **The environment holds a copy of the source.** Launch again after an edit, or you drive the old code.
 +- **`pixie-env exec` does not pass standard input on.** `uv run python - < script.py` does nothing and exits 0.
 +  The driver sends its script as an argument.
++- **`pixie-env exec` returns only the last 64 KB.** The driver fetches its screenshots in pieces after the steps.
 +- **Chromium does not trust the environment's certificate authority**, so the web page stays blank with
 +  `ERR_CERT_AUTHORITY_INVALID` on `cdn.jsdelivr.net`. The driver fetches those files with Python, which
 +  does trust it, and hands them to the page.
@@ -801,17 +814,18 @@ index 0000000..5db8657
 +
 +## Troubleshooting
 +
++- The launch ends `failed` with `infrastructure/builder_unavailable`: Pixie had no builder free, and nothing in the repo
++  is wrong. Run `pixie-env retry <env>`, then the Launch command again.
 +- `clai: command not found` in the environment: start it as `uv run clai` or `.venv/bin/clai`.
 diff --git a/.claude/skills/run-clai/drive.py b/.claude/skills/run-clai/drive.py
 new file mode 100644
-index 0000000..3fe3be3
+index 0000000..c10beb1
 --- /dev/null
 +++ b/.claude/skills/run-clai/drive.py
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,222 @@
 +"""The steps `drive.sh` runs inside the environment's `cli` service, from the repo root."""
 +
 +import atexit
-+import base64
 +import json
 +import os
 +import pty
@@ -836,7 +850,7 @@ index 0000000..3fe3be3
 +# Each run gets its own home, so its prompt history and cached web page touch no other run's.
 +WORK = Path(tempfile.mkdtemp(prefix='run-clai-'))
 +atexit.register(shutil.rmtree, WORK, ignore_errors=True)
-+KEY = os.environ.get('OPENAI_API_KEY', '')
++SHOTS = Path(sys.argv[1])
 +ENV = {**os.environ, 'HOME': str(WORK), 'TERM': 'xterm', 'COLUMNS': '150'}
 +TEST_REPLY = 'success (no tool calls)'
 +CDN = 'https://cdn.jsdelivr.net/'
@@ -853,10 +867,6 @@ index 0000000..3fe3be3
 +    output = done.stdout + done.stderr
 +    assert done.returncode == code, f'exit {done.returncode}, expected {code}: {output[-600:]}'
 +    return output
-+
-+
-+def need_key() -> None:
-+    assert KEY, 'no OPENAI_API_KEY in the environment; store it with `pixie-env secret set OPENAI_API_KEY`'
 +
 +
 +class Chat:
@@ -951,7 +961,7 @@ index 0000000..3fe3be3
 +        try:
 +            page.get_by_text(re.compile(reply)).first.wait_for(timeout=120_000)
 +        finally:
-+            print(f'SHOT {shot}', base64.b64encode(page.screenshot()).decode())
++            page.screenshot(path=SHOTS / f'{shot}.png')
 +            browser.close()
 +
 +
@@ -990,14 +1000,12 @@ index 0000000..3fe3be3
 +        chat_in_browser(url, 'hi', re.escape(TEST_REPLY), 'web-test-model')
 +
 +
-+def real_one_shot() -> None:
-+    need_key()
++def openai_one_shot() -> None:
 +    answer = clai('What is 17 * 19 * 13? Reply with the digits only.').split('\n', 1)[1]
 +    assert re.search(r'4,?199', answer), answer[-600:]
 +
 +
-+def real_conversation() -> None:
-+    need_key()
++def openai_conversation() -> None:
 +    chat = Chat()
 +    chat.say('The code word is plum-4821. What is 17 * 19? Reply with the digits only.', '323')
 +    chat.expect('clai ➤')
@@ -1006,8 +1014,7 @@ index 0000000..3fe3be3
 +    chat.exit()
 +
 +
-+def real_web() -> None:
-+    need_key()
++def openai_web() -> None:
 +    with web() as url:
 +        chat_in_browser(url, 'What is 17 * 19 * 13? Reply with the digits only.', r'4,?199', 'web-openai')
 +
@@ -1018,9 +1025,9 @@ index 0000000..3fe3be3
 +    ('custom agent, and one that does not exist', custom_agent),
 +    ('interactive session and its commands, built-in test model', interactive_test_model),
 +    ('web page and its API, built-in test model', web_test_model),
-+    ('one-shot prompt, real answer from OpenAI', real_one_shot),
-+    ('interactive session that remembers, real answers from OpenAI', real_conversation),
-+    ('web page, real answer from OpenAI', real_web),
++    ('one-shot prompt on the default model, answered by the OpenAI stand-in', openai_one_shot),
++    ('interactive session that sends its history, answered by the OpenAI stand-in', openai_conversation),
++    ('web page on the default model, answered by the OpenAI stand-in', openai_web),
 +]
 +
 +failed = 0
@@ -1031,7 +1038,7 @@ index 0000000..3fe3be3
 +    except Exception as error:
 +        failed += 1
 +        detail = str(error) if isinstance(error, AssertionError) and str(error) else traceback.format_exc()
-+        print(f'FAIL {name}: {detail.replace(KEY, "***") if KEY else detail}')
++        print(f'FAIL {name}: {detail}')
 +    else:
 +        print(f'ok   {name} ({time.monotonic() - started:.0f} s)')
 +
@@ -1040,7 +1047,7 @@ index 0000000..3fe3be3
 +print('all steps passed')
 diff --git a/.claude/skills/run-clai/drive.sh b/.claude/skills/run-clai/drive.sh
 new file mode 100644
-index 0000000..9bc37c1
+index 0000000..4be8993
 --- /dev/null
 +++ b/.claude/skills/run-clai/drive.sh
 @@ -0,0 +1,29 @@
@@ -1048,37 +1055,37 @@ index 0000000..9bc37c1
 +# Drives clai in this worktree's environment on Pixie. Exits 0 only when every step passed.
 +set -euo pipefail
 +cd "$(git rev-parse --show-toplevel)"
-+here=.claude/skills/run-clai
 +out="${TMPDIR:-/tmp}/run-clai-shots"
-+mkdir -p "$out"
-+log="$(mktemp)"
-+trap 'rm -f "$log"' EXIT
-+
++rm -rf "$out" && mkdir -p "$out"
 +env_name="$(pixie-env status | awk 'NR==1{print $1}')"
++remote="/tmp/run-clai-$(date +%s)-$$"
++cli() { pixie-env exec "$env_name" cli -- "$@"; }
++trap 'cli rm -rf "$remote" || true' EXIT
++
 +# `pixie-env exec` does not forward standard input, so the script travels as an argument.
-+script="$(base64 < "$here/drive.py" | tr -d '\n')"
 +code=0
-+pixie-env exec "$env_name" cli -- bash -c \
-+  "f=\$(mktemp --suffix=.py); echo $script | base64 -d > \$f; .venv/bin/python \$f; code=\$?; rm -f \$f; exit \$code" \
-+  > "$log" 2>&1 || code=$?
++cli sh -c 'mkdir -p "$1/shots" && printf %s "$2" > "$1/drive.py" && .venv/bin/python "$1/drive.py" "$1/shots"' \
++  _ "$remote" "$(cat .claude/skills/run-clai/drive.py)" || code=$?
 +
-+# The script prints each screenshot as one line: SHOT <name> <base64>.
-+grep -v '^SHOT ' "$log" || true
-+while read -r _ name data; do
-+  printf %s "$data" | base64 -d > "$out/$name.png"
-+done < <(grep '^SHOT ' "$log" || true)
++# In pieces and short lines: exec returns only the last 64 KB and hides long strings that look like tokens.
++for name in $(cli ls "$remote/shots"); do
++  size=$(cli stat -c %s "$remote/shots/$name")
++  for ((from = 1; from <= size; from += 45000)); do
++    cli sh -c "tail -c +$from $remote/shots/$name | head -c 45000 | base64 -w 16" | base64 -d
++  done > "$out/$name"
++done
 +
-+if [ "$code" -ne 0 ] || ! grep -q '^all steps passed$' "$log"; then
++if [ "$code" -ne 0 ]; then
 +  echo "run-clai: FAILED; screenshots in $out"
 +  exit 1
 +fi
 +echo "run-clai: driven; screenshots in $out"
 diff --git a/.claude/skills/run-pydantic-clai2/SKILL.md b/.claude/skills/run-pydantic-clai2/SKILL.md
 new file mode 100644
-index 0000000..761f81d
+index 0000000..02b0d59
 --- /dev/null
 +++ b/.claude/skills/run-pydantic-clai2/SKILL.md
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,86 @@
 +---
 +name: run-pydantic-clai2
 +description: Launch and drive clai2 (src/pydantic_clai2), the terminal client and its web UI, in the repo's environment on Pixie. Use when asked to run, start, try or screenshot clai2 or its web UI, or to test a change to it on the running program.
@@ -1086,10 +1093,11 @@ index 0000000..761f81d
 +<!-- ob:generated from .ouroboros/profile.yaml units.pydantic-clai2.run; ob skills sync rewrites this block -->
 +| Fact | Value |
 +| --- | --- |
-+| Config | `OPENAI_API_KEY=The OpenAI key clai2 uses with -m openai:gpt-5-mini, the model its driver picks. Stored with pixie-env secret set OPENAI_API_KEY; only the cli service receives it.` |
++| Config | `OPENAI_BASE_URL=The address of the OpenAI stand-in on the cli service, set in compose.env.yaml, OPENAI_API_KEY=A fixed value that only the OpenAI stand-in accepts, not a real key` |
 +| Launch | `pixie-env up --wait 1800` |
 +| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" cli -- uv run clai2 --help` |
 +| Surface | `cli` |
++| Driver | `bash .claude/skills/run-pydantic-clai2/drive.sh` |
 +<!-- ob:end generated -->
 +## Run (agent path)
 +
@@ -1097,21 +1105,19 @@ index 0000000..761f81d
 +it. From the worktree root, run the Launch command above, then:
 +
 +```bash
-+bash .claude/skills/run-pydantic-clai2/drive.sh     # about 45 s without a key
++bash .claude/skills/run-pydantic-clai2/drive.sh     # about 50 s
 +```
 +
 +The driver prints `ok` or `FAIL` for each step and exits 0 only when all passed, ending
-+`run-pydantic-clai2: driven; screenshots in …`. **It has not passed whole yet**: no `OPENAI_API_KEY` was stored when it
-+was written, so its two steps with a real model fail and name the key. The other 12 passed. Those two steps make paid
-+requests to `openai:gpt-5-mini` and have never run.
++`run-pydantic-clai2: driven; screenshots in …`. A stand-in answers in OpenAI's place, so no step reaches a real model.
 +
 +It checks, in folders and settings of its own, so several drives can run at once:
 +
 +- the command line: `--help`, `config set` and `get`, and that a missing key exits 1 and is named;
 +- the terminal prompt, in a pseudo-terminal: it starts, answers `/help`, and quits on `/exit`;
-+- a real answer from `clai2 -p` (needs the key);
++- the stand-in's answer from `clai2 -p`;
 +- the web UI: it refuses a request without its token, connects in headless Chromium, lists and runs `/commands`, opens
-+  New session, has a real model write a file (needs the key), raises no script errors, and stops on Ctrl-C.
++  New session, writes a file when the stand-in calls the file tool, raises no script errors, and stops on Ctrl-C.
 +
 +Read the screenshots it leaves in `${TMPDIR:-/tmp}/run-pydantic-clai2-shots`.
 +
@@ -1123,6 +1129,21 @@ index 0000000..761f81d
 +```
 +
 +The environment outlives the drive and other packages share it. Take it down with `pixie-env down` when you are done.
++
++## The OpenAI stand-in
++
++**No real model answers in this environment.** The project has no OpenAI key, so the service `openai-stand-in`
++(`.ouroboros/openai-stand-in/server.py`) takes OpenAI's place. It speaks the Responses API, streamed and whole, and
++answers by rule only the prompts the driver sends. Any other prompt gets "This is the OpenAI stand-in. It has no answer
++for this prompt." It refuses every model but `gpt-5` and `gpt-5-mini`. A new driver step with a new prompt or model
++needs a rule there.
++
++A pass shows that clai2 builds the request, offers its `write_file` tool, runs the call it gets back, sends the result,
++and shows the streamed answer in the terminal and on the page.
++
++**A pass can't show** that OpenAI accepts the request or the key, that the model's name exists there, how a real model
++answers or picks its tools, or how clai2 handles reasoning, rate limits, real token counts and costs. Say so when you
++report a check that rests on it.
 +
 +## Browser tests
 +
@@ -1141,19 +1162,22 @@ index 0000000..761f81d
 +- **The web UI can't be opened from outside.** It answers only requests addressed to its own local address, so the
 +  browser runs in the container.
 +- **`/help` in the web UI opens the command list** instead of writing to the conversation.
++- **With `OPENAI_BASE_URL` set, a missing key is no error.** The driver's missing-key step clears both variables.
 +- **The default model needs a ChatGPT sign-in**, so the driver always passes `-m openai:gpt-5-mini`.
 +
 +## Troubleshooting
 +
++- The launch ends `failed` with `infrastructure/builder_unavailable`: Pixie had no builder free, and nothing in the repo
++  is wrong. Run `pixie-env retry <env>`, then the Launch command again.
 +- `Codex is not connected. Run /login openai-codex.`: no `-m` was given.
-+- "Set the `OPENAI_API_KEY` environment variable": the key isn't in the `cli` service. Store it with
-+  `pixie-env secret set OPENAI_API_KEY`, then run the Launch command again. The `workspace` service never gets it.
++- "Set the `OPENAI_API_KEY` environment variable": the command ran in the `workspace` service, which has neither the
++  stand-in's address nor its key. Run it in `cli`.
 diff --git a/.claude/skills/run-pydantic-clai2/drive.py b/.claude/skills/run-pydantic-clai2/drive.py
 new file mode 100644
-index 0000000..9ddf998
+index 0000000..d7c81ed
 --- /dev/null
 +++ b/.claude/skills/run-pydantic-clai2/drive.py
-@@ -0,0 +1,254 @@
+@@ -0,0 +1,247 @@
 +"""Run inside the `cli` service by drive.sh: drive clai2 as its users do, in a folder and settings of its own."""
 +
 +import json
@@ -1178,7 +1202,8 @@ index 0000000..9ddf998
 +ROOT = Path(sys.argv[1])
 +SHOTS, PROJECT = ROOT / 'shots', ROOT / 'project'
 +ENV = {**os.environ, 'XDG_CONFIG_HOME': str(ROOT / 'config'), 'XDG_STATE_HOME': str(ROOT / 'state')}
-+NO_KEY = {name: value for name, value in ENV.items() if name != 'OPENAI_API_KEY'}
++# Without the stand-in's address too: with one set, a missing key is not an error.
++NO_KEY = {name: value for name, value in ENV.items() if name not in ('OPENAI_API_KEY', 'OPENAI_BASE_URL')}
 +failures: list[str] = []
 +
 +
@@ -1197,13 +1222,6 @@ index 0000000..9ddf998
 +    output = ran.stdout + ran.stderr
 +    assert ran.returncode == code, f'exit {ran.returncode}, expected {code}: {output}'
 +    return output
-+
-+
-+def need_key() -> None:
-+    assert os.environ.get('OPENAI_API_KEY'), (
-+        'OPENAI_API_KEY is not set in the `cli` service, so no real model can answer. '
-+        'Store it with `pixie-env secret set OPENAI_API_KEY`, then bring the environment up again.'
-+    )
 +
 +
 +def help_page() -> None:
@@ -1269,8 +1287,7 @@ index 0000000..9ddf998
 +    return re.sub(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|.)', '', text)
 +
 +
-+def real_prompt() -> None:
-+    need_key()
++def openai_prompt() -> None:
 +    answer = clai('-m', MODEL, '-p', 'Reply with exactly the word: pong')
 +    assert 'pong' in answer.lower(), answer
 +
@@ -1315,7 +1332,7 @@ index 0000000..9ddf998
 +            step('page connects and shows the composer', lambda: opens(page, f'{url}?token={token}'))
 +            step('page lists and runs /commands', lambda: command(page))
 +            step('page opens New session', lambda: new_session(page))
-+            step('a real model answers and writes a file from the page', lambda: real_turn(page))
++            step('page has the OpenAI stand-in write a file and answer', lambda: openai_turn(page))
 +            step('page raised no script errors', lambda: no_errors(errors))
 +            browser.close()
 +        step('web UI stops on Ctrl-C', lambda: stops(server))
@@ -1375,8 +1392,7 @@ index 0000000..9ddf998
 +    expect(page.get_by_role('dialog', name='New session')).to_be_hidden()
 +
 +
-+def real_turn(page: Page) -> None:
-+    need_key()
++def openai_turn(page: Page) -> None:
 +    enter(page, 'Create a file named hello.txt whose only content is the word pong. Then say done.')
 +    target = PROJECT / 'hello.txt'
 +    deadline = time.monotonic() + 180
@@ -1386,8 +1402,9 @@ index 0000000..9ddf998
 +        assert target.exists(), 'hello.txt was not written in 3 minutes'
 +        assert target.read_text().strip() == 'pong', target.read_text()
 +        expect(page.locator('.activity')).to_have_text('ready', timeout=120_000)
++        expect(page.get_by_role('main').get_by_text('done. The tool said').first).to_be_visible()
 +    finally:
-+        page.screenshot(path=SHOTS / '5-real-turn.png')
++        page.screenshot(path=SHOTS / '5-openai-turn.png')
 +
 +
 +def no_errors(errors: list[str]) -> None:
@@ -1404,19 +1421,19 @@ index 0000000..9ddf998
 +step('config set and get', settings)
 +step('a missing key is named, exit 1', missing_key)
 +step('terminal prompt starts, runs /help and quits', terminal)
-+step('a real model answers -p', real_prompt)
++step('-p prints the answer of the OpenAI stand-in', openai_prompt)
 +web()
 +if failures:
 +    sys.exit(f'{len(failures)} step(s) failed: {"; ".join(failures)}')
 diff --git a/.claude/skills/run-pydantic-clai2/drive.sh b/.claude/skills/run-pydantic-clai2/drive.sh
 new file mode 100644
-index 0000000..f83bbab
+index 0000000..5a06a95
 --- /dev/null
 +++ b/.claude/skills/run-pydantic-clai2/drive.sh
 @@ -0,0 +1,40 @@
 +#!/usr/bin/env bash
 +# Drives clai2 in the running environment: the command line, the terminal prompt and the web UI.
-+# Exits 0 only when every step passed. The steps with a real model need OPENAI_API_KEY in the `cli` service.
++# Exits 0 only when every step passed. The environment's OpenAI stand-in answers in the model's place.
 +set -euo pipefail
 +cd "$(git rev-parse --show-toplevel)"
 +env=$(pixie-env status | awk 'NR==1{print $1}')
@@ -1631,12 +1648,168 @@ index 0000000..b161fe8
 +# Keeps `uv run` from cutting down the shared install. A check that needs its own install unsets it.
 +ENV UV_NO_SYNC=1
 +CMD ["sleep", "infinity"]
+diff --git a/.ouroboros/openai-stand-in/server.py b/.ouroboros/openai-stand-in/server.py
+new file mode 100644
+index 0000000..1bbb384
+--- /dev/null
++++ b/.ouroboros/openai-stand-in/server.py
+@@ -0,0 +1,150 @@
++"""A stand-in for OpenAI's Responses API, for the run drivers of clai and clai2. No model runs here.
++
++It answers only the prompts those drivers send, by rule, and says so for any other prompt.
++"""
++
++import json
++import math
++import os
++import re
++import uuid
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++from typing import Any
++
++KEY = os.environ['OPENAI_API_KEY']
++MODELS = ('gpt-5', 'gpt-5-mini')  # clai's default model, and the one clai2's driver picks.
++
++
++def answer(request: dict[str, Any]) -> dict[str, Any]:
++    """The one output item that answers the request: a message, or a call of the `write_file` tool."""
++    items = request['input']
++    if isinstance(items, str):
++        items = [{'role': 'user', 'content': items}]
++    if items[-1].get('type') == 'function_call_output':
++        return message(f'done. The tool said: {items[-1]["output"]}')
++    contents = [item['content'] for item in items if item.get('role') == 'user']
++    said = [
++        content if isinstance(content, str) else '\n'.join(part.get('text', '') for part in content)
++        for content in contents
++    ]
++    prompt = said[-1]
++    if 'What is the code word?' in prompt:
++        # Read from the history the client sent, so a client that forgets the conversation gets no code word.
++        told = re.search(r'The code word is ([\w-]+)', '\n'.join(said[:-1]))
++        return message(told[1] if told else 'The conversation holds no code word.')
++    if product := re.search(r'What is (\d+(?: \* \d+)+)\?', prompt):
++        return message(str(math.prod(int(number) for number in product[1].split(' * '))))
++    if word := re.search(r'Reply with exactly the word: (\w+)', prompt):
++        return message(word[1])
++    if file := re.search(r'Create a file named (\S+) whose only content is the word (\w+)', prompt):
++        if any(tool.get('name') == 'write_file' for tool in request.get('tools') or []):
++            return {
++                'type': 'function_call',
++                'id': f'fc_{uuid.uuid4().hex}',
++                'call_id': f'call_{uuid.uuid4().hex}',
++                'name': 'write_file',
++                'arguments': json.dumps({'path': file[1], 'content': file[2]}),
++                'status': 'completed',
++            }
++        return message('The request offers no write_file tool.')
++    return message('This is the OpenAI stand-in. It has no answer for this prompt.')
++
++
++def message(text: str) -> dict[str, Any]:
++    """An output item that says `text`."""
++    return {
++        'type': 'message',
++        'id': f'msg_{uuid.uuid4().hex}',
++        'role': 'assistant',
++        'status': 'completed',
++        'content': [{'type': 'output_text', 'text': text, 'annotations': []}],
++    }
++
++
++def response(request: dict[str, Any], output: list[dict[str, Any]], status: str) -> dict[str, Any]:
++    """The response object around the output. Its token counts are made up."""
++    return {
++        'id': f'resp_{uuid.uuid4().hex}',
++        'object': 'response',
++        'created_at': 0,
++        'model': request['model'],
++        'status': status,
++        'output': output,
++        'parallel_tool_calls': True,
++        'tool_choice': 'auto',
++        'tools': [],
++        'usage': {
++            'input_tokens': 1,
++            'input_tokens_details': {'cached_tokens': 0},
++            'output_tokens': 1,
++            'output_tokens_details': {'reasoning_tokens': 0},
++            'total_tokens': 2,
++        },
++    }
++
++
++def events(request: dict[str, Any], item: dict[str, Any]) -> list[dict[str, Any]]:
++    """The stream OpenAI sends for one output item, its text or arguments in two pieces."""
++    at = {'output_index': 0, 'item_id': item['id']}
++    started = response(request, [], 'in_progress')
++    if item['type'] == 'message':
++        part = item['content'][0]
++        whole, empty = part['text'], {**item, 'status': 'in_progress', 'content': []}
++        at['content_index'] = 0
++        kind = 'response.output_text'
++        before = [{'type': 'response.content_part.added', **at, 'part': {**part, 'text': ''}}]
++        after = [
++            {'type': f'{kind}.done', **at, 'text': whole, 'logprobs': []},
++            {'type': 'response.content_part.done', **at, 'part': part},
++        ]
++    else:
++        whole, empty = item['arguments'], {**item, 'status': 'in_progress', 'arguments': ''}
++        kind = 'response.function_call_arguments'
++        before = []
++        after = [{'type': f'{kind}.done', **at, 'name': item['name'], 'arguments': whole}]
++    half = len(whole) // 2
++    stream = [
++        {'type': 'response.created', 'response': started},
++        {'type': 'response.output_item.added', 'output_index': 0, 'item': empty},
++        *before,
++        *({'type': f'{kind}.delta', **at, 'delta': piece, 'logprobs': []} for piece in (whole[:half], whole[half:])),
++        *after,
++        {'type': 'response.output_item.done', 'output_index': 0, 'item': item},
++        {'type': 'response.completed', 'response': {**response(request, [item], 'completed'), 'id': started['id']}},
++    ]
++    return [{**event, 'sequence_number': number} for number, event in enumerate(stream)]
++
++
++class Handler(BaseHTTPRequestHandler):
++    """Serves `/v1/responses`, and `/health` for the environment's health check."""
++
++    def do_GET(self) -> None:
++        self.reply(200 if self.path == '/health' else 404, {})
++
++    def do_POST(self) -> None:
++        request = json.loads(self.rfile.read(int(self.headers['content-length'])))
++        if self.path != '/v1/responses':
++            return self.reply(404, {'error': {'message': f'The OpenAI stand-in has no {self.path}.'}})
++        if self.headers['authorization'] != f'Bearer {KEY}':
++            return self.reply(401, {'error': {'message': 'Incorrect API key provided.'}})
++        if request['model'] not in MODELS:
++            return self.reply(404, {'error': {'message': f'The OpenAI stand-in has no model {request["model"]}.'}})
++        item = answer(request)
++        if not request.get('stream'):
++            return self.reply(200, response(request, [item], 'completed'))
++        self.send_response(200)
++        self.send_header('content-type', 'text/event-stream')
++        self.end_headers()
++        for event in events(request, item):
++            self.wfile.write(f'event: {event["type"]}\ndata: {json.dumps(event)}\n\n'.encode())
++            self.wfile.flush()
++
++    def reply(self, status: int, body: dict[str, Any]) -> None:
++        self.send_response(status)
++        self.send_header('content-type', 'application/json')
++        self.end_headers()
++        self.wfile.write(json.dumps(body).encode())
++
++
++if __name__ == '__main__':
++    ThreadingHTTPServer(('0.0.0.0', 8080), Handler).serve_forever()
 diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
 new file mode 100644
-index 0000000..f531f0b
+index 0000000..79fd30a
 --- /dev/null
 +++ b/.ouroboros/profile.yaml
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,75 @@
 +schema_version: 9
 +project:
 +  name: pydantic-ai
@@ -1663,10 +1836,11 @@ index 0000000..f531f0b
 +          run clai2 --help
 +      driver:
 +        surface: cli
++        command: bash .claude/skills/run-pydantic-clai2/drive.sh
 +      config:
-+        OPENAI_API_KEY: The OpenAI key clai2 uses with -m openai:gpt-5-mini, the model
-+          its driver picks. Stored with pixie-env secret set OPENAI_API_KEY;
-+          only the cli service receives it.
++        OPENAI_BASE_URL: The address of the OpenAI stand-in on the cli service, set in
++          compose.env.yaml
++        OPENAI_API_KEY: A fixed value that only the OpenAI stand-in accepts, not a real key
 +  pydantic-ai-harness:
 +    paths:
 +      - src/pydantic_ai_harness/**
@@ -1681,10 +1855,11 @@ index 0000000..f531f0b
 +          .venv/bin/clai --version
 +      driver:
 +        surface: cli
++        command: bash .claude/skills/run-clai/drive.sh
 +      config:
-+        OPENAI_API_KEY: The OpenAI key clai's default model, openai:gpt-5, reads. Stored
-+          with pixie-env secret set OPENAI_API_KEY; only the cli service
-+          receives it.
++        OPENAI_BASE_URL: The address of the OpenAI stand-in on the cli service, set in
++          compose.env.yaml
++        OPENAI_API_KEY: A fixed value that only the OpenAI stand-in accepts, not a real key
 +  pydantic-evals:
 +    paths:
 +      - pydantic_evals/**
@@ -1699,6 +1874,7 @@ index 0000000..f531f0b
 +      - pyproject.toml
 +      - tests/**
 +      - .ouroboros/image/**
++      - .ouroboros/openai-stand-in/**
 +    footprint:
 +      runner:
 +        cpus: 8
@@ -2445,10 +2621,10 @@ index 0000000..1a75cd7
 +- The 100% coverage gate joins the results of CI's whole test matrix, so it has no form for this library alone.
 diff --git a/.ouroboros/skills/run-clai/SKILL.md b/.ouroboros/skills/run-clai/SKILL.md
 new file mode 100644
-index 0000000..f0fd2ca
+index 0000000..4a966b7
 --- /dev/null
 +++ b/.ouroboros/skills/run-clai/SKILL.md
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,71 @@
 +---
 +name: run-clai
 +description: Launch and drive clai, the Pydantic AI command line, and its web chat page (clai web). Use when asked to run, start, try, chat with or screenshot clai, or to verify a change to it for real.
@@ -2463,7 +2639,7 @@ index 0000000..f0fd2ca
 +bash .claude/skills/run-clai/drive.sh
 +```
 +
-+It takes about 25 s without the real chats, prints one `ok` or `FAIL` line per step, and ends with
++It takes about 35 s, prints one `ok` or `FAIL` line per step, and ends with
 +`run-clai: driven; screenshots in …` and exit 0, or `run-clai: FAILED; …` and exit 1. Read the screenshots
 +in `${TMPDIR:-/tmp}/run-clai-shots/`.
 +
@@ -2475,12 +2651,8 @@ index 0000000..f0fd2ca
 +- an interactive session with `/usage --json`, `/markdown`, an unknown command and `/exit`;
 +- `clai web`: its API, its refusal of other content types and other host names, and a chat in headless Chromium.
 +
-+Then it chats with OpenAI on clai's default model: a one-shot prompt, an interactive session that must
-+remember a code word, and the web page. These three steps need `OPENAI_API_KEY` and make four short paid requests.
-+
-+**The three OpenAI steps have not passed yet.** No key was stored when this skill was written, so they fail with
-+"no OPENAI_API_KEY in the environment" and the driver exits 1. Store the key with
-+`pixie-env secret set OPENAI_API_KEY`, which asks for it without showing it, then launch again.
++Then it chats on clai's default model, `openai:gpt-5`, with a stand-in answering in OpenAI's place: a one-shot prompt,
++an interactive session that must send its history to get a code word back, and the web page.
 +
 +To try one command by hand:
 +
@@ -2489,11 +2661,27 @@ index 0000000..f0fd2ca
 +pixie-env exec "$E" cli -- uv run clai -m test hi    # prints "success (no tool calls)"
 +```
 +
++## The OpenAI stand-in
++
++**No real model answers in this environment.** The project has no OpenAI key, so the service `openai-stand-in`
++(`.ouroboros/openai-stand-in/server.py`) takes OpenAI's place. It speaks the Responses API, streamed and whole, and
++answers by rule only the prompts the driver sends. Any other prompt gets "This is the OpenAI stand-in. It has no answer
++for this prompt." It refuses every model but `gpt-5` and `gpt-5-mini`. A new driver step with a new prompt or model
++needs a rule there.
++
++A pass shows that clai builds the request for its default model, sends the conversation's history, and shows the
++streamed answer in the terminal and on the web page.
++
++**A pass can't show** that OpenAI accepts the request or the key, that the model's name exists there, how a real model
++answers or picks its tools, or how clai handles reasoning, rate limits, real token counts and costs. Say so when you
++report a check that rests on it.
++
 +## Gotchas
 +
 +- **The environment holds a copy of the source.** Launch again after an edit, or you drive the old code.
 +- **`pixie-env exec` does not pass standard input on.** `uv run python - < script.py` does nothing and exits 0.
 +  The driver sends its script as an argument.
++- **`pixie-env exec` returns only the last 64 KB.** The driver fetches its screenshots in pieces after the steps.
 +- **Chromium does not trust the environment's certificate authority**, so the web page stays blank with
 +  `ERR_CERT_AUTHORITY_INVALID` on `cdn.jsdelivr.net`. The driver fetches those files with Python, which
 +  does trust it, and hands them to the page.
@@ -2505,13 +2693,15 @@ index 0000000..f0fd2ca
 +
 +## Troubleshooting
 +
++- The launch ends `failed` with `infrastructure/builder_unavailable`: Pixie had no builder free, and nothing in the repo
++  is wrong. Run `pixie-env retry <env>`, then the Launch command again.
 +- `clai: command not found` in the environment: start it as `uv run clai` or `.venv/bin/clai`.
 diff --git a/.ouroboros/skills/run-pydantic-clai2/SKILL.md b/.ouroboros/skills/run-pydantic-clai2/SKILL.md
 new file mode 100644
-index 0000000..4ea4182
+index 0000000..65d94d7
 --- /dev/null
 +++ b/.ouroboros/skills/run-pydantic-clai2/SKILL.md
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,78 @@
 +---
 +name: run-pydantic-clai2
 +description: Launch and drive clai2 (src/pydantic_clai2), the terminal client and its web UI, in the repo's environment on Pixie. Use when asked to run, start, try or screenshot clai2 or its web UI, or to test a change to it on the running program.
@@ -2523,21 +2713,19 @@ index 0000000..4ea4182
 +it. From the worktree root, run the Launch command above, then:
 +
 +```bash
-+bash .claude/skills/run-pydantic-clai2/drive.sh     # about 45 s without a key
++bash .claude/skills/run-pydantic-clai2/drive.sh     # about 50 s
 +```
 +
 +The driver prints `ok` or `FAIL` for each step and exits 0 only when all passed, ending
-+`run-pydantic-clai2: driven; screenshots in …`. **It has not passed whole yet**: no `OPENAI_API_KEY` was stored when it
-+was written, so its two steps with a real model fail and name the key. The other 12 passed. Those two steps make paid
-+requests to `openai:gpt-5-mini` and have never run.
++`run-pydantic-clai2: driven; screenshots in …`. A stand-in answers in OpenAI's place, so no step reaches a real model.
 +
 +It checks, in folders and settings of its own, so several drives can run at once:
 +
 +- the command line: `--help`, `config set` and `get`, and that a missing key exits 1 and is named;
 +- the terminal prompt, in a pseudo-terminal: it starts, answers `/help`, and quits on `/exit`;
-+- a real answer from `clai2 -p` (needs the key);
++- the stand-in's answer from `clai2 -p`;
 +- the web UI: it refuses a request without its token, connects in headless Chromium, lists and runs `/commands`, opens
-+  New session, has a real model write a file (needs the key), raises no script errors, and stops on Ctrl-C.
++  New session, writes a file when the stand-in calls the file tool, raises no script errors, and stops on Ctrl-C.
 +
 +Read the screenshots it leaves in `${TMPDIR:-/tmp}/run-pydantic-clai2-shots`.
 +
@@ -2549,6 +2737,21 @@ index 0000000..4ea4182
 +```
 +
 +The environment outlives the drive and other packages share it. Take it down with `pixie-env down` when you are done.
++
++## The OpenAI stand-in
++
++**No real model answers in this environment.** The project has no OpenAI key, so the service `openai-stand-in`
++(`.ouroboros/openai-stand-in/server.py`) takes OpenAI's place. It speaks the Responses API, streamed and whole, and
++answers by rule only the prompts the driver sends. Any other prompt gets "This is the OpenAI stand-in. It has no answer
++for this prompt." It refuses every model but `gpt-5` and `gpt-5-mini`. A new driver step with a new prompt or model
++needs a rule there.
++
++A pass shows that clai2 builds the request, offers its `write_file` tool, runs the call it gets back, sends the result,
++and shows the streamed answer in the terminal and on the page.
++
++**A pass can't show** that OpenAI accepts the request or the key, that the model's name exists there, how a real model
++answers or picks its tools, or how clai2 handles reasoning, rate limits, real token counts and costs. Say so when you
++report a check that rests on it.
 +
 +## Browser tests
 +
@@ -2567,13 +2770,16 @@ index 0000000..4ea4182
 +- **The web UI can't be opened from outside.** It answers only requests addressed to its own local address, so the
 +  browser runs in the container.
 +- **`/help` in the web UI opens the command list** instead of writing to the conversation.
++- **With `OPENAI_BASE_URL` set, a missing key is no error.** The driver's missing-key step clears both variables.
 +- **The default model needs a ChatGPT sign-in**, so the driver always passes `-m openai:gpt-5-mini`.
 +
 +## Troubleshooting
 +
++- The launch ends `failed` with `infrastructure/builder_unavailable`: Pixie had no builder free, and nothing in the repo
++  is wrong. Run `pixie-env retry <env>`, then the Launch command again.
 +- `Codex is not connected. Run /login openai-codex.`: no `-m` was given.
-+- "Set the `OPENAI_API_KEY` environment variable": the key isn't in the `cli` service. Store it with
-+  `pixie-env secret set OPENAI_API_KEY`, then run the Launch command again. The `workspace` service never gets it.
++- "Set the `OPENAI_API_KEY` environment variable": the command ran in the `workspace` service, which has neither the
++  stand-in's address nor its key. Run it in `cli`.
 diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
 new file mode 100644
 index 0000000..0718bef
@@ -2639,10 +2845,10 @@ index 0000000..0718bef
 +- `.gitignore` also ignores every folder whose name starts with `env`, so never put a tracked file in one.
 diff --git a/compose.env.yaml b/compose.env.yaml
 new file mode 100644
-index 0000000..5fd0310
+index 0000000..b89e955
 --- /dev/null
 +++ b/compose.env.yaml
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,75 @@
 +# The environment every package of this workspace is checked and run in: `pixie-env up --wait 1800`.
 +x-env:
 +  version: 1
@@ -2651,12 +2857,10 @@ index 0000000..5fd0310
 +    cli:
 +      share_with: workspace
 +      resources: { memory_gb: 16, disk_gb: 80 }
++    openai-stand-in:
++      share_with: workspace
++      resources: { memory_gb: 16, disk_gb: 80 }
 +    workspace: { paths: [], resources: { memory_gb: 16, disk_gb: 80 } }
-+  secrets:
-+    OPENAI_API_KEY:
-+      target: [cli]
-+      as_env: true
-+      required: false
 +  lifecycle:
 +    idle_ttl: 2h
 +  runtime: { resources: { cpus: 8, memory_gb: 32, disk_gb: 80 } }
@@ -2680,12 +2884,24 @@ index 0000000..5fd0310
 +      REDIS_CLUSTER_TEST_URL: redis://redis-cluster:6380
 +      AZURE_DURABLE_TASK_TEST_ENDPOINT: dts-emulator:8080
 +      AZURE_DURABLE_TASK_TEST_TASKHUB: default
-+  # Runs clai and clai2 for real, from the same image, with the model provider's key.
++  # Runs clai and clai2 for real, from the same image. Their OpenAI requests go to the stand-in below.
 +  cli:
 +    build: *build
 +    init: true
 +    command: ["sleep", "infinity"]
 +    shm_size: 1gb
++    environment:
++      OPENAI_BASE_URL: http://openai-stand-in:8080/v1
++      OPENAI_API_KEY: &stand-in-key stand-in-not-a-real-key
++    depends_on:
++      openai-stand-in: {condition: service_healthy}
++  # Answers the drivers' prompts in OpenAI's place, by rule. No model runs in it.
++  openai-stand-in:
++    build: *build
++    init: true
++    command: [".venv/bin/python", ".ouroboros/openai-stand-in/server.py"]
++    environment: {OPENAI_API_KEY: *stand-in-key}
++    healthcheck: {test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health"], interval: 5s, timeout: 5s, retries: 20}
 +  # The harness's integration tests, on the images CI uses.
 +  postgres16:
 +    image: postgres:16

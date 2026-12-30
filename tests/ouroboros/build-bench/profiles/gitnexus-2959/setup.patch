@@ -252,10 +252,10 @@ index 0000000..0de2fc1
 +- `bench/spring-conditionals/measure.mjs` only prints timings and passes no judgment on them.
 diff --git a/.claude/skills/run-gitnexus-claude-plugin/SKILL.md b/.claude/skills/run-gitnexus-claude-plugin/SKILL.md
 new file mode 100644
-index 0000000..e096a94
+index 0000000..dc8cfe4
 --- /dev/null
 +++ b/.claude/skills/run-gitnexus-claude-plugin/SKILL.md
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,60 @@
 +---
 +name: run-gitnexus-claude-plugin
 +description: Launch and drive the GitNexus Claude Code plugin, installing it in a real Claude Code session on Pixie with its hooks, MCP server and skills. Use when asked to run, start, drive, try or test the plugin in Claude Code, or to see a change to its hooks, skills or manifests work.
@@ -264,20 +264,20 @@ index 0000000..e096a94
 +| Fact | Value |
 +| --- | --- |
 +| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" gitnexus-claude-plugin -- sh -c 'npm run build --prefix gitnexus-shared && npm run build --prefix gitnexus'` |
++| Config | CLAUDE_CODE_OAUTH_TOKEN=The Claude Code token the signed-in step uses, from `claude setup-token`. Stored on Pixie. |
 +| Launch | `pixie-env up --wait 1800` |
 +| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" gitnexus-claude-plugin -- claude plugin validate gitnexus-claude-plugin` |
++| Surface | `agent` |
++| Driver | `bash .claude/skills/run-gitnexus-claude-plugin/drive.sh` |
++| Seed | `None needed: the driver makes a small repository inside the container and removes it.` |
 +<!-- ob:end generated -->
 +## Run (agent path)
 +
 +The plugin runs in the `gitnexus-claude-plugin` service of this worktree's environment on Pixie, beside the
-+repo's other units. From the worktree root, run the Launch command above, then:
-+
-+```bash
-+bash .claude/skills/run-gitnexus-claude-plugin/drive.sh
-+```
++repo's other units. From the worktree root, run the Launch command above, then the Driver command.
 +
 +The driver prints one `ok` line for each step, and ends with `run-gitnexus-claude-plugin: driven` and exit 0
-+only when all six passed. The first five take about 10 s. The steps:
++only when all six passed. It takes about 20 s. The steps:
 +
 +1. It installs the plugin from the repo's own marketplace file into a throwaway Claude Code config.
 +2. It indexes a two-file sample repo with the published `gitnexus` CLI.
@@ -286,11 +286,6 @@ index 0000000..e096a94
 +5. Claude Code must connect to the plugin's MCP server.
 +6. A signed-in session must load every skill, get the hook's context on a `grep`, call the server's `context`
 +   tool, load a skill and give the right answer. It needs `CLAUDE_CODE_OAUTH_TOKEN` stored on Pixie.
-+
-+**Step 6 has never run, so expect exit 1 for now.** The engineer chose on 2026-12-26 not to store the token, so the
-+driver ends with `FAIL CLAUDE_CODE_OAUTH_TOKEN is not stored`. Five `ok` lines before it mean the install, both
-+hooks and the server connection work. They do not show that a Claude Code session can use the plugin: say so when
-+you report a run.
 +
 +Output lands in `${TMPDIR:-/tmp}/run-gitnexus-claude-plugin/`: `steps.log` and `stderr.log`. Each run uses its
 +own temporary folder in the container, so runs do not disturb each other.
@@ -307,10 +302,18 @@ index 0000000..e096a94
 +  nothing. The driver indexes with the published CLI for that reason.
 +- **Claude Code does not start a plugin's server in an untrusted folder.** `claude mcp list` says
 +  `Not checked (folder not trusted)`. The driver marks its sample repo as trusted in its throwaway config.
++- **The search hook says nothing when its command line is not downloaded yet.** The hook runs `npx -y gitnexus`,
++  which npx caches apart from the server's `gitnexus@latest`. A first download took 14 s, and the hook gives up
++  after 12 s without a message. The image downloads both, so a search in a new container gets its context.
++- **`FTS extension unavailable` in `stderr.log` is harmless here.** The download site has no file for the version
++  the published CLI asks for, and the search hook still finds the caller.
 +- **The container holds the source its image was built from.** Run the Launch command again after an edit.
 +
 +## Troubleshooting
 +
++- `FAIL no caller in the hook context`: the hook's `npx -y gitnexus` timed out. Run it once in the container, with
++  `pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" gitnexus-claude-plugin -- npx -y gitnexus --version`,
++  then run the driver again.
 +- `FAIL CLAUDE_CODE_OAUTH_TOKEN is not stored`: run `claude setup-token`, store the token with
 +  `pixie-env secret set CLAUDE_CODE_OAUTH_TOKEN`, then run the Launch command again.
 diff --git a/.claude/skills/run-gitnexus-claude-plugin/drive.mjs b/.claude/skills/run-gitnexus-claude-plugin/drive.mjs
@@ -1087,10 +1090,10 @@ index e16544f..ef186cf 100644
 +.ouroboros/profile.local.yaml
 diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
 new file mode 100644
-index 0000000..321ccfe
+index 0000000..200574a
 --- /dev/null
 +++ b/.ouroboros/profile.yaml
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,116 @@
 +schema_version: 9
 +project:
 +  name: gitnexus
@@ -1197,6 +1200,14 @@ index 0000000..321ccfe
 +        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
 +          gitnexus-claude-plugin -- claude plugin validate
 +          gitnexus-claude-plugin
++      driver:
++        surface: agent
++        command: bash .claude/skills/run-gitnexus-claude-plugin/drive.sh
++        seed: "None needed: the driver makes a small repository inside the container and
++          removes it."
++      config:
++        CLAUDE_CODE_OAUTH_TOKEN: The Claude Code token the signed-in step uses, from
++          `claude setup-token`. Stored on Pixie.
 +heavy:
 +  place: pixie
 diff --git a/.ouroboros/skills/check-gitnexus-claude-plugin/SKILL.md b/.ouroboros/skills/check-gitnexus-claude-plugin/SKILL.md
@@ -1453,10 +1464,10 @@ index 0000000..0ae60fd
 +- `bench/spring-conditionals/measure.mjs` only prints timings and passes no judgment on them.
 diff --git a/.ouroboros/skills/run-gitnexus-claude-plugin/SKILL.md b/.ouroboros/skills/run-gitnexus-claude-plugin/SKILL.md
 new file mode 100644
-index 0000000..7350c68
+index 0000000..e4ca0bb
 --- /dev/null
 +++ b/.ouroboros/skills/run-gitnexus-claude-plugin/SKILL.md
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,50 @@
 +---
 +name: run-gitnexus-claude-plugin
 +description: Launch and drive the GitNexus Claude Code plugin, installing it in a real Claude Code session on Pixie with its hooks, MCP server and skills. Use when asked to run, start, drive, try or test the plugin in Claude Code, or to see a change to its hooks, skills or manifests work.
@@ -1465,14 +1476,10 @@ index 0000000..7350c68
 +## Run (agent path)
 +
 +The plugin runs in the `gitnexus-claude-plugin` service of this worktree's environment on Pixie, beside the
-+repo's other units. From the worktree root, run the Launch command above, then:
-+
-+```bash
-+bash .claude/skills/run-gitnexus-claude-plugin/drive.sh
-+```
++repo's other units. From the worktree root, run the Launch command above, then the Driver command.
 +
 +The driver prints one `ok` line for each step, and ends with `run-gitnexus-claude-plugin: driven` and exit 0
-+only when all six passed. The first five take about 10 s. The steps:
++only when all six passed. It takes about 20 s. The steps:
 +
 +1. It installs the plugin from the repo's own marketplace file into a throwaway Claude Code config.
 +2. It indexes a two-file sample repo with the published `gitnexus` CLI.
@@ -1481,11 +1488,6 @@ index 0000000..7350c68
 +5. Claude Code must connect to the plugin's MCP server.
 +6. A signed-in session must load every skill, get the hook's context on a `grep`, call the server's `context`
 +   tool, load a skill and give the right answer. It needs `CLAUDE_CODE_OAUTH_TOKEN` stored on Pixie.
-+
-+**Step 6 has never run, so expect exit 1 for now.** The engineer chose on 2026-12-26 not to store the token, so the
-+driver ends with `FAIL CLAUDE_CODE_OAUTH_TOKEN is not stored`. Five `ok` lines before it mean the install, both
-+hooks and the server connection work. They do not show that a Claude Code session can use the plugin: say so when
-+you report a run.
 +
 +Output lands in `${TMPDIR:-/tmp}/run-gitnexus-claude-plugin/`: `steps.log` and `stderr.log`. Each run uses its
 +own temporary folder in the container, so runs do not disturb each other.
@@ -1502,10 +1504,18 @@ index 0000000..7350c68
 +  nothing. The driver indexes with the published CLI for that reason.
 +- **Claude Code does not start a plugin's server in an untrusted folder.** `claude mcp list` says
 +  `Not checked (folder not trusted)`. The driver marks its sample repo as trusted in its throwaway config.
++- **The search hook says nothing when its command line is not downloaded yet.** The hook runs `npx -y gitnexus`,
++  which npx caches apart from the server's `gitnexus@latest`. A first download took 14 s, and the hook gives up
++  after 12 s without a message. The image downloads both, so a search in a new container gets its context.
++- **`FTS extension unavailable` in `stderr.log` is harmless here.** The download site has no file for the version
++  the published CLI asks for, and the search hook still finds the caller.
 +- **The container holds the source its image was built from.** Run the Launch command again after an edit.
 +
 +## Troubleshooting
 +
++- `FAIL no caller in the hook context`: the hook's `npx -y gitnexus` timed out. Run it once in the container, with
++  `pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" gitnexus-claude-plugin -- npx -y gitnexus --version`,
++  then run the driver again.
 +- `FAIL CLAUDE_CODE_OAUTH_TOKEN is not stored`: run `claude setup-token`, store the token with
 +  `pixie-env secret set CLAUDE_CODE_OAUTH_TOKEN`, then run the Launch command again.
 diff --git a/.ouroboros/skills/run-gitnexus-web/SKILL.md b/.ouroboros/skills/run-gitnexus-web/SKILL.md
@@ -1840,10 +1850,10 @@ index 0000000..d312bec
 +  gitnexus-data:
 diff --git a/env/gitnexus-claude-plugin.Dockerfile b/env/gitnexus-claude-plugin.Dockerfile
 new file mode 100644
-index 0000000..fbfda86
+index 0000000..d69b7be
 --- /dev/null
 +++ b/env/gitnexus-claude-plugin.Dockerfile
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,34 @@
 +# The repo's pinned node:22-bookworm-slim. Keep its bundled npm 10: the plugin starts its server
 +# with `npx -y gitnexus@latest`, which npm 11's npx crashes on (#1939).
 +FROM node:22-bookworm-slim@sha256:9f6d5975c7dca860947d3915877f85607946403fc55349f39b4bc3688448bb6e
@@ -1857,8 +1867,9 @@ index 0000000..fbfda86
 +USER node
 +WORKDIR /app
 +
-+# The published server the plugin's .mcp.json starts, in npx's cache.
-+RUN npx -y gitnexus@latest --version
++# The published package in npx's cache, which keeps a copy for each spec: the plugin's .mcp.json
++# starts `gitnexus@latest`, and its hooks run `gitnexus`.
++RUN npx -y gitnexus@latest --version && npx -y gitnexus --version
 +
 +# Root tools: prettier and eslint.
 +COPY --chown=node:node package.json package-lock.json ./

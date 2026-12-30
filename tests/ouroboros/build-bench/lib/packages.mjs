@@ -2,7 +2,7 @@
 // pkg_block.py: every release published after the base's commit time is left out, so a release
 // that may carry the fix cannot be installed or read. Fetched on the host at the start of each run,
 // so a release published since cases.json was written is hidden too.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const getJson = async (url) => {
   for (let i = 0; i < 3; i++) {
@@ -27,6 +27,13 @@ const newest = (stamps, isPre) => {
 /** The base commit's time in ISO form, read from a git folder that holds it. */
 export function baseTime(repoDir, base = "HEAD") {
   return new Date(execFileSync("git", ["-C", repoDir, "log", "-1", "--format=%cI", base], { encoding: "utf8" }).trim()).toISOString();
+}
+
+/** Every full commit id the files of the base name: each is older than the base (proxy/repo_block.py). */
+export function ownCommits(repoDir, base = "HEAD") {
+  const r = spawnSync("git", ["-C", repoDir, "grep", "-hoIE", "\\b[0-9a-f]{40}\\b", base], { encoding: "utf8", maxBuffer: 256 << 20 });
+  if (r.status > 1) throw new Error(`cannot read the base's files: ${r.stderr}`);
+  return [...new Set(r.stdout.split("\n").filter(Boolean))].sort();
 }
 
 /** { cutoff, npm: {name: {versions, latest}}, pypi: {name: {files, versions, latest, info}} } */

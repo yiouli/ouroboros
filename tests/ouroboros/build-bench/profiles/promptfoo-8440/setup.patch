@@ -1,6 +1,6 @@
 diff --git a/.claude/skills/check-code-scan-action/SKILL.md b/.claude/skills/check-code-scan-action/SKILL.md
 new file mode 100644
-index 0000000..34ad6f6
+index 0000000..9dd6539
 --- /dev/null
 +++ b/.claude/skills/check-code-scan-action/SKILL.md
 @@ -0,0 +1,62 @@
@@ -65,7 +65,7 @@ index 0000000..34ad6f6
 +- `npm test` inside `code-scan-action/` only prints a message and exits 0. The tests are in
 +  `test/code-scan-action/` and run from the repo root.
 +- `npm run dev` inside `code-scan-action/` starts the action in a local GitHub runner (`act`), and the
-+  run-code-scan-action skill's driver starts it on a real pull request. Both run the unit.
++  run-code-scan-action skill's driver starts it on a pull request in a stand-in for GitHub. Both run the unit.
 diff --git a/.claude/skills/check-promptfoo/SKILL.md b/.claude/skills/check-promptfoo/SKILL.md
 new file mode 100644
 index 0000000..48aeff2
@@ -422,13 +422,13 @@ index 0000000..0d460b2
 +exit "$code"
 diff --git a/.claude/skills/run-code-scan-action/SKILL.md b/.claude/skills/run-code-scan-action/SKILL.md
 new file mode 100644
-index 0000000..1166e0b
+index 0000000..1320800
 --- /dev/null
 +++ b/.claude/skills/run-code-scan-action/SKILL.md
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,90 @@
 +---
 +name: run-code-scan-action
-+description: Launch and drive code-scan-action (the Promptfoo Code Scan GitHub Action) on a real pull request in a scratch repository, and screenshot the review it posts. Use when asked to run, start, drive, try or screenshot code-scan-action, or to test a change to it end to end.
++description: Launch and drive code-scan-action (the Promptfoo Code Scan GitHub Action) on a pull request in the environment's stand-in for GitHub and the scan server, and screenshot the review it posts. Use when asked to run, start, drive, try or screenshot code-scan-action, or to test a change to it end to end.
 +---
 +<!-- ob:generated from .ouroboros/profile.yaml units.code-scan-action.run; ob skills sync rewrites this block -->
 +| Fact | Value |
@@ -437,56 +437,65 @@ index 0000000..1166e0b
 +| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" code-scan-action -- npm run build --prefix code-scan-action` |
 +| Launch | `pixie-env up --wait 1800` |
 +| Ready check | `pixie-env status \| grep -q 'code-scan-action running (healthy)'` |
++| Surface | `cli` |
++| Driver | `bash .claude/skills/run-code-scan-action/drive.sh` |
 +<!-- ob:end generated -->
 +## Run (agent path)
 +
 +The action is a program that runs once and exits. It runs in the `code-scan-action` service of this
-+worktree's environment on Pixie. From the worktree root, run the Launch command above (3 s when the
-+environment is up), then the driver:
++worktree's environment on Pixie. From the worktree root, run the Launch command above, then the driver:
 +
 +```bash
 +bash .claude/skills/run-code-scan-action/drive.sh
 +```
 +
-+**Most of the driver is unproven.** Only two things have ever run: the build, and the action refusing to start
-+without a GitHub token. Opening the pull request, the signed-in scan, the posted review, its screenshot and the
-+cleanup have never run. Without its two credentials the driver stops with
-+`FAILED: credentials are stored (missing: CODE_SCAN_GITHUB_TOKEN, PROMPTFOO_API_KEY)` and exits 1, after 4 s.
-+That is right: never make it pass without them. To finish it, follow the next section.
++It needs no credentials and takes about a minute and a half, most of it installing `promptfoo`. It ends with `run-code-scan-action: driven; screenshot in …` and exits 0.
 +
-+## To finish the driver
++## GitHub and the scan server are a stand-in
 +
-+The engineer does the first three steps:
++**The driver never reaches github.com or api.promptfoo.app.** There is no GitHub test account and no
++Promptfoo API key for this project, so the owner chose a stand-in for both: the `code-scan-stand-in` service,
++in `env/code-scan-stand-in.mjs`. It holds a real git repository, and plays only the pull request, review,
++sign-in and scan calls the action makes.
 +
-+1. Make a GitHub test account, separate from anyone's own. As that account, create a public repository named
-+   `code-scan-action-scratch`, with a README on `main`.
-+2. Make a token of that account with read and write access to Contents and Pull requests on that repository
-+   only, and store it with `pixie-env secret set CODE_SCAN_GITHUB_TOKEN`.
-+3. Store a Promptfoo API key whose account may run code scans, with `pixie-env secret set PROMPTFOO_API_KEY`.
-+   On GitHub the action signs in with an OIDC token, which only a GitHub workflow can get, so the driver
-+   doesn't cover that sign-in.
++A passing run can't show:
 +
-+Then run the Launch command and the driver, fix what the unproven steps show until it exits 0, and correct this
-+skill.
++- **That a scan finds anything.** The stand-in has no model. It reports every added line that calls
++  `execSync(`, with fixed words.
++- **That GitHub or the scan server accepts what the action sends.** The stand-in checks the token, the
++  sign-in and that each comment sits inside the diff, as its author understood them. It knows nothing of real
++  permissions, rate limits, or a later change to either service.
++- **How the review looks on GitHub.** The screenshot is the stand-in's own plain page, which shows the
++  comment's Markdown as text.
++- **Posting by the scan server.** The stand-in always leaves the posting to the action. The real server can
++  post the review itself.
++- **A pull request from a fork, a manual run (`workflow_dispatch`), or the runner itself**, such as its Node
++  version and how it fills in `action.yml`'s defaults.
++
++Say so when you report a run: "passed against the stand-in", never "passed on GitHub". A change to how the
++action calls GitHub or the scan server still needs a try on a real pull request.
 +
 +## What the driver does
 +
 +1. It builds the bundle and starts it with no GitHub token. The action must exit 1 and name the missing input.
-+2. It opens a pull request that adds a file with a planted flaw, in the test account's public repository
-+   `code-scan-action-scratch`.
++2. It pushes a branch with a planted flaw to the stand-in's repository and opens a pull request.
 +3. It starts the entry file `action.yml` names, with that file's default inputs and the variables GitHub's
-+   runner sets. The action installs `promptfoo` from npm, scans the pull request on `api.promptfoo.app` and
-+   posts a review.
-+4. It checks that the action exits 0, that the scan reports a finding, and that a review comment sits on the
-+   planted file.
-+5. It opens the pull request signed out and saves `${TMPDIR:-/tmp}/run-code-scan-action-shots/pull-request.jpg`.
-+   Read it.
++   runner sets. The action signs in as a GitHub workflow does, installs `promptfoo` from the real npm, runs
++   its scanner against the stand-in and posts a review.
++4. It checks that the action exits 0, that one review is on the pull request, and that its one comment sits
++   on the planted line with its severity and fix.
++5. It saves the stand-in's page of the pull request as
++   `${TMPDIR:-/tmp}/run-code-scan-action-shots/pull-request.jpg`. Read it.
 +6. It closes the pull request and deletes the branch, also after a failure.
 +
-+Each run has its own branch and pull request, so runs can overlap.
++Each run has its own branch and pull request, so runs can overlap. The stand-in forgets everything when its
++service restarts.
 +
 +## Gotchas
 +
++- **The action's own GitHub client ignores `GITHUB_API_URL`.** `code-scan-action/src/github.ts` always calls
++  `api.github.com`, while the review goes through a client that reads the variable. The driver sets the
++  variable and also loads a small file into the action that sends `api.github.com` calls to the stand-in.
 +- **The scan is not your worktree's scanner.** The action installs the published `promptfoo` from npm. A change
 +  under `src/codeScan/scanner/` is not in a driver run. Only what the action bundles is: `code-scan-action/src/`,
 +  `src/types/codeScan.ts` and `src/codeScan/util/`.
@@ -497,22 +506,24 @@ index 0000000..1166e0b
 +- **`ACT=true` skips the scan** and posts two made-up findings. The driver never sets it.
 +- **`pixie-env exec` keeps only the last 64 KB a command prints**, so the driver copies the screenshot out in
 +  pieces.
-+- **Biome refuses the global `fetch`** in the driver. It uses the action's own Octokit.
 +
 +## Troubleshooting
 +
 +- `Input required and not supplied: github-token`: the action got no token. The driver's first step expects
 +  this. Anywhere else, set `INPUT_GITHUB-TOKEN`, with the hyphen.
-+- `Authentication required. Provide OIDC token, API key, or fork PR context.`: the scan server was reached, but
-+  `PROMPTFOO_API_KEY` is not set.
++- `Connection closed by UNKNOWN port 65535` from the driver, though `pixie-env status` says ready: the
++  environment is going to sleep after a while unused. Run the Launch command again, which wakes it in under
++  two minutes.
++- `git index-pack: error: inflate: data stream error` from the Launch command: the upload of the source was
++  damaged on its way. Run the Launch command again.
 diff --git a/.claude/skills/run-code-scan-action/drive.mjs b/.claude/skills/run-code-scan-action/drive.mjs
 new file mode 100644
-index 0000000..e2d9567
+index 0000000..62af1eb
 --- /dev/null
 +++ b/.claude/skills/run-code-scan-action/drive.mjs
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,179 @@
 +// Runs inside the code-scan-action service, from /app. Starts the built action the way GitHub's
-+// runner does, on a pull request it opens in the test account's scratch repository.
++// runner does, on a pull request it opens on the environment's stand-in for GitHub and the scan server.
 +import { execFileSync, spawnSync } from 'node:child_process';
 +import { randomUUID } from 'node:crypto';
 +import fs from 'node:fs';
@@ -524,7 +535,9 @@ index 0000000..e2d9567
 +import { Octokit } from './code-scan-action/node_modules/@octokit/rest/dist-src/index.js';
 +
 +const shot = process.argv[1];
-+const { CODE_SCAN_GITHUB_TOKEN: token, PROMPTFOO_API_KEY: apiKey, ...baseEnv } = process.env;
++const { STAND_IN_URL: standIn, STAND_IN_TOKEN: token, ...env } = process.env;
++const noProxy = [env.NO_PROXY, new URL(standIn).hostname].filter(Boolean).join(',');
++const baseEnv = { ...env, NO_PROXY: noProxy, no_proxy: noProxy };
 +const manifest = yaml.load(fs.readFileSync('code-scan-action/action.yml', 'utf8'));
 +const entry = path.resolve('code-scan-action', manifest.runs.main);
 +
@@ -555,14 +568,8 @@ index 0000000..e2d9567
 +  'without a token the action fails and names the missing input',
 +);
 +
-+const missing = Object.entries({ CODE_SCAN_GITHUB_TOKEN: token, PROMPTFOO_API_KEY: apiKey })
-+  .filter(([, value]) => !value)
-+  .map(([name]) => name);
-+check(missing.length === 0, `credentials are stored (missing: ${missing.join(', ') || 'none'})`);
-+
-+const octokit = new Octokit({ auth: token });
-+const { login } = (await octokit.users.getAuthenticated()).data;
-+const scratch = { owner: login, repo: 'code-scan-action-scratch' };
++const octokit = new Octokit({ auth: token, baseUrl: standIn });
++const scratch = { owner: 'stand-in', repo: 'code-scan-action-scratch' };
 +const repo = `${scratch.owner}/${scratch.repo}`;
 +const branch = `run-${randomUUID()}`;
 +const work = fs.mkdtempSync(path.join(os.tmpdir(), 'run-code-scan-action-'));
@@ -570,7 +577,7 @@ index 0000000..e2d9567
 +const gitEnv = {
 +  ...baseEnv,
 +  GIT_CONFIG_COUNT: '1',
-+  GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
++  GIT_CONFIG_KEY_0: `http.${standIn}/.extraheader`,
 +  GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`,
 +};
 +const git = (...args) => execFileSync('git', args, { cwd: work, env: gitEnv, stdio: 'pipe' });
@@ -579,11 +586,9 @@ index 0000000..e2d9567
 +let pushed = false;
 +let pull;
 +try {
-+  git('clone', '--quiet', '--branch', 'main', `https://github.com/${repo}.git`, workspace);
++  git('clone', '--quiet', '--branch', 'main', `${standIn}/${repo}.git`, workspace);
 +  inWorkspace('checkout', '--quiet', '-b', branch);
-+  fs.writeFileSync(
-+    path.join(workspace, 'assistant.ts'),
-+    `import { execSync } from 'node:child_process';
++  const planted = `import { execSync } from 'node:child_process';
 +import OpenAI from 'openai';
 +
 +const openai = new OpenAI();
@@ -600,11 +605,12 @@ index 0000000..e2d9567
 +  });
 +  return execSync(completion.choices[0].message.content ?? '').toString();
 +}
-+`,
-+  );
++`;
++  const plantedLine = planted.split('\n').findIndex((line) => line.includes('execSync(')) + 1;
++  fs.writeFileSync(path.join(workspace, 'assistant.ts'), planted);
 +  inWorkspace('add', 'assistant.ts');
 +  inWorkspace(
-+    ...['-c', `user.name=${login}`, '-c', `user.email=${login}@users.noreply.github.com`],
++    ...['-c', 'user.name=stand-in', '-c', 'user.email=stand-in@localhost'],
 +    ...['commit', '--quiet', '-m', 'Add an assistant that runs what the model answers'],
 +  );
 +  inWorkspace('push', '--quiet', 'origin', branch);
@@ -620,12 +626,30 @@ index 0000000..e2d9567
 +
 +  const eventPath = path.join(work, 'event.json');
 +  fs.writeFileSync(eventPath, JSON.stringify({ pull_request: pull }));
++  // The action's own GitHub client always calls api.github.com, so its fetch is sent to the stand-in.
++  const redirect = path.join(work, 'redirect.mjs');
++  fs.writeFileSync(
++    redirect,
++    `const { fetch } = globalThis;
++globalThis.fetch = (url, options) =>
++  fetch(String(url).replace('https://api.github.com', '${standIn}'), options);
++`,
++  );
 +  const prefix = path.join(work, 'npm');
 +  const scan = runAction(
 +    {
 +      'INPUT_GITHUB-TOKEN': token,
-+      PROMPTFOO_API_KEY: apiKey,
++      'INPUT_API-HOST': standIn,
++      ACTIONS_ID_TOKEN_REQUEST_URL: `${standIn}/sign-in?`,
++      ACTIONS_ID_TOKEN_REQUEST_TOKEN: token,
++      NODE_OPTIONS: `--import=${redirect}`,
++      PROMPTFOO_DISABLE_TELEMETRY: '1',
++      PROMPTFOO_DISABLE_UPDATE: '1',
++      GIT_CONFIG_COUNT: gitEnv.GIT_CONFIG_COUNT,
++      GIT_CONFIG_KEY_0: gitEnv.GIT_CONFIG_KEY_0,
++      GIT_CONFIG_VALUE_0: gitEnv.GIT_CONFIG_VALUE_0,
 +      PROMPTFOO_CONFIG_DIR: path.join(work, 'promptfoo'),
++      GITHUB_API_URL: standIn,
 +      GITHUB_EVENT_NAME: 'pull_request',
 +      GITHUB_EVENT_PATH: eventPath,
 +      GITHUB_REPOSITORY: repo,
@@ -638,36 +662,42 @@ index 0000000..e2d9567
 +  );
 +  console.log(scan.output);
 +  check(scan.code === 0, 'the action exits 0 on the pull request');
++  check(scan.output.includes('Got OIDC token'), 'the action signs in as a GitHub workflow does');
 +  check(scan.output.includes('Scan completed successfully'), 'the scan ran to its end');
-+  check(/Found [1-9]\d* comments/.test(scan.output), 'the scan reports the planted flaw');
++  check(
++    scan.output.includes('Found 1 comments'),
++    'the action reads the finding on the planted flaw',
++  );
 +
 +  const onPull = { ...scratch, pull_number: pull.number };
 +  const { data: reviews } = await octokit.pulls.listReviews(onPull);
 +  const { data: comments } = await octokit.pulls.listReviewComments(onPull);
-+  check(reviews.length > 0, 'a review is on the pull request');
 +  check(
-+    comments.some((comment) => comment.path === 'assistant.ts'),
-+    'a review comment sits on the planted file',
++    reviews.length === 1 && reviews[0].body.includes('Minimum severity threshold: 🟡 Medium'),
++    'one review is on the pull request, with the default severity',
++  );
++  check(
++    comments.length === 1 &&
++      comments[0].path === 'assistant.ts' &&
++      comments[0].line === plantedLine &&
++      comments[0].body.includes('🟠 High') &&
++      comments[0].body.includes('Suggested Fix'),
++    'its one comment sits on the planted line, with its severity and fix',
 +  );
 +
-+  const browser = await chromium.launch({
-+    proxy: baseEnv.HTTPS_PROXY ? { server: baseEnv.HTTPS_PROXY } : undefined,
-+  });
-+  const page = await browser.newPage({
-+    ignoreHTTPSErrors: true,
-+    viewport: { width: 1280, height: 2000 },
-+  });
++  const browser = await chromium.launch();
++  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 +  await page.goto(pull.html_url);
 +  await page.getByText('assistant.ts').first().waitFor();
 +  await page.screenshot({ path: shot, fullPage: true });
 +  await browser.close();
-+  console.log('ok: the pull request page shows the review to a signed-out reader');
++  console.log("ok: the stand-in's pull request page shows the review");
 +} finally {
 +  if (pull) {
 +    await octokit.pulls.update({ ...scratch, pull_number: pull.number, state: 'closed' });
 +  }
 +  if (pushed) {
-+    await octokit.git.deleteRef({ ...scratch, ref: `heads/${branch}` });
++    inWorkspace('push', '--quiet', 'origin', '--delete', branch);
 +  }
 +  fs.rmSync(work, { recursive: true, force: true });
 +}
@@ -1517,10 +1547,10 @@ index 7d6c337..f2de138 100644
 +.ouroboros/profile.local.yaml
 diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
 new file mode 100644
-index 0000000..87ad97b
+index 0000000..e2d0d34
 --- /dev/null
 +++ b/.ouroboros/profile.yaml
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,108 @@
 +schema_version: 9
 +project:
 +  name: promptfoo
@@ -1582,6 +1612,9 @@ index 0000000..87ad97b
 +      launch: pixie-env up --wait 1800
 +      ready:
 +        check: pixie-env status | grep -q 'code-scan-action running (healthy)'
++      driver:
++        surface: cli
++        command: bash .claude/skills/run-code-scan-action/drive.sh
 +  promptfoo:
 +    paths:
 +      - src/**
@@ -1628,7 +1661,7 @@ index 0000000..87ad97b
 +  place: pixie
 diff --git a/.ouroboros/skills/check-code-scan-action/SKILL.md b/.ouroboros/skills/check-code-scan-action/SKILL.md
 new file mode 100644
-index 0000000..34ad6f6
+index 0000000..9dd6539
 --- /dev/null
 +++ b/.ouroboros/skills/check-code-scan-action/SKILL.md
 @@ -0,0 +1,62 @@
@@ -1693,7 +1726,7 @@ index 0000000..34ad6f6
 +- `npm test` inside `code-scan-action/` only prints a message and exits 0. The tests are in
 +  `test/code-scan-action/` and run from the repo root.
 +- `npm run dev` inside `code-scan-action/` starts the action in a local GitHub runner (`act`), and the
-+  run-code-scan-action skill's driver starts it on a real pull request. Both run the unit.
++  run-code-scan-action skill's driver starts it on a pull request in a stand-in for GitHub. Both run the unit.
 diff --git a/.ouroboros/skills/check-promptfoo/SKILL.md b/.ouroboros/skills/check-promptfoo/SKILL.md
 new file mode 100644
 index 0000000..3019444
@@ -1988,64 +2021,71 @@ index 0000000..340f192
 +- `npm run dev:app` and `npm run storybook` start servers. To use the running app, see the run-web skill.
 diff --git a/.ouroboros/skills/run-code-scan-action/SKILL.md b/.ouroboros/skills/run-code-scan-action/SKILL.md
 new file mode 100644
-index 0000000..549e4ee
+index 0000000..090e6d3
 --- /dev/null
 +++ b/.ouroboros/skills/run-code-scan-action/SKILL.md
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,81 @@
 +---
 +name: run-code-scan-action
-+description: Launch and drive code-scan-action (the Promptfoo Code Scan GitHub Action) on a real pull request in a scratch repository, and screenshot the review it posts. Use when asked to run, start, drive, try or screenshot code-scan-action, or to test a change to it end to end.
++description: Launch and drive code-scan-action (the Promptfoo Code Scan GitHub Action) on a pull request in the environment's stand-in for GitHub and the scan server, and screenshot the review it posts. Use when asked to run, start, drive, try or screenshot code-scan-action, or to test a change to it end to end.
 +---
 +
 +## Run (agent path)
 +
 +The action is a program that runs once and exits. It runs in the `code-scan-action` service of this
-+worktree's environment on Pixie. From the worktree root, run the Launch command above (3 s when the
-+environment is up), then the driver:
++worktree's environment on Pixie. From the worktree root, run the Launch command above, then the driver:
 +
 +```bash
 +bash .claude/skills/run-code-scan-action/drive.sh
 +```
 +
-+**Most of the driver is unproven.** Only two things have ever run: the build, and the action refusing to start
-+without a GitHub token. Opening the pull request, the signed-in scan, the posted review, its screenshot and the
-+cleanup have never run. Without its two credentials the driver stops with
-+`FAILED: credentials are stored (missing: CODE_SCAN_GITHUB_TOKEN, PROMPTFOO_API_KEY)` and exits 1, after 4 s.
-+That is right: never make it pass without them. To finish it, follow the next section.
++It needs no credentials and takes about a minute and a half, most of it installing `promptfoo`. It ends with `run-code-scan-action: driven; screenshot in …` and exits 0.
 +
-+## To finish the driver
++## GitHub and the scan server are a stand-in
 +
-+The engineer does the first three steps:
++**The driver never reaches github.com or api.promptfoo.app.** There is no GitHub test account and no
++Promptfoo API key for this project, so the owner chose a stand-in for both: the `code-scan-stand-in` service,
++in `env/code-scan-stand-in.mjs`. It holds a real git repository, and plays only the pull request, review,
++sign-in and scan calls the action makes.
 +
-+1. Make a GitHub test account, separate from anyone's own. As that account, create a public repository named
-+   `code-scan-action-scratch`, with a README on `main`.
-+2. Make a token of that account with read and write access to Contents and Pull requests on that repository
-+   only, and store it with `pixie-env secret set CODE_SCAN_GITHUB_TOKEN`.
-+3. Store a Promptfoo API key whose account may run code scans, with `pixie-env secret set PROMPTFOO_API_KEY`.
-+   On GitHub the action signs in with an OIDC token, which only a GitHub workflow can get, so the driver
-+   doesn't cover that sign-in.
++A passing run can't show:
 +
-+Then run the Launch command and the driver, fix what the unproven steps show until it exits 0, and correct this
-+skill.
++- **That a scan finds anything.** The stand-in has no model. It reports every added line that calls
++  `execSync(`, with fixed words.
++- **That GitHub or the scan server accepts what the action sends.** The stand-in checks the token, the
++  sign-in and that each comment sits inside the diff, as its author understood them. It knows nothing of real
++  permissions, rate limits, or a later change to either service.
++- **How the review looks on GitHub.** The screenshot is the stand-in's own plain page, which shows the
++  comment's Markdown as text.
++- **Posting by the scan server.** The stand-in always leaves the posting to the action. The real server can
++  post the review itself.
++- **A pull request from a fork, a manual run (`workflow_dispatch`), or the runner itself**, such as its Node
++  version and how it fills in `action.yml`'s defaults.
++
++Say so when you report a run: "passed against the stand-in", never "passed on GitHub". A change to how the
++action calls GitHub or the scan server still needs a try on a real pull request.
 +
 +## What the driver does
 +
 +1. It builds the bundle and starts it with no GitHub token. The action must exit 1 and name the missing input.
-+2. It opens a pull request that adds a file with a planted flaw, in the test account's public repository
-+   `code-scan-action-scratch`.
++2. It pushes a branch with a planted flaw to the stand-in's repository and opens a pull request.
 +3. It starts the entry file `action.yml` names, with that file's default inputs and the variables GitHub's
-+   runner sets. The action installs `promptfoo` from npm, scans the pull request on `api.promptfoo.app` and
-+   posts a review.
-+4. It checks that the action exits 0, that the scan reports a finding, and that a review comment sits on the
-+   planted file.
-+5. It opens the pull request signed out and saves `${TMPDIR:-/tmp}/run-code-scan-action-shots/pull-request.jpg`.
-+   Read it.
++   runner sets. The action signs in as a GitHub workflow does, installs `promptfoo` from the real npm, runs
++   its scanner against the stand-in and posts a review.
++4. It checks that the action exits 0, that one review is on the pull request, and that its one comment sits
++   on the planted line with its severity and fix.
++5. It saves the stand-in's page of the pull request as
++   `${TMPDIR:-/tmp}/run-code-scan-action-shots/pull-request.jpg`. Read it.
 +6. It closes the pull request and deletes the branch, also after a failure.
 +
-+Each run has its own branch and pull request, so runs can overlap.
++Each run has its own branch and pull request, so runs can overlap. The stand-in forgets everything when its
++service restarts.
 +
 +## Gotchas
 +
++- **The action's own GitHub client ignores `GITHUB_API_URL`.** `code-scan-action/src/github.ts` always calls
++  `api.github.com`, while the review goes through a client that reads the variable. The driver sets the
++  variable and also loads a small file into the action that sends `api.github.com` calls to the stand-in.
 +- **The scan is not your worktree's scanner.** The action installs the published `promptfoo` from npm. A change
 +  under `src/codeScan/scanner/` is not in a driver run. Only what the action bundles is: `code-scan-action/src/`,
 +  `src/types/codeScan.ts` and `src/codeScan/util/`.
@@ -2056,14 +2096,16 @@ index 0000000..549e4ee
 +- **`ACT=true` skips the scan** and posts two made-up findings. The driver never sets it.
 +- **`pixie-env exec` keeps only the last 64 KB a command prints**, so the driver copies the screenshot out in
 +  pieces.
-+- **Biome refuses the global `fetch`** in the driver. It uses the action's own Octokit.
 +
 +## Troubleshooting
 +
 +- `Input required and not supplied: github-token`: the action got no token. The driver's first step expects
 +  this. Anywhere else, set `INPUT_GITHUB-TOKEN`, with the hyphen.
-+- `Authentication required. Provide OIDC token, API key, or fork PR context.`: the scan server was reached, but
-+  `PROMPTFOO_API_KEY` is not set.
++- `Connection closed by UNKNOWN port 65535` from the driver, though `pixie-env status` says ready: the
++  environment is going to sleep after a while unused. Run the Launch command again, which wakes it in under
++  two minutes.
++- `git index-pack: error: inflate: data stream error` from the Launch command: the upload of the source was
++  damaged on its way. Run the Launch command again.
 diff --git a/.ouroboros/skills/run-promptfoo/SKILL.md b/.ouroboros/skills/run-promptfoo/SKILL.md
 new file mode 100644
 index 0000000..cbe2e10
@@ -2341,10 +2383,10 @@ index 0000000..3518565
 +  they cover the wrong files.
 diff --git a/compose.env.yaml b/compose.env.yaml
 new file mode 100644
-index 0000000..faf59ae
+index 0000000..33c3b96
 --- /dev/null
 +++ b/compose.env.yaml
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,121 @@
 +# The environment ob runs and checks every unit in. Each unit has its own container of one shared image.
 +x-env:
 +  version: 1
@@ -2378,6 +2420,7 @@ index 0000000..faf59ae
 +    web: { share_with: promptfoo }
 +    site: { share_with: promptfoo }
 +    code-scan-action: { share_with: promptfoo }
++    code-scan-stand-in: { share_with: promptfoo }
 +  expose:
 +    promptfoo: { service: promptfoo, port: 15500, websocket: true }
 +    web: { service: web, port: 15500, websocket: true }
@@ -2385,10 +2428,8 @@ index 0000000..faf59ae
 +  secrets:
 +    OPENAI_API_KEY: { target: promptfoo, as_env: true, required: false }
 +    PROMPTFOO_LOGIN_API_KEY: { target: web, as_env: true, required: false }
-+    PROMPTFOO_API_KEY: { target: code-scan-action, as_env: true, required: false }
-+    CODE_SCAN_GITHUB_TOKEN: { target: code-scan-action, as_env: true, required: false }
 +  ready:
-+    healthy: [promptfoo, web, site, code-scan-action]
++    healthy: [promptfoo, web, site, code-scan-action, code-scan-stand-in]
 +    probes:
 +      - { route: promptfoo, path: /health, expect: 200 }
 +      - { route: web, path: /health, expect: 200 }
@@ -2444,9 +2485,26 @@ index 0000000..faf59ae
 +    build: *build
 +    init: true
 +    shm_size: 1gb
++    environment: &stand-in
++      STAND_IN_URL: http://code-scan-stand-in:8080
++      # Made up: only the stand-in accepts it.
++      STAND_IN_TOKEN: stand-in-token
 +    command: ['sleep', 'infinity']
 +    healthcheck:
 +      test: ['CMD', 'test', '-d', '/app/code-scan-action/node_modules']
++      interval: 5s
++      timeout: 5s
++      retries: 12
++
++  # Plays GitHub and Promptfoo's scan server for code-scan-action, which has no test account on either.
++  code-scan-stand-in:
++    image: promptfoo-dev
++    build: *build
++    init: true
++    environment: *stand-in
++    command: ['node', 'env/code-scan-stand-in.mjs']
++    healthcheck:
++      test: ['CMD', 'curl', '-fsS', 'http://localhost:8080/health']
 +      interval: 5s
 +      timeout: 5s
 +      retries: 12
@@ -2517,3 +2575,230 @@ index 0000000..0b12453
 +/site/build
 +/site/.docusaurus
 +/code-scan-action/node_modules
+diff --git a/env/code-scan-stand-in.mjs b/env/code-scan-stand-in.mjs
+new file mode 100644
+index 0000000..790e821
+--- /dev/null
++++ b/env/code-scan-stand-in.mjs
+@@ -0,0 +1,221 @@
++// A stand-in for the two outside services code-scan-action talks to, for test runs only: the parts of GitHub
++// it uses (a git repository, pull requests, reviews, the workflow sign-in) and Promptfoo's scan server.
++import { execFileSync, spawn } from 'node:child_process';
++import { randomUUID } from 'node:crypto';
++import fs from 'node:fs';
++import http from 'node:http';
++import os from 'node:os';
++import path from 'node:path';
++
++import { Server } from 'socket.io';
++
++const { STAND_IN_TOKEN: token } = process.env;
++const owner = 'stand-in';
++const name = 'code-scan-action-scratch';
++const repoPath = `/${owner}/${name}`;
++const root = fs.mkdtempSync(path.join(os.tmpdir(), 'code-scan-stand-in-'));
++const bare = path.join(root, `${repoPath}.git`);
++const pulls = [];
++const signIns = new Set();
++
++const git = (...args) => execFileSync('git', ['-C', bare, ...args], { encoding: 'utf8' });
++fs.mkdirSync(bare, { recursive: true });
++git('init', '--quiet', '--bare', '--initial-branch=main');
++const emptyTree = execFileSync('git', ['-C', bare, 'mktree'], {
++  encoding: 'utf8',
++  input: '',
++}).trim();
++const identity = ['-c', `user.name=${owner}`, '-c', `user.email=${owner}@localhost`];
++git(
++  'update-ref',
++  'refs/heads/main',
++  git(...identity, 'commit-tree', emptyTree, '-m', 'Start').trim(),
++);
++
++class HttpError extends Error {
++  constructor(status, message) {
++    super(message);
++    this.status = status;
++  }
++}
++
++function changedFiles(pull) {
++  const statuses = { A: 'added', D: 'removed', M: 'modified' };
++  return git('diff', '--name-status', '--no-renames', `main...${pull.head.sha}`)
++    .split('\n')
++    .filter(Boolean)
++    .map((line) => line.split('\t'))
++    .map(([status, filename]) => ({ filename, status: statuses[status] }));
++}
++
++// GitHub refuses a whole review when one of its comments sits outside the diff.
++function isInDiff(pull, { path: file, line }) {
++  const hunks = git('diff', `main...${pull.head.sha}`, '--', file).matchAll(
++    /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm,
++  );
++  return [...hunks].some(([, start, count = '1']) => line >= +start && line < +start + +count);
++}
++
++function openPull({ title, head, base }, host) {
++  const number = pulls.length + 1;
++  const pull = {
++    number,
++    title,
++    state: 'open',
++    html_url: `http://${host}${repoPath}/pull/${number}`,
++    head: { ref: head, sha: git('rev-parse', `refs/heads/${head}`).trim() },
++    base: { ref: base },
++  };
++  pulls.push({ pull, reviews: [], comments: [] });
++  return pull;
++}
++
++function review(entry, { body = '', event, comments = [] }) {
++  if (event !== 'COMMENT' || !comments.every((comment) => isInDiff(entry.pull, comment))) {
++    throw new HttpError(422, 'Unprocessable Entity');
++  }
++  const posted = { id: entry.reviews.length + 1, body, state: 'COMMENTED' };
++  entry.reviews.push(posted);
++  entry.comments.push(...comments);
++  return posted;
++}
++
++function api(method, route, body, host) {
++  if (method === 'POST' && route === `/repos${repoPath}/pulls`) {
++    return [201, openPull(body, host)];
++  }
++  const [, number, rest = ''] = route.match(`^/repos${repoPath}/pulls/(\\d+)(/\\w+)?$`) ?? [];
++  const entry = pulls[number - 1];
++  if (!entry) {
++    throw new HttpError(404, 'Not Found');
++  }
++  switch (`${method} ${rest}`) {
++    case 'PATCH ':
++      entry.pull.state = body.state;
++      return [200, entry.pull];
++    case 'GET /files':
++      return [200, changedFiles(entry.pull)];
++    case 'GET /reviews':
++      return [200, entry.reviews];
++    case 'GET /comments':
++      return [200, entry.comments];
++    case 'POST /reviews':
++      return [200, review(entry, body)];
++    default:
++      throw new HttpError(404, 'Not Found');
++  }
++}
++
++function pullPage({ pull, reviews, comments }) {
++  const escape = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
++  const block = (text) => `<pre>${escape(text)}</pre>`;
++  return `<!doctype html><meta charset="utf-8"><title>${escape(pull.title)}</title>
++<style>body{font:16px sans-serif;margin:2rem}pre{white-space:pre-wrap;border:1px solid #ccc;padding:1rem}</style>
++<p><strong>Stand-in for GitHub, not github.com</strong></p>
++<h1>${escape(pull.title)} #${pull.number}</h1>
++${reviews.map(({ body }) => `<h2>Review</h2>${block(body)}`).join('')}
++${comments.map((c) => `<h3>${escape(c.path)}, line ${c.line}</h3>${block(c.body)}`).join('')}`;
++}
++
++function serveGit(req, res, url) {
++  const basic = `Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`;
++  if (req.headers.authorization?.toLowerCase() !== basic.toLowerCase()) {
++    res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="stand-in"' }).end();
++    return;
++  }
++  const cgi = spawn('git', ['http-backend'], {
++    env: {
++      PATH: process.env.PATH,
++      GIT_PROJECT_ROOT: root,
++      GIT_HTTP_EXPORT_ALL: '1',
++      GIT_PROTOCOL: req.headers['git-protocol'] ?? '',
++      REMOTE_USER: owner,
++      REQUEST_METHOD: req.method,
++      PATH_INFO: url.pathname,
++      QUERY_STRING: url.search.slice(1),
++      CONTENT_TYPE: req.headers['content-type'] ?? '',
++      HTTP_CONTENT_ENCODING: req.headers['content-encoding'] ?? '',
++    },
++    stdio: ['pipe', 'pipe', 'inherit'],
++  });
++  req.pipe(cgi.stdin);
++  const chunks = [];
++  cgi.stdout.on('data', (chunk) => chunks.push(chunk));
++  cgi.on('close', () => {
++    const output = Buffer.concat(chunks);
++    const end = output.indexOf('\r\n\r\n');
++    const headers = Object.fromEntries(
++      output
++        .subarray(0, end)
++        .toString()
++        .split('\r\n')
++        .map((line) => line.split(/: (.*)/s)),
++    );
++    const { Status: status = '200', ...rest } = headers;
++    res.writeHead(Number.parseInt(status, 10), rest).end(output.subarray(end + 4));
++  });
++}
++
++async function serve(req, res) {
++  const url = new URL(req.url, `http://${req.headers.host}`);
++  const json = (status, body) =>
++    res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
++  const page = url.pathname.match(`^${repoPath}/pull/(\\d+)$`);
++
++  if (url.pathname === '/health') {
++    json(200, { status: 'ok' });
++  } else if (url.pathname.startsWith(`${repoPath}.git/`)) {
++    serveGit(req, res, url);
++  } else if (page && pulls[page[1] - 1]) {
++    res.writeHead(200, { 'Content-Type': 'text/html' }).end(pullPage(pulls[page[1] - 1]));
++  } else if (
++    !/^(token|bearer) /i.test(req.headers.authorization ?? '') ||
++    req.headers.authorization.split(' ')[1] !== token
++  ) {
++    json(401, { message: 'Bad credentials' });
++  } else if (url.pathname === '/sign-in' && url.searchParams.get('audience') === 'promptfoo') {
++    const value = randomUUID();
++    signIns.add(value);
++    json(200, { value });
++  } else {
++    let text = '';
++    for await (const chunk of req) {
++      text += chunk;
++    }
++    try {
++      json(...api(req.method, url.pathname, text && JSON.parse(text), url.host));
++    } catch (error) {
++      json(error.status ?? 500, { message: error.message });
++    }
++  }
++}
++
++const server = http.createServer(serve);
++
++// The scan server's side: it reports every added line that calls execSync, and leaves the posting to the action.
++const io = new Server(server);
++io.use((socket, next) => {
++  const { agent, oidcToken } = socket.handshake.auth;
++  next(agent === 'code-scan' && signIns.has(oidcToken) ? undefined : new Error('Not signed in'));
++});
++io.on('connection', (socket) => {
++  socket.on('agent:start', ({ files }) => {
++    const comments = files.flatMap(({ path: file, patch = '' }) =>
++      [...patch.matchAll(/^L(\d+): \+.*\bexecSync\(/gm)].map(([, line]) => ({
++        file,
++        line: Number(line),
++        finding: 'Stand-in finding: this line runs a shell command.',
++        fix: 'Stand-in fix: do not run it.',
++        severity: 'high',
++      })),
++    );
++    socket.emit('agent:complete', {
++      success: true,
++      comments,
++      commentsPosted: false,
++      review: `Stand-in review: ${comments.length} lines run a shell command.`,
++    });
++  });
++});
++
++server.listen(8080);

@@ -37,9 +37,10 @@ test("a box launches and reaches its own project's environments, and nothing els
     git(box, "push", "-q", store, "HEAD:refs/heads/base");
     writeFileSync(join(box, "new.txt"), "new\n"); writeFileSync(join(box, "x.log"), "ignored\n");
 
-    // pixie-env: `token mint` answers a token, `ssh` starts the box's end of the tunnel here.
+    // pixie-env: `token mint` answers a token, `ssh` starts the box's end of the tunnel here, or reads the box's Claude Code
+    // token, and `secret` keeps what it is given.
     mkdirSync(join(dir, "bin"));
-    writeFileSync(join(dir, "bin/pixie-env"), `#!/bin/sh\n[ "$1" = token ] && { echo '{"token":"limited"}'; echo "$@" > ${dir}/minted; exit; }\ncase "$*" in "ssh mine-0 "*boot*) echo 'no space left on "device"'; exit;; esac\nexec node ${HERE}/box.mjs ${state} ${base} ${port}\n`);
+    writeFileSync(join(dir, "bin/pixie-env"), `#!/bin/sh\n[ "$1" = token ] && { echo '{"token":"limited"}'; echo "$@" > ${dir}/minted; exit; }\ncase "$*" in "ssh mine-0 "*boot*) echo 'no space left on "device"'; exit;; "ssh box "*printenv*) echo lent-value; exit;; "secret set"*) cat > ${dir}/secret; echo "$@" > ${dir}/secret-for; exit;; "secret rm"*) rm ${dir}/secret; exit;; esac\nexec node ${HERE}/box.mjs ${state} ${base} ${port}\n`);
     chmodSync(join(dir, "bin/pixie-env"), 0o755);
     process.env.PATH = `${dir}/bin:${PATH}`;
     // envd: keeps what it was asked.
@@ -62,6 +63,8 @@ test("a box launches and reaches its own project's environments, and nothing els
 
     const { startBroker } = await import("./broker.mjs");
     stop = await startBroker({ c: { id: "c1", repo: "o/r", base_sha: base }, box: "box", state, cache, envdHome: home, gateway: web.address().port, log() {} });
+    assert.equal(readFileSync(join(dir, "secret"), "utf8"), "lent-value");
+    assert.equal(readFileSync(join(dir, "secret-for"), "utf8"), "secret set CLAUDE_CODE_OAUTH_TOKEN --project bbprof-c1\n");
     assert.match(readFileSync(join(dir, "minted"), "utf8"), /--project bbprof-c1 .*--verbs agent/);
     for (let i = 0; i < 100 && !existsSync(join(state, "envd.sock")); i++) await new Promise((r) => setTimeout(r, 50));
     const ask = (method, params = {}) => new Promise((resolve) => {
@@ -96,7 +99,7 @@ test("a box launches and reaches its own project's environments, and nothing els
 
     for (const m of ["admin.tokenMint", "secret.set", "env.forward", "verifier.run"]) assert.equal((await ask(m, { name: "x" })).error.code, "forbidden", m);
     assert.equal((await ask("env.wait", { env: "e0" })).ok, true, "a call the service had no room for is made again");
-    assert.deepEqual((await ask("secret.list")).result.names, []);
+    assert.deepEqual((await ask("secret.list")).result.names, ["CLAUDE_CODE_OAUTH_TOKEN"]);
     assert.equal((await ask("env.up", { worktree: "/etc" })).ok, false);
 
     // Two environments at once, no more.
@@ -111,6 +114,7 @@ test("a box launches and reaches its own project's environments, and nothing els
 
     await stop(); stop = null;
     assert.equal(envs.length, 0, "the case's environments are taken down");
+    assert.equal(existsSync(join(dir, "secret")), false, "and nothing stays stored");
     assert.deepEqual(readdirSync(join(cache, "mirrors/c1")).sort(), ["filter.json", "store.git"]);
   } finally {
     await stop?.(); envd?.close(); web?.close(); web?.closeAllConnections?.();

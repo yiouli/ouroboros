@@ -316,10 +316,10 @@ index 00000000000..12cf547376f
 +- Driving the site in a browser starts it: use the run-help skill.
 diff --git a/.claude/skills/run-app/SKILL.md b/.claude/skills/run-app/SKILL.md
 new file mode 100644
-index 00000000000..3d5fd2cf4d0
+index 00000000000..4487d1623f5
 --- /dev/null
 +++ b/.claude/skills/run-app/SKILL.md
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,74 @@
 +---
 +name: run-app
 +description: Launch, start, serve, open, drive and screenshot the app unit (New Expensify's web app) in this worktree's environment on Pixie. Use when asked to run, start, open, test or screenshot the web app, or to verify a change under src/ or web/ in a browser.
@@ -330,49 +330,57 @@ index 00000000000..3d5fd2cf4d0
 +| Launch | `pixie-env up --wait 1800` |
 +| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" app -- curl -ksf --noproxy '*' -o /dev/null https://dev.new.expensify.com:8082/` |
 +| Surface | `gui` |
++| Driver | `bash .claude/skills/run-app/drive.sh` |
 +<!-- ob:end generated -->
 +## Run (agent path)
 +
-+The web app runs its dev server (`npm run web`) in the `app` service of this worktree's one environment on Pixie, beside the
-+two help sites. From the worktree root, run the Launch command above, then the driver:
++The web app runs its dev server in the `app` service of this worktree's one environment on Pixie, beside the two help sites.
++A stand-in for Expensify's API, `.claude/skills/run-app/api-stand-in.js`, runs in the same service, because Expensify's staging server refuses
++this version of the app. From the worktree root, run the Launch command above, then the driver:
 +
 +```bash
-+bash .claude/skills/run-app/drive.sh     # exits 1 today after 15 s, at its first step: see What does not work yet
++bash .claude/skills/run-app/drive.sh     # about 1 min; ends "run-app: driven; screenshots in ...", exit 0
 +```
 +
-+The first launch builds the images and took about 9 minutes. The container holds a copy of the source, so run the Launch
-+command again after an edit. The environment outlives the launch: when you are done with it, take it down with
-+`pixie-env down <env> --wait 600`, where `<env>` is the first word `pixie-env status` prints.
++The container holds a copy of the source, so run the Launch command again after an edit: about 11 minutes. The very first launch
++builds every image and can take longer than the 30 minutes it waits. The environment outlives the launch: when you are
++done with it, take it down with `pixie-env down <env> --wait 600`, where `<env>` is the first word `pixie-env status` prints.
 +
-+The driver opens the app in headless Chromium inside the service, against Expensify's **staging** API, and prints one line a
-+step. When every step passes it ends "run-app: driven; screenshots in ..." and exits 0.
++The driver runs three browser sessions at once in headless Chromium inside the service, and prints one line a step:
 +
-+- `api-accepts-app`: staging answers and accepts this version of the app. If not, the driver stops here;
-+- `sign-in`: the sign-in page renders and the app is online, so Continue is enabled;
-+- `invalid-email`: a malformed address shows its error message;
-+- `signed-out-deep-link`: `/settings/profile` shows the sign-in page when signed out;
-+- `sign-in-narrow`: the sign-in page renders at a phone's width.
++- signed out: `sign-in` (the app is online, so Continue is enabled), `invalid-email`, `signed-out-deep-link` (`/settings/profile` shows
++  the sign-in page) and `sign-in-narrow` (a phone's width);
++- signed in, using the chats: `wrong-code` (a wrong magic code shows its error), `signed-in`, `message-sent` (a message to Concierge is
++  still there after a reload) and `expense-submitted` (Submit turns into Approve);
++- signed in, opening pages: `home`, `reports`, `profile`, `workspace`, `inbox-narrow` and `signed-out`.
 +
-+It then lists page errors and the staging calls, and fails if the page tried to call a production API address directly. Each
-+step's screenshot is in `${TMPDIR:-/tmp}/run-app-shots/`. Look at them: the steps check content, not layout.
++It then lists page errors and the API commands that got only a plain success. It fails if an API call failed or the page tried to
++call Expensify's own API. Each step's screenshot is in `${TMPDIR:-/tmp}/run-app-shots/`. Look at them: the steps check content, not layout.
 +
-+## What does not work yet
++## The API stand-in
 +
-+- **Staging refuses this version of the app.** For version 9.3.19-5 it answers `426 Deprecated app version`, and the app
-+  replaces every page with "Update required". The way past it is a branch with a newer trunk; don't fake the version or hide the
-+  answer. The four steps after it have not run against staging. They passed only in an earlier form of the driver, with the
-+  app offline, where `sign-in` did not check that Continue is enabled.
-+- **The signed-in pages are untried**, and the driver has no steps for them. They need a test address stored with
-+  `pixie-env secret set EXPENSIFY_TEST_EMAIL`: a mailbox you own, not an employee or customer account.
++- **Sign in with any email address and the magic code `123456`.** Each address is an account of its own, past onboarding, so use a new
++  one for a clean start.
++- **An account starts with** one workspace it administers, a chat with Concierge, a chat with Riley Coworker, and a draft
++  expense report holding one $42.50 expense.
++- **It answers these commands with data**: `BeginSignIn`, `SigninUser`, `Authenticate`, `OpenApp`, `OpenReport` and `Search`. Every other command
++  gets a success with no data. The app then keeps the change it had already shown, so most edits work and survive a reload.
++- **When your change needs a real answer**, such as a page that stays on its loading placeholder, add the command or the missing data to
++  `.claude/skills/run-app/api-stand-in.js`, and a step to `drive.js`. `pixie-env logs <env> --service app` shows each command and how it was answered.
++
++**What it can't show.** A pass says how the app behaves when the server agrees, never that Expensify's server accepts the change:
++
++- it checks no input and stores nothing, so another browser signed in to the same address doesn't see your changes;
++- `Search` ignores the query's filters, and grouped searches find nothing;
++- live updates (Pusher), receipt images, attachments and creating an account are missing.
 +
 +## Gotchas
 +
-+- **By default the app talks to production**, where a valid email address starts a real sign-in and joining creates a real account.
-+  Cloudflare answers production calls from this environment with a bot challenge (403), and the app then shows "You appear to be
-+  offline". Don't try to get past the challenge.
-+- **The app's own staging switch is not enough.** It is the stored value `shouldUseStagingServer`. The online check (`api/Ping`) and
-+  the Pusher sign-in ignore it and use production, so the driver also redirects its browser's `/api/` calls to `/staging/api/`.
-+  A browser you open yourself does not do that.
++- **Never point the app at production.** There, a valid email address starts a real sign-in and joining creates a real account. The driver
++  blocks direct calls to Expensify's API; a browser you open yourself does not.
++- **The chat you opened before stays in the page**, with its own message box and Send button. Take the last match.
++- **The message box has no accessible name**, and its test id is missing on the web. Find it with `#composer`.
++- **The Reports side menu loads only when a workspace has `employeeList` and `exporter`**, even an empty `exporter`.
 +- **The dev server answers only to `dev.new.expensify.com`**, over https with a self-signed certificate, on port 8082. Inside the
 +  container that name points at the container itself. From another machine it needs `pixie-env forward <env> app` and
 +  a hosts entry; that path has not been tried.
@@ -385,20 +393,353 @@ index 00000000000..3d5fd2cf4d0
 +
 +- `can't reach ... over SSH` from `pixie-env status`: the machine is out of memory, most likely from a big check. See the
 +  check-app skill for which to run alone.
++- The Launch command exits 1 and `pixie-env status` says `building` or `starting`: the first build outlasted the wait. Run it again.
+diff --git a/.claude/skills/run-app/api-stand-in.js b/.claude/skills/run-app/api-stand-in.js
+new file mode 100644
+index 00000000000..1117f2be94f
+--- /dev/null
++++ b/.claude/skills/run-app/api-stand-in.js
+@@ -0,0 +1,325 @@
++// Stands in for Expensify's API inside the environment, where web/proxy.ts would send the calls to Expensify's servers.
++// Every email address has an account, and the magic code is always 123456. The account's data depends only on its address, and
++// nothing is stored here: the app keeps each change in the browser.
++// A command with no answer below gets a plain success with no data, marked with the header `x-stand-in: plain-success`.
++const {createServer} = require('node:http');
++
++const PORT = 9000;
++const MAGIC_CODE = '123456';
++const CONCIERGE = {accountID: 8392101, login: 'concierge@expensify.com', firstName: 'Concierge', lastName: ''};
++const COWORKER = {accountID: 7001, login: 'riley.coworker@example.com', firstName: 'Riley', lastName: 'Coworker'};
++const AVATAR = 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/default-avatar_1.png';
++
++const minutesBeforeStart = (minutes) => new Date(Date.now() - minutes * 60000).toISOString().replace('T', ' ').replace('Z', '');
++const TIMES = {created: minutesBeforeStart(3 * 24 * 60), message: minutesBeforeStart(2 * 24 * 60), expense: minutesBeforeStart(24 * 60), read: minutesBeforeStart(0)};
++
++const merge = (key, value) => ({onyxMethod: 'merge', key, value});
++
++function getUser(email) {
++    const hash = [...email].reduce((result, character) => (result * 31 + character.charCodeAt(0)) % 1000000, 7);
++    return {accountID: 1000000 + hash, login: email, firstName: 'Test', lastName: 'User'};
++}
++
++function getPersonalDetails({accountID, login, firstName, lastName}) {
++    return {
++        accountID,
++        login,
++        firstName,
++        lastName,
++        displayName: `${firstName} ${lastName}`.trim(),
++        avatar: AVATAR,
++        avatarThumbnail: AVATAR,
++        pronouns: '',
++        phoneNumber: '',
++        timezone: {automatic: true, selected: 'America/New_York'},
++    };
++}
++
++function buildAction(reportActionID, actionName, person, created, text, extra = {}) {
++    return {
++        reportActionID,
++        actionName,
++        actorAccountID: person.accountID,
++        person: [{type: 'TEXT', style: 'strong', text: `${person.firstName} ${person.lastName}`.trim()}],
++        avatar: AVATAR,
++        created,
++        lastModified: created,
++        automatic: false,
++        shouldShow: true,
++        message: [{type: 'COMMENT', html: text, text, isEdited: false, whisperedTo: []}],
++        originalMessage: {html: text, whisperedTo: []},
++        ...extra,
++    };
++}
++
++function getWorld(user) {
++    const id = (suffix) => `${user.accountID}${suffix}`;
++    const policyID = id('000000001');
++    const [conciergeID, coworkerID, workspaceChatID, expenseReportID, transactionID, previewID] = ['0001', '0002', '0003', '0004', '0005', '0006'].map(id);
++    const participants = (...people) => Object.fromEntries(people.map(({accountID}) => [accountID, {notificationPreference: 'always'}]));
++    const chat = (reportID, extra) => ({
++        reportID,
++        type: 'chat',
++        reportName: 'Chat Report',
++        created: TIMES.created,
++        lastReadTime: TIMES.read,
++        lastVisibleActionCreated: TIMES.message,
++        stateNum: 0,
++        statusNum: 0,
++        isPinned: false,
++        ...extra,
++    });
++    const created = (reportID) => buildAction(`${reportID}1`, 'CREATED', user, TIMES.created, 'created this report');
++    const byID = (...actions) => Object.fromEntries(actions.map((action) => [action.reportActionID, action]));
++
++    const policy = {
++        id: policyID,
++        name: "Test's Workspace",
++        type: 'team',
++        role: 'admin',
++        owner: user.login,
++        ownerAccountID: user.accountID,
++        approver: user.login,
++        exporter: '',
++        outputCurrency: 'USD',
++        isPolicyExpenseChatEnabled: true,
++        autoReporting: true,
++        autoReportingFrequency: 'immediate',
++        approvalMode: 'BASIC',
++        harvesting: {enabled: false},
++        created: TIMES.created,
++        areCategoriesEnabled: true,
++        areWorkflowsEnabled: true,
++        avatarURL: '',
++        employeeList: {
++            [user.login]: {email: user.login, role: 'admin', submitsTo: user.login},
++            [COWORKER.login]: {email: COWORKER.login, role: 'user', submitsTo: user.login},
++        },
++    };
++    const reports = {
++        [conciergeID]: chat(conciergeID, {
++            participants: participants(user, CONCIERGE),
++            lastMessageText: 'Welcome! How can I help?',
++            lastMessageHtml: 'Welcome! How can I help?',
++            lastActorAccountID: CONCIERGE.accountID,
++        }),
++        [coworkerID]: chat(coworkerID, {
++            participants: participants(user, COWORKER),
++            lastMessageText: 'Lunch was on me, thanks for coming.',
++            lastMessageHtml: 'Lunch was on me, thanks for coming.',
++            lastActorAccountID: COWORKER.accountID,
++        }),
++        [workspaceChatID]: chat(workspaceChatID, {
++            chatType: 'policyExpenseChat',
++            policyID,
++            policyName: policy.name,
++            reportName: 'Test User',
++            ownerAccountID: user.accountID,
++            isOwnPolicyExpenseChat: true,
++            participants: participants(user),
++            iouReportID: expenseReportID,
++            hasOutstandingChildRequest: true,
++            lastVisibleActionCreated: TIMES.expense,
++        }),
++        [expenseReportID]: chat(expenseReportID, {
++            type: 'expense',
++            reportName: 'Test expense report',
++            policyID,
++            policyName: policy.name,
++            ownerAccountID: user.accountID,
++            managerID: user.accountID,
++            chatReportID: workspaceChatID,
++            parentReportID: workspaceChatID,
++            parentReportActionID: previewID,
++            participants: {[user.accountID]: {notificationPreference: 'hidden'}},
++            currency: 'USD',
++            total: -4250,
++            unheldTotal: -4250,
++            nonReimbursableTotal: 0,
++            unheldNonReimbursableTotal: 0,
++            transactionCount: 1,
++            lastVisibleActionCreated: TIMES.expense,
++        }),
++    };
++    // Expense reports hold their amounts as negative numbers of cents.
++    const transaction = {
++        transactionID,
++        reportID: expenseReportID,
++        amount: -4250,
++        currency: 'USD',
++        merchant: 'Corner Cafe',
++        category: 'Meals',
++        created: TIMES.expense.slice(0, 10),
++        inserted: TIMES.expense,
++        comment: {comment: 'Team lunch'},
++        reimbursable: true,
++        billable: false,
++        status: 'Posted',
++        transactionType: 'cash',
++    };
++    const actions = {
++        [conciergeID]: byID(created(conciergeID), buildAction(`${conciergeID}2`, 'ADDCOMMENT', CONCIERGE, TIMES.message, 'Welcome! How can I help?')),
++        [coworkerID]: byID(created(coworkerID), buildAction(`${coworkerID}2`, 'ADDCOMMENT', COWORKER, TIMES.message, 'Lunch was on me, thanks for coming.')),
++        [workspaceChatID]: byID(
++            created(workspaceChatID),
++            buildAction(previewID, 'REPORTPREVIEW', user, TIMES.expense, "Test's Workspace owes $42.50", {
++                originalMessage: {linkedReportID: expenseReportID},
++                childReportID: expenseReportID,
++                childType: 'expense',
++                childMoneyRequestCount: 1,
++                childOwnerAccountID: user.accountID,
++                childManagerAccountID: user.accountID,
++                childStateNum: 0,
++                childStatusNum: 0,
++            }),
++        ),
++        [expenseReportID]: byID(
++            created(expenseReportID),
++            buildAction(`${expenseReportID}2`, 'IOU', user, TIMES.expense, '$42.50 expense for Team lunch', {
++                originalMessage: {
++                    type: 'create',
++                    amount: 4250,
++                    currency: 'USD',
++                    comment: 'Team lunch',
++                    IOUTransactionID: transactionID,
++                    IOUReportID: expenseReportID,
++                    participantAccountIDs: [user.accountID],
++                },
++            }),
++        ),
++    };
++    const personalDetails = Object.fromEntries([user, CONCIERGE, COWORKER].map((person) => [person.accountID, getPersonalDetails(person)]));
++
++    return {user, policy, conciergeID, expenseReportID, reports, actions, transaction, personalDetails};
++}
++
++function openApp(world) {
++    const {user, policy} = world;
++    return [
++        merge('account', {validated: true, primaryLogin: user.login, isFromPublicDomain: false}),
++        merge('loginList', {[user.login]: {partnerUserID: user.login, partnerName: 'expensify.com', validatedDate: TIMES.created}}),
++        merge('personalDetailsList', world.personalDetails),
++        merge('betas', []),
++        merge('countryCode', 1),
++        merge('currencyList', {USD: {symbol: '$', name: 'United States Dollar', ISO4217: '840', decimals: 2}, EUR: {symbol: '€', name: 'Euro', ISO4217: '978', decimals: 2}}),
++        merge('conciergeReportID', world.conciergeID),
++        merge('nvp_onboarding', {hasCompletedGuidedSetupFlow: true, selfTourViewed: true, testDriveModalDismissed: true}),
++        merge('nvp_priorityMode', 'default'),
++        merge('nvp_preferredLocale', 'en'),
++        merge('nvp_expensify_activePolicyID', policy.id),
++        merge(`policy_${policy.id}`, policy),
++        merge(`policyCategories_${policy.id}`, Object.fromEntries(['Meals', 'Travel', 'Office supplies'].map((name) => [name, {name, enabled: true}]))),
++        ...Object.values(world.reports).map((report) => merge(`report_${report.reportID}`, report)),
++        ...Object.entries(world.actions).map(([reportID, actions]) => merge(`reportActions_${reportID}`, actions)),
++        merge(`transactions_${world.transaction.transactionID}`, world.transaction),
++    ];
++}
++
++// Every search for expenses or expense reports finds the one seeded expense: the query's filters are not applied.
++function search(world, {hash, jsonQuery}) {
++    const query = JSON.parse(jsonQuery);
++    const isExpenseSearch = ['expense', 'expense-report'].includes(query.type) && !query.groupBy;
++    const {expenseReportID, policy, transaction} = world;
++    const data = isExpenseSearch
++        ? {
++              personalDetailsList: world.personalDetails,
++              [`policy_${policy.id}`]: policy,
++              [`report_${expenseReportID}`]: world.reports[expenseReportID],
++              [`reportActions_${expenseReportID}`]: world.actions[expenseReportID],
++              [`transactions_${transaction.transactionID}`]: transaction,
++          }
++        : {};
++    return [merge(`snapshot_${hash}`, {data, search: {type: query.type, status: query.status, offset: 0, hasMoreResults: false, hasResults: isExpenseSearch, isLoading: false}})];
++}
++
++function openReport(world, {reportID}) {
++    const report = world.reports[reportID];
++    if (!report) {
++        return [];
++    }
++    const updates = [merge(`report_${reportID}`, report), merge(`reportActions_${reportID}`, world.actions[reportID])];
++    return reportID === world.expenseReportID ? [...updates, merge(`transactions_${world.transaction.transactionID}`, world.transaction)] : updates;
++}
++
++const encodeToken = (email) => `stand-in-${Buffer.from(email).toString('base64url')}`;
++const decodeToken = (token) => (token?.startsWith('stand-in-') ? Buffer.from(token.slice('stand-in-'.length), 'base64url').toString() : undefined);
++
++const SIGNED_OUT_COMMANDS = {
++    Ping: () => ({}),
++    Log: () => ({}),
++    Graphite: () => ({}),
++    LogOut: () => ({}),
++    BeginSignIn: ({email}) => ({
++        onyxData: [merge('credentials', {login: email}), merge('account', {validated: true, accountExists: true, primaryLogin: email, requiresTwoFactorAuth: false})],
++    }),
++    RequestNewValidateCode: () => ({}),
++    SigninUser: ({email, validateCode}) => {
++        if (validateCode !== MAGIC_CODE) {
++            return {jsonCode: 401, onyxData: [merge('account', {errors: {[Date.now() * 1000]: 'Incorrect or invalid magic code. Please try again or request a new code.'}})]};
++        }
++        const {accountID} = getUser(email);
++        const authToken = encodeToken(email);
++        return {
++            onyxData: [
++                merge('session', {authToken, encryptedAuthToken: authToken, accountID, email}),
++                merge('credentials', {autoGeneratedLogin: `expensify.cash-${email}`, autoGeneratedPassword: 'stand-in'}),
++            ],
++        };
++    },
++    Authenticate: ({partnerUserID}) => {
++        const email = partnerUserID.replace('expensify.cash-', '');
++        return {authToken: encodeToken(email), encryptedAuthToken: encodeToken(email), accountID: getUser(email).accountID, email};
++    },
++};
++
++const SIGNED_IN_COMMANDS = {
++    OpenApp: (world) => ({onyxData: openApp(world)}),
++    // The browser already holds the account's data, with the changes made since, so there is nothing to send again.
++    ReconnectApp: () => ({}),
++    OpenReport: (world, parameters) => ({onyxData: openReport(world, parameters), hasOlderActions: false, hasNewerActions: false}),
++    Search: (world, parameters) => ({onyxData: search(world, parameters)}),
++    // Live updates come from Pusher, another company's service, which the stand-in does not replace.
++    AuthenticatePusher: () => ({jsonCode: 403, message: 'The API stand-in has no live updates'}),
++};
++
++function answer(command, parameters) {
++    if (SIGNED_OUT_COMMANDS[command]) {
++        return SIGNED_OUT_COMMANDS[command](parameters);
++    }
++    const email = decodeToken(parameters.authToken);
++    if (!email) {
++        return {jsonCode: 407, message: 'No valid session'};
++    }
++    return SIGNED_IN_COMMANDS[command]?.(getWorld(getUser(email)), parameters);
++}
++
++async function readParameters(request) {
++    const chunks = [];
++    for await (const chunk of request) {
++        chunks.push(chunk);
++    }
++    if (!chunks.length) {
++        return {};
++    }
++    const body = new Response(Buffer.concat(chunks), {headers: {'content-type': request.headers['content-type']}});
++    return Object.fromEntries(await body.formData());
++}
++
++const server = createServer(async (request, response) => {
++    const command = new URL(request.url, 'http://stand-in').pathname.match(/^(?:\/staging|\/staging-secure)?\/api\/(\w+)$/)?.[1];
++    if (!command) {
++        response.writeHead(404).end();
++        return;
++    }
++    try {
++        const result = answer(command, await readParameters(request));
++        process.stdout.write(`${command}: ${result ? (result.jsonCode ?? 200) : 'plain success'}\n`);
++        response.writeHead(200, {'content-type': 'application/json', ...(result ? {} : {'x-stand-in': 'plain-success'})});
++        response.end(JSON.stringify({jsonCode: 200, requestID: 'stand-in', onyxData: [], ...result}));
++    } catch (error) {
++        process.stdout.write(`${command}: failed: ${error.stack}\n`);
++        response.writeHead(500).end();
++    }
++});
++
++server.listen(PORT, '::', () => process.stdout.write(`API stand-in listening on port ${PORT}\n`));
 diff --git a/.claude/skills/run-app/drive.js b/.claude/skills/run-app/drive.js
 new file mode 100644
-index 00000000000..b60cb63404b
+index 00000000000..d069c853b25
 --- /dev/null
 +++ b/.claude/skills/run-app/drive.js
-@@ -0,0 +1,117 @@
-+// Drives the running web app's signed-out pages in headless Chromium. drive.sh runs it inside the app service.
-+// Every API call goes to Expensify's staging API. The app's own staging switch covers most calls, but its online check and its
-+// Pusher sign-in always use the default address, which is production, so the browser sends those to staging too.
+@@ -0,0 +1,196 @@
++// Drives the running web app in headless Chromium: signed out, and signed in as two accounts, all at the same time, each in a
++// browser session of its own. drive.sh runs it inside the app service. .claude/skills/run-app/api-stand-in.js answers the app's API calls,
++// never Expensify's servers.
 +import {createRequire} from 'node:module';
 +import {mkdirSync} from 'node:fs';
 +
 +const {chromium} = createRequire('/opt/playwright/')('playwright');
 +const APP = 'https://dev.new.expensify.com:8082';
++const MAGIC_CODE = '123456';
 +const SHOTS = process.argv[2];
 +mkdirSync(SHOTS, {recursive: true});
 +
@@ -406,114 +747,192 @@ index 00000000000..b60cb63404b
 +    process.stdout.write(`${line}\n`);
 +}
 +
++function fail(line) {
++    print(`FAIL  ${line}`);
++    process.exitCode = 1;
++}
++
 +const outsideProxy = process.env.HTTPS_PROXY;
 +const browser = await chromium.launch({
 +    args: ['--host-resolver-rules=MAP dev.new.expensify.com 127.0.0.1'],
 +    ...(outsideProxy ? {proxy: {server: outsideProxy, bypass: 'dev.new.expensify.com,127.0.0.1'}} : {}),
 +});
-+const context = await browser.newContext({ignoreHTTPSErrors: true, locale: 'en-US', viewport: {width: 1280, height: 900}});
-+const page = await context.newPage();
-+const pageErrors = [];
-+const stagingCalls = new Set();
-+const productionCalls = [];
-+page.on('pageerror', (error) => pageErrors.push(error.message));
-+page.on('response', (response) => {
-+    const url = new URL(response.url());
-+    if (url.origin === APP && /^\/staging(-secure)?\/api\//.test(url.pathname)) {
-+        stagingCalls.add(`${url.pathname} ${response.status()}`);
-+    }
-+});
-+await context.route(
-+    (url) => url.origin === APP && url.pathname.startsWith('/api/'),
-+    (route) => {
-+        const url = new URL(route.request().url());
-+        url.pathname = `/staging${url.pathname}`;
-+        stagingCalls.add(`${url.pathname} (redirected)`);
-+        return route.continue({url: url.href});
-+    },
-+);
-+await context.route(
-+    (url) => /(^|\.)expensify\.com$/.test(url.hostname) && url.origin !== APP && !url.hostname.startsWith('staging') && url.pathname.startsWith('/api'),
-+    (route) => {
-+        productionCalls.push(route.request().url());
-+        return route.abort();
-+    },
-+);
++const pageErrors = new Set();
++const plainSuccesses = new Set();
++const failedCalls = new Set();
++const outsideCalls = new Set();
 +
-+const emailInput = page.getByTestId('username');
-+const continueButton = page.getByRole('button', {name: 'Continue', exact: true});
++async function openSession() {
++    const context = await browser.newContext({ignoreHTTPSErrors: true, locale: 'en-US', viewport: {width: 1280, height: 900}});
++    await context.route(
++        (url) => /(^|\.)expensify\.com$/.test(url.hostname) && url.origin !== APP && url.pathname.startsWith('/api'),
++        (route) => {
++            outsideCalls.add(route.request().url());
++            return route.abort();
++        },
++    );
++    // The stand-in has no live updates, so the app's connection to Expensify's Pusher account stays silent.
++    await context.routeWebSocket(/pusher\.com/, () => {});
++    await context.route(/pusher\.com/, (route) => route.abort());
 +
-+async function openSignIn(path) {
-+    await page.goto(`${APP}${path}`, {waitUntil: 'domcontentloaded', timeout: 60000});
-+    await emailInput.waitFor({timeout: 60000});
-+    await page.locator('#splash').waitFor({state: 'detached', timeout: 10000});
++    const page = await context.newPage();
++    page.setDefaultTimeout(20000);
++    page.on('pageerror', (error) => pageErrors.add(error.message));
++    page.on('response', (response) => {
++        const url = new URL(response.url());
++        if (url.origin !== APP || !url.pathname.includes('/api/')) {
++            return;
++        }
++        const command = url.pathname.split('/').at(-1);
++        if (response.headers()['x-stand-in']) {
++            plainSuccesses.add(command);
++        }
++        if (!response.ok()) {
++            failedCalls.add(`${command} ${response.status()}`);
++        }
++    });
++
++    return {
++        page,
++        emailInput: page.getByTestId('username'),
++        continueButton: page.getByRole('button', {name: 'Continue', exact: true}),
++        open: async (path) => {
++            await page.goto(`${APP}${path}`, {waitUntil: 'domcontentloaded', timeout: 60000});
++            await page.locator('#splash').waitFor({state: 'detached', timeout: 60000});
++        },
++        step: async (name, action) => {
++            try {
++                await action();
++                await page.screenshot({path: `${SHOTS}/${name}.png`});
++                print(`ok    ${name}`);
++            } catch (error) {
++                await page.screenshot({path: `${SHOTS}/${name}-failed.png`}).catch(() => {});
++                fail(`${name}: ${error.message}`);
++            }
++        },
++    };
 +}
 +
-+async function step(name, action) {
-+    try {
-+        await action();
-+        await page.screenshot({path: `${SHOTS}/${name}.png`});
-+        print(`ok    ${name}`);
-+    } catch (error) {
-+        await page.screenshot({path: `${SHOTS}/${name}-failed.png`}).catch(() => {});
-+        print(`FAIL  ${name}: ${error.message}`);
-+        process.exitCode = 1;
-+    }
++async function driveSignedOut() {
++    const {page, emailInput, continueButton, open, step} = await openSession();
++    await step('sign-in', async () => {
++        await open('/');
++        await continueButton.and(page.locator(':enabled')).waitFor();
++    });
++    await step('invalid-email', async () => {
++        await emailInput.fill('not-an-email');
++        await emailInput.blur();
++        await page.getByText('The email entered is invalid. Please fix the format and try again.').waitFor();
++    });
++    await step('signed-out-deep-link', async () => {
++        await open('/settings/profile');
++        await emailInput.waitFor();
++    });
++    await step('sign-in-narrow', async () => {
++        await page.setViewportSize({width: 390, height: 844});
++        await open('/');
++        await emailInput.waitFor();
++    });
 +}
 +
-+async function finish() {
-+    print(`page errors: ${pageErrors.length ? pageErrors.join(' | ') : 'none'}`);
-+    print(`staging API calls: ${[...stagingCalls].join(', ') || 'none'}`);
-+    if (productionCalls.length) {
-+        print(`FAIL  blocked production API calls: ${productionCalls.join(', ')}`);
-+        process.exitCode = 1;
-+    }
-+    await browser.close();
-+    process.exit();
++async function enterEmail({page, emailInput, continueButton, open}, email) {
++    await open('/');
++    await emailInput.fill(email);
++    await continueButton.click();
++    await page.getByTestId('validateCode').first().waitFor();
 +}
 +
-+await step('api-accepts-app', async () => {
-+    const ping = await page.request.post(`${APP}/staging/api/Ping`);
-+    if (ping.status() !== 200) {
-+        throw new Error(`staging's Ping answered ${ping.status()}${ping.headers()['cf-mitigated'] ? ', a Cloudflare challenge' : ''}`);
-+    }
-+    await openSignIn('/');
-+    await page.evaluate(() => window.Onyx.set('shouldUseStagingServer', true));
-+    const log = page.waitForResponse((response) => new URL(response.url()).pathname === '/staging/api/Log', {timeout: 45000});
-+    await page.goto(APP, {waitUntil: 'domcontentloaded', timeout: 60000});
-+    const {jsonCode, message} = await (await log).json();
-+    if (jsonCode === 426) {
-+        await page.getByText('Update required').waitFor({timeout: 10000});
-+        throw new Error(`staging refuses this version of the app (${jsonCode} ${message}), so every page shows "Update required". The branch needs a newer trunk.`);
-+    }
-+});
-+if (process.exitCode) {
-+    await finish();
++async function driveChats() {
++    const session = await openSession();
++    const {page, open, step} = session;
++    await step('wrong-code', async () => {
++        await enterEmail(session, 'chats@example.com');
++        await page.keyboard.type('000000', {delay: 50});
++        await page.getByText('Incorrect or invalid magic code.').waitFor();
++    });
++    await step('signed-in', async () => {
++        await open('/');
++        await page.getByTestId('validateCode').first().waitFor();
++        await page.keyboard.type(MAGIC_CODE, {delay: 50});
++        await page.getByText('Submit 1 report').waitFor();
++    });
++    await step('message-sent', async () => {
++        const message = 'Hello from the driver';
++        await open('/inbox');
++        await page.getByLabel(/^Navigates to a chat Concierge/).click();
++        await page.getByText('Ask me anything!').waitFor();
++        // The chat opened before this one stays mounted, with a message box of its own, so the last one is Concierge's.
++        await page.locator('#composer').last().fill(message);
++        const stored = page.waitForResponse((response) => response.url().includes('/api/AddComment'));
++        await page.getByRole('button', {name: 'Send', exact: true}).last().click();
++        // The first match is the chat list's preview, the second is the message in the chat.
++        const sent = page.getByText(message).nth(1);
++        await sent.waitFor();
++        await stored;
++        await page.reload({waitUntil: 'domcontentloaded'});
++        await page.locator('#splash').waitFor({state: 'detached'});
++        await sent.waitFor();
++    });
++    await step('expense-submitted', async () => {
++        await open('/inbox');
++        await page.getByLabel(/^Navigates to a chat Test User's expenses/).click();
++        await page.getByRole('button', {name: 'Submit', exact: true}).click();
++        await page.getByRole('button', {name: 'Approve', exact: true}).waitFor();
++    });
 +}
-+await step('sign-in', async () => {
-+    await openSignIn('/');
-+    await continueButton.and(page.locator(':enabled')).waitFor({timeout: 20000});
-+});
-+await step('invalid-email', async () => {
-+    await emailInput.fill('not-an-email');
-+    await emailInput.blur();
-+    await page.getByText('The email entered is invalid. Please fix the format and try again.').waitFor({timeout: 10000});
-+});
-+await step('signed-out-deep-link', async () => {
-+    await openSignIn('/settings/profile');
-+});
-+await step('sign-in-narrow', async () => {
-+    await page.setViewportSize({width: 390, height: 844});
-+    await openSignIn('/');
-+});
 +
-+await finish();
++async function drivePages() {
++    const session = await openSession();
++    const {page, emailInput, open, step} = session;
++    await step('home', async () => {
++        await enterEmail(session, 'pages@example.com');
++        await page.keyboard.type(MAGIC_CODE, {delay: 50});
++        await page.getByText('Submit 1 report').waitFor();
++    });
++    await step('reports', async () => {
++        await open('/search');
++        await page.getByText('Corner Cafe').waitFor();
++        await page.getByTestId('SuggestedSearchSkeleton').waitFor({state: 'detached'});
++    });
++    await step('profile', async () => {
++        await open('/settings/profile');
++        await page.getByText('Contact methods').waitFor();
++    });
++    await step('workspace', async () => {
++        await open('/workspaces');
++        await page.getByText("Test's Workspace").first().click();
++        await page.getByText('Default currency').waitFor();
++    });
++    await step('inbox-narrow', async () => {
++        await page.setViewportSize({width: 390, height: 844});
++        await open('/inbox');
++        await page.getByText('Riley Coworker').waitFor();
++    });
++    await step('signed-out', async () => {
++        await open('/settings');
++        await page.getByText('Sign out', {exact: true}).click();
++        await emailInput.waitFor();
++    });
++}
++
++await Promise.all([driveSignedOut(), driveChats(), drivePages()]);
++
++print(`page errors: ${[...pageErrors].join(' | ') || 'none'}`);
++print(`API commands the stand-in answered with a plain success: ${[...plainSuccesses].join(', ') || 'none'}`);
++if (failedCalls.size) {
++    fail(`API calls that failed: ${[...failedCalls].join(', ')}`);
++}
++if (outsideCalls.size) {
++    fail(`blocked calls to Expensify's own API: ${[...outsideCalls].join(', ')}`);
++}
++await browser.close();
++process.exit();
 diff --git a/.claude/skills/run-app/drive.sh b/.claude/skills/run-app/drive.sh
 new file mode 100644
-index 00000000000..c9d7e53c9af
+index 00000000000..e3d4beb6c00
 --- /dev/null
 +++ b/.claude/skills/run-app/drive.sh
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,50 @@
 +#!/bin/bash
 +# Drives the web app in this worktree's environment and copies the screenshots here.
 +# Exits 0 only when every step passed.
@@ -528,20 +947,32 @@ index 00000000000..c9d7e53c9af
 +  pixie-env exec "$ENV_NAME" app -- bash -c "$@"
 +}
 +
++# in-env.sh waits past the 120 s at which `pixie-env exec` gives up.
 +CODE=0
-+# shellcheck disable=SC2016 # expanded in the container
-+in_app 'mkdir -p "$1" && echo "$2" | base64 -d >"$1/drive.mjs" && timeout 110 node "$1/drive.mjs" "$1/shots"' _ "$RUN" "$(base64 -w0 "$HERE/drive.js")" || CODE=$?
++bash .claude/skills/check-app/in-env.sh run-app "mkdir -p $RUN && echo $(base64 -w0 "$HERE/drive.js") | base64 -d >$RUN/drive.mjs && timeout 600 node $RUN/drive.mjs $RUN/shots" || CODE=$?
 +
 +rm -rf "$SHOTS"
 +mkdir -p "$SHOTS"
-+# `pixie-env exec` returns at most 64 KB, so each screenshot comes over in 45 KB pieces.
-+# shellcheck disable=SC2016
-+for SHOT in $(in_app 'cd "$1/shots" && stat -c "%n:%s" -- *.png' _ "$RUN"); do
-+  NAME=${SHOT%%:*}
-+  SIZE=${SHOT##*:}
++# `pixie-env exec` returns at most 64 KB, so each screenshot comes over in 45 KB pieces. Six are
++# copied at a time, because the connection refuses more than about ten sessions.
++copy_shot() {
++  local NAME=$1 SIZE=$2 PART
 +  for (( PART = 0; PART * 45000 < SIZE; PART++ )); do
++    # shellcheck disable=SC2016
 +    in_app 'dd if="$1/shots/$2" bs=45000 skip="$3" count=1 status=none | base64 -w0' _ "$RUN" "$NAME" "$PART" | base64 -d >>"$SHOTS/$NAME"
 +  done
++}
++COPIES=()
++# shellcheck disable=SC2016
++for SHOT in $(in_app 'cd "$1/shots" && stat -c "%n:%s" -- *.png' _ "$RUN"); do
++  while (( $(jobs -rp | wc -l) >= 6 )); do
++    sleep 0.1
++  done
++  copy_shot "${SHOT%%:*}" "${SHOT##*:}" &
++  COPIES+=($!)
++done
++for COPY in "${COPIES[@]}"; do
++  wait "$COPY"
 +done
 +# shellcheck disable=SC2016
 +in_app 'rm -rf "$1"' _ "$RUN"
@@ -1037,10 +1468,10 @@ index db9f569a092..131dbeebee2 100644
 +.ouroboros/profile.local.yaml
 diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
 new file mode 100644
-index 00000000000..49a71fad6dd
+index 00000000000..df7838ecfef
 --- /dev/null
 +++ b/.ouroboros/profile.yaml
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,100 @@
 +schema_version: 9
 +project:
 +  name: New Expensify
@@ -1138,6 +1569,7 @@ index 00000000000..49a71fad6dd
 +          -ksf --noproxy '*' -o /dev/null https://dev.new.expensify.com:8082/
 +      driver:
 +        surface: gui
++        command: bash .claude/skills/run-app/drive.sh
 +heavy:
 +  place: pixie
 diff --git a/.ouroboros/skills/check-app/SKILL.md b/.ouroboros/skills/check-app/SKILL.md
@@ -1417,10 +1849,10 @@ index 00000000000..f8f1eb13e13
 +- Driving the site in a browser starts it: use the run-help skill.
 diff --git a/.ouroboros/skills/run-app/SKILL.md b/.ouroboros/skills/run-app/SKILL.md
 new file mode 100644
-index 00000000000..9fb00ddd406
+index 00000000000..ec282b993fb
 --- /dev/null
 +++ b/.ouroboros/skills/run-app/SKILL.md
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,67 @@
 +---
 +name: run-app
 +description: Launch, start, serve, open, drive and screenshot the app unit (New Expensify's web app) in this worktree's environment on Pixie. Use when asked to run, start, open, test or screenshot the web app, or to verify a change under src/ or web/ in a browser.
@@ -1428,46 +1860,53 @@ index 00000000000..9fb00ddd406
 +
 +## Run (agent path)
 +
-+The web app runs its dev server (`npm run web`) in the `app` service of this worktree's one environment on Pixie, beside the
-+two help sites. From the worktree root, run the Launch command above, then the driver:
++The web app runs its dev server in the `app` service of this worktree's one environment on Pixie, beside the two help sites.
++A stand-in for Expensify's API, `.claude/skills/run-app/api-stand-in.js`, runs in the same service, because Expensify's staging server refuses
++this version of the app. From the worktree root, run the Launch command above, then the driver:
 +
 +```bash
-+bash .claude/skills/run-app/drive.sh     # exits 1 today after 15 s, at its first step: see What does not work yet
++bash .claude/skills/run-app/drive.sh     # about 1 min; ends "run-app: driven; screenshots in ...", exit 0
 +```
 +
-+The first launch builds the images and took about 9 minutes. The container holds a copy of the source, so run the Launch
-+command again after an edit. The environment outlives the launch: when you are done with it, take it down with
-+`pixie-env down <env> --wait 600`, where `<env>` is the first word `pixie-env status` prints.
++The container holds a copy of the source, so run the Launch command again after an edit: about 11 minutes. The very first launch
++builds every image and can take longer than the 30 minutes it waits. The environment outlives the launch: when you are
++done with it, take it down with `pixie-env down <env> --wait 600`, where `<env>` is the first word `pixie-env status` prints.
 +
-+The driver opens the app in headless Chromium inside the service, against Expensify's **staging** API, and prints one line a
-+step. When every step passes it ends "run-app: driven; screenshots in ..." and exits 0.
++The driver runs three browser sessions at once in headless Chromium inside the service, and prints one line a step:
 +
-+- `api-accepts-app`: staging answers and accepts this version of the app. If not, the driver stops here;
-+- `sign-in`: the sign-in page renders and the app is online, so Continue is enabled;
-+- `invalid-email`: a malformed address shows its error message;
-+- `signed-out-deep-link`: `/settings/profile` shows the sign-in page when signed out;
-+- `sign-in-narrow`: the sign-in page renders at a phone's width.
++- signed out: `sign-in` (the app is online, so Continue is enabled), `invalid-email`, `signed-out-deep-link` (`/settings/profile` shows
++  the sign-in page) and `sign-in-narrow` (a phone's width);
++- signed in, using the chats: `wrong-code` (a wrong magic code shows its error), `signed-in`, `message-sent` (a message to Concierge is
++  still there after a reload) and `expense-submitted` (Submit turns into Approve);
++- signed in, opening pages: `home`, `reports`, `profile`, `workspace`, `inbox-narrow` and `signed-out`.
 +
-+It then lists page errors and the staging calls, and fails if the page tried to call a production API address directly. Each
-+step's screenshot is in `${TMPDIR:-/tmp}/run-app-shots/`. Look at them: the steps check content, not layout.
++It then lists page errors and the API commands that got only a plain success. It fails if an API call failed or the page tried to
++call Expensify's own API. Each step's screenshot is in `${TMPDIR:-/tmp}/run-app-shots/`. Look at them: the steps check content, not layout.
 +
-+## What does not work yet
++## The API stand-in
 +
-+- **Staging refuses this version of the app.** For version 9.3.19-5 it answers `426 Deprecated app version`, and the app
-+  replaces every page with "Update required". The way past it is a branch with a newer trunk; don't fake the version or hide the
-+  answer. The four steps after it have not run against staging. They passed only in an earlier form of the driver, with the
-+  app offline, where `sign-in` did not check that Continue is enabled.
-+- **The signed-in pages are untried**, and the driver has no steps for them. They need a test address stored with
-+  `pixie-env secret set EXPENSIFY_TEST_EMAIL`: a mailbox you own, not an employee or customer account.
++- **Sign in with any email address and the magic code `123456`.** Each address is an account of its own, past onboarding, so use a new
++  one for a clean start.
++- **An account starts with** one workspace it administers, a chat with Concierge, a chat with Riley Coworker, and a draft
++  expense report holding one $42.50 expense.
++- **It answers these commands with data**: `BeginSignIn`, `SigninUser`, `Authenticate`, `OpenApp`, `OpenReport` and `Search`. Every other command
++  gets a success with no data. The app then keeps the change it had already shown, so most edits work and survive a reload.
++- **When your change needs a real answer**, such as a page that stays on its loading placeholder, add the command or the missing data to
++  `.claude/skills/run-app/api-stand-in.js`, and a step to `drive.js`. `pixie-env logs <env> --service app` shows each command and how it was answered.
++
++**What it can't show.** A pass says how the app behaves when the server agrees, never that Expensify's server accepts the change:
++
++- it checks no input and stores nothing, so another browser signed in to the same address doesn't see your changes;
++- `Search` ignores the query's filters, and grouped searches find nothing;
++- live updates (Pusher), receipt images, attachments and creating an account are missing.
 +
 +## Gotchas
 +
-+- **By default the app talks to production**, where a valid email address starts a real sign-in and joining creates a real account.
-+  Cloudflare answers production calls from this environment with a bot challenge (403), and the app then shows "You appear to be
-+  offline". Don't try to get past the challenge.
-+- **The app's own staging switch is not enough.** It is the stored value `shouldUseStagingServer`. The online check (`api/Ping`) and
-+  the Pusher sign-in ignore it and use production, so the driver also redirects its browser's `/api/` calls to `/staging/api/`.
-+  A browser you open yourself does not do that.
++- **Never point the app at production.** There, a valid email address starts a real sign-in and joining creates a real account. The driver
++  blocks direct calls to Expensify's API; a browser you open yourself does not.
++- **The chat you opened before stays in the page**, with its own message box and Send button. Take the last match.
++- **The message box has no accessible name**, and its test id is missing on the web. Find it with `#composer`.
++- **The Reports side menu loads only when a workspace has `employeeList` and `exporter`**, even an empty `exporter`.
 +- **The dev server answers only to `dev.new.expensify.com`**, over https with a self-signed certificate, on port 8082. Inside the
 +  container that name points at the container itself. From another machine it needs `pixie-env forward <env> app` and
 +  a hosts entry; that path has not been tried.
@@ -1480,6 +1919,7 @@ index 00000000000..9fb00ddd406
 +
 +- `can't reach ... over SSH` from `pixie-env status`: the machine is out of memory, most likely from a big check. See the
 +  check-app skill for which to run alone.
++- The Launch command exits 1 and `pixie-env status` says `building` or `starting`: the first build outlasted the wait. Run it again.
 diff --git a/.ouroboros/skills/run-docs/SKILL.md b/.ouroboros/skills/run-docs/SKILL.md
 new file mode 100644
 index 00000000000..cbf3067a3b1
@@ -1665,10 +2105,10 @@ index 00000000000..a04f02d7c7d
 +## Troubleshooting
 diff --git a/compose.env.yaml b/compose.env.yaml
 new file mode 100644
-index 00000000000..eb4a2a8e098
+index 00000000000..717b7be7a3c
 --- /dev/null
 +++ b/compose.env.yaml
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,66 @@
 +# The environment ob runs this repo's units in: the web app and the two help sites.
 +x-env:
 +  version: 1
@@ -1692,8 +2132,6 @@ index 00000000000..eb4a2a8e098
 +      resources: { memory_gb: 12, disk_gb: 31 }
 +  runtime:
 +    resources: { memory_gb: 32, disk_gb: 60, cpus: 8 }
-+  secrets:
-+    EXPENSIFY_TEST_EMAIL: { target: app, as_env: true, required: false }
 +  ready:
 +    healthy: [app, docs, help]
 +    timeout: 45m
@@ -1704,7 +2142,8 @@ index 00000000000..eb4a2a8e098
 +services:
 +  app:
 +    build: { context: ., dockerfile: config/env/Dockerfile }
-+    command: npm run web
++    # `npm run web` with the API stand-in in place of its proxy to Expensify's servers.
++    command: npx concurrently "node .claude/skills/run-app/api-stand-in.js" npm:web-server
 +    init: true
 +    shm_size: 2gb
 +    extra_hosts: ["dev.new.expensify.com:0.0.0.0"]
