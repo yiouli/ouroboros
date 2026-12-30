@@ -9,11 +9,14 @@ sent only when a build stops, so it was never sent. The movement check waits two
 ## One message per blocker
 
 The reports send each open blocker of a build in progress as its own reply under the build's status message, the
-first time a snapshot holds it, whether or not the build's sessions work. The `sent` table keeps the reply under the
-cause `told:<opened_at>`. A blocker with such a row, open or closed, is never sent again, so stops and restarts add
-nothing. When the chat refuses the message no row is written, and the next snapshot tries again. A blocker that an
-earlier release already listed in a stop's reply counts as told. The reply is edited when the owner answers, and
-closed when the blocker clears.
+first time a snapshot holds it, whether or not the build's sessions work. The `sent` table keeps the reply as a
+`blocker` row whose cause is the blocker's `opened_at`. While that row is open the blocker is not sent again, so stops
+and restarts add nothing. When the chat refuses the message no row is written, and the next snapshot tries again. The
+reply is edited when the owner answers, and closed when the blocker clears.
+
+A closed reply reads "Settled" to the owner, so it never counts as told: a blocker still open with no open reply gets
+a new one. This covers a build that left the snapshot and came back, and a blocker that an earlier release listed in
+a stop's reply. Such a stop's reply counts as told only until it closes.
 
 A build that stops still raises `halted`, which watches and the status message use. Its reply now lists only what is
 no recorded blocker: a permission prompt, a question or a usage limit. With none of those, nothing is posted.
