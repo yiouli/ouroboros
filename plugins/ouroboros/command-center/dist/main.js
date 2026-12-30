@@ -43022,7 +43022,7 @@ var require_tree2 = __commonJS({
         bytes: {},
         matches: void 0
       };
-      const [currentKey, ...path] = bytes;
+      const [currentKey2, ...path] = bytes;
       if (bytes.length === 0) {
         return {
           matches: [
@@ -43034,7 +43034,7 @@ var require_tree2 = __commonJS({
           bytes: {}
         };
       }
-      obj2.bytes[currentKey] = exports2.createComplexNode(typename, path, info3);
+      obj2.bytes[currentKey2] = exports2.createComplexNode(typename, path, info3);
       return obj2;
     };
     exports2.createComplexNode = createComplexNode;
@@ -229054,6 +229054,15 @@ var pieces = (s) => {
   }
   return out;
 };
+var latestOfTicket = (key, all9) => {
+  const w = all9.get(key)?.work ?? null;
+  if (w === null || w.ticket === null) return key;
+  let best = [key, w.updatedAt];
+  for (const [k, p] of all9)
+    if (p.work?.ticket === w.ticket && p.work.projectDir === w.projectDir && p.work.updatedAt > best[1])
+      best = [k, p.work.updatedAt];
+  return best[0];
+};
 var needsYouCause = (piece) => {
   const approval = piece.sessions.find((s) => s.status === "needs_approval");
   if (approval) return { cause: "approval", from: approval };
@@ -230422,7 +230431,8 @@ var Reports = class {
   /** A build's row in the overview. */
   rowOf(key, piece, w, all9) {
     const done12 = w.tasks.filter((t) => t.state === "done").length;
-    const root = this.deps.db.roots().find((r) => r.work_key === key);
+    const shown = latestOfTicket(key, all9);
+    const root = this.deps.db.roots().findLast((r) => r.work_key === shown);
     return {
       ...namesOf(piece),
       state: workStateOf(key, all9),
@@ -230623,16 +230633,6 @@ var Reports = class {
       });
     }
   }
-  /** The build a root's status message shows: of the builds sharing its ticket's thread, the one changed last. */
-  cardKey(key, all9) {
-    const w = all9.get(key)?.work ?? null;
-    if (w === null || w.ticket === null) return key;
-    let best = [key, w.updatedAt];
-    for (const [k, p] of all9)
-      if (p.work?.ticket === w.ticket && p.work.projectDir === w.projectDir && p.work.updatedAt > best[1])
-        best = [k, p.work.updatedAt];
-    return best[0];
-  }
   /** The status message of the build the latest snapshot holds under `key`, for a supervisor agent (GH-1099). */
   async cardFor(key) {
     const all9 = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
@@ -230671,7 +230671,7 @@ var Reports = class {
     const { db } = this.deps;
     for (const row of db.roots()) {
       if (!row.work_key.startsWith("work:") || !isWorkKey(row.work_key)) continue;
-      const key = this.cardKey(row.work_key, all9);
+      const key = latestOfTicket(row.work_key, all9);
       const piece = all9.get(key);
       const w = piece?.work ?? null;
       if (piece === void 0 || w === null) continue;
@@ -230684,7 +230684,7 @@ var Reports = class {
           { channel: row.channel, id: row.ts },
           { kind: "workCard", card }
         );
-        db.setSentText(row.id, json5);
+        db.setRootCard(row.id, key, json5);
       } catch (error64) {
         if (!(error64 instanceof MessengerError && error64.kind === "gone")) {
           this.deps.log(`[Supervisor] couldn't edit a build's status message: ${errorText2(error64)}`);
@@ -231223,6 +231223,10 @@ var WATCH_POINTS = {
   stopped: "stopped on blockers"
 };
 var isWatchPoint = (p) => Object.hasOwn(WATCH_POINTS, p);
+var currentKey = (key, all9) => {
+  const w = all9.get(key)?.work ?? null;
+  return w === null || inProgress(w) ? key : latestOfTicket(key, all9);
+};
 var MILESTONE_POINTS = {
   2: "requirements",
   3: "criteria",
@@ -231308,7 +231312,7 @@ ${m.text}`, known2 === null);
   async routed(m, root) {
     const all9 = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
     const under = this.deps.db.sentRows().find((r2) => r2.ts === m.thread.root);
-    const key = under !== void 0 && isWorkKey(under.work_key) ? under.work_key : null;
+    const key = under !== void 0 && isWorkKey(under.work_key) ? currentKey(under.work_key, all9) : null;
     const build3 = key === null ? void 0 : all9.get(key);
     const on = this.deps.agent !== void 0 && this.settings().enabled;
     const route = on ? this.deps.route : void 0;
@@ -231354,11 +231358,12 @@ ${m.text}`, known2 === null);
    * is its card's data, which the build's key already gives.
    */
   under(root) {
-    const there = this.deps.db.latestInThread(root);
-    if (there === null) return "";
-    const found2 = isWorkKey(there.work_key) ? this.pieceOf(there.work_key) : null;
-    const about = found2 === null ? "This thread is under the supervisor's message about all the work." : `This thread is under the supervisor's message about ${nameOf(found2.piece)} (work key ${found2.key}).`;
     const message = this.deps.db.sentRows().find((r) => r.ts === root);
+    const there = message ?? this.deps.db.latestInThread(root);
+    if (there === null) return "";
+    const all9 = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
+    const found2 = isWorkKey(there.work_key) ? this.pieceOf(currentKey(there.work_key, all9)) : null;
+    const about = found2 === null ? "This thread is under the supervisor's message about all the work." : `This thread is under the supervisor's message about ${nameOf(found2.piece)} (work key ${found2.key}).`;
     const text3 = message?.kind === "root" ? null : message?.text ?? null;
     return text3 === null ? `${about}
 
@@ -231435,13 +231440,15 @@ ${text3}
   pieceOf(work) {
     const all9 = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
     if (isWorkKey(work)) {
-      const piece = all9.get(work);
-      return piece === void 0 ? null : { key: work, piece };
+      const piece2 = all9.get(work);
+      return piece2 === void 0 ? null : { key: work, piece: piece2 };
     }
     const wanted = work.trim().toUpperCase();
-    for (const [key, piece] of all9)
-      if (piece.work?.ticket?.toUpperCase() === wanted) return { key, piece };
-    return null;
+    const named = [...all9].find(([, p]) => p.work?.ticket?.toUpperCase() === wanted)?.[0];
+    if (named === void 0) return null;
+    const key = latestOfTicket(named, all9);
+    const piece = all9.get(key);
+    return piece === void 0 ? null : { key, piece };
   }
   /** One piece's facts: its record's last change and the session's last replies (GH-1099). */
   details(piece) {
@@ -231631,7 +231638,8 @@ ${quoted2}`,
     const { db } = this.deps;
     if (this.deps.requests === void 0 || m.thread.root === void 0) return false;
     const key = db.latestInThread(m.thread.root)?.work_key ?? null;
-    const piece = key === null || !isWorkKey(key) ? void 0 : pieces(db.loadSnapshot() ?? EMPTY_SNAPSHOT).get(key);
+    const all9 = pieces(db.loadSnapshot() ?? EMPTY_SNAPSHOT);
+    const piece = key === null || !isWorkKey(key) ? void 0 : all9.get(currentKey(key, all9));
     const session = piece === void 0 ? void 0 : sessionOf(piece);
     if (piece === void 0 || session === void 0 || !this.deps.requests.open(session.id))
       return false;
@@ -231923,8 +231931,8 @@ ${quoted2}`,
       const news = `From the command center's supervisor: ${name2} reached ${WATCH_POINTS[at.point]}${at.link === null ? "" : ` (${at.link})`}. Tell the owner.`;
       for (const w of db.watches()) {
         const sessionId = db.agentSessionOf(w.root);
-        if (w.work_key !== at.key || w.point !== at.point || told.has(w.id) || sessionId === null)
-          continue;
+        const watches = w.work_key === at.key || isWorkKey(w.work_key) && currentKey(w.work_key, all9) === at.key;
+        if (!watches || w.point !== at.point || told.has(w.id) || sessionId === null) continue;
         try {
           await agent.send(sessionId, news, false);
           told.add(w.id);
@@ -232937,6 +232945,10 @@ var SupervisorDb = class _SupervisorDb {
         "ALTER TABLE handled ADD COLUMN sent_at INTEGER; UPDATE handled SET sent_at = CAST(CAST(ts AS REAL) * 1000 AS INTEGER)"
       );
     retireEarlierRows(db);
+    db.exec(
+      `UPDATE sent SET work_key = json_extract(text, '$.workKey')
+         WHERE kind = 'root' AND CASE WHEN json_valid(text) THEN json_extract(text, '$.workKey') END != work_key`
+    );
     return new _SupervisorDb(db);
   }
   /** The last transcript entry of a session the project manager synced (GH-1017); null before its first sync. */
@@ -233107,6 +233119,10 @@ var SupervisorDb = class _SupervisorDb {
   setSentText(id3, text3) {
     this.db.prepare("UPDATE sent SET text = ? WHERE id = ?").run(text3, id3);
   }
+  /** Replaces the card a root shows; the root is then that of the card's build, `workKey`. */
+  setRootCard(id3, workKey, text3) {
+    this.db.prepare("UPDATE sent SET work_key = ?, text = ? WHERE id = ?").run(workKey, text3, id3);
+  }
   /** Forgets a root the chat says is gone, so the build's next message posts a new one. */
   forgetRoot(ts) {
     this.db.prepare("DELETE FROM sent WHERE kind = 'root' AND ts = ?").run(ts);
@@ -233115,9 +233131,9 @@ var SupervisorDb = class _SupervisorDb {
   forgetSent(id3) {
     this.db.prepare("DELETE FROM sent WHERE id = ?").run(id3);
   }
-  /** The `ts` of the build's root, or null when none was posted. */
+  /** The `ts` of the build's root, its latest when it took over its ticket's earlier one, or null when none was posted. */
   rootOf(workKey) {
-    const row = this.db.prepare("SELECT ts FROM sent WHERE work_key = ? AND kind = 'root' ORDER BY id LIMIT 1").get(workKey);
+    const row = this.db.prepare("SELECT ts FROM sent WHERE work_key = ? AND kind = 'root' ORDER BY id DESC LIMIT 1").get(workKey);
     return row === void 0 ? null : String(row["ts"]);
   }
   /** Whether a message of `kind` the supervisor sent about the work is still open. */
