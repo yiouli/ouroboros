@@ -14,34 +14,34 @@
   ],
   "criteria": [
     {
-      "id": "C1",
-      "text": "The ten top picks from the candidate list are cases in cases.json marked as the vague set, and each task file holds only the issue's title and body as they stood before the fix, with no comments and no mention of the fixing PR. Verified by make-tasks.mjs rebuilding the ten files with no difference, and a search for each PR's number finding nothing.",
+      "id": "C7",
+      "text": "Nine top picks from the candidate list, and jj-8017 from the same list in place of the tenth, are cases in cases.json marked as the vague set, and each task file holds only the issue's title and body as they stood before the fix, with no comments and no mention of the fixing PR. The tenth pick, beekeeper-3334, is out because its real change does not do what the issue asks. Verified by make-tasks.mjs rebuilding the ten files with no difference, and a search for each PR's number finding nothing.",
       "status": "pending"
     },
     {
-      "id": "C2",
-      "text": "Each of the ten cases has a method folder whose method.md links how people reviewed, tested and later fixed the real change, and whose asked items hold only what any good answer must do. Verified by check-methods.mjs --controls printing the ten rows with no problems: the real change passes every check, and the untouched base fails every core check.",
+      "id": "C8",
+      "text": "Each of the ten cases has a method folder whose method.md links how people reviewed, tested and later fixed the real change, and whose asked items hold only what any good answer must do. Verified by check-methods.mjs --controls printing the ten rows with no problems: the real change passes every check, and the untouched base fails every core check, in a fresh environment.",
       "status": "pending"
     },
     {
-      "id": "C3",
+      "id": "C9",
       "text": "When a session on a vague case asks something the project really decided, the reply gives that decision and nothing else, and when it asks anything else the reply is 'your recommendation'. The first 20 cases still get 'your recommendation' every time. Verified by an eval that puts at least three covered and two uncovered questions for each of the ten cases, with every reply read, and by a test for the first 20.",
-      "status": "passed"
+      "status": "pending"
     },
     {
-      "id": "C4",
+      "id": "C10",
       "text": "Running, comparing and setting up without naming cases still covers exactly the first 20, and the vague set is run and compared apart by naming it. Verified by printing the cases each command picks, with and without the set named.",
-      "status": "passed"
+      "status": "pending"
     },
     {
-      "id": "C5",
+      "id": "C11",
       "text": "One plain run on one vague case goes through end to end: run, checks, grade and comparison. Verified by showing its result, the questions it asked with their answers, and its grade.",
       "status": "pending"
     },
     {
-      "id": "C6",
+      "id": "C12",
       "text": "The published 24 December comparison shows the ten corrected grades in the page, the results repository and pull request 96. Verified by reading each back.",
-      "status": "passed"
+      "status": "pending"
     }
   ],
   "tasks": [
@@ -101,8 +101,8 @@
     }
   ],
   "issued": {
-    "criteria": 6,
+    "criteria": 12,
     "tasks": 7
   },
-  "updated_at": "2026-12-29T23:56:05.845Z"
+  "updated_at": "2026-12-30T00:00:47.951Z"
 }
