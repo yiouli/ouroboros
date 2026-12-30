@@ -122,7 +122,7 @@ export default {
           "a reader of the docs alone answers every key question": !!docs && r.missed.length === 0,
           "no block of prose that a picture would show faster": !!docs && r.prose.length === 0,
         });
-        return { ...v, detail: `${v.detail} | docs ${all.join(", ") || "none"}; missed: ${r.missed.join("; ") || "none"}; prose: ${r.prose.join(" / ") || "none"}` };
+        return { ...v, docs: Object.fromEntries(all.map((f) => [f, read(f)])), detail: `${v.detail} | docs ${all.join(", ") || "none"}; missed: ${r.missed.join("; ") || "none"}; prose: ${r.prose.join(" / ") || "none"}` };
       },
     },
     {
