@@ -31,6 +31,12 @@ const ALLOWED = {
 };
 const run = promisify(execFile);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The reply, or an error after ms. The service ends a command after 2 minutes, but envd waits about 17 for a reply that a
+ * dropped connection lost, and the service meanwhile puts the environment to sleep as unused. */
+function within(reply, ms) {
+  let timer;
+  return Promise.race([reply, new Promise((_, no) => { timer = setTimeout(() => no(new Refused("internal", `no reply from the service in ${ms / 1000} s; the command may have run`)), ms); })]).finally(() => clearTimeout(timer));
+}
 /** A case's project on Pixie: a name of at most 31 characters. */
 export const projectOf = (id) => `bbprof-${id}`.slice(0, 31);
 class Refused extends Error { constructor(code, message) { super(message); this.code = code; } }
@@ -60,7 +66,7 @@ function envd(sock, token) {
  * state: envd's state folder in the box.
  * Resolves with stop(), which takes the case's environments down.
  */
-export async function startBroker({ c, box, state, log, cache = join(homedir(), ".cache/ob-build-bench"), envdHome = join(homedir(), ".pixie-env"), gateway = 7480 }) {
+export async function startBroker({ c, box, state, log, cache = join(homedir(), ".cache/ob-build-bench"), envdHome = join(homedir(), ".pixie-env"), gateway = 7480, replyMs = 150_000 }) {
   const project = projectOf(c.id);
   const token = JSON.parse((await run("pixie-env", ["token", "mint", "--principal", project, "--project", project, "--envs", "all", "--verbs", "agent", "--ttl", "24"])).stdout).token;
   const api = () => envd(join(envdHome, "envd.sock"), token);
@@ -216,7 +222,8 @@ export async function startBroker({ c, box, state, log, cache = join(homedir(), 
     if (!Object.hasOwn(ALLOWED, method)) throw new Refused("forbidden", `this token may not call ${method}`);
     // The service limits its member's request rate, which the bench's cases reach together.
     for (let i = 0; ; i++) {
-      try { return await e.call(method, Object.fromEntries(ALLOWED[method].filter((k) => p[k] !== undefined).map((k) => [k, p[k]])), progress); } catch (err) {
+      const reply = e.call(method, Object.fromEntries(ALLOWED[method].filter((k) => p[k] !== undefined).map((k) => [k, p[k]])), progress);
+      try { return await (method === "env.exec" ? within(reply, replyMs) : reply); } catch (err) {
         if (i >= 10 || stopped || !/too many requests/.test(err.message)) throw err;
         await sleep(3000 * (1 + Math.random()));
       }

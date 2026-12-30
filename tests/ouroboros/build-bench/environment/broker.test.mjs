@@ -51,6 +51,7 @@ test("a box launches and reaches its own project's environments, and nothing els
       const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
       if (m.type === "hello") { asked.push(["token", m.token]); s.write('{"type":"hello_ok","principal":"p"}\n'); continue; }
       asked.push([m.method, m.params]);
+      if (m.params?.argv?.[0] === "lost") continue;
       if (m.method === "env.wait" && busy++ === 0) { s.write(JSON.stringify({ type: "res", id: m.id, ok: false, error: { code: "busy", message: "too many requests from this member; slow down" } }) + "\n"); continue; }
       if (m.method === "env.up" && !envs.some((e) => e.worktree === m.params.worktree)) envs.push({ id: `e${envs.length}`, slug: `mine-${envs.length}`, name: null, phase: "ready", worktree: m.params.worktree });
       if (m.method === "env.down") envs.splice(envs.findIndex((e) => e.id === m.params.env), 1);
@@ -62,7 +63,7 @@ test("a box launches and reaches its own project's environments, and nothing els
     await new Promise((r) => web.on("listening", r));
 
     const { startBroker } = await import("./broker.mjs");
-    stop = await startBroker({ c: { id: "c1", repo: "o/r", base_sha: base }, box: "box", state, cache, envdHome: home, gateway: web.address().port, log() {} });
+    stop = await startBroker({ c: { id: "c1", repo: "o/r", base_sha: base }, box: "box", state, cache, envdHome: home, gateway: web.address().port, replyMs: 300, log() {} });
     assert.equal(readFileSync(join(dir, "secret"), "utf8"), "lent-value");
     assert.equal(readFileSync(join(dir, "secret-for"), "utf8"), "secret set CLAUDE_CODE_OAUTH_TOKEN --project bbprof-c1\n");
     assert.match(readFileSync(join(dir, "minted"), "utf8"), /--project bbprof-c1 .*--verbs agent/);
@@ -99,6 +100,9 @@ test("a box launches and reaches its own project's environments, and nothing els
 
     for (const m of ["admin.tokenMint", "secret.set", "env.forward", "verifier.run"]) assert.equal((await ask(m, { name: "x" })).error.code, "forbidden", m);
     assert.equal((await ask("env.wait", { env: "e0" })).ok, true, "a call the service had no room for is made again");
+    assert.match((await ask("env.exec", { env: "e0", service: "app", argv: ["lost"] })).error.message, /no reply/, "a command whose reply is lost ends");
+    assert.equal(asked.filter(([m, q]) => m === "env.exec" && q.argv[0] === "lost").length, 1, "and is not run again");
+    assert.equal((await ask("env.exec", { env: "e0", service: "app", argv: ["true"] })).ok, true);
     assert.deepEqual((await ask("secret.list")).result.names, ["CLAUDE_CODE_OAUTH_TOKEN"]);
     assert.equal((await ask("env.up", { worktree: "/etc" })).ok, false);
 

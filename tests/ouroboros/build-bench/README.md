@@ -198,6 +198,7 @@ broker on the machine that runs the bench (`environment/broker.mjs`), started an
 - launches from its own copy of the box's worktree, with the filter below in it;
 - adds the machine's own output to a start that failed, which a signed-in person would read over ssh;
 - allows two environments at once for a case, and takes them down when it ends. At the plan's limit, a launch waits.
+  So never run one case in two runs at once: they share the project, and the first to end takes down the other's.
 
 `environment/filter.py` keeps those environments behind the box's rules. Running services get the proxy as a service,
 `bench-proxy`. Every build step runs the same proxy inside itself. As in the box, a program that ignores the proxy
