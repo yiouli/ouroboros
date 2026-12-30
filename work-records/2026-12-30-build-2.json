@@ -21,7 +21,7 @@
     {
       "id": "C7",
       "text": "After two more snapshots and a restart of the command center, that thread still holds exactly one live message for the blocker. Verified by reading the thread again.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C8",
@@ -62,6 +62,6 @@
     "criteria": 11,
     "tasks": 4
   },
-  "updated_at": "2026-12-30T20:50:25.438Z",
+  "updated_at": "2026-12-30T20:51:22.736Z",
   "ticket": "GH-109"
 }
