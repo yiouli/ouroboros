@@ -671,13 +671,13 @@ export class SupervisorDb {
       .run(workKey, openedAt);
   }
 
-  /** Forgets every answer but those of the blockers `open` names, as `<work key> <opened_at>`. */
-  keepAnswers(open: ReadonlySet<string>): void {
+  /** Forgets every answer of the builds `works` but those of the blockers `open` names, as `<work key> <opened_at>`. */
+  keepAnswers(open: ReadonlySet<string>, works: ReadonlySet<string>): void {
     const rows = this.db.prepare("SELECT work_key, opened_at FROM blocker_answers").all();
     for (const row of rows) {
       const key = String(row["work_key"]);
       const openedAt = String(row["opened_at"]);
-      if (!open.has(`${key} ${openedAt}`)) this.removeAnswer(key, openedAt);
+      if (works.has(key) && !open.has(`${key} ${openedAt}`)) this.removeAnswer(key, openedAt);
     }
   }
 

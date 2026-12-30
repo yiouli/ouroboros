@@ -59,7 +59,7 @@ Slack step started, and the second in a session nobody has. `blocker.mjs` waits 
 (the supervisor posts it at its next snapshot, within a minute). The first build's blocker is answered from the status
 dashboard: it clicks "Open status dashboard", finds the build's status message there (`slack-dashboard-cards`),
 clicks Open on its blocker and Staging in the dialog on top, and closes the dialog, which must show the dashboard
-again with the blocker "Answered: “Staging”" (`slack-dashboard-back`, `slack-dashboard-answered`). It then opens
+again with the blocker "Resolving: you answered “Staging”" (`slack-dashboard-back`, `slack-dashboard-answered`). It then opens
 Details and Dive in from the dashboard and closes each back to it (`slack-dashboard-details`,
 `slack-dashboard-after-details`, `slack-dashboard-dive`, `slack-dashboard-after-dive`). The second build's blocker
 is answered on its status message: Open, then Staging in the dialog. Each pick is screenshotted right after the
@@ -67,7 +67,7 @@ click, and one and ten seconds after it (`slack-blocker-1-now`, `slack-blocker-1
 the same for `blocker-2`), and each status message after its dialog closes (`slack-blocker-1-card`, `slack-blocker-2-card`). The driver
 then reads each status message's thread with the bot's token, finding the message by its build's id: the first must say "Delivered to the session", the
 second that the pick couldn't reach its session. The first build's session must then have got exactly `Staging` as
-its latest input, read from its transcript, and its status message must show the blocker as `Answered: “Staging”`.
+its latest input, read from its transcript, and its status message must show the blocker as `Resolving: you answered “Staging”`.
 The second build's blocker must show no answer.
 
 Then the driver answers the first build's next blockers the other two ways. It rewrites the build's record to

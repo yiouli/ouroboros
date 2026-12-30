@@ -91,10 +91,10 @@ try {
     await button("cc_action_open").click();
     await pickStaging(name, question);
     await backToDashboard("dashboard-back");
-    const answered = dashboard.getByText("Answered: “Staging”");
-    await expectShown(answered, "dashboard-answered", "slack dashboard: no \"Answered: “Staging”\" on the dashboard within 30 s");
+    const answered = dashboard.getByText("Resolving: you answered “Staging”");
+    await expectShown(answered, "dashboard-answered", "slack dashboard: no \"Resolving: you answered “Staging”\" on the dashboard within 30 s");
     await shot("dashboard-answered");
-    console.log('slack dashboard: Close on the dialog shows the dashboard again, with the blocker "Answered: “Staging”"');
+    console.log('slack dashboard: Close on the dialog shows the dashboard again, with the blocker "Resolving: you answered “Staging”"');
     await button("cc_activity").click();
     await expectShown(page.getByRole("dialog").filter({ hasText: "Completion criteria" }), "dashboard-details", "slack dashboard: Details showed no dialog within 30 s");
     await shot("dashboard-details");

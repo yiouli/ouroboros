@@ -134,7 +134,7 @@ const workName = (w: { name: string; title: string | null; link: string | null }
 };
 const answeredLine = (a: NonNullable<BlockerItem["answered"]>) => {
   const { words, after } = answeredWords(a);
-  return `*Answered: “${escapeMarkdown(words)}”. ${after}*`;
+  return `*Resolving: you answered “${escapeMarkdown(words)}”. ${after}*`;
 };
 
 /** The most actions a status message lists, each with its Open button. */
