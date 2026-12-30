@@ -4,7 +4,7 @@
   "sessions": [
     "0df9a0ee-95b8-4bfd-9b7b-11292ac1a9be"
   ],
-  "stage": "delivering",
+  "stage": "delivered",
   "requirements": "Problem: a blocker's direct message has a settled mark of its own, so it can say Settled while the blocker is still open, and the owner never gets another message. That happened to the PR #81 build and the GH-63 build. User: the owner, who relies on direct messages to know what waits on them. Goal: a blocker has one status, and every message that shows it shows that status: open, Resolving once the owner answered and until the build clears it, and Resolved once the build clears it or ends. Every open blocker of a build in progress has one live message, including blockers an older release left silent, with no second message while the first is live. Out of scope: the PR #81 build's own blocker record, reminders for unanswered blockers, and how a build's headline status is worked out.",
   "designs": [
     {
@@ -64,6 +64,6 @@
     "criteria": 11,
     "tasks": 4
   },
-  "updated_at": "2026-12-30T21:32:02.691Z",
+  "updated_at": "2026-12-30T21:32:02.719Z",
   "ticket": "GH-109"
 }
