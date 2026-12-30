@@ -189621,7 +189621,7 @@ var optionButtons = (options) => ({
 });
 var answeredLine = (a) => {
   const { words, after: after3 } = answeredWords(a);
-  return { type: "context", elements: [{ type: "mrkdwn", text: truncate(`_Answered: \u201C${escapeMrkdwn(words)}\u201D. ${after3}_`, MAX_TEXT) }] };
+  return { type: "context", elements: [{ type: "mrkdwn", text: truncate(`_Resolving: you answered \u201C${escapeMrkdwn(words)}\u201D. ${after3}_`, MAX_TEXT) }] };
 };
 function renderAction(view) {
   const { kind, item } = view.action;
@@ -191045,7 +191045,7 @@ var workName2 = (w) => {
 };
 var answeredLine2 = (a) => {
   const { words, after: after3 } = answeredWords(a);
-  return `*Answered: \u201C${escapeMarkdown(words)}\u201D. ${after3}*`;
+  return `*Resolving: you answered \u201C${escapeMarkdown(words)}\u201D. ${after3}*`;
 };
 var MAX_CARD_ACTIONS2 = 10;
 function workCardPost(card, at) {
@@ -230518,7 +230518,8 @@ var Reports = class {
     db.keepAnswers(
       new Set(
         [...all9].flatMap(([key, p]) => openBlockers(p.work).map((b) => `${key} ${b.opened_at}`))
-      )
+      ),
+      new Set([...all9].flatMap(([key, p]) => p.work === null ? [] : [key]))
     );
     this.recordAsks(all9, now);
     if (morning2)
@@ -230816,15 +230817,13 @@ var Reports = class {
   }
   /**
    * Each blocker a build in progress records gets one reply under its status message, the first time
-   * a snapshot holds it, whatever the build's sessions do (GH-98). It is never sent again; one the
-   * chat refuses is tried at the next snapshot.
+   * a snapshot holds it, whatever the build's sessions do (GH-98). It is not sent again while a reply
+   * about it is open; one the chat refuses is tried at the next snapshot.
    */
   async tellBlockers(all9, now) {
     const { db } = this.deps;
-    const sent = db.sentRows();
-    const told = new Set(
-      sent.filter((r) => r.kind === "blocker").map((r) => `${r.work_key} ${r.cause}`)
-    );
+    const told = new Set(db.openSent("blocker").map((r) => `${r.work_key} ${r.cause}`));
+    const stops = db.openSent("action").filter((r) => isHaltCause(r.cause));
     for (const [key, piece] of all9) {
       if (piece.work === null || !inProgress(piece.work)) continue;
       for (const stop3 of stopsOf(piece)) {
@@ -230832,8 +230831,8 @@ var Reports = class {
         const openedAt = stop3.blocker.opened_at;
         if (told.has(`${key} ${openedAt}`)) continue;
         const blockers2 = await this.itemsOf(key, piece, [stop3]);
-        const listed2 = sent.some(
-          (r) => r.work_key === key && isHaltCause(r.cause) && r.sent_at >= ms(openedAt) && r.text !== null && parseRow(r.text, blockersMessageSchema)?.blockers.some(
+        const listed2 = stops.some(
+          (r) => r.work_key === key && r.sent_at >= ms(openedAt) && r.text !== null && parseRow(r.text, blockersMessageSchema)?.blockers.some(
             (b) => b.actions === blockers2[0]?.actions
           ) === true
         );
@@ -230844,12 +230843,15 @@ var Reports = class {
       }
     }
   }
-  /** Closes the reply of each blocker that is no longer open, its buttons gone. */
+  /**
+   * Closes the reply of each blocker its record cleared or its build ended with, its buttons gone. A
+   * build the snapshot misses says nothing about its blockers, so their replies stay as they are.
+   */
   async settleBlockers(all9) {
     const { db } = this.deps;
     for (const row of db.openSent("blocker")) {
       const work = pieceAt(all9, row.work_key)?.work ?? null;
-      if (openBlockers(work).some((b) => b.opened_at === row.cause)) continue;
+      if (work === null || openBlockers(work).some((b) => b.opened_at === row.cause)) continue;
       db.closeSent(row.id);
       await this.closeReply(row);
     }
@@ -230915,7 +230917,7 @@ var Reports = class {
     try {
       await this.deps.messenger.update(
         { channel: row.channel, id: row.ts },
-        { ...message, closed: "Settled: this no longer waits on you." }
+        { ...message, closed: "Resolved: this no longer waits on you." }
       );
     } catch (error64) {
       this.deps.log(`[Supervisor] couldn't close a blockers reply: ${errorText2(error64)}`);
@@ -233262,13 +233264,13 @@ var SupervisorDb = class _SupervisorDb {
   removeAnswer(workKey, openedAt) {
     this.db.prepare("DELETE FROM blocker_answers WHERE work_key = ? AND opened_at = ?").run(workKey, openedAt);
   }
-  /** Forgets every answer but those of the blockers `open` names, as `<work key> <opened_at>`. */
-  keepAnswers(open4) {
+  /** Forgets every answer of the builds `works` but those of the blockers `open` names, as `<work key> <opened_at>`. */
+  keepAnswers(open4, works) {
     const rows = this.db.prepare("SELECT work_key, opened_at FROM blocker_answers").all();
     for (const row of rows) {
       const key = String(row["work_key"]);
       const openedAt = String(row["opened_at"]);
-      if (!open4.has(`${key} ${openedAt}`)) this.removeAnswer(key, openedAt);
+      if (works.has(key) && !open4.has(`${key} ${openedAt}`)) this.removeAnswer(key, openedAt);
     }
   }
   close() {
