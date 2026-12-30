@@ -21,7 +21,8 @@ static() {
 if static > "$LOG/static" 2>&1; then echo "CHECK static-checks pass"
 else tail -60 "$LOG/static"; echo "CHECK static-checks fail $(grep -E 'error|would be reformatted|out of date|❌|^[A-Z]+[0-9]+ ' "$LOG/static" | head -5 | tr '\n' ' ')"; fi
 
-near=$({ ls tests/integration/test_*.py | grep -E 'respons|web_|idempotency|client_tool|combined_gateway|otari_tool'; git diff --name-only --diff-filter=d "$BASE" HEAD -- 'tests/integration/test_*.py'; } | sort -u)
+# The real change was merged long after the base, so what differs there is mostly other people's work.
+near=$({ ls tests/integration/test_*.py | grep -E 'respons|web_|idempotency|client_tool|combined_gateway|otari_tool'; [ "$CHANGE" = real ] || git diff --name-only --diff-filter=d "$BASE" HEAD -- 'tests/integration/test_*.py'; } | sort -u)
 # Some of the project's tests race a clock or a child process, so what failed gets a second run.
 # The test left out waits for a killed orphan to be gone, and nothing in this container clears those away.
 skip=not\ test_hook_run_check_verifier_timeout_also_kills_a_background_child
