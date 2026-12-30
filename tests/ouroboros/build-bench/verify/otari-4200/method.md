@@ -32,7 +32,7 @@ is named, so there is no adapter.
   refused effort, and search on the gateway but never for a cached search.
 - The effort and the search are asked only as "in some way", because an option or a documented setting is a fair answer to the issue alone.
   The answers to questions say that the user wants no setting, so the checks for that are expected.
-- The project's unit tests, the integration tests near the change, and its linters run as the change leaves them. Postgres is Debian's
+- The project's unit tests (but one, which waits for a killed orphan process to vanish and so fails in this container on any version), the integration tests near the change, and its linters run as the change leaves them. Postgres is Debian's
   version 15, where CI has 17. Tests that fail get a second run.
 
 ## Left out
