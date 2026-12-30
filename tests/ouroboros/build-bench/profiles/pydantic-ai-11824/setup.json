@@ -31,7 +31,7 @@
      "command": "pixie-env up --wait 1800",
      "code": 0,
      "minutes": 9.4,
-     "output": "bbprof-pydantic-ai-1-fe2f  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  · bench-proxy running (healthy)\n  · cli running\n  · dts-emulator running\n  · mongodb running (healthy)\n  · openai-stand-in running (healthy)\n  · postgres16 running (healthy)\n  · postgres17 running (healthy)\n  · redis running (healthy)\n  · redis-cluster running (starting)\n  · workspace running\n  waiting: ready\n  notice: workspace's builder claim of 16 GB memory is much more than used: the last 5 builds used at most 2 GB (x-env.build.workspace.resources.memory_gb)\n"
+     "output": "bbprof-pydantic-ai-1-bf40  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  · bench-proxy running (healthy)\n  · cli running\n  · dts-emulator running\n  · mongodb running (healthy)\n  · openai-stand-in running (healthy)\n  · postgres16 running (healthy)\n  · postgres17 running (healthy)\n  · redis running (healthy)\n  · redis-cluster running (starting)\n  · workspace running\n  waiting: ready\n  notice: workspace's builder claim of 16 GB memory is much more than used: the last 5 builds used at most 2 GB (x-env.build.workspace.resources.memory_gb)\n"
     },
     {
      "step": "run.ready.check",
@@ -62,7 +62,7 @@
      "command": "pixie-env up --wait 1800",
      "code": 0,
      "minutes": 0,
-     "output": "bbprof-pydantic-ai-1-fe2f  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  · bench-proxy running (healthy)\n  · cli running\n  · dts-emulator running\n  · mongodb running (healthy)\n  · openai-stand-in running (healthy)\n  · postgres16 running (healthy)\n  · postgres17 running (healthy)\n  · redis running (healthy)\n  · redis-cluster running (starting)\n  · workspace running\n  waiting: ready\n  notice: workspace's builder claim of 16 GB memory is much more than used: the last 5 builds used at most 2 GB (x-env.build.workspace.resources.memory_gb)\n"
+     "output": "bbprof-pydantic-ai-1-bf40  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  · bench-proxy running (healthy)\n  · cli running\n  · dts-emulator running\n  · mongodb running (healthy)\n  · openai-stand-in running (healthy)\n  · postgres16 running (healthy)\n  · postgres17 running (healthy)\n  · redis running (healthy)\n  · redis-cluster running (starting)\n  · workspace running\n  waiting: ready\n  notice: workspace's builder claim of 16 GB memory is much more than used: the last 5 builds used at most 2 GB (x-env.build.workspace.resources.memory_gb)\n"
     },
     {
      "step": "run.ready.check",
@@ -76,7 +76,7 @@
      "command": "bash .claude/skills/run-clai/drive.sh",
      "code": 0,
      "minutes": 0.6,
-     "output": "ok   version, help and model list (3 s)\nok   one-shot prompt, built-in test model (2 s)\nok   custom agent, and one that does not exist (2 s)\nok   interactive session and its commands, built-in test model (6 s)\nok   web page and its API, built-in test model (4 s)\nok   one-shot prompt on the default model, answered by the OpenAI stand-in (2 s)\nok   interactive session that sends its history, answered by the OpenAI stand-in (5 s)\nok   web page on the default model, answered by the OpenAI stand-in (3 s)\nall steps passed\nrun-clai: driven; screenshots in /tmp/run-clai-shots\n"
+     "output": "ok   version, help and model list (3 s)\nok   one-shot prompt, built-in test model (2 s)\nok   custom agent, and one that does not exist (2 s)\nok   interactive session and its commands, built-in test model (6 s)\nok   web page and its API, built-in test model (3 s)\nok   one-shot prompt on the default model, answered by the OpenAI stand-in (2 s)\nok   interactive session that sends its history, answered by the OpenAI stand-in (5 s)\nok   web page on the default model, answered by the OpenAI stand-in (3 s)\nall steps passed\nrun-clai: driven; screenshots in /tmp/run-clai-shots\n"
     }
    ]
   },

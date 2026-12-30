@@ -646,22 +646,23 @@ index 00000000000..a49ec22a603
 +echo "run-help: driven; screenshots in $OUT"
 diff --git a/.claude/skills/run-mobile/SKILL.md b/.claude/skills/run-mobile/SKILL.md
 new file mode 100644
-index 00000000000..481452306ca
+index 00000000000..2798b3edaab
 --- /dev/null
 +++ b/.claude/skills/run-mobile/SKILL.md
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,82 @@
 +---
 +name: run-mobile
-+description: Launch Metro and an Android emulator for the standalone New Expensify app in this worktree's environment. Use when asked to run, start, open or screenshot the mobile or Android app. Its driver has never passed, so it can't prove a change on Android yet.
++description: Launch and drive the standalone New Expensify app on an Android emulator in this worktree's environment, from sign-in to a chat. Use when asked to run, start, open, drive, test or screenshot the mobile or Android app, or to see a change to it on Android.
 +---
 +<!-- ob:generated from .ouroboros/profile.yaml units.mobile.run; ob skills sync rewrites this block -->
 +| Fact | Value |
 +| --- | --- |
 +| Launch | `pixie-env up --wait 1800` |
 +| Ready check | `curl -fsS "$(pixie-env status \| awk '$1=="metro"{print $2}')/status" \| grep -q packager-status:running` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-mobile/drive.sh` |
++| Sign in | `Any email with a real top-level domain, with the code 000000, on the stand-in API in env/api. The driver uses ada@standin.example.com.` |
 +<!-- ob:end generated -->
-+**The driver has never passed, so never count a run of it as a test of a change.** The launch works: Metro and the stand-in API come up. The Android emulator is too slow here, because the machine gives it no hardware acceleration. A machine with `/dev/kvm` would be the real fix.
-+
 +## Run (agent path)
 +
 +The app runs on an Android emulator inside the `mobile` service, next to Metro, which serves its JavaScript, and the stand-in for Expensify's API. From the worktree root, run the Launch command above, then the driver, in the background:
@@ -670,57 +671,73 @@ index 00000000000..481452306ca
 +bash .claude/skills/run-mobile/drive.sh
 +```
 +
-+It prints one line a step. A run that passes ends with `run-mobile: driven; screenshots in …` and exit 0.
++It prints one `ok` line a step, and ends with `run-mobile: driven; screenshots in …` and exit 0. Read the screenshots: the driver can't tell whether a page looks right.
 +
-+| Step | Seen |
++| Step | Time |
 +| --- | --- |
-+| Metro builds the app's JavaScript | About 2 min the first time |
-+| Android starts | 6 to 9 min |
-+| Android settles | 5 min in one run. In two later runs it was still busy after 15 min, and the driver stopped there |
-+| CI's build of the same native code installs | 1 min 20 s, once |
-+| The app leaves its splash screen | 38 min, once |
-+| Sign-in, the inbox and a chat | Never reached |
++| Metro builds the app's JavaScript | 2 min |
++| Android starts, while the JavaScript is compiled to bytecode | 7 to 8 min |
++| Android settles | 4 to 6 min |
++| CI's build of the same native code installs, then again with the bytecode in it | 2 to 3 min |
++| The sign-in form comes up | 11 to 12 min |
++| The email, then the security code | 12 to 13 min |
++| The signed-in session, the Home page, the inbox and the chat | 11 to 12 min |
 +
-+The emulator stays up, and a second run reuses it. A launch that changes the `mobile` image replaces the container, and the emulator with it. It holds about 4 GB of the memory all units share, so stop it when you are done, with the first word of `pixie-env status` as `<env>`:
++That is 50 to 55 min from a cold start, and about 10 min less when Android is already running.
++
++The emulator stays up, and a second run reuses it. After an edit, launch again: a launch that changes the `mobile` image, as an edit in `src/` does, replaces the container and the emulator with it, so the next run starts cold. It holds about 4 GB of the memory all units share, so stop it when you are done, with the first word of `pixie-env status` as `<env>`:
 +
 +```bash
 +pixie-env exec <env> mobile -- adb emu kill
 +```
 +
-+## What the driver would check
++## What the driver checks
 +
 +- Android trusts the stand-in API's certificate and sends the API's names to it.
-+- CI's build of the same native code installs, and the app loads its JavaScript from this worktree.
-+- The sign-in form takes an email and then the security code, and the API gets both.
-+- Signed in: the inbox, and a chat with its message.
++- CI's build of the same native code installs, and the app starts on this worktree's JavaScript.
++- The sign-in form takes an email and then the security code, and the API gets both exactly.
++- The app opens its signed-in session, then shows the Home page, the inbox with Bob Worker's chat, and that chat with its message.
 +
 +The stand-in is the web app's too, with the same account, data and limits: see The stand-in API in the run-web skill. Here it logs its requests in the `mobile` service.
 +
-+## What is missing
++## What it does not cover
 +
-+- A run that passes. These fixes were made after the one run that got as far as the app, and no run has tested them with the app: animations turned off, a stand-in certificate valid for 30 days, and an answer the fraud library can read.
++- **Icons, avatars and other pictures don't show.** The app holds only its JavaScript, and it would get its pictures from Metro. Text, layout and colors do show. Check a change to a picture on the web app.
 +- The shipped apps are built from the private Mobile-Expensify repository. This is the standalone app, so native changes in `android/` show here and never in the shipped app.
 +- iOS needs a Mac.
 +
++## To drive your own change
++
++The emulator stays signed in on Bob Worker's chat after a run. Copy a step at the end of `device.sh` and change it: tap by position, then check the request the API got (`api_got`), the text on the screen (`on_screen`) and a screenshot. At its density of 200, the 540x960 screen shows each whole page.
++
 +## Gotchas
 +
++- **The JavaScript runs as bytecode inside the app, not from Metro.** As plain JavaScript, the app needed 38 min to leave its splash screen, because the phone compiles it as it runs. Metro can't serve bytecode, so the driver compiles Metro's bundle, puts it in the installed app and signs that again.
++- **The bundle must be built with `dev=false`.** With `dev=true`, the app stops on a red screen with "Cannot create devtools websocket connections in embedded environments", because an Expo module insists on Metro. So `__DEV__` is false here, and code behind it doesn't run.
++- **The app must not find Metro.** It would load Metro's JavaScript instead of its own, so its preferences name a port nothing listens on.
++- **`uiautomator dump` times out on the signed-out pages.** The driver taps there by position. Signed in, a dump takes about a minute, and some texts start with an invisible character, so match part of a text.
++- **Typing is slow and drops characters.** The driver types the email in pieces of up to four letters, 4 s apart, and the code one key at a time.
 +- **The install needs a git repository**, and the image has none. rock reads git to find CI's build, so the driver runs `git init` first.
 +- **The app's network library refused the stand-in's certificate** with error -213 while it was valid for a year.
 +- **More cores or memory did not help.** With 6 cores and 6 GB, Android's system process kept crashing. With 4 cores and 4 GB, Android never settled. The driver uses 4 cores and 3 GB, the one setup that did settle.
 +- **Never read the whole Android log with `adb logcat -d`.** It ran for minutes without ending. Use `adb shell "logcat -v time -t 400"`.
-+- **There is no hardware acceleration.** The container has no `/dev/kvm` and its processor offers no virtualization. The emulator refuses `-accel off` unless `ANDROID_I_WANT_MY_TCG=yes` is set, and uses little more than one core unless it also gets `-qemu -accel tcg,thread=multi`.
++- **There is no hardware acceleration, and the driver needs none.** The container has no `/dev/kvm` and its processor offers no virtualization. The emulator refuses `-accel off` unless `ANDROID_I_WANT_MY_TCG=yes` is set, and uses little more than one core unless it also gets `-qemu -accel tcg,thread=multi`.
 +- **The full Google image never stays up.** Android's watchdog restarted its system services over and over. Google's stripped test image (`aosp_atd`) stays up. The driver installs it, because the container's image doesn't hold it.
 +- **The test image draws nothing by default**, and screenshots are black. `debug.hwui.drawing_enabled` must be 1 before the app starts.
 +- **Android kills the app for starting slowly.** The driver marks it as a debug app, which stops that.
 +- **A native change has no prebuilt app.** The install then compiles it, which fails today: see android-build in the check-mobile skill.
 +- **`pixie-env exec` ends after 2 minutes and cuts output at 64 KB.** The driver works around both.
++- **Android's own "Application Not Responding: system" dialog can cover the app.** On a busy machine it came up as the app started and dimmed the screen, so the driver never recognized the sign-in form and stopped after 30 min. The driver turns these dialogs off as soon as Android has started.
++- **rock starts the app after it installs it.** The app then has Metro build the development JavaScript, which slows the install of the app with its bytecode. The driver stops the app right after rock.
++- **`adb install` can fail while the machine is busy.** The driver tries the app with its bytecode again for up to 15 min, and `install.log` in the container's `/tmp/run-mobile` keeps what each try printed.
++- **The environment goes to sleep after about 15 min without contact**, whatever `idle_ttl` in `compose.env.yaml` says, and the emulator stops with it. The driver's own polling keeps it awake. When contact dropped in the middle of a run, the driver ended with "lost the environment": launch again and start over.
 +- **Other heavy work slows the emulator** until Android restarts itself. Don't run suites or builds in the environment at the same time.
 diff --git a/.claude/skills/run-mobile/device.sh b/.claude/skills/run-mobile/device.sh
 new file mode 100644
-index 00000000000..a4ace8bddba
+index 00000000000..acb3bc9082c
 --- /dev/null
 +++ b/.claude/skills/run-mobile/device.sh
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,164 @@
 +#!/bin/bash
 +# Runs inside the mobile container: starts an Android emulator without hardware acceleration, then installs and opens the app.
 +# drive.sh starts it and reads its log. Exits 0 only when the app was driven to the end.
@@ -748,47 +765,48 @@ index 00000000000..a4ace8bddba
 +
 +booted() { [[ "$(timeout 30 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; }
 +settled() { timeout 30 adb shell cat /proc/loadavg 2>/dev/null | awk '{exit !($1 > 0 && $1 < 5)}'; }
-+# center ATTRIBUTE VALUE: the middle of the first element on the screen whose attribute (text, content-desc or resource-id) has that value.
-+center() {
-+    timeout 60 adb exec-out uiautomator dump /dev/tty 2>/dev/null | tr '>' '\n' | grep -F " $1=\"$2\"" | head -1 |
-+        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1 + $3) / 2), int(($2 + $4) / 2)} END {exit !NR}'
-+}
-+on_screen() { center text "$1" >/dev/null || center content-desc "$1" >/dev/null; }
-+tap() {
-+    local at
-+    at="$(center "$1" "$2")" || return 1
-+    # shellcheck disable=SC2086 # Two numbers.
-+    adb shell input tap $at
-+}
++# on_screen TEXT: whether a text or label on the screen holds TEXT. The app puts an invisible character before some texts, so part of one is enough.
++on_screen() { timeout 120 adb exec-out uiautomator dump /dev/tty 2>/dev/null | grep -qE "(text|content-desc)=\"[^\"]*$1"; }
 +api_got() { grep -q "\"command\":\"$1\".*$2" /tmp/api/requests.jsonl; }
-+# see NAME TEXT: waits for the text, then saves a screenshot.
-+see() {
-+    until_true 900 on_screen "$2" || {
-+        shot "$1-failed"
-+        die "$1: \"$2\" did not appear in 15 min"
-+    }
-+    shot "$1"
-+    say "ok   $1"
-+}
-+code_form() { center resource-id validateCode >/dev/null; }
-+sign_in_form() { center resource-id username >/dev/null; }
++# The email field has this dark fill. The splash screen before it is plain green.
++sign_in_form() { [[ "$(timeout 60 adb exec-out screencap | tail -c +$((17 + (345 * 540 + 270) * 4)) | head -c 3 | od -An -tx1 | tr -d ' ')" == 061b09 ]]; }
 +shot() { timeout 120 adb exec-out screencap -p >"$OUT/$1.png"; }
++# need SECONDS NAME WHAT COMMAND...: waits for the command to pass and saves a screenshot, or fails saying WHAT did not happen.
++need() {
++    local seconds="$1" name="$2" what="$3"
++    shift 3
++    until_true "$seconds" "$@" || {
++        shot "$name-failed"
++        die "$what"
++    }
++    shot "$name"
++    say "ok   $name"
++}
 +
-+# Metro needs about 2 min to build the app's JavaScript the first time. Building it now keeps that work away from the emulator.
-+curl -fsS -o /dev/null "http://localhost:8081/index.bundle?platform=android&dev=true&lazy=true&minify=false&app=$APP&modulesOnly=false&runModule=true" || die "Metro could not build the app's JavaScript"
++# yes ends with a broken pipe, so only the image's folder tells whether the install worked.
++[[ -d "$ANDROID_HOME/system-images/android-30/aosp_atd" ]] || yes | sdkmanager "$IMAGE" >/dev/null 2>&1 &
++IMAGE_INSTALL=$!
++
++# Metro needs about 2.5 min to build the app's JavaScript the first time. Building it now keeps that work away from the emulator.
++# With dev=true or lazy=true, the app would need Metro while it runs.
++curl -fsS -o "$OUT/index.bundle" "http://localhost:8081/index.bundle?platform=android&dev=false&lazy=false&minify=false&app=$APP&modulesOnly=false&runModule=true" || die "Metro could not build the app's JavaScript"
 +say "ok   Metro built the app's JavaScript"
++# The emulator is too slow to compile the JavaScript as it runs, so it gets bytecode.
++/app/node_modules/hermes-compiler/hermesc/linux64-bin/hermesc -emit-binary -O -w -out "$OUT/index.hbc" "$OUT/index.bundle" >"$OUT/hermesc.log" 2>&1 &
++BYTECODE=$!
 +
 +if booted; then
 +    say "ok   Android was already running"
 +else
-+    # yes ends with a broken pipe, so only the image's folder tells whether the install worked.
-+    [[ -d "$ANDROID_HOME/system-images/android-30/aosp_atd" ]] || yes | sdkmanager "$IMAGE" >/dev/null 2>&1
++    wait "$IMAGE_INSTALL"
 +    [[ -d "$ANDROID_HOME/system-images/android-30/aosp_atd" ]] || die "could not install $IMAGE"
 +    emulator -list-avds | grep -qx atd || echo no | avdmanager create avd -n atd -k "$IMAGE" -d pixel_5 >/dev/null 2>&1
 +    ANDROID_I_WANT_MY_TCG=yes nohup emulator -avd atd -accel off -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
 +        -wipe-data -gpu swiftshader_indirect -skin 540x960 -memory 3072 -cores 4 -qemu -accel tcg,thread=multi >"$OUT/emulator.log" 2>&1 &
 +    until_true 1800 booted || die "Android did not start in 30 min; see $OUT/emulator.log"
 +    say "ok   Android started"
++    # On a busy machine Android says its own system is not responding, and that dialog would cover and dim the app.
++    adb shell settings put global hide_error_dialogs 1
 +    until_true 900 settled || die "Android was still busy 15 min after it started"
 +    say "ok   Android settled"
 +fi
@@ -796,7 +814,7 @@ index 00000000000..a4ace8bddba
 +# The stand-in API runs in this container, which the emulator reaches at 10.0.2.2. Android must trust its certificate and send the API's names there.
 +adb root >/dev/null && adb wait-for-device
 +HASH="$(openssl x509 -subject_hash_old -noout -in /tmp/api/cert.pem)"
-+adb push /tmp/api/cert.pem "/data/local/tmp/$HASH.0" >/dev/null || die "could not copy the API's certificate to Android"
++adb push /tmp/api/cert.pem "/data/local/tmp/$HASH.0" >/dev/null 2>&1 || die "could not copy the API's certificate to Android"
 +adb shell "
 +    set -e
 +    cd /data/local/tmp
@@ -825,44 +843,65 @@ index 00000000000..a4ace8bddba
 +# rock finds CI's build of the same native code through git, and the image arrives without a repository.
 +git init -q
 +npx rock run:android --variant developmentDebug --app-id "$APP" --active-arch-only >"$OUT/install.log" 2>&1 || die "the app did not install; see $OUT/install.log"
-+say "ok   app installed"
++# rock also starts the app, which has Metro build the development JavaScript while the next install runs.
++adb shell am force-stop "$APP"
++
++# Metro can't serve bytecode, so it goes inside the app, signed with the certificate the app already has.
++wait "$BYTECODE" || die "the JavaScript did not compile to bytecode; see $OUT/hermesc.log"
++TOOLS="$ANDROID_HOME/build-tools/36.0.0"
++mkdir -p "$OUT/assets" && mv "$OUT/index.hbc" "$OUT/assets/index.android.bundle"
++adb pull "$(adb shell pm path "$APP" | head -1 | tr -d '\r' | cut -d: -f2)" "$OUT/app.apk" >/dev/null 2>&1 &&
++    (cd "$OUT" && zip -q -0 app.apk assets/index.android.bundle) &&
++    "$TOOLS/zipalign" -f -p 4 "$OUT/app.apk" "$OUT/aligned.apk" &&
++    "$TOOLS/apksigner" sign --ks android/app/debug.keystore --ks-pass pass:android "$OUT/aligned.apk" || die "could not put the bytecode in the app"
++# An install can fail while the machine is busy.
++until_true 900 adb install -r -g "$OUT/aligned.apk" >>"$OUT/install.log" 2>&1 || die "the app with its bytecode did not install in 15 min; see $OUT/install.log"
++say "ok   app installed with its JavaScript as bytecode"
++
++# Nothing listens on port 8099, so the app finds no Metro and uses the JavaScript inside it.
++adb shell am force-stop "$APP"
++adb shell "run-as $APP sh -c 'rm -f files/*DevBundle.js; mkdir -p shared_prefs; cat >shared_prefs/${APP}_preferences.xml'" <<'XML' || die "could not write the app's preferences"
++<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
++<map>
++    <string name="debug_http_host">10.0.2.2:8099</string>
++    <boolean name="js_dev_mode_debug" value="false" />
++</map>
++XML
 +
 +# Android kills a slow app that isn't being debugged, and this image doesn't draw unless told to before the app starts.
-+adb shell am force-stop "$APP"
 +adb shell setprop debug.hwui.drawing_enabled 1
++# At this density the small screen shows each whole page.
++adb shell wm density 200
 +adb shell am set-debug-app --persistent "$APP"
-+adb logcat -c
++: >/tmp/api/requests.jsonl
 +adb shell am start -n "$APP/com.expensify.chat.MainActivity" >/dev/null
 +
-+until_true 3600 sign_in_form || {
-+    shot timeout
-+    die "the app showed no sign-in form in 60 min"
-+}
-+shot sign-in-form
-+say "ok   the sign-in form is up"
-+
-+tap resource-id username
-+adb shell input text ada@standin.example.com
++# uiautomator times out on the signed-out pages, so these steps tap by position and check what the API got.
++need 1800 sign-in-form "the app showed no sign-in form in 30 min" sign_in_form
++adb shell input tap 270 375
++sleep 10
++# Android drops characters that arrive faster than the app takes them.
++for part in ada@ stan din. exam ple. com; do
++    adb shell input text "$part"
++    sleep 4
++done
++shot email
 +adb shell input keyevent KEYCODE_ENTER
-+until_true 600 api_got BeginSignIn ada@standin.example.com || {
-+    shot sign-in-failed
-+    die "the API never got the sign-in"
-+}
-+until_true 600 code_form || {
-+    shot code-failed
-+    die "the security code form did not appear"
-+}
-+tap resource-id validateCode
-+adb shell input text 000000
-+until_true 600 api_got OpenApp '' || {
-+    shot signed-in-failed
-+    die "the app did not start its signed-in session"
-+}
-+see signed-in Inbox
-+tap text Inbox || tap content-desc Inbox
-+see inbox 'Bob Worker'
-+tap text 'Bob Worker'
-+see chat 'Morning! Did the train tickets come through?'
++need 600 email-sent "the API never got the sign-in for ada@standin.example.com" api_got BeginSignIn '"email":"ada@standin.example.com"'
++sleep 60
++shot code-form
++adb shell input tap 110 278
++for _ in 1 2 3 4 5 6; do adb shell input keyevent KEYCODE_0; done
++need 600 code-sent "the API never got the security code" api_got SigninUser '"validateCode":"000000"'
++need 600 app-opened "the app did not start its signed-in session" api_got OpenApp ''
++need 900 home "the Home page did not appear in 15 min" on_screen Inbox
++adb shell input tap 162 915
++need 900 inbox "Bob Worker's chat did not appear in the inbox in 15 min" on_screen 'Bob Worker'
++adb shell input tap 250 285
++need 600 chat-opened "the API was never asked for Bob Worker's chat" api_got OpenReport '"reportID":"7000000000000002"'
++# The inbox shows the message too, and only the chat says hello.
++need 900 chat-page "Bob Worker's chat did not appear in 15 min" on_screen 'Say hello'
++need 900 chat "Bob Worker's message did not appear in 15 min" on_screen 'Did the train tickets come through'
 diff --git a/.claude/skills/run-mobile/drive.sh b/.claude/skills/run-mobile/drive.sh
 new file mode 100644
 index 00000000000..f8ca4acb6f2
@@ -1414,10 +1453,10 @@ index 8ed197f41bb..26cb09b29fb 100644
 +.ouroboros/profile.local.yaml
 diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
 new file mode 100644
-index 00000000000..304c35b4d34
+index 00000000000..d043df32f86
 --- /dev/null
 +++ b/.ouroboros/profile.yaml
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,126 @@
 +schema_version: 9
 +project:
 +  name: new.expensify
@@ -1500,6 +1539,11 @@ index 00000000000..304c35b4d34
 +      ready:
 +        check: curl -fsS "$(pixie-env status | awk '$1=="metro"{print $2}')/status" |
 +          grep -q packager-status:running
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-mobile/drive.sh
++        sign_in: Any email with a real top-level domain, with the code 000000, on the
++          stand-in API in env/api. The driver uses ada@standin.example.com.
 +  web:
 +    paths:
 +      - web/**
@@ -1995,16 +2039,14 @@ index 00000000000..580f8a93edc
 +- `FAIL … Cannot read properties of null (reading 'appendChild')` next to a page that doesn't answer 200: the article path is wrong. The 404 page has no place for the platform tab that `platform-tabs.js` adds.
 diff --git a/.ouroboros/skills/run-mobile/SKILL.md b/.ouroboros/skills/run-mobile/SKILL.md
 new file mode 100644
-index 00000000000..6ea682b31f2
+index 00000000000..aa85ef608b2
 --- /dev/null
 +++ b/.ouroboros/skills/run-mobile/SKILL.md
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,74 @@
 +---
 +name: run-mobile
-+description: Launch Metro and an Android emulator for the standalone New Expensify app in this worktree's environment. Use when asked to run, start, open or screenshot the mobile or Android app. Its driver has never passed, so it can't prove a change on Android yet.
++description: Launch and drive the standalone New Expensify app on an Android emulator in this worktree's environment, from sign-in to a chat. Use when asked to run, start, open, drive, test or screenshot the mobile or Android app, or to see a change to it on Android.
 +---
-+
-+**The driver has never passed, so never count a run of it as a test of a change.** The launch works: Metro and the stand-in API come up. The Android emulator is too slow here, because the machine gives it no hardware acceleration. A machine with `/dev/kvm` would be the real fix.
 +
 +## Run (agent path)
 +
@@ -2014,50 +2056,66 @@ index 00000000000..6ea682b31f2
 +bash .claude/skills/run-mobile/drive.sh
 +```
 +
-+It prints one line a step. A run that passes ends with `run-mobile: driven; screenshots in …` and exit 0.
++It prints one `ok` line a step, and ends with `run-mobile: driven; screenshots in …` and exit 0. Read the screenshots: the driver can't tell whether a page looks right.
 +
-+| Step | Seen |
++| Step | Time |
 +| --- | --- |
-+| Metro builds the app's JavaScript | About 2 min the first time |
-+| Android starts | 6 to 9 min |
-+| Android settles | 5 min in one run. In two later runs it was still busy after 15 min, and the driver stopped there |
-+| CI's build of the same native code installs | 1 min 20 s, once |
-+| The app leaves its splash screen | 38 min, once |
-+| Sign-in, the inbox and a chat | Never reached |
++| Metro builds the app's JavaScript | 2 min |
++| Android starts, while the JavaScript is compiled to bytecode | 7 to 8 min |
++| Android settles | 4 to 6 min |
++| CI's build of the same native code installs, then again with the bytecode in it | 2 to 3 min |
++| The sign-in form comes up | 11 to 12 min |
++| The email, then the security code | 12 to 13 min |
++| The signed-in session, the Home page, the inbox and the chat | 11 to 12 min |
 +
-+The emulator stays up, and a second run reuses it. A launch that changes the `mobile` image replaces the container, and the emulator with it. It holds about 4 GB of the memory all units share, so stop it when you are done, with the first word of `pixie-env status` as `<env>`:
++That is 50 to 55 min from a cold start, and about 10 min less when Android is already running.
++
++The emulator stays up, and a second run reuses it. After an edit, launch again: a launch that changes the `mobile` image, as an edit in `src/` does, replaces the container and the emulator with it, so the next run starts cold. It holds about 4 GB of the memory all units share, so stop it when you are done, with the first word of `pixie-env status` as `<env>`:
 +
 +```bash
 +pixie-env exec <env> mobile -- adb emu kill
 +```
 +
-+## What the driver would check
++## What the driver checks
 +
 +- Android trusts the stand-in API's certificate and sends the API's names to it.
-+- CI's build of the same native code installs, and the app loads its JavaScript from this worktree.
-+- The sign-in form takes an email and then the security code, and the API gets both.
-+- Signed in: the inbox, and a chat with its message.
++- CI's build of the same native code installs, and the app starts on this worktree's JavaScript.
++- The sign-in form takes an email and then the security code, and the API gets both exactly.
++- The app opens its signed-in session, then shows the Home page, the inbox with Bob Worker's chat, and that chat with its message.
 +
 +The stand-in is the web app's too, with the same account, data and limits: see The stand-in API in the run-web skill. Here it logs its requests in the `mobile` service.
 +
-+## What is missing
++## What it does not cover
 +
-+- A run that passes. These fixes were made after the one run that got as far as the app, and no run has tested them with the app: animations turned off, a stand-in certificate valid for 30 days, and an answer the fraud library can read.
++- **Icons, avatars and other pictures don't show.** The app holds only its JavaScript, and it would get its pictures from Metro. Text, layout and colors do show. Check a change to a picture on the web app.
 +- The shipped apps are built from the private Mobile-Expensify repository. This is the standalone app, so native changes in `android/` show here and never in the shipped app.
 +- iOS needs a Mac.
 +
++## To drive your own change
++
++The emulator stays signed in on Bob Worker's chat after a run. Copy a step at the end of `device.sh` and change it: tap by position, then check the request the API got (`api_got`), the text on the screen (`on_screen`) and a screenshot. At its density of 200, the 540x960 screen shows each whole page.
++
 +## Gotchas
 +
++- **The JavaScript runs as bytecode inside the app, not from Metro.** As plain JavaScript, the app needed 38 min to leave its splash screen, because the phone compiles it as it runs. Metro can't serve bytecode, so the driver compiles Metro's bundle, puts it in the installed app and signs that again.
++- **The bundle must be built with `dev=false`.** With `dev=true`, the app stops on a red screen with "Cannot create devtools websocket connections in embedded environments", because an Expo module insists on Metro. So `__DEV__` is false here, and code behind it doesn't run.
++- **The app must not find Metro.** It would load Metro's JavaScript instead of its own, so its preferences name a port nothing listens on.
++- **`uiautomator dump` times out on the signed-out pages.** The driver taps there by position. Signed in, a dump takes about a minute, and some texts start with an invisible character, so match part of a text.
++- **Typing is slow and drops characters.** The driver types the email in pieces of up to four letters, 4 s apart, and the code one key at a time.
 +- **The install needs a git repository**, and the image has none. rock reads git to find CI's build, so the driver runs `git init` first.
 +- **The app's network library refused the stand-in's certificate** with error -213 while it was valid for a year.
 +- **More cores or memory did not help.** With 6 cores and 6 GB, Android's system process kept crashing. With 4 cores and 4 GB, Android never settled. The driver uses 4 cores and 3 GB, the one setup that did settle.
 +- **Never read the whole Android log with `adb logcat -d`.** It ran for minutes without ending. Use `adb shell "logcat -v time -t 400"`.
-+- **There is no hardware acceleration.** The container has no `/dev/kvm` and its processor offers no virtualization. The emulator refuses `-accel off` unless `ANDROID_I_WANT_MY_TCG=yes` is set, and uses little more than one core unless it also gets `-qemu -accel tcg,thread=multi`.
++- **There is no hardware acceleration, and the driver needs none.** The container has no `/dev/kvm` and its processor offers no virtualization. The emulator refuses `-accel off` unless `ANDROID_I_WANT_MY_TCG=yes` is set, and uses little more than one core unless it also gets `-qemu -accel tcg,thread=multi`.
 +- **The full Google image never stays up.** Android's watchdog restarted its system services over and over. Google's stripped test image (`aosp_atd`) stays up. The driver installs it, because the container's image doesn't hold it.
 +- **The test image draws nothing by default**, and screenshots are black. `debug.hwui.drawing_enabled` must be 1 before the app starts.
 +- **Android kills the app for starting slowly.** The driver marks it as a debug app, which stops that.
 +- **A native change has no prebuilt app.** The install then compiles it, which fails today: see android-build in the check-mobile skill.
 +- **`pixie-env exec` ends after 2 minutes and cuts output at 64 KB.** The driver works around both.
++- **Android's own "Application Not Responding: system" dialog can cover the app.** On a busy machine it came up as the app started and dimmed the screen, so the driver never recognized the sign-in form and stopped after 30 min. The driver turns these dialogs off as soon as Android has started.
++- **rock starts the app after it installs it.** The app then has Metro build the development JavaScript, which slows the install of the app with its bytecode. The driver stops the app right after rock.
++- **`adb install` can fail while the machine is busy.** The driver tries the app with its bytecode again for up to 15 min, and `install.log` in the container's `/tmp/run-mobile` keeps what each try printed.
++- **The environment goes to sleep after about 15 min without contact**, whatever `idle_ttl` in `compose.env.yaml` says, and the emulator stops with it. The driver's own polling keeps it awake. When contact dropped in the middle of a run, the driver ended with "lost the environment": launch again and start over.
 +- **Other heavy work slows the emulator** until Android restarts itself. Don't run suites or builds in the environment at the same time.
 diff --git a/.ouroboros/skills/run-victory-chart-renderer/SKILL.md b/.ouroboros/skills/run-victory-chart-renderer/SKILL.md
 new file mode 100644

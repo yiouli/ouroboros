@@ -21,7 +21,7 @@ A unit has nothing to run when /ob:hello itself offered no launch for it, as for
 | pytest-13893 | proven | pytest ✓ |  |
 | scrapy-6916 | proven | scrapy ✓ |  |
 | gitnexus-2959 | proven | gitnexus ✓, gitnexus-web ✓, gitnexus-claude-plugin ✓ |  |
-| expensify-97971 | not proven | victory-chart-renderer ✓, help ✓, mobile ✗, web ✓ | the session was stopped at its limit of 360 minutes, before it had recorded every unit; mobile: the setup recorded no launch and driver for it |
+| expensify-97971 | not proven | victory-chart-renderer ✓, help ✓, mobile ✗, web ✓ | the session was stopped at its limit of 360 minutes, before it had recorded every unit; mobile: run.driver.command failed (1). `run-mobile: lost the environment` |
 | expensify-82193 | proven | docs ✓, help ✓, app ✓ |  |
 | streamlit-5827 | proven | component-v2-lib (nothing to run), streamlit ✓ |  |
 | ha-frontend-54788 | proven | demo ✓, gallery ✓, frontend ✓ |  |
