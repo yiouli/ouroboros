@@ -33,7 +33,7 @@
     {
       "id": "T1",
       "title": "Make a ticket's thread follow the build to its new work record, in stored roots, replies, ticket lookups, watches and the overview, repairing stale rows at start. Done when its new unit tests, seen failing first, and the supervisor's other tests pass in the environment.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -47,5 +47,5 @@
     "criteria": 3,
     "tasks": 2
   },
-  "updated_at": "2026-12-30T01:01:35.708Z"
+  "updated_at": "2026-12-30T01:01:35.853Z"
 }
