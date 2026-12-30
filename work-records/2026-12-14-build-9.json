@@ -90,11 +90,18 @@
       },
       "opened_at": "2026-12-14T20:53:44.587Z",
       "cleared_at": null
+    },
+    {
+      "id": "B3",
+      "needs": "Free disk space on Pixie's hosted executor, or tell me to run the eval another way. Each `pixie-env up` from the ouroboros-design-explainer worktree fails with: git index-pack: Unable to create temporary file '/var/lib/pixie-executor/sources/org_1ba6bb82d387.ouroboros.git/objects/pack/tmp_pack_XXXXXX': No space left on device",
+      "why": "The reworked design-explainer eval can only run in a hosted environment, and none can start while the executor's disk is full. Without a run, PR #81 has no proof for its new grading, and its description stays out of date. I tried three times over about 20 minutes, with the same error each time.",
+      "opened_at": "2026-12-30T00:02:22.310Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 20,
     "tasks": 4
   },
-  "updated_at": "2026-12-30T00:02:16.819Z"
+  "updated_at": "2026-12-30T00:02:22.310Z"
 }
