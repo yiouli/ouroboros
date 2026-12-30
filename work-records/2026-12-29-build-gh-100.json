@@ -32,7 +32,7 @@
     {
       "id": "C4",
       "text": "Where a unit's outside service needs a key or account nobody gave, its run skill says in words that it runs against a stand-in, and names the service. Verified by reading each such run skill's text.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -112,5 +112,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T23:08:14.763Z"
+  "updated_at": "2026-12-30T23:08:14.933Z"
 }
