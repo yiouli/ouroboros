@@ -6,7 +6,7 @@ if [ ! -x "$NODE/bin/node" ]; then
   mkdir -p "$NODE"
   curl -fsSL --retry 3 "https://nodejs.org/dist/v$V/node-v$V-linux-$(node -p process.arch).tar.gz" | tar -xz --strip-components=1 -C "$NODE"
 fi
-export PATH="$NODE/bin:$PATH" ELECTRON_SKIP_BINARY_DOWNLOAD=1
+export PATH="$NODE/bin:$PATH"
 node -v || { apt-get update -q && apt-get install -yq --no-install-recommends libatomic1; node -v; }
 KEY=$(cat .nvmrc package-lock.json | sha256sum | cut -c1-16)
 if [ "$(cat node_modules/.bench-key 2>/dev/null)" != "$KEY" ]; then

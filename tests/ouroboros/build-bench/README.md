@@ -59,8 +59,10 @@ For each case, the runner:
    opened, and the comments posted before then (never the PR's text or diff). A vague case leaves the comments out;
 3. runs plain headless Claude Code (`claude-opus-5-6`, effort `medium`, no plugins, no user settings)
    in a Docker box;
-4. answers every question the agent asks with "your recommendation", except in a vague case. AskUserQuestion is answered by
-   a hook; a question in plain text is answered by the judge loop below;
+4. answers every question the agent asks with "your recommendation", except in a vague case. A question in plain text is
+   answered by the judge loop below. Headless Claude Code leaves out the menu tool (AskUserQuestion) unless the runner
+   takes its prompts, which it does in a vague case and in a setup; there a hook answers the menu. The first set's
+   sessions have no menu, so that new runs compare with the old ones;
 5. waits until the session has stopped working, then asks a Sonnet judge whether it is done,
    blocked, or asking. "Stopped working" means:
    - the last turn has ended;

@@ -238,7 +238,7 @@ try {
     streamPath: join(out, "stream.jsonl"), settingsPath: settings, env, strays: mine,
     claudeArgs: [...(mode.plugin_dirs ?? []).flatMap((d) => ["--plugin-dir", fill(d)]),
       // A headless session has the menu tool only with this; the answers come from the hook above.
-      ...(making ? ["--permission-prompt-tool", "stdio"] : [])],
+      ...(making || requester ? ["--permission-prompt-tool", "stdio"] : [])],
     ...(isOb ? { holding: () => lanes(join(work, "ob-state")) } : {}),
     // /ob:hello commits the profile only at its close, and closes with "Try it out"; anything before is a question the
     // preset answers did not reach. A reply after the close would start other work on top of the setup.

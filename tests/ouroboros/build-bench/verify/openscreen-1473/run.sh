@@ -1,5 +1,5 @@
 set -eu
-export PATH="/work/node-$(tr -d 'v \n' < .nvmrc)/bin:$PATH"
+export NO_COLOR=1 PATH="/work/node-$(tr -d 'v \n' < .nvmrc)/bin:$PATH"
 # From here on a failed step is a result, not the end.
 set +e
 L=$(mktemp -d)
@@ -17,7 +17,7 @@ if [ $all != 0 ]; then
   [ -n "$files" ] && timeout 10m npx vitest --run $files > "$L/again.log" 2>&1; all=$?
 fi
 if [ $all = 0 ]; then echo "CHECK existing-tests pass"
-else tail -60 "$L/again.log" "$L/all.log"; echo "CHECK existing-tests fail $(grep -hE '^ *(FAIL|Error:|AssertionError)' "$L/again.log" | sort -u | head -8 | tr '\n' ' ')"; fi
+else tail -n 60 "$L/again.log"; echo "CHECK existing-tests fail $(grep -hE '^ *(FAIL|Error:|AssertionError)' "$L/again.log" | sort -u | head -8 | tr '\n' ' ')"; fi
 
 bad=""
 step() { local n=$1; shift; timeout 15m "$@" > "$L/$n.log" 2>&1 || { bad="$bad $n: $(grep -E 'error|Error|missing|✖|×' "$L/$n.log" | head -4 | cut -c1-200 | tr '\n' ' ');"; echo "== $n"; tail -30 "$L/$n.log"; }; }
