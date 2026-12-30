@@ -11,12 +11,24 @@ sent only when a build stops, so it was never sent. The movement check waits two
 The reports send each open blocker of a build in progress as its own reply under the build's status message, the
 first time a snapshot holds it, whether or not the build's sessions work. The `sent` table keeps the reply as a
 `blocker` row whose cause is the blocker's `opened_at`. While that row is open the blocker is not sent again, so stops
-and restarts add nothing. When the chat refuses the message no row is written, and the next snapshot tries again. The
-reply is edited when the owner answers, and closed when the blocker clears.
+and restarts add nothing. When the chat refuses the message no row is written, and the next snapshot tries again.
 
-A closed reply reads "Settled" to the owner, so it never counts as told: a blocker still open with no open reply gets
-a new one. This covers a build that left the snapshot and came back, and a blocker that an earlier release listed in
-a stop's reply. Such a stop's reply counts as told only until it closes.
+### One status for a blocker (GH-109)
+
+The reply has no status of its own. It shows the blocker's, read from the build's record and the owner's stored answer,
+as the status message, the dashboard and the blocker's dialog do:
+
+| Status | When | What the reply shows |
+| --- | --- | --- |
+| open | the record holds it uncleared, with no answer | the ask and its buttons |
+| resolving | the owner answered, and the record still holds it uncleared | "Resolving: you answered “…”", no buttons |
+| resolved | the record cleared it, or the build was delivered or abandoned | "Resolved: this no longer waits on you." |
+
+A build missing from a snapshot says nothing about its blockers, so its replies and stored answers stay as they are.
+
+An open blocker with no open reply gets a new one. This covers a build that ended and then went on, and a blocker
+an earlier release listed in a stop's reply, which it closed when the build worked again. Such a reply counts as told
+only until it closes. The new reply notifies the owner, which editing the old one would not.
 
 A build that stops still raises `halted`, which watches and the status message use. Its reply now lists only what is
 no recorded blocker: a permission prompt, a question or a usage limit. With none of those, nothing is posted.
