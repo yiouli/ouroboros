@@ -7,13 +7,39 @@
   "stage": "setting_criteria",
   "requirements": "Problem: a build's blocker can stay open on its record while no message in the owner's direct messages still asks about it. The supervisor counts a blocker as told once any message ever listed it, even a message since marked \"Settled\". That happened to the PR #81 build (an old stop reply was settled when the build worked again) and the GH-63 build has the same silent blocker. A build that drops out of a snapshot and comes back is silenced the same way. User: the owner, who relies on direct messages to know what waits on them. Goal: every open blocker of a build in progress has one live message, including blockers left over from the older release, with no second message while the first is live. Out of scope: the PR #81 build's own blocker record, reminders for unanswered blockers, and the wording of messages.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "In the test Slack workspace, a build whose open blocker was listed only in a stop reply already marked Settled gets one new message for that blocker in its thread, with its text and without the Settled line. Verified by seeding that old row in the hosted copy's supervisor.db, letting a snapshot run, and opening the thread in Slack as the test user.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "That new message stays the only new one: after two more snapshots and a restart of the command center, the thread still holds exactly one live message for the blocker. Verified by reading the same thread again.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "A build that leaves the snapshot and comes back with its blocker still open has its first message marked Settled and gets one new live message. Verified in the same Slack thread by removing the build's record, waiting for a snapshot, and putting it back.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "A blocker listed in an older release's stop reply that is still live gets no second message until that reply is settled. Verified by a unit test in Reports.test.ts.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "All CI jobs pass on the pull request and again on main after the merge. Verified with gh.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 5,
     "tasks": 0
   },
-  "updated_at": "2026-12-30T20:23:37.742Z"
+  "updated_at": "2026-12-30T20:23:37.770Z"
 }
