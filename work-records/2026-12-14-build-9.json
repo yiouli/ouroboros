@@ -104,11 +104,18 @@
       "why": "Earlier blocker B3, the executor's full disk, cleared on its own: the executor instance was replaced this morning and has 19 GB free. A full environment still can't start, because envd doesn't rebuild an image whose manifest was deleted from its registry. Any build that needs the graph service in a hosted environment will hit this until envd rebuilds that image or the stale pin is dropped.",
       "opened_at": "2026-12-30T19:34:10.016Z",
       "cleared_at": "2026-12-30T19:34:12.948Z"
+    },
+    {
+      "id": "B5",
+      "needs": "Review PR #81 at https://github.com/yiouli/ouroboros/pull/81, with its change doc and proposed design doc at https://github.com/yiouli/ouroboros/blob/ob-records/docs/ob/changes/2026-12-14-design-explainer/change.md. Approve it, or say what to change.",
+      "why": "PR #81 is reworked to your requirements. Its eval passes, the teeth check included, and all four CI checks pass. Only your review is left before it can merge. The merge step itself, which makes the proposed design doc the lasting one, runs in no eval yet, as the PR says.",
+      "opened_at": "2026-12-30T20:22:29.699Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 20,
     "tasks": 4
   },
-  "updated_at": "2026-12-30T20:22:29.671Z"
+  "updated_at": "2026-12-30T20:22:29.699Z"
 }
