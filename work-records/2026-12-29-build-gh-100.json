@@ -27,7 +27,7 @@
     {
       "id": "C3",
       "text": "No account or key was asked of the owner. payload's and gitnexus's Claude plugins run a real Claude Code session on the token the bench already uses, and the token's value is in no saved file, log or result. Verified by each driver's printed output and a search for the value's prefix.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -112,5 +112,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T22:32:58.633Z"
+  "updated_at": "2026-12-30T23:08:14.763Z"
 }
