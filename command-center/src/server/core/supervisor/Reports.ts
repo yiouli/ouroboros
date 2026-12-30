@@ -746,6 +746,7 @@ export class Reports {
       new Set(
         [...all].flatMap(([key, p]) => openBlockers(p.work).map((b) => `${key} ${b.opened_at}`)),
       ),
+      new Set([...all].flatMap(([key, p]) => (p.work === null ? [] : [key]))),
     );
     this.recordAsks(all, now);
     if (morning)
@@ -1105,15 +1106,13 @@ export class Reports {
 
   /**
    * Each blocker a build in progress records gets one reply under its status message, the first time
-   * a snapshot holds it, whatever the build's sessions do (GH-98). It is never sent again; one the
-   * chat refuses is tried at the next snapshot.
+   * a snapshot holds it, whatever the build's sessions do (GH-98). It is not sent again while a reply
+   * about it is open; one the chat refuses is tried at the next snapshot.
    */
   private async tellBlockers(all: Map<WorkKey, Piece>, now: number): Promise<void> {
     const { db } = this.deps;
-    const sent = db.sentRows();
-    const told = new Set(
-      sent.filter((r) => r.kind === "blocker").map((r) => `${r.work_key} ${r.cause}`),
-    );
+    const told = new Set(db.openSent("blocker").map((r) => `${r.work_key} ${r.cause}`));
+    const stops = db.openSent("action").filter((r) => isHaltCause(r.cause));
     for (const [key, piece] of all) {
       if (piece.work === null || !inProgress(piece.work)) continue;
       for (const stop of stopsOf(piece)) {
@@ -1122,10 +1121,9 @@ export class Reports {
         if (told.has(`${key} ${openedAt}`)) continue;
         const blockers = await this.itemsOf(key, piece, [stop]);
         // An earlier release listed the blocker in the reply of a stop.
-        const listed = sent.some(
+        const listed = stops.some(
           (r) =>
             r.work_key === key &&
-            isHaltCause(r.cause) &&
             r.sent_at >= ms(openedAt) &&
             r.text !== null &&
             parseRow(r.text, blockersMessageSchema)?.blockers.some(
@@ -1140,12 +1138,15 @@ export class Reports {
     }
   }
 
-  /** Closes the reply of each blocker that is no longer open, its buttons gone. */
+  /**
+   * Closes the reply of each blocker its record cleared or its build ended with, its buttons gone. A
+   * build the snapshot misses says nothing about its blockers, so their replies stay as they are.
+   */
   private async settleBlockers(all: Map<WorkKey, Piece>): Promise<void> {
     const { db } = this.deps;
     for (const row of db.openSent("blocker")) {
       const work = pieceAt(all, row.work_key)?.work ?? null;
-      if (openBlockers(work).some((b) => b.opened_at === row.cause)) continue;
+      if (work === null || openBlockers(work).some((b) => b.opened_at === row.cause)) continue;
       db.closeSent(row.id);
       await this.closeReply(row);
     }
@@ -1225,7 +1226,7 @@ export class Reports {
     try {
       await this.deps.messenger.update(
         { channel: row.channel, id: row.ts },
-        { ...message, closed: "Settled: this no longer waits on you." },
+        { ...message, closed: "Resolved: this no longer waits on you." },
       );
     } catch (error) {
       this.deps.log(`[Supervisor] couldn't close a blockers reply: ${errorText(error)}`);

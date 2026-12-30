@@ -34,7 +34,7 @@ describe("a blocker's answer state", () => {
     db.setAnswer("work:w2", OPENED, "No", "delivered", T0);
     db.removeAnswer("work:w1", OPENED);
     expect(db.answerOf("work:w1", OPENED)).toBeNull();
-    db.keepAnswers(new Set(["work:w2 " + OPENED]));
+    db.keepAnswers(new Set(["work:w2 " + OPENED]), new Set(["work:w1", "work:w2"]));
     expect(db.answerOf("work:w1", "later")).toBeNull();
     expect(db.answerOf("work:w2", OPENED)?.words).toBe("No");
     db.close();
