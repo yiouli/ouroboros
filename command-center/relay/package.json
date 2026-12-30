@@ -2,7 +2,7 @@
   "name": "@pixie/command-center-relay",
   "version": "0.1.0",
   "description": "The command center's settings, its setup commands and launcher, and its chat side behind the Messenger interface, with Slack as the messenger.",
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
