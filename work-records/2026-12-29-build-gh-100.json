@@ -37,7 +37,7 @@
     {
       "id": "C5",
       "text": "The ai case's docs site starts, using an old commit of its own repository that the base itself names, while the repository's main branch, its other commits and its web pages still answer 403. Verified by the printed answers from inside its environment.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C6",
@@ -112,5 +112,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T13:40:59.085Z"
+  "updated_at": "2026-12-30T13:42:53.155Z"
 }
