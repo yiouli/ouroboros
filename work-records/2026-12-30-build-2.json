@@ -39,12 +39,23 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Count only a live message as told: two unit tests in Reports.test.ts fail before the change and pass after it, and the rest of the supervisor's tests still pass.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Prove it in the test Slack workspace on the hosted copy, open the pull request with the evidence, and merge it once CI passes.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 5,
-    "tasks": 0
+    "tasks": 2
   },
-  "updated_at": "2026-12-30T20:23:58.812Z"
+  "updated_at": "2026-12-30T20:23:58.839Z"
 }
