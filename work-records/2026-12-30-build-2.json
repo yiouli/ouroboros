@@ -26,7 +26,7 @@
     {
       "id": "C8",
       "text": "When the build's record is missing from a snapshot and comes back with the blocker open, the message never changes to Resolved and no second one is sent. When the build clears the blocker, the message says \"Resolved: this no longer waits on you.\" Verified in the same Slack thread.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C9",
@@ -62,6 +62,6 @@
     "criteria": 11,
     "tasks": 4
   },
-  "updated_at": "2026-12-30T20:51:22.736Z",
+  "updated_at": "2026-12-30T20:53:27.342Z",
   "ticket": "GH-109"
 }
