@@ -63,7 +63,7 @@
     {
       "id": "T4",
       "title": "Write each of the ten cases' verification method and decided points from the real change's review, tests and later fixes. Done when the real change passes every check and the base fails every core check on the hosted service.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T5",
@@ -114,5 +114,5 @@
     "criteria": 12,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T23:56:38.981Z"
+  "updated_at": "2026-12-30T23:56:39.101Z"
 }
