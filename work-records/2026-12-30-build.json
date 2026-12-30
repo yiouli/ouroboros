@@ -38,7 +38,7 @@
     {
       "id": "T2",
       "title": "Add a moved-thread run to the command center's driver: as the Slack test user, reply in a thread after its build moved to a new record, and again after a restart with the stored root set back to the old one. Done when both replies reach the session.",
-      "state": "verifying"
+      "state": "done"
     }
   ],
   "prs": [
@@ -64,5 +64,5 @@
     "criteria": 3,
     "tasks": 2
   },
-  "updated_at": "2026-12-30T20:57:48.731Z"
+  "updated_at": "2026-12-30T20:57:48.861Z"
 }
