@@ -107,12 +107,12 @@
       "why": "The session stopped with its work unfinished and didn't move after the supervisor's nudges.",
       "by": "supervisor",
       "opened_at": "2026-12-30T23:43:16.489Z",
-      "cleared_at": null
+      "cleared_at": "2026-12-30T23:56:16.349Z"
     }
   ],
   "issued": {
     "criteria": 12,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T23:43:16.489Z"
+  "updated_at": "2026-12-30T23:56:16.349Z"
 }
