@@ -735,7 +735,10 @@ describe("one reply for each blocker (quiet-slack design, GH-98)", () => {
 
   it("sends a blocker an earlier release listed in a stop's reply only once that reply is settled", async () => {
     const w = setup();
-    const { id } = await w.messenger.post({ channel: "D1" }, { kind: "markdown", text: "old stop" });
+    const { id } = await w.messenger.post(
+      { channel: "D1" },
+      { kind: "markdown", text: "old stop" },
+    );
     w.db.addSent({
       workKey: "work:w1",
       kind: "action",
