@@ -41,7 +41,7 @@
     {
       "id": "C12",
       "text": "The published 24 December comparison shows the ten corrected grades in the page, the results repository and pull request 96. Verified by reading each back.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -104,5 +104,5 @@
     "criteria": 12,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T00:00:54.187Z"
+  "updated_at": "2026-12-30T00:00:54.307Z"
 }
