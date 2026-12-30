@@ -64,7 +64,7 @@
     {
       "id": "T3",
       "title": "Let a case reach the old commits of its own repository that its base names, and nothing else of it. Done when a test allows such a commit and refuses main, other commits and pages.",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T4",
@@ -112,5 +112,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T20:31:48.640Z"
+  "updated_at": "2026-12-30T20:31:52.185Z"
 }
