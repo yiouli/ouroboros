@@ -16,7 +16,7 @@
     {
       "id": "C6",
       "text": "In the test Slack workspace, a build whose open blocker was listed only in an old message already marked Settled gets one new message for it in its thread. Before the change it gets none. Verified by seeding the old message in the hosted copy, letting a snapshot run, and opening the thread as the test user.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C7",
@@ -62,6 +62,6 @@
     "criteria": 11,
     "tasks": 4
   },
-  "updated_at": "2026-12-30T20:40:28.613Z",
+  "updated_at": "2026-12-30T20:50:25.438Z",
   "ticket": "GH-109"
 }
