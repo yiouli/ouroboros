@@ -73,7 +73,7 @@
     {
       "id": "T6",
       "title": "Run one vague case in plain mode end to end, grade it and compare it. Done when its result, questions, answers and grade are shown.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T7",
@@ -104,5 +104,5 @@
     "criteria": 12,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T22:01:57.714Z"
+  "updated_at": "2026-12-30T22:01:57.812Z"
 }
