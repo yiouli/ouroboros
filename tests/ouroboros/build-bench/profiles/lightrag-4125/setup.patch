@@ -104,10 +104,10 @@ index 00000000..6230e1a8
 +exit "$code"
 diff --git a/.claude/skills/run-lightrag/SKILL.md b/.claude/skills/run-lightrag/SKILL.md
 new file mode 100644
-index 00000000..46b84cca
+index 00000000..49269e41
 --- /dev/null
 +++ b/.claude/skills/run-lightrag/SKILL.md
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,68 @@
 +---
 +name: run-lightrag
 +description: Launch and drive LightRAG (the API server with its WebUI) in this worktree's Pixie environment. Use when asked to run, start, try, screenshot or test the running server or WebUI, to add a document and ask about it, or to confirm a change works in the real app.
@@ -116,7 +116,7 @@ index 00000000..46b84cca
 +| Fact | Value |
 +| --- | --- |
 +| Build | `pixie-env up --wait 1800` |
-+| Config | `LLM_BINDING_API_KEY=The OpenAI API key the server reads documents, embeds them and answers questions with: a Pixie secret of this project` |
++| Config | `LLM_BINDING_HOST=Where the server sends its model calls: the stand-in for OpenAI that runs in the environment, set in compose.env.yaml, LLM_BINDING_API_KEY=The key the stand-in expects: a fixed word in compose.env.yaml, not a secret` |
 +| Launch | `pixie-env up --wait 1800` |
 +| Ready check | `pixie-env status \| grep -q ' ready '` |
 +| Surface | `gui` |
@@ -126,7 +126,7 @@ index 00000000..46b84cca
 +<!-- ob:end generated -->
 +## Run (agent path)
 +
-+The server, its built WebUI, a container for the checks and a PostgreSQL run on Pixie's hosted service, from `compose.env.yaml` and `env/`. From the worktree root:
++The server, its built WebUI, a stand-in for the OpenAI API, a container for the checks and a PostgreSQL run on Pixie's hosted service, from `compose.env.yaml` and `env/`. From the worktree root:
 +
 +```bash
 +pixie-env up --wait 1800        # about 6 min for a first build, 1 to 2 s when it is already up
@@ -134,23 +134,34 @@ index 00000000..46b84cca
 +pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
 +```
 +
-+The driver runs Chromium inside the environment. Signed out, it checks that `/health` hides the configuration and that the documents are refused. It then signs in to the WebUI and opens the Documents, Knowledge Graph and Retrieval pages. With the model key stored, it adds a document, waits until the server has read it, finds it on the Documents page and in the graph, and asks about it on the Retrieval page. It ends with `run-lightrag: driven` and exit 0, and saves a screenshot of each page under `${TMPDIR:-/tmp}/run-lightrag-shots/`. Look at them.
++The driver runs Chromium inside the environment. Signed out, it checks that `/health` hides the configuration and that the documents are refused. It then signs in to the WebUI and opens the Documents, Knowledge Graph and Retrieval pages. It then adds a document, waits until the server has read it, finds it on the Documents page, draws its entity on the Knowledge Graph page, and asks about it on the Retrieval page. The replies behind those last steps come from the stand-in, not from a model. It ends with `run-lightrag: driven` and exit 0, and saves a screenshot of each page under `${TMPDIR:-/tmp}/run-lightrag-shots/`. Look at them.
 +
-+## The model key
++## The model is a stand-in
 +
-+Without `LLM_BINDING_API_KEY` the server starts and signs in, but it can't read a document. The driver then stops once the pages have opened, with exit 3, and names the key. The document steps have never run yet: this setup had no key, so expect to correct them on the first run with one. To store it, run this in your own terminal, then launch again:
++**No OpenAI model runs here.** The owner had no OpenAI key to give, so the server's model calls go to a small stand-in, `env/openai-stand-in/server.py`, which runs as the `openai-stand-in` service. `compose.env.yaml` points the server at it. The server still asks for `gpt-6-luna` and `text-embedding-3-large`, the models `env.example` starts from, and the stand-in answers under those names. Say so whenever you report a result from this environment.
 +
-+```bash
-+pixie-env secret set LLM_BINDING_API_KEY
-+```
++The stand-in works each reply out from the text it gets:
 +
-+The models are the ones `env.example` starts from: `gpt-6-luna` and `text-embedding-3-large`, both at OpenAI. `compose.env.yaml` sets them.
++- **Entities** are runs of capitalized words, all of type `Other`. Two names in one sentence are related.
++- **An answer** is the retrieved sentences that share the most words with the question, after `Stand-in answer:`.
++- **An embedding** counts words, so a search finds shared words, never shared meaning.
++
++A run here shows that LightRAG's own code works: the pages, the sign-in, the document pipeline, storage, retrieval, streaming and the requests it sends. It can't show:
++
++- how good the entities, relations, summaries or answers are, or whether a changed prompt helps
++- whether a search finds text that says the same thing in other words
++- anything in a language without capital letters, since the stand-in finds no names there
++- how LightRAG copes with a real model's malformed or cut-off replies
++- that OpenAI accepts the requests, the key or the model names, or its rate limits, speed and cost
++
++The stand-in refuses images and any prompt it doesn't recognize with a 400 that starts `OpenAI stand-in:`. After a change to the wording of `lightrag/prompt.py`, that means the stand-in needs the new wording, not that LightRAG is broken.
 +
 +## Look closer
 +
 +```bash
 +E="$(pixie-env status | awk 'NR==1{print $1}')"
 +pixie-env logs "$E" --service lightrag --tail 50
++pixie-env logs "$E" --service openai-stand-in --tail 50
 +pixie-env exec "$E" lightrag -- curl -s http://localhost:9621/health
 +```
 +
@@ -159,6 +170,7 @@ index 00000000..46b84cca
 +- **A source change needs a new launch.** The image holds a copy of the repo and a built WebUI, so run the launch again after an edit.
 +- **`pixie-env exec` returns only the last 64 KB of output.** The driver fetches each screenshot in pieces for that reason.
 +- **Two builds that started from a `ghcr.io` image failed to download it in Pixie's builder.** `env/Dockerfile` starts from Amazon's public registry instead.
++- **The Knowledge Graph page stays empty after a document is added** if it was opened while the graph was empty. Pick an entity in its search box, as the driver does. A canvas on the page proves nothing: the empty page has one too.
 +- **The environment outlives the launch.** Take it down yourself, and check `pixie-env ls`.
 +
 +## Troubleshooting
@@ -166,17 +178,19 @@ index 00000000..46b84cca
 +- `ended infrastructure/base_pull_failed` means Pixie's builder could not download an image. Take that image from `public.ecr.aws/docker/library/`.
 diff --git a/.claude/skills/run-lightrag/drive.py b/.claude/skills/run-lightrag/drive.py
 new file mode 100644
-index 00000000..3ae70cd8
+index 00000000..e0c9dd09
 --- /dev/null
 +++ b/.claude/skills/run-lightrag/drive.py
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,159 @@
 +"""Drives LightRAG inside its container: the signed-out API and pages, then a document from upload to answer.
++
++The model calls go to the environment's stand-in for OpenAI (env/openai-stand-in/server.py), never to a model.
 +
 +drive.sh runs this with the run's name as the one argument. Each run adds its own document, and removes it.
 +"""
 +
-+import os
 +import pathlib
++import re
 +import sys
 +import time
 +import uuid
@@ -246,15 +260,6 @@ index 00000000..3ae70cd8
 +    page.screenshot(path=SHOTS / "retrieval.png")
 +    step("the Documents, Knowledge Graph and Retrieval pages open")
 +
-+    if not os.environ.get("LLM_BINDING_API_KEY"):
-+        print(
-+            "NOT TRIED  adding a document and asking about it: the environment has no LLM_BINDING_API_KEY. "
-+            "Store one with `pixie-env secret set LLM_BINDING_API_KEY`, then run pixie-env up again",
-+            flush=True,
-+        )
-+        browser.close()
-+        sys.exit(3)
-+
 +    # A made-up name, so the answer can only come from this document.
 +    ship = f"Quillmarrow{uuid.uuid4().hex[:6]}"
 +    name = f"{RUN}.txt"
@@ -304,19 +309,29 @@ index 00000000..3ae70cd8
 +            f"the graph has no entity for {ship}",
 +        )
 +        page.get_by_role("tab", name="Knowledge Graph").click()
-+        page.locator("canvas").first.wait_for(timeout=30_000)
++        page.get_by_text("Search node name...").first.click()
++        page.get_by_placeholder("Search node name...").fill(ship)
++        page.get_by_role("option", name=ship).first.click()
++        expect(
++            page.get_by_text(re.compile(r"node: [1-9]\d*\s*edge: [1-9]")).last
++        ).to_be_visible(timeout=30_000)
++        # The page lays the nodes out after it has counted them.
 +        page.wait_for_timeout(3_000)
 +        page.screenshot(path=SHOTS / "graph.png")
 +        step(
-+            "the graph holds the document's entity, and the Knowledge Graph page draws"
++            "the graph holds the document's entity, and the Knowledge Graph page draws it with its relations"
 +        )
 +
 +        page.get_by_role("tab", name="Retrieval").click()
 +        page.fill("#query-input", f"Who commands {ship}?")
 +        page.keyboard.press("Enter")
-+        expect(page.get_by_text("Brenning").first).to_be_visible(timeout=120_000)
++        expect(
++            page.get_by_text(re.compile("Stand-in answer:.*Brenning")).first
++        ).to_be_visible(timeout=120_000)
 +        page.screenshot(path=SHOTS / "retrieval.png")
-+        step("the Retrieval page answers a question from the document")
++        step(
++            "the Retrieval page answers a question with the document's sentence, by way of the stand-in"
++        )
 +    finally:
 +        gone = api.delete(
 +            f"{BASE}/documents/delete_document",
@@ -328,13 +343,13 @@ index 00000000..3ae70cd8
 +    browser.close()
 diff --git a/.claude/skills/run-lightrag/drive.sh b/.claude/skills/run-lightrag/drive.sh
 new file mode 100755
-index 00000000..7b38c494
+index 00000000..065591c6
 --- /dev/null
 +++ b/.claude/skills/run-lightrag/drive.sh
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,41 @@
 +#!/usr/bin/env bash
 +# Drives the running LightRAG server and its WebUI in this worktree's environment, the way a user does.
-+# Exits 0 only when every step passed, 3 when all but the steps that need the model key did, 1 on a failure. Bring the environment up first with `pixie-env up --wait 1800`.
++# Exits 0 only when every step passed, and 1 on a failure. Bring the environment up first with `pixie-env up --wait 1800`.
 +set -euo pipefail
 +
 +root="$(git rev-parse --show-toplevel)"
@@ -368,10 +383,6 @@ index 00000000..7b38c494
 +for shot in signed-out documents graph retrieval; do fetch "$shot"; done
 +pixie-env exec "$env_name" lightrag -- rm -rf "/tmp/$run" >/dev/null 2>&1 || true
 +
-+if [ "$status" -eq 3 ]; then
-+    echo "run-lightrag: the pages work, but no document was tried; screenshots in $shots" >&2
-+    exit 3
-+fi
 +if [ "$status" -ne 0 ]; then
 +    echo "run-lightrag: FAILED; screenshots in $shots" >&2
 +    exit 1
@@ -450,10 +461,10 @@ index d9de84b3..9e5420eb 100644
 +.ouroboros/profile.local.yaml
 diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
 new file mode 100644
-index 00000000..2dbfca16
+index 00000000..b30c1ca9
 --- /dev/null
 +++ b/.ouroboros/profile.yaml
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,44 @@
 +schema_version: 9
 +project:
 +  name: lightrag
@@ -494,8 +505,10 @@ index 00000000..2dbfca16
 +        seed: Each run adds one small document through the API and removes it at the
 +          end.
 +      config:
-+        LLM_BINDING_API_KEY: "The OpenAI API key the server reads documents, embeds them
-+          and answers questions with: a Pixie secret of this project"
++        LLM_BINDING_HOST: "Where the server sends its model calls: the stand-in for
++          OpenAI that runs in the environment, set in compose.env.yaml"
++        LLM_BINDING_API_KEY: "The key the stand-in expects: a fixed word in
++          compose.env.yaml, not a secret"
 diff --git a/.ouroboros/skills/check-lightrag/SKILL.md b/.ouroboros/skills/check-lightrag/SKILL.md
 new file mode 100644
 index 00000000..144ae7ab
@@ -562,10 +575,10 @@ index 00000000..144ae7ab
 +- `lightrag/evaluation/eval_rag_quality.py` grades a running server's answers, so it belongs with the `run-lightrag` skill.
 diff --git a/.ouroboros/skills/run-lightrag/SKILL.md b/.ouroboros/skills/run-lightrag/SKILL.md
 new file mode 100644
-index 00000000..2443c093
+index 00000000..5868c7f0
 --- /dev/null
 +++ b/.ouroboros/skills/run-lightrag/SKILL.md
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,57 @@
 +---
 +name: run-lightrag
 +description: Launch and drive LightRAG (the API server with its WebUI) in this worktree's Pixie environment. Use when asked to run, start, try, screenshot or test the running server or WebUI, to add a document and ask about it, or to confirm a change works in the real app.
@@ -573,7 +586,7 @@ index 00000000..2443c093
 +
 +## Run (agent path)
 +
-+The server, its built WebUI, a container for the checks and a PostgreSQL run on Pixie's hosted service, from `compose.env.yaml` and `env/`. From the worktree root:
++The server, its built WebUI, a stand-in for the OpenAI API, a container for the checks and a PostgreSQL run on Pixie's hosted service, from `compose.env.yaml` and `env/`. From the worktree root:
 +
 +```bash
 +pixie-env up --wait 1800        # about 6 min for a first build, 1 to 2 s when it is already up
@@ -581,23 +594,34 @@ index 00000000..2443c093
 +pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
 +```
 +
-+The driver runs Chromium inside the environment. Signed out, it checks that `/health` hides the configuration and that the documents are refused. It then signs in to the WebUI and opens the Documents, Knowledge Graph and Retrieval pages. With the model key stored, it adds a document, waits until the server has read it, finds it on the Documents page and in the graph, and asks about it on the Retrieval page. It ends with `run-lightrag: driven` and exit 0, and saves a screenshot of each page under `${TMPDIR:-/tmp}/run-lightrag-shots/`. Look at them.
++The driver runs Chromium inside the environment. Signed out, it checks that `/health` hides the configuration and that the documents are refused. It then signs in to the WebUI and opens the Documents, Knowledge Graph and Retrieval pages. It then adds a document, waits until the server has read it, finds it on the Documents page, draws its entity on the Knowledge Graph page, and asks about it on the Retrieval page. The replies behind those last steps come from the stand-in, not from a model. It ends with `run-lightrag: driven` and exit 0, and saves a screenshot of each page under `${TMPDIR:-/tmp}/run-lightrag-shots/`. Look at them.
 +
-+## The model key
++## The model is a stand-in
 +
-+Without `LLM_BINDING_API_KEY` the server starts and signs in, but it can't read a document. The driver then stops once the pages have opened, with exit 3, and names the key. The document steps have never run yet: this setup had no key, so expect to correct them on the first run with one. To store it, run this in your own terminal, then launch again:
++**No OpenAI model runs here.** The owner had no OpenAI key to give, so the server's model calls go to a small stand-in, `env/openai-stand-in/server.py`, which runs as the `openai-stand-in` service. `compose.env.yaml` points the server at it. The server still asks for `gpt-6-luna` and `text-embedding-3-large`, the models `env.example` starts from, and the stand-in answers under those names. Say so whenever you report a result from this environment.
 +
-+```bash
-+pixie-env secret set LLM_BINDING_API_KEY
-+```
++The stand-in works each reply out from the text it gets:
 +
-+The models are the ones `env.example` starts from: `gpt-6-luna` and `text-embedding-3-large`, both at OpenAI. `compose.env.yaml` sets them.
++- **Entities** are runs of capitalized words, all of type `Other`. Two names in one sentence are related.
++- **An answer** is the retrieved sentences that share the most words with the question, after `Stand-in answer:`.
++- **An embedding** counts words, so a search finds shared words, never shared meaning.
++
++A run here shows that LightRAG's own code works: the pages, the sign-in, the document pipeline, storage, retrieval, streaming and the requests it sends. It can't show:
++
++- how good the entities, relations, summaries or answers are, or whether a changed prompt helps
++- whether a search finds text that says the same thing in other words
++- anything in a language without capital letters, since the stand-in finds no names there
++- how LightRAG copes with a real model's malformed or cut-off replies
++- that OpenAI accepts the requests, the key or the model names, or its rate limits, speed and cost
++
++The stand-in refuses images and any prompt it doesn't recognize with a 400 that starts `OpenAI stand-in:`. After a change to the wording of `lightrag/prompt.py`, that means the stand-in needs the new wording, not that LightRAG is broken.
 +
 +## Look closer
 +
 +```bash
 +E="$(pixie-env status | awk 'NR==1{print $1}')"
 +pixie-env logs "$E" --service lightrag --tail 50
++pixie-env logs "$E" --service openai-stand-in --tail 50
 +pixie-env exec "$E" lightrag -- curl -s http://localhost:9621/health
 +```
 +
@@ -606,6 +630,7 @@ index 00000000..2443c093
 +- **A source change needs a new launch.** The image holds a copy of the repo and a built WebUI, so run the launch again after an edit.
 +- **`pixie-env exec` returns only the last 64 KB of output.** The driver fetches each screenshot in pieces for that reason.
 +- **Two builds that started from a `ghcr.io` image failed to download it in Pixie's builder.** `env/Dockerfile` starts from Amazon's public registry instead.
++- **The Knowledge Graph page stays empty after a document is added** if it was opened while the graph was empty. Pick an entity in its search box, as the driver does. A canvas on the page proves nothing: the empty page has one too.
 +- **The environment outlives the launch.** Take it down yourself, and check `pixie-env ls`.
 +
 +## Troubleshooting
@@ -653,12 +678,13 @@ index 00000000..cbf4d3c0
 +- **`.claude/` is mostly ignored.** `.gitignore` lets in `settings.json`, `hooks/` and three skills by name. Git leaves any other new skill out of a commit without a word, so add a line for it there.
 diff --git a/compose.env.yaml b/compose.env.yaml
 new file mode 100644
-index 00000000..df8b44d4
+index 00000000..e807d130
 --- /dev/null
 +++ b/compose.env.yaml
-@@ -0,0 +1,76 @@
-+# The environment ob runs LightRAG in: the server with its WebUI, a container for the checks, and the
-+# PostgreSQL its smoke tests need. `pixie-env up` brings it up. Users deploy with docker-compose.yml.
+@@ -0,0 +1,86 @@
++# The environment ob runs LightRAG in: the server with its WebUI, a stand-in for the OpenAI API the
++# server calls, a container for the checks, and the PostgreSQL its smoke tests need. `pixie-env up`
++# brings it up. Users deploy with docker-compose.yml.
 +x-env:
 +  version: 1
 +  project: lightrag
@@ -671,13 +697,9 @@ index 00000000..df8b44d4
 +      share_with: lightrag
 +      resources: { memory_gb: 4, disk_gb: 14 }
 +    lightrag: { paths: [], resources: { memory_gb: 4, disk_gb: 14 } }
-+  secrets:
-+    LLM_BINDING_API_KEY:
-+      target: lightrag
-+      required: false
-+      as_env: true
++    openai-stand-in: { paths: [], resources: { memory_gb: 4, disk_gb: 14 } }
 +  ready:
-+    healthy: [lightrag, postgres]
++    healthy: [lightrag, openai-stand-in, postgres]
 +    probes:
 +      - route: web
 +        path: /health
@@ -696,12 +718,13 @@ index 00000000..df8b44d4
 +      PORT: "9621"
 +      WORKING_DIR: /data/rag_storage
 +      INPUT_DIR: /data/inputs
-+      # The models env.example starts from.
++      # The models env.example starts from, answered by the stand-in. Its key is no secret.
 +      LLM_BINDING: openai
-+      LLM_BINDING_HOST: https://api.openai.com/v1
++      LLM_BINDING_HOST: http://openai-stand-in:8080/v1
++      LLM_BINDING_API_KEY: stand-in
 +      LLM_MODEL: gpt-6-luna
 +      EMBEDDING_BINDING: openai
-+      EMBEDDING_BINDING_HOST: https://api.openai.com/v1
++      EMBEDDING_BINDING_HOST: http://openai-stand-in:8080/v1
 +      EMBEDDING_MODEL: text-embedding-3-large
 +      EMBEDDING_DIM: "3072"
 +    healthcheck:
@@ -709,6 +732,18 @@ index 00000000..df8b44d4
 +      interval: 5s
 +      timeout: 5s
 +      retries: 60
++    depends_on:
++      openai-stand-in:
++        condition: service_healthy
++
++  openai-stand-in:
++    build: env/openai-stand-in
++    init: true
++    healthcheck:
++      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
++      interval: 5s
++      timeout: 5s
++      retries: 10
 +
 +  checks:
 +    build:
@@ -815,6 +850,275 @@ index 00000000..593cb4a5
 +lightrag/api/webui
 +rag_storage
 +inputs
+diff --git a/env/openai-stand-in/Dockerfile b/env/openai-stand-in/Dockerfile
+new file mode 100644
+index 00000000..d740d6e9
+--- /dev/null
++++ b/env/openai-stand-in/Dockerfile
+@@ -0,0 +1,5 @@
++# The stand-in for OpenAI's API in compose.env.yaml. It needs nothing but Python.
++FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm
++COPY server.py /server.py
++USER nobody
++CMD ["python", "/server.py"]
+diff --git a/env/openai-stand-in/server.py b/env/openai-stand-in/server.py
+new file mode 100644
+index 00000000..e324e485
+--- /dev/null
++++ b/env/openai-stand-in/server.py
+@@ -0,0 +1,252 @@
++"""A stand-in for OpenAI's API, for the environment in compose.env.yaml. It holds no model.
++
++It answers the calls LightRAG makes with replies worked out from the text it is sent: names are runs of
++capitalized words, an answer is the context's own sentences, and an embedding counts words. A call it does
++not know gets a 400, so a new kind of prompt fails in the open instead of getting a made-up reply.
++"""
++
++import base64
++import hashlib
++import json
++import math
++import re
++import struct
++import time
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++
++PORT = 8080
++KEY = "stand-in"
++COMMON = set(
++    "a an and are as at by did do does for from how in is it its near of on or that the this to was were "
++    "what when where which who whom whose why with".split()
++)
++NAME = re.compile(r"[A-Z][\w-]*(?: [A-Z][\w-]*)*")
++
++
++class Unsupported(Exception):
++    """The request is not one the stand-in knows how to answer."""
++
++
++def words(text: str) -> list[str]:
++    return [w for w in re.findall(r"\w+", text.lower()) if w not in COMMON]
++
++
++def sentences(text: str) -> list[str]:
++    return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
++
++
++def names(text: str) -> list[str]:
++    found = (m.group() for m in NAME.finditer(text))
++    return list(dict.fromkeys(n for n in found if n.lower() not in COMMON))
++
++
++def between(text: str, start: str, end: str) -> str:
++    if start not in text:
++        raise Unsupported(f"the prompt has no {start!r}")
++    return text.split(start, 1)[1].rsplit(end, 1)[0]
++
++
++def extract(text: str, as_json: bool) -> str:
++    entities: dict[str, list[str]] = {}
++    relations: dict[tuple[str, str], str] = {}
++    for sentence in sentences(text):
++        found = names(sentence)
++        for name in found:
++            entities.setdefault(name, []).append(sentence)
++        for target in found[1:]:
++            relations.setdefault((found[0], target), sentence)
++    if as_json:
++        return json.dumps(
++            {
++                "entities": [
++                    {"name": n, "type": "Other", "description": " ".join(said)}
++                    for n, said in entities.items()
++                ],
++                "relationships": [
++                    {
++                        "source": a,
++                        "target": b,
++                        "keywords": "mentioned together",
++                        "description": said,
++                    }
++                    for (a, b), said in relations.items()
++                ],
++            }
++        )
++    rows = [["entity", n, "Other", " ".join(said)] for n, said in entities.items()]
++    rows += [
++        ["relation", a, b, "mentioned together", said]
++        for (a, b), said in relations.items()
++    ]
++    return "\n".join(["<|#|>".join(row) for row in rows] + ["<|COMPLETE|>"])
++
++
++def keywords(query: str) -> str:
++    low = names(query)
++    named = {w for name in low for w in words(name)}
++    high = [w for w in dict.fromkeys(words(query)) if w not in named]
++    return json.dumps({"high_level_keywords": high, "low_level_keywords": low})
++
++
++def json_lines(text: str) -> list[dict]:
++    return [json.loads(line) for line in text.splitlines() if line.startswith("{")]
++
++
++def answer(context: str, query: str) -> str:
++    asked = set(words(query))
++    scored = [
++        (len(asked & set(words(sentence))), sentence, chunk.get("reference_id"))
++        for chunk in json_lines(context)
++        if "content" in chunk
++        for sentence in sentences(chunk["content"])
++    ]
++    best = max((score for score, _, _ in scored), default=0)
++    if best == 0:
++        return "Stand-in answer: the context does not have enough information."
++    picked = [(said, ref) for score, said, ref in scored if score == best]
++    text = " ".join(dict.fromkeys(said for said, _ in picked))
++    cited = {f"[{ref}]" for _, ref in picked}
++    titles = [
++        f"- {line}"
++        for line in context.splitlines()
++        if line.startswith("[") and line.split(" ", 1)[0] in cited
++    ]
++    return "\n".join([f"Stand-in answer: {text}", "", "### References", "", *titles])
++
++
++def reply(request: dict) -> str:
++    messages = request["messages"]
++    if any(not isinstance(m["content"], str) for m in messages):
++        raise Unsupported("the stand-in reads no images")
++    system = "".join(m["content"] for m in messages if m["role"] == "system")
++    prompt = messages[-1]["content"]
++    as_json = (request.get("response_format") or {}).get("type") == "json_object"
++
++    if "extracting entities and relationships" in system:
++        # The follow-up asks for what the first reply missed, and that reply held every name.
++        if "Based on the last extraction task" in prompt:
++            return extract("", as_json)
++        return extract(between(prompt, "---Input Text---\n```\n", "\n```"), as_json)
++    if "expert keyword extractor" in prompt:
++        return keywords(between(prompt, "---Real Data---\nUser Query: ", "\n\n---Out"))
++    if "synthesize a list of descriptions" in prompt:
++        listed = json_lines(between(prompt, "Description List:\n\n```\n", "\n```"))
++        return " ".join(str(v) for row in listed for v in row.values())
++    if "---Context---" in system:
++        return answer(system.split("---Context---", 1)[1], prompt)
++    raise Unsupported(f"no reply for the prompt starting {(system or prompt)[:80]!r}")
++
++
++def embed(text: str, dimensions: int) -> list[float]:
++    vector = [0.0] * dimensions
++    for word in words(text) or [text]:
++        digest = hashlib.sha256(word.encode()).digest()
++        vector[int.from_bytes(digest[:8], "big") % dimensions] += 1.0
++    length = math.sqrt(sum(v * v for v in vector))
++    return [v / length for v in vector]
++
++
++class Handler(BaseHTTPRequestHandler):
++    def send_json(self, status: int, body: dict) -> None:
++        data = json.dumps(body).encode()
++        self.send_response(status)
++        self.send_header("Content-Type", "application/json")
++        self.send_header("Content-Length", str(len(data)))
++        self.end_headers()
++        self.wfile.write(data)
++
++    def send_error_body(self, status: int, message: str) -> None:
++        self.log_message("%s", message)
++        error = {"message": f"OpenAI stand-in: {message}", "type": "stand_in"}
++        self.send_json(status, {"error": error})
++
++    def do_GET(self) -> None:
++        if self.path == "/health":
++            self.send_json(200, {"status": "ok"})
++        else:
++            self.send_error_body(404, f"no {self.path}")
++
++    def do_POST(self) -> None:
++        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
++        if self.headers.get("Authorization") != f"Bearer {KEY}":
++            self.send_error_body(401, "wrong key")
++        elif self.path == "/v1/embeddings":
++            self.embeddings(request)
++        elif self.path == "/v1/chat/completions":
++            self.chat(request)
++        else:
++            self.send_error_body(404, f"no {self.path}")
++
++    def embeddings(self, request: dict) -> None:
++        texts = request["input"]
++        texts = [texts] if isinstance(texts, str) else texts
++        # 3072 is what text-embedding-3-large returns when the caller names no size.
++        vectors = [embed(t, request.get("dimensions", 3072)) for t in texts]
++        if request.get("encoding_format") == "base64":
++            vectors = [
++                base64.b64encode(struct.pack(f"<{len(v)}f", *v)).decode()
++                for v in vectors
++            ]
++        used = sum(len(t.split()) for t in texts)
++        self.send_json(
++            200,
++            {
++                "object": "list",
++                "model": request["model"],
++                "data": [
++                    {"object": "embedding", "index": i, "embedding": v}
++                    for i, v in enumerate(vectors)
++                ],
++                "usage": {"prompt_tokens": used, "total_tokens": used},
++            },
++        )
++
++    def chat(self, request: dict) -> None:
++        try:
++            text = reply(request)
++        except Unsupported as error:
++            self.send_error_body(400, str(error))
++            return
++        sent = sum(len(m["content"].split()) for m in request["messages"])
++        said = len(text.split())
++        usage = {
++            "prompt_tokens": sent,
++            "completion_tokens": said,
++            "total_tokens": sent + said,
++        }
++        base = {
++            "id": "chatcmpl-stand-in",
++            "created": int(time.time()),
++            "model": request["model"],
++        }
++        if not request.get("stream"):
++            message = {"role": "assistant", "content": text}
++            choice = {"index": 0, "message": message, "finish_reason": "stop"}
++            self.send_json(
++                200,
++                {
++                    **base,
++                    "object": "chat.completion",
++                    "choices": [choice],
++                    "usage": usage,
++                },
++            )
++            return
++
++        self.send_response(200)
++        self.send_header("Content-Type", "text/event-stream")
++        self.end_headers()
++        pieces = [({"content": piece}, None) for piece in re.findall(r"\s*\S+", text)]
++        for delta, finish in [*pieces, ({}, "stop")]:
++            choice = {"index": 0, "delta": delta, "finish_reason": finish}
++            self.send_event(
++                {**base, "object": "chat.completion.chunk", "choices": [choice]}
++            )
++        self.wfile.write(b"data: [DONE]\n\n")
++
++    def send_event(self, body: dict) -> None:
++        self.wfile.write(f"data: {json.dumps(body)}\n\n".encode())
++
++
++if __name__ == "__main__":
++    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 diff --git a/env/serve.sh b/env/serve.sh
 new file mode 100644
 index 00000000..38b61509
