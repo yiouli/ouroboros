@@ -450,7 +450,7 @@ const optionButtons = (options: DmButton[]): unknown => ({
 /** The line an answered blocker shows in place of its buttons. */
 const answeredLine = (a: NonNullable<BlockerItem["answered"]>): unknown => {
   const { words, after } = answeredWords(a);
-  return { type: "context", elements: [{ type: "mrkdwn", text: truncate(`_Answered: “${escapeMrkdwn(words)}”. ${after}_`, MAX_TEXT) }] };
+  return { type: "context", elements: [{ type: "mrkdwn", text: truncate(`_Resolving: you answered “${escapeMrkdwn(words)}”. ${after}_`, MAX_TEXT) }] };
 };
 
 /** One action's dialog: what to do and why, then how to do it here: the question's options, Dive in for a session's prompt, or words to send the session. */

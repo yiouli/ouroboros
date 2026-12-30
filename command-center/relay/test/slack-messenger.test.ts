@@ -899,13 +899,13 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
     const sent = { ...pick, item: { ...pick.item, answered: { words: "Staging", delivered: false } } };
     const delivered = { ...pick, item: { ...pick.item, answered: { words: "Staging", delivered: true } } };
     const cardBlocks = renderMessage({ kind: "workCard", card: { ...card, actions: [delivered] } })[0]?.blocks as any[];
-    expect(textOf(cardBlocks)).toContain("_Answered: “Staging”. Waiting for the session._");
+    expect(textOf(cardBlocks)).toContain("_Resolving: you answered “Staging”. Waiting for the session._");
     expect(textOf(cardBlocks)).not.toContain("*Waiting on you*");
     const reply = renderMessage({ kind: "blockers", mention: ALICE, name: "GH-1090", blockers: [sent.item] })[0]?.blocks as any[];
-    expect(textOf(reply)).toContain("_Answered: “Staging”. Passing it on…_");
+    expect(textOf(reply)).toContain("_Resolving: you answered “Staging”. Passing it on…_");
     expect(reply.some((b) => b.type === "actions")).toBe(false);
     const dialog = renderAction({ at: { channel: DM, id: "1" }, workKey: "work:w1", name: "GH-1090", action: delivered, dive: null }) as any;
-    expect(textOf(dialog.blocks)).toContain("_Answered: “Staging”. Waiting for the session._");
+    expect(textOf(dialog.blocks)).toContain("_Resolving: you answered “Staging”. Waiting for the session._");
     expect(dialog.blocks.some((b: any) => b.type === "actions" || b.type === "input")).toBe(false);
     expect(dialog.submit).toBeUndefined();
   });
@@ -985,7 +985,7 @@ describe("quiet Slack: status messages, blockers replies, the overview and dives
     expect(api.viewUpdates.map((u) => u.viewId)).toEqual(["V1"]);
     const redrawn = api.viewUpdates[0]?.view;
     expect(redrawn).toMatchObject({ callback_id: "cc_overview", title: { text: "Work overview" } });
-    expect(textOf(redrawn.blocks)).toContain("_Answered: “Staging”. Passing it on…_");
+    expect(textOf(redrawn.blocks)).toContain("_Resolving: you answered “Staging”. Passing it on…_");
     expect(textOf(redrawn.blocks)).toContain("GH-2");
     await transport.send("interactive", { type: "view_closed", view: { id: "V1", callback_id: "cc_overview" } });
     await messenger.update(row(1).thread, { kind: "workCard", card: built(1).card });

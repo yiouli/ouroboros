@@ -3,9 +3,10 @@
 # route `command-center`), after `pixie-env up` made it ready. The service serves the repo's e2e fixture (projects
 # demo and plain) behind the test password the spec sets, connected to the test Slack app whose tokens are the
 # project's secrets SLACK_APP_TOKEN and SLACK_BOT_TOKEN. Exit 0 only when every step passed.
-# Usage: bash .claude/skills/run-command-center/drive.sh [--app-settings] [<screenshot dir>]
+# Usage: bash .claude/skills/run-command-center/drive.sh [--app-settings|--moved-thread] [<screenshot dir>]
 # With --app-settings it drives the command center's own Slack CLI steps (app-settings.sh) in place of the web and
-# blocker steps.
+# blocker steps, and with --moved-thread a reply in a ticket's thread after its build moved to a new work record
+# (moved-thread.sh).
 set -euo pipefail
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel); cd "$ROOT"
 # Slack hands each click and message to one of the test Slack app's connected copies, so that connection can't be
@@ -16,8 +17,9 @@ if [ -z "${SLACK_TEST_APP_TURN:-}" ]; then
   pixie-env --help 2>&1 | grep -q '^  lock ' || { echo "FAIL: this machine's pixie-env has no lock command; update envd"; exit 1; }
   SLACK_TEST_APP_TURN=1 exec pixie-env lock slack-test-app --wait 1800 -- bash "$0" "$@"
 fi
-APP_SETTINGS=0
+APP_SETTINGS=0; MOVED_THREAD=0
 [ "${1:-}" = --app-settings ] && { APP_SETTINGS=1; shift; }
+[ "${1:-}" = --moved-thread ] && { MOVED_THREAD=1; shift; }
 SHOTS=${1:-${TMPDIR:-/tmp}/run-command-center-shots}
 PASSWORD=run-command-center   # CCV_PASSWORD in compose.env.yaml
 st=$(pixie-env status)
@@ -103,6 +105,7 @@ DM=$(pixie-env exec "$ENV" command-center -- sh -c "$OWNER_IN_COPY"'; curl -s -H
 [ -n "$DM" ] || fail "Slack gave no direct-message channel between the test app's bot and the copy's owner"
 echo "test copy owner: the test Slack user (not this machine's owner), team $TEAM, direct messages $DM"
 if [ "$APP_SETTINGS" = 1 ]; then . .claude/skills/run-command-center/app-settings.sh; exit 0; fi
+if [ "$MOVED_THREAD" = 1 ]; then . .claude/skills/run-command-center/moved-thread.sh; exit 0; fi
 image_cc=$(pixie-env exec "$ENV" command-center -- claude --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 here_cc=$(claude --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
 echo "Claude Code in the image: $image_cc; on this machine: ${here_cc:-not installed}"
@@ -186,9 +189,9 @@ shows() {  # <build id> <card|reply> <text>, within 90 s
 B1="e2e-blocker-$NONCE-1"; B2="e2e-blocker-$NONCE-2"
 said_is "Staging" || fail "the pick reached build $NONCE-1's session as something other than \"Staging\""
 echo "build $NONCE-1's session got exactly: Staging"
-shows "$B1" card "Answered: “Staging”" || fail "build $NONCE-1's status message doesn't show the blocker answered with Staging"
+shows "$B1" card "Resolving: you answered “Staging”" || fail "build $NONCE-1's status message doesn't show the blocker answered with Staging"
 if slack_of "$B1" | grep "^reply " | grep -qF "needs you"; then
-  shows "$B1" reply "Answered: “Staging”" || fail "build $NONCE-1's blockers reply doesn't show the blocker answered with Staging"
+  shows "$B1" reply "Resolving: you answered “Staging”" || fail "build $NONCE-1's blockers reply doesn't show the blocker answered with Staging"
   echo "build $NONCE-1's blockers reply: answered with Staging"
 fi
 echo "build $NONCE-1's status message: answered with Staging"
@@ -211,7 +214,7 @@ state=$(curl -sf -H "Authorization: Bearer $PASSWORD" "$URL/api/overview/$(print
   | json "j.builds.find(b=>b.sessionId===\"$SESSION\")?.state") || fail "/api/overview lists no build for build $NONCE-1's session"
 [ "$state" = waiting_on_you ] || fail "build $NONCE-1 reads $state with its session $idle and its answered blocker open, not waiting_on_you"
 echo "build $NONCE-1's session is $idle with its answered blocker open: the overview reads it waiting_on_you"
-slack_of "$B2" | grep -F "Answered:" && fail "build $NONCE-2's blocker shows answered though the pick didn't reach a session"
+slack_of "$B2" | grep -F "Resolving:" && fail "build $NONCE-2's blocker shows answered though the pick didn't reach a session"
 echo "build $NONCE-2: the blocker shows open again"
 # The session clears the blocker it was answered; the build then asks another, answered in its dialog's words.
 write1() { cc sh -c 'printf %s "$2" > "$1/e2e-blocker-$3-1.json"' _ "$RECORDS" "$(record "$B1" "$SESSION" - "$1")" "$NONCE"; }
@@ -222,7 +225,7 @@ replies() { node .claude/skills/run-command-center/replies.mjs "$TEAM" "$DM" "$S
 replies dialog blocker-1-dialog "$Q3" "Deploy it to us-west-2 only" || fail "the dialog step failed (above)"
 said_is "Deploy it to us-west-2 only" || fail "the dialog's words reached build $NONCE-1's session changed"
 echo "build $NONCE-1's session got exactly: Deploy it to us-west-2 only"
-shows "$B1" card "Answered: “Deploy it to us-west-2 only”" || fail "build $NONCE-1's status message doesn't show the dialog's answer"
+shows "$B1" card "Resolving: you answered “Deploy it to us-west-2 only”" || fail "build $NONCE-1's status message doesn't show the dialog's answer"
 by=$(cc node -e 'const {DatabaseSync}=require("node:sqlite"); const r=new DatabaseSync("/tmp/ccv/home/.pixie-relay/chat.db").prepare("SELECT origin FROM deliveries WHERE session_id = ? ORDER BY delivered_at DESC LIMIT 1").get(process.argv[1]); console.log(r?.origin ?? "none")' "$SESSION" 2>/dev/null)
 [ "$by" = owner ] || fail "the dive records the dialog's words as $by's, not the owner's"
 echo "the dive shows the dialog's words as the owner's"
@@ -233,7 +236,7 @@ write1 "[$(blocker b2 "$Q3" us-west-2 eu-west-1 "$at3" "\"$at4\""),$(blocker b3 
 replies thread blocker-1-thread "$Q4" "drop the old table" || fail "the thread step failed (above)"
 said_is "drop the old table" || fail "the thread reply reached build $NONCE-1's session changed, or not at all"
 echo "build $NONCE-1's session got exactly: drop the old table"
-shows "$B1" card "Answered: “drop the old table”" || fail "build $NONCE-1's status message doesn't show the thread reply's answer"
+shows "$B1" card "Resolving: you answered “drop the old table”" || fail "build $NONCE-1's status message doesn't show the thread reply's answer"
 # A reply asking about the whole machine goes to the supervisor, which says it answered itself.
 replies thread blocker-1-ask "$Q4" "what else is running on this machine?" || fail "the second thread step failed (above)"
 # The command center says in the thread that the supervisor answers, and the supervisor's answer follows that line.
@@ -254,8 +257,8 @@ echo "the supervisor answered in build $NONCE-1's thread: $answer"
 cc_slack "$ENV" on > /dev/null
 for _ in $(seq 1 45); do curl -sf -H "Authorization: Bearer $PASSWORD" "$URL/api/chat/status" | grep -q '"connected":true' && break; sleep 2; done
 sleep 90
-shows "$B1" card "Answered: “drop the old table”" || fail "after a restart, build $NONCE-1's status message lost the answer"
-echo "after a restart, build $NONCE-1's status message still shows: Answered: drop the old table"
+shows "$B1" card "Resolving: you answered “drop the old table”" || fail "after a restart, build $NONCE-1's status message lost the answer"
+echo "after a restart, build $NONCE-1's status message still shows: Resolving: you answered “drop the old table”"
 
 echo "server log, last lines:"
 pixie-env logs "$ENV" --service command-center --tail 5 | node -e 'for (const x of JSON.parse(require("fs").readFileSync(0,"utf8")).lines ?? []) console.log("  " + x.line)' \

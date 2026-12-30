@@ -402,6 +402,13 @@ describe("Discord's messages", () => {
     ]);
   });
 
+  it("shows an answered blocker as resolving, with the owner's words, on the status message and the blocker's own message", () => {
+    const item = { actions: "Pick the database", why: null, question: null, answered: { words: "Staging", delivered: true } };
+    const [status] = renderMessage({ kind: "workCard", card: card({ actions: [{ kind: "need", title: "Pick the database", item }] }) });
+    const [own] = renderMessage({ kind: "blockers", mention: OWNER, name: "GH-1090", blockers: [item] });
+    for (const post of [status, own]) expect(post?.content).toContain("*Resolving: you answered “Staging”. Waiting for the session.*");
+  });
+
   it("finds the messages after a time from Discord's ids", () => {
     // Discord's ids hold the milliseconds since 2015 in their high bits.
     expect(BigInt(idAfter(1_420_070_400_000 + 1000))).toBe((1000n << 22n) - 1n);

@@ -386,6 +386,55 @@ describe("a build's status message (quiet-slack design)", () => {
     expect(cardOf(w)?.stage).toBe("Designing");
     expect(w.messenger.posts[1]?.thread.root).toBeUndefined();
   });
+
+  it("keeps the ticket's thread with its second build, also once the first left the snapshot", async () => {
+    const w = setup();
+    await w.reports.handle([{ kind: "root", key: "work:w1" }], snap(T0, [session()], [work()]));
+    const root = w.db.roots()[0]?.ts;
+    const second = work({ id: "w2", updatedAt: T0 });
+    const moved = session({ workId: "w2" });
+    await w.reports.handle(
+      [{ kind: "root", key: "work:w2" }],
+      snap(T0, [moved], [work({ stage: "delivered" }), second]),
+    );
+    expect(w.db.roots().map((r) => [r.ts, r.work_key])).toEqual([[root, "work:w2"]]);
+    const later = snap(T0, [moved], [{ ...second, blockers: [access] }]);
+    w.db.saveSnapshot(later, () => T0);
+    await w.reports.handle([], later);
+    expect(w.db.openSent("blocker").map((r) => r.thread_ts)).toEqual([root]);
+    expect(w.reports.overview()?.groups[0]?.builds[0]?.row.thread?.id).toBe(root);
+  });
+
+  it("keeps a build in the thread it had before it got the ticket of an earlier build", async () => {
+    const w = setup();
+    const first = work({ stage: "delivered" });
+    const second = work({ id: "w2", ticket: null, updatedAt: T0 });
+    const sessions = [session({ workId: "w2" })];
+    await w.reports.handle(
+      [
+        { kind: "root", key: "work:w1" },
+        { kind: "root", key: "work:w2" },
+      ],
+      snap(T0, sessions, [first, second]),
+    );
+    const own = w.db.roots()[1]?.ts;
+    await w.reports.handle([], snap(T0, sessions, [first, { ...second, ticket: "GH-717" }]));
+    await w.reports.handle(
+      [],
+      snap(T0, sessions, [first, { ...second, ticket: "GH-717", blockers: [access] }]),
+    );
+    expect(w.db.openSent("blocker").map((r) => r.thread_ts)).toEqual([own]);
+  });
+
+  it("links two builds of one ticket in progress to the thread they share", async () => {
+    const w = setup();
+    const both = snap(T0, [session()], [work(), work({ id: "w2", sessions: [], updatedAt: T0 })]);
+    w.db.saveSnapshot(both, () => T0);
+    await w.reports.handle([{ kind: "root", key: "work:w1" }], both);
+    const root = w.db.roots()[0]?.ts;
+    const builds = w.reports.overview()?.groups.flatMap((g) => g.builds) ?? [];
+    expect(builds.map((b) => b.row.thread?.id)).toEqual([root, root]);
+  });
 });
 
 describe("a build's status message: four states, actions and progress (status-card design)", () => {
@@ -718,7 +767,7 @@ describe("one reply for each blocker (quiet-slack design, GH-98)", () => {
     await w.reports.handle([], snap(T0, [session()], [sdlcWork({ blockers: [cleared, asked] })]));
     await w.reports.handle([], snap(T0, [session()], [sdlcWork({ blockers: [cleared, asked] })]));
     expect(replies(w).map((r) => r.closed)).toEqual([
-      "Settled: this no longer waits on you.",
+      "Resolved: this no longer waits on you.",
       undefined,
     ]);
   });
@@ -733,13 +782,17 @@ describe("one reply for each blocker (quiet-slack design, GH-98)", () => {
     expect(asks(w)).toEqual([access.needs]);
   });
 
-  it("does not send a blocker an earlier release listed in a stop's reply (GH-98)", async () => {
+  it("sends a blocker an earlier release listed in a stop's reply only once that reply is settled", async () => {
     const w = setup();
-    const id = w.db.addSent({
+    const { id } = await w.messenger.post(
+      { channel: "D1" },
+      { kind: "markdown", text: "old stop" },
+    );
+    w.db.addSent({
       workKey: "work:w1",
       kind: "action",
       channel: "D1",
-      ts: "1.1",
+      ts: id,
       cause: `halted:${T0}`,
       sentAt: T0,
       text: JSON.stringify({
@@ -749,9 +802,39 @@ describe("one reply for each blocker (quiet-slack design, GH-98)", () => {
         blockers: [{ actions: access.needs, why: null, question: null }],
       }),
     });
-    w.db.closeSent(id);
-    await w.reports.handle([], stopped({ blockers: [access, asked] }));
-    expect(asks(w)).toEqual([asked.needs]);
+    await w.reports.handle([], stopped());
+    expect(asks(w)).toEqual([]);
+    const working = snap(T0, [session()], [sdlcWork()]);
+    await w.reports.handle([{ kind: "closed", key: "work:w1", cause: `halted:${T0}` }], working);
+    await w.reports.handle([], working);
+    expect(replies(w).map((r) => [r.blockers[0]?.actions, r.closed])).toEqual([
+      [access.needs, "Resolved: this no longer waits on you."],
+      [access.needs, undefined],
+    ]);
+  });
+
+  it("keeps a blocker's one message and its answer while its build is missing from a snapshot", async () => {
+    const w = setup();
+    await w.reports.handle([], stopped());
+    w.db.setAnswer("work:w1", access.opened_at, "Granted", "delivered", T0);
+    await w.reports.handle([], snap(T0, []));
+    await w.reports.handle([], stopped());
+    expect(replies(w).map((r) => [r.blockers[0]?.answered?.words, r.closed])).toEqual([
+      ["Granted", undefined],
+    ]);
+  });
+
+  it("resolves the message of a blocker left open by a build that ended, and sends a new one when the build goes on", async () => {
+    const w = setup();
+    await w.reports.handle([], stopped());
+    await w.reports.handle([], stopped({ stage: "delivered" }));
+    expect(replies(w).map((r) => r.closed)).toEqual(["Resolved: this no longer waits on you."]);
+    await w.reports.handle([], stopped());
+    await w.reports.handle([], stopped());
+    expect(replies(w).map((r) => r.closed)).toEqual([
+      "Resolved: this no longer waits on you.",
+      undefined,
+    ]);
   });
 
   it("posts a session's request that joins a build already stopped on a blocker (GH-98)", async () => {
@@ -780,7 +863,7 @@ describe("one reply for each blocker (quiet-slack design, GH-98)", () => {
     );
     const closed = w.messenger.posts[1]?.message;
     expect(closed?.kind === "blockers" ? closed.closed : null).toBe(
-      "Settled: this no longer waits on you.",
+      "Resolved: this no longer waits on you.",
     );
     expect(w.db.hasOpenCause("work:w1", `halted:${T0}`)).toBe(false);
     w.clock.t = T0 + HOUR;

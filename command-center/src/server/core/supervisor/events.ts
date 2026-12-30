@@ -160,6 +160,21 @@ export const pieces = (s: Snapshot): Map<WorkKey, Piece> => {
   return out;
 };
 
+/** Of the builds of `key`'s ticket in its project, which share one thread, the one changed last: the one their status message shows. */
+export const latestOfTicket = (key: WorkKey, all: ReadonlyMap<WorkKey, Piece>): WorkKey => {
+  const w = all.get(key)?.work ?? null;
+  if (w === null || w.ticket === null) return key;
+  let best: [WorkKey, number] = [key, w.updatedAt];
+  for (const [k, p] of all)
+    if (
+      p.work?.ticket === w.ticket &&
+      p.work.projectDir === w.projectDir &&
+      p.work.updatedAt > best[1]
+    )
+      best = [k, p.work.updatedAt];
+  return best[0];
+};
+
 /**
  * What a piece of work waits on the owner for in its session's channel or record: a prompt, an
  * answer, or an open blocker. OwnerThreads reads it to send a decision to the waiting session.

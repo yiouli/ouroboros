@@ -12,7 +12,14 @@ import type { Route, RouteInput, WriterWork } from "./ai.ts";
 import type { CheckNotice } from "./Checks.ts";
 import { errorText, isWorkKey, lastActive, localTime } from "./common.ts";
 import { type Delivery, deliver, type DeliverDeps } from "./deliver.ts";
-import { needCause, type Piece, pieces, sessionOf, type SupervisorEvent } from "./events.ts";
+import {
+  latestOfTicket,
+  needCause,
+  type Piece,
+  pieces,
+  sessionOf,
+  type SupervisorEvent,
+} from "./events.ts";
 import { workOf } from "./Reports.ts";
 import { DEFAULT_SETTINGS, type SupervisorSettings } from "./settings.ts";
 import {
@@ -217,6 +224,12 @@ export const WATCH_POINTS = {
 export type WatchPoint = keyof typeof WATCH_POINTS;
 export const isWatchPoint = (p: string): p is WatchPoint => Object.hasOwn(WATCH_POINTS, p);
 
+/** The build a thread's message about `key` leads to now: that build, or once it ended, the latest of its ticket. */
+const currentKey = (key: WorkKey, all: ReadonlyMap<WorkKey, Piece>): WorkKey => {
+  const w = all.get(key)?.work ?? null;
+  return w === null || inProgress(w) ? key : latestOfTicket(key, all);
+};
+
 const MILESTONE_POINTS: Partial<Record<number, WatchPoint>> = {
   2: "requirements",
   3: "criteria",
@@ -330,7 +343,8 @@ export class OwnerThreads {
     const all = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
     // A build's thread is under its status message, or its blockers reply; later messages there may be about all the work.
     const under = this.deps.db.sentRows().find((r) => r.ts === m.thread.root);
-    const key = under !== undefined && isWorkKey(under.work_key) ? under.work_key : null;
+    const key =
+      under !== undefined && isWorkKey(under.work_key) ? currentKey(under.work_key, all) : null;
     const build = key === null ? undefined : all.get(key);
     const on = this.deps.agent !== undefined && this.settings().enabled;
     const route = on ? this.deps.route : undefined;
@@ -387,14 +401,15 @@ export class OwnerThreads {
    * is its card's data, which the build's key already gives.
    */
   private under(root: string): string {
-    const there = this.deps.db.latestInThread(root);
+    const message = this.deps.db.sentRows().find((r) => r.ts === root);
+    const there = message ?? this.deps.db.latestInThread(root);
     if (there === null) return "";
-    const found = isWorkKey(there.work_key) ? this.pieceOf(there.work_key) : null;
+    const all = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
+    const found = isWorkKey(there.work_key) ? this.pieceOf(currentKey(there.work_key, all)) : null;
     const about =
       found === null
         ? "This thread is under the supervisor's message about all the work."
         : `This thread is under the supervisor's message about ${nameOf(found.piece)} (work key ${found.key}).`;
-    const message = this.deps.db.sentRows().find((r) => r.ts === root);
     const text = message?.kind === "root" ? null : (message?.text ?? null);
     return text === null ? `${about}\n\n` : `${about} That message reads:\n\n${text}\n\n`;
   }
@@ -478,9 +493,11 @@ export class OwnerThreads {
       return piece === undefined ? null : { key: work, piece };
     }
     const wanted = work.trim().toUpperCase();
-    for (const [key, piece] of all)
-      if (piece.work?.ticket?.toUpperCase() === wanted) return { key, piece };
-    return null;
+    const named = [...all].find(([, p]) => p.work?.ticket?.toUpperCase() === wanted)?.[0];
+    if (named === undefined) return null;
+    const key = latestOfTicket(named, all);
+    const piece = all.get(key);
+    return piece === undefined ? null : { key, piece };
   }
 
   /** One piece's facts: its record's last change and the session's last replies (GH-1099). */
@@ -691,10 +708,8 @@ export class OwnerThreads {
     const { db } = this.deps;
     if (this.deps.requests === undefined || m.thread.root === undefined) return false;
     const key = db.latestInThread(m.thread.root)?.work_key ?? null;
-    const piece =
-      key === null || !isWorkKey(key)
-        ? undefined
-        : pieces(db.loadSnapshot() ?? EMPTY_SNAPSHOT).get(key);
+    const all = pieces(db.loadSnapshot() ?? EMPTY_SNAPSHOT);
+    const piece = key === null || !isWorkKey(key) ? undefined : all.get(currentKey(key, all));
     const session = piece === undefined ? undefined : sessionOf(piece);
     if (piece === undefined || session === undefined || !this.deps.requests.open(session.id))
       return false;
@@ -1075,8 +1090,10 @@ export class OwnerThreads {
       const news = `From the command center's supervisor: ${name} reached ${WATCH_POINTS[at.point]}${at.link === null ? "" : ` (${at.link})`}. Tell the owner.`;
       for (const w of db.watches()) {
         const sessionId = db.agentSessionOf(w.root);
-        if (w.work_key !== at.key || w.point !== at.point || told.has(w.id) || sessionId === null)
-          continue;
+        const watches =
+          w.work_key === at.key ||
+          (isWorkKey(w.work_key) && currentKey(w.work_key, all) === at.key);
+        if (!watches || w.point !== at.point || told.has(w.id) || sessionId === null) continue;
         try {
           await agent.send(sessionId, news, false);
           told.add(w.id);
