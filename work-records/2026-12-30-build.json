@@ -16,7 +16,7 @@
     {
       "id": "C1",
       "text": "In the test Slack, a build's record is delivered and its session starts a second record of the same ticket. Once the status card shows the second record, the test user's reply in that thread gets \"Delivered to the session working on …\", never \"No session works on …\", and the session's transcript holds the reply's exact words. Verified by driving the test copy as the Slack test user, with a screenshot.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -64,5 +64,5 @@
     "criteria": 3,
     "tasks": 2
   },
-  "updated_at": "2026-12-30T20:18:29.221Z"
+  "updated_at": "2026-12-30T20:57:48.625Z"
 }
