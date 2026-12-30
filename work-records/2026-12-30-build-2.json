@@ -43,7 +43,7 @@
     {
       "id": "T1",
       "title": "Count only a live message as told: two unit tests in Reports.test.ts fail before the change and pass after it, and the rest of the supervisor's tests still pass.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -57,5 +57,5 @@
     "criteria": 5,
     "tasks": 2
   },
-  "updated_at": "2026-12-30T20:23:58.869Z"
+  "updated_at": "2026-12-30T20:23:58.898Z"
 }
