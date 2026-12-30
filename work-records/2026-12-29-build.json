@@ -100,11 +100,19 @@
       },
       "opened_at": "2026-12-29T23:56:05.845Z",
       "cleared_at": "2026-12-30T20:32:00.796Z"
+    },
+    {
+      "id": "B2",
+      "needs": "Press Resume, or Dive in and send \"continue\", to get the session going; Abandon drops the build.",
+      "why": "The session stopped with its work unfinished and didn't move after the supervisor's nudges.",
+      "by": "supervisor",
+      "opened_at": "2026-12-30T23:43:16.489Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 12,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T23:16:04.878Z"
+  "updated_at": "2026-12-30T23:43:16.489Z"
 }
