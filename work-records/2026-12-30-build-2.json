@@ -14,27 +14,32 @@
   ],
   "criteria": [
     {
-      "id": "C1",
-      "text": "In the test Slack workspace, a build whose open blocker was listed only in a stop reply already marked Settled gets one new message for that blocker in its thread, with its text and without the Settled line. Verified by seeding that old row in the hosted copy's supervisor.db, letting a snapshot run, and opening the thread in Slack as the test user.",
+      "id": "C6",
+      "text": "In the test Slack workspace, a build whose open blocker was listed only in an old message already marked Settled gets one new message for it in its thread. Before the change it gets none. Verified by seeding the old message in the hosted copy, letting a snapshot run, and opening the thread as the test user.",
       "status": "pending"
     },
     {
-      "id": "C2",
-      "text": "That new message stays the only new one: after two more snapshots and a restart of the command center, the thread still holds exactly one live message for the blocker. Verified by reading the same thread again.",
+      "id": "C7",
+      "text": "After two more snapshots and a restart of the command center, that thread still holds exactly one live message for the blocker. Verified by reading the thread again.",
       "status": "pending"
     },
     {
-      "id": "C3",
-      "text": "A build that leaves the snapshot and comes back with its blocker still open has its first message marked Settled and gets one new live message. Verified in the same Slack thread by removing the build's record, waiting for a snapshot, and putting it back.",
+      "id": "C8",
+      "text": "When the build's record is missing from a snapshot and comes back with the blocker open, the message never changes to Resolved and no second one is sent. When the build clears the blocker, the message says \"Resolved: this no longer waits on you.\" Verified in the same Slack thread.",
       "status": "pending"
     },
     {
-      "id": "C4",
-      "text": "A blocker listed in an older release's stop reply that is still live gets no second message until that reply is settled. Verified by a unit test in Reports.test.ts.",
+      "id": "C9",
+      "text": "Once the test user answers a blocker with Staging, its message in the thread, the build's status message and the dashboard each show \"Resolving: you answered “Staging”\" until the build clears it. Verified with the run-command-center driver in Slack.",
       "status": "pending"
     },
     {
-      "id": "C5",
+      "id": "C10",
+      "text": "A blocker listed in an older release's message that is still live gets no second message until that one is settled. Verified by a unit test in Reports.test.ts.",
+      "status": "pending"
+    },
+    {
+      "id": "C11",
       "text": "All CI jobs pass on the pull request and again on main after the merge. Verified with gh.",
       "status": "pending"
     }
@@ -54,9 +59,9 @@
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 5,
+    "criteria": 11,
     "tasks": 2
   },
-  "updated_at": "2026-12-30T20:33:05.848Z",
+  "updated_at": "2026-12-30T20:33:05.876Z",
   "ticket": "GH-109"
 }
