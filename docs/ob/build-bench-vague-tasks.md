@@ -8,9 +8,10 @@ detailed, less scoped tasks like the ones people really write.
 
 ## The second set
 
-Ten cases join `cases.json` with `"set": "vague"`. They are the top picks of the owner's candidate list: cert-manager-7895,
-jupytergis-2025, actual-1062, rnote-545, openscreen-1473, argo-cd-31644, lighthouse-9622, otari-4200, beekeeper-3334 and
-gitea-21633. Each request is 9 to 94 words, and every fix merged after October 2026.
+Ten cases join `cases.json` with `"set": "vague"`. Nine are top picks of the owner's candidate list: cert-manager-7895,
+jupytergis-2025, actual-1062, rnote-545, openscreen-1473, argo-cd-31644, lighthouse-9622, otari-4200 and gitea-21633. The
+tenth is jj-8017, from the same list. It replaces beekeeper-3334, whose real change colours only binary data and so does
+not do what the issue asks. Each request is 9 to 94 words, and every fix merged after October 2026.
 
 - **Selection.** All the rules of the first set hold but one: the issue need not say what "done" means. In its place, a
   careful engineer must be able to answer the request, and the fix's review, tests or later fixes must show where the bar was.
