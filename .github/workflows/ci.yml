@@ -4,7 +4,9 @@
 name: ci
 
 on:
+  # edited too, so a pull request moved to another base gets its own run.
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
   workflow_dispatch:
