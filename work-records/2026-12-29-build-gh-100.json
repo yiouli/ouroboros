@@ -59,7 +59,7 @@
     {
       "id": "T2",
       "title": "Let a case use the bench's Claude token: the runner stores it for the case's project while the case runs, says it is stored, and removes it at the end. Done when an environment launched from a box can start Claude Code.",
-      "state": "pending"
+      "state": "verifying"
     },
     {
       "id": "T3",
@@ -112,5 +112,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T12:31:39.423Z"
+  "updated_at": "2026-12-30T13:40:59.085Z"
 }
