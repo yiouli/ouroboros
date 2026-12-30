@@ -80,10 +80,13 @@ writeFileSync(join(out, "task.md"), [task, ...next].join("\n\n---\n\n"));
 
 /** What /ob:hello wrote, as setup.patch, and whether it holds on a clean checkout of the base with nothing else on it. */
 async function proveSetup(env) {
-  // A gap's branch is in a worktree of its own: the setup is everything past the base. A first setup is its pull
-  // request's branch, which the session leaves checked out; the working files when it committed none.
-  if (gap) captureChanges(repo, c.base_sha, out, { origin: join(work, "origin.git") });
-  const committed = gap ? "" : git("-C", repo, "diff", "--binary", c.base_sha, "HEAD");
+  // A gap's is the branch it pushed, as its other worktrees may hold older copies of the same files; everything past the
+  // base when it pushed none. A first setup is its pull request's branch, which the session leaves checked out; the
+  // working files when it committed none.
+  const origin = join(work, "origin.git");
+  if (gap) captureChanges(repo, c.base_sha, out, { origin });
+  const pushed = gap ? git("-C", origin, "for-each-ref", "--format=%(objectname)", "refs/heads/verify-setup").trim().split("\n") : [];
+  const committed = !gap ? git("-C", repo, "diff", "--binary", c.base_sha, "HEAD") : pushed.length === 1 && pushed[0] ? git("-C", origin, "diff", "--binary", c.base_sha, pushed[0]) : "";
   const patch = join(out, "setup.patch");
   writeFileSync(patch, opt.prove ? readFileSync(join(profileDir(c.id), "setup.patch"), "utf8") : committed || readFileSync(join(out, "changes.patch"), "utf8"));
   if (!/^\+\+\+ b\/\.ouroboros\/profile\.yaml$/m.test(readFileSync(patch, "utf8"))) return { proven: false, why: "/ob:hello wrote no profile", units: {} };
@@ -92,7 +95,7 @@ async function proveSetup(env) {
   for (const line of spawnSync("pixie-env", ["ls"], { env: full, encoding: "utf8" }).stdout.split("\n")) if (/^[a-z]\S*-[0-9a-f]{4}\s/.test(line)) spawnSync("pixie-env", ["down", line.split(/\s/)[0], "--wait", "300"], { env: full });
   const clean = join(work, "proof/repo");
   mkdirSync(join(work, "proof"), { recursive: true });
-  git("clone", "-q", "--no-tags", "--single-branch", "-b", "main", join(work, "origin.git"), clean);
+  git("clone", "-q", "--no-tags", "--single-branch", "-b", "main", origin, clean);
   git("-C", clean, "checkout", "-q", "-B", "main", c.base_sha);
   git("-C", clean, "remote", "set-url", "origin", `https://github.com/${c.repo}.git`);
   git("-C", clean, "config", "user.name", "Eval Agent");
