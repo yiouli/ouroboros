@@ -44,10 +44,25 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/106"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Free disk space on the machine that runs Pixie's hosted service. The GH-100 build has already asked you for this, and answering it there clears this blocker too. Nothing else is needed here: this session retries every five minutes for two hours and carries on by itself once an environment starts. After two hours, reply \"retry\" here.",
+      "why": "The fix is written and its tests pass in CI (https://github.com/yiouli/ouroboros/pull/106), but the check in real Slack has not run. It needs a hosted environment, and each start fails with \"No space left on device\". A local run can't replace it, because the test Slack app's tokens are stored only on the hosted service.",
+      "question": {
+        "text": "Should the fix wait for the check in real Slack, or merge now on its unit tests?",
+        "options": [
+          "Wait for the disk, then check in Slack and merge",
+          "Merge now on the unit tests, and check in Slack later"
+        ]
+      },
+      "opened_at": "2026-12-30T01:09:29.631Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 3,
     "tasks": 2
   },
-  "updated_at": "2026-12-30T01:09:29.481Z"
+  "updated_at": "2026-12-30T01:09:29.631Z"
 }
