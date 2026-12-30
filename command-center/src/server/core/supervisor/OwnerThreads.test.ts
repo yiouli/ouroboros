@@ -1349,7 +1349,10 @@ describe("OwnerThreads: a ticket's thread after its build moved to a new record"
     );
 
   it("gives a reply in the thread to the session on the new record (teeth)", async () => {
-    const w = setup({ snapshot: moved(), route: () => ({ to: "session", work: null, blocker: null }) });
+    const w = setup({
+      snapshot: moved(),
+      route: () => ({ to: "session", work: null, blocker: null }),
+    });
     const root = await reportThread(w);
     await w.owner.message(ownerSays(w, "go with staging", root));
     expect(w.sent.map((m) => [m.sessionId, m.text])).toEqual([["s1", "go with staging"]]);

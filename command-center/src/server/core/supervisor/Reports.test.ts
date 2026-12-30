@@ -405,6 +405,27 @@ describe("a build's status message (quiet-slack design)", () => {
     expect(w.reports.overview()?.groups[0]?.builds[0]?.row.thread?.id).toBe(root);
   });
 
+  it("keeps a build in the thread it had before it got the ticket of an earlier build", async () => {
+    const w = setup();
+    const first = work({ stage: "delivered" });
+    const second = work({ id: "w2", ticket: null, updatedAt: T0 });
+    const sessions = [session({ workId: "w2" })];
+    await w.reports.handle(
+      [
+        { kind: "root", key: "work:w1" },
+        { kind: "root", key: "work:w2" },
+      ],
+      snap(T0, sessions, [first, second]),
+    );
+    const own = w.db.roots()[1]?.ts;
+    await w.reports.handle([], snap(T0, sessions, [first, { ...second, ticket: "GH-717" }]));
+    await w.reports.handle(
+      [],
+      snap(T0, sessions, [first, { ...second, ticket: "GH-717", blockers: [access] }]),
+    );
+    expect(w.db.openSent("blocker").map((r) => r.thread_ts)).toEqual([own]);
+  });
+
   it("links two builds of one ticket in progress to the thread they share", async () => {
     const w = setup();
     const both = snap(T0, [session()], [work(), work({ id: "w2", sessions: [], updatedAt: T0 })]);

@@ -116,6 +116,15 @@ Screenshots: `slack-app-settings-thread-wrong-code`, `slack-app-settings-thread-
 ends it removes the app's record, so the copy asks nothing more. The step logs the CLI in to the test workspace
 as the test user, who is a collaborator on the test app; it pushes the copy's own manifest to that app.
 
+### The moved thread step
+
+`bash .claude/skills/run-command-center/drive.sh --moved-thread` drives a ticket's thread after its build moved to a
+new work record, in place of the web and blocker steps. It starts one session in the copy and writes two records of
+one ticket for it: the first is delivered, then the second is in progress with an open blocker. The test user replies
+in the ticket's thread, and the session's transcript must hold exactly those words. It then sets the thread's stored
+root back to the first record, removes that record, restarts the copy, and replies again. It ends
+"run-command-center: moved thread driven", exit 0. Screenshots: `slack-moved-thread`, `slack-moved-thread-restarted`.
+
 ### The Discord walk
 
 `bash .claude/skills/run-command-center/drive-discord.sh` drives the same copy on Discord. It takes about 3 minutes

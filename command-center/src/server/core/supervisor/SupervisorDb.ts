@@ -211,6 +211,11 @@ export class SupervisorDb {
         "ALTER TABLE handled ADD COLUMN sent_at INTEGER; UPDATE handled SET sent_at = CAST(CAST(ts AS REAL) * 1000 AS INTEGER)",
       );
     retireEarlierRows(db);
+    // An earlier release left a root on its ticket's first build while its card showed a later one.
+    db.exec(
+      `UPDATE sent SET work_key = json_extract(text, '$.workKey')
+         WHERE kind = 'root' AND CASE WHEN json_valid(text) THEN json_extract(text, '$.workKey') END != work_key`,
+    );
     return new SupervisorDb(db);
   }
 
@@ -456,6 +461,11 @@ export class SupervisorDb {
     this.db.prepare("UPDATE sent SET text = ? WHERE id = ?").run(text, id);
   }
 
+  /** Replaces the card a root shows; the root is then that of the card's build, `workKey`. */
+  setRootCard(id: number, workKey: string, text: string): void {
+    this.db.prepare("UPDATE sent SET work_key = ?, text = ? WHERE id = ?").run(workKey, text, id);
+  }
+
   /** Forgets a root the chat says is gone, so the build's next message posts a new one. */
   forgetRoot(ts: string): void {
     this.db.prepare("DELETE FROM sent WHERE kind = 'root' AND ts = ?").run(ts);
@@ -466,10 +476,10 @@ export class SupervisorDb {
     this.db.prepare("DELETE FROM sent WHERE id = ?").run(id);
   }
 
-  /** The `ts` of the build's root, or null when none was posted. */
+  /** The `ts` of the build's root, its latest when it took over its ticket's earlier one, or null when none was posted. */
   rootOf(workKey: string): string | null {
     const row = this.db
-      .prepare("SELECT ts FROM sent WHERE work_key = ? AND kind = 'root' ORDER BY id LIMIT 1")
+      .prepare("SELECT ts FROM sent WHERE work_key = ? AND kind = 'root' ORDER BY id DESC LIMIT 1")
       .get(workKey);
     return row === undefined ? null : String(row["ts"]);
   }
