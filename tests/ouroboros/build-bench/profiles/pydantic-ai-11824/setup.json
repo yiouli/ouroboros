@@ -9,12 +9,45 @@
  "session": "done",
  "minutes": 118.72428333333333,
  "closing_message": "ob is set up for the six packages, and [pull request #7](https://github.com/pydantic/pydantic-ai/pull/7) is open for you to review and merge. This checkout stays on the setup branch, `ob/setup-053ee45c`, so the setup already works here. Your teammates' sessions get it once #7 merges.\n\n- **What works:** you can check any of the six packages, whole or one file at a time. `clai` and `clai2` start and run in the Pixie environment.\n- **What isn't proven:** neither has given a real OpenAI answer, because no key is stored.\n- **What's running:** nothing. The Pixie environment is shut down and my temporary copies are removed. The next check on Pixie starts a new environment, which took a few minutes to build today.\n- **Before you merge:** your repo's rules ask for a clean douwebot approval, which I haven't requested.\n\n**Try it out** on a small, real problem: 13 tests on `main` fail because they expect a price that changed on 1 December.\n\n`/ob:build update the 13 tests that expect Gemini 4 Argon's old price, in tests/models/google/test_long_decode.py and docs/message-history.md`",
- "proven": false,
+ "gaps": [
+  {
+   "asked": "clai and clai2: neither has a run driver recorded, because no OpenAI key is stored and no command has given an answer yet",
+   "made": "2026-12-30",
+   "plugin": "22a6bd7e00e9b7a54ba5af425108bb48c57f552a",
+   "model": "claude-opus-5-6",
+   "effort": "medium",
+   "session": "done",
+   "minutes": 71.54023333333333,
+   "closing_message": "`clai` and `clai2` now each have a run driver that passes in full, with a stand-in answering in OpenAI's place. The change is in [pull request 7](https://github.com/pydantic/pydantic-ai/pull/7), on the branch `verify-setup/clai-clai2-openai-key`. CI passed and it is approved. I haven't merged it.\n\n**What I built**\n- **Stand-in:** a small service in the project's environment, `openai-stand-in`, replies the way OpenAI's API does. It knows only the prompts the two drivers send, and refuses any other model or key.\n- **Connection:** both programs send their OpenAI requests to it through environment settings, so no product code changed. The optional OpenAI key secret is gone from the environment.\n- **Drivers:** from a fresh shell on the final commit, all 8 `clai` steps and all 14 `clai2` steps passed. The commands are now recorded in the profile. I also fixed `clai`'s driver, which lost a screenshot once every step passed.\n\n**What a pass can't show**\n- No step has run against OpenAI itself, so a pass doesn't show that OpenAI accepts the requests or the model names.\n- It also doesn't show how a real model answers or picks its tools, or how the programs handle reasoning, rate limits, token counts and costs. Both run skills say this.\n\n**Worth knowing**\n- **Launches:** two failed because Pixie had no builder free, and a retry worked. The fix is in both run skills. The final launch took over 13 minutes.\n- **Redis cluster:** the environment's `redis-cluster` service showed as unhealthy in the final launch. Neither program uses it and I didn't look into it, but the harness's Redis cluster tests may fail there.\n- **Pull request text:** ob's outside reader failed to start twice, so the text passed only ob's rule check.\n\nThe environment is shut down. The worktree `../repo-verify-clai-clai2-openai-key` is still there for any follow-up.\n\n**Next:** review and merge the pull request. Nothing is watching it once this session ends."
+  }
+ ],
+ "proven": true,
  "units": {
   "pydantic-clai2": {
-   "proven": false,
-   "steps": [],
-   "why": "the setup recorded no launch and driver for it"
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 9.4,
+     "output": "bbprof-pydantic-ai-1-fe2f  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  · bench-proxy running (healthy)\n  · cli running\n  · dts-emulator running\n  · mongodb running (healthy)\n  · openai-stand-in running (healthy)\n  · postgres16 running (healthy)\n  · postgres17 running (healthy)\n  · redis running (healthy)\n  · redis-cluster running (starting)\n  · workspace running\n  waiting: ready\n  notice: workspace's builder claim of 16 GB memory is much more than used: the last 5 builds used at most 2 GB (x-env.build.workspace.resources.memory_gb)\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" cli -- uv run clai2 --help",
+     "code": 0,
+     "minutes": 0,
+     "output": "usage: clai2 [-h] [--resume [SESSION-ID] | -c | --resume-claude [SESSION-ID] | --resume-codex [SESSION-ID]] [--session-id UUID] [--fork-session]\n             [--worktree [NAME]] [-a MODULE:ATTR] [-m MODEL] [-p TEXT] [--web] [--port PORT] [--token-file PATH] [--update]\n             [--request-limit REQUEST_LIMIT] [--database DATABASE]\n             [{config,plugins,sessions,update}] ...\n\nCLAI 2.0: streaming Pydantic AI terminal\n\npositional arguments:\n  {config,plugins,sessions,update}\n  arguments\n\noptions:\n  -h, --help            show this help message and exit\n  --resume [SESSION-ID]\n                        Restore a saved session; no ID opens the browser\n  -c, --continue        Restore this directory's most recent saved session, or start a new one when there is none\n  --resume-claude [SESSION-ID]\n                        Import and restore a Claude Code session; no ID browses Claude Code sessions\n  --resume-codex [SESSION-ID]\n                        Import and restore a Codex session; no ID browses Codex sessions\n  --session-id UUID     Start the new session under this ID, or with --fork-session, save the copy under it\n  --fork-session        With --resume or --continue, continue in a copy of the session under a new ID, leaving the original as it was\n  --worktree, -w [NAME]\n                        Start in a Git worktree, reopening NAME if it exists; omit NAME to generate one\n  -a, --agent MODULE:ATTR\n                        Chat with an existing Pydantic AI Agent instance, e.g. pydantic_ai.main:my_cool_agent; loads no plugins for this session and\n                        keeps the agent's model unless -m is given\n  -m, --model MODEL     Provider-qualified model name\n  -p, --prompt TEXT     Run one prompt without interaction and print only the answer\n  --web                 Drive CLAI from a local web UI instead of the terminal prompt; prints the address and opens it\n  --port PORT           With --web, listen on PORT for this launch instead of the saved port; 0 picks a free one\n  --token-file PATH     With --web, read this launch's access token from PATH, a file only you can read, instead of making one; the address printed\n                        leaves it out and no browser opens\n  --update              Install the newest CLAI from the updates.channel setting with uv, then exit\n  --request-limit REQUEST_LIMIT\n  --database DATABASE   Settings database location\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-pydantic-clai2/drive.sh",
+     "code": 0,
+     "minutes": 0.7,
+     "output": "ok   --help\nok   config set and get\nok   a missing key is named, exit 1\nok   terminal prompt starts, runs /help and quits\nok   -p prints the answer of the OpenAI stand-in\nok   web UI starts\nok   web UI refuses a request without its token\nok   web UI serves its state with the token\nok   page connects and shows the composer\nok   page lists and runs /commands\nok   page opens New session\nok   page has the OpenAI stand-in write a file and answer\nok   page raised no script errors\nok   web UI stops on Ctrl-C\nexit 0\nrun-pydantic-clai2: driven; screenshots in /tmp/run-pydantic-clai2-shots\n"
+    }
+   ]
   },
   "pydantic-ai-harness": {
    "nothing_to_run": true,
@@ -22,19 +55,40 @@
    "steps": []
   },
   "clai": {
-   "proven": false,
-   "steps": [],
-   "why": "the setup recorded no launch and driver for it"
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 0,
+     "output": "bbprof-pydantic-ai-1-fe2f  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 80 GB disk (claimed 8 vCPUs, 32 GB memory, 80 GB disk)\n  · bench-proxy running (healthy)\n  · cli running\n  · dts-emulator running\n  · mongodb running (healthy)\n  · openai-stand-in running (healthy)\n  · postgres16 running (healthy)\n  · postgres17 running (healthy)\n  · redis running (healthy)\n  · redis-cluster running (starting)\n  · workspace running\n  waiting: ready\n  notice: workspace's builder claim of 16 GB memory is much more than used: the last 5 builds used at most 2 GB (x-env.build.workspace.resources.memory_gb)\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" cli -- .venv/bin/clai --version",
+     "code": 0,
+     "minutes": 0,
+     "output": "clai - Pydantic AI CLI v0.0.1.dev1+4acc252\n"
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-clai/drive.sh",
+     "code": 0,
+     "minutes": 0.6,
+     "output": "ok   version, help and model list (3 s)\nok   one-shot prompt, built-in test model (2 s)\nok   custom agent, and one that does not exist (2 s)\nok   interactive session and its commands, built-in test model (6 s)\nok   web page and its API, built-in test model (4 s)\nok   one-shot prompt on the default model, answered by the OpenAI stand-in (2 s)\nok   interactive session that sends its history, answered by the OpenAI stand-in (5 s)\nok   web page on the default model, answered by the OpenAI stand-in (3 s)\nall steps passed\nrun-clai: driven; screenshots in /tmp/run-clai-shots\n"
+    }
+   ]
   },
   "pydantic-evals": {
+   "nothing_to_run": true,
    "proven": false,
-   "steps": [],
-   "why": "the setup recorded no launch and driver for it"
+   "steps": []
   },
   "pydantic-graph": {
+   "nothing_to_run": true,
    "proven": false,
-   "steps": [],
-   "why": "the setup recorded no launch and driver for it"
+   "steps": []
   },
   "pydantic-ai": {
    "nothing_to_run": true,
@@ -58,6 +112,7 @@
   ".claude/skills/source-control/SKILL.md",
   ".gitignore",
   ".ouroboros/image/Dockerfile",
+  ".ouroboros/openai-stand-in/server.py",
   ".ouroboros/profile.yaml",
   ".ouroboros/skills/check-clai/SKILL.md",
   ".ouroboros/skills/check-pydantic-ai-harness/SKILL.md",

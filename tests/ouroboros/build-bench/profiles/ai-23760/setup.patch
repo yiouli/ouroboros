@@ -26,10 +26,10 @@ index ef0e511e..00577891 100644
 +.ouroboros/profile.local.yaml
 diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
 new file mode 100644
-index 00000000..074ed8ee
+index 00000000..64f9019d
 --- /dev/null
 +++ b/.ouroboros/profile.yaml
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,93 @@
 +schema_version: 9
 +project:
 +  name: ai-repo
@@ -65,7 +65,7 @@ index 00000000..074ed8ee
 +      driver:
 +        surface: gui
 +        command: bash .claude/skills/run-devtools/drive.sh
-+      launch: pixie-env up --wait 1800
++      launch: pixie-env up --wait 2700
 +      ready:
 +        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" devtools --
 +          curl -fsS -o /dev/null http://localhost:4983/api/runs
@@ -78,7 +78,7 @@ index 00000000..074ed8ee
 +      driver:
 +        surface: cli
 +        command: bash .claude/skills/run-codemod/drive.sh
-+      launch: pixie-env up --wait 1800
++      launch: pixie-env up --wait 2700
 +      ready:
 +        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" workspace --
 +          node packages/codemod/dist/bin/codemod.js --help
@@ -103,11 +103,29 @@ index 00000000..074ed8ee
 +        memory_gb: 32
 +        disk_gb: 60
 +        cpus: 8
++    run:
++      prerequisites:
++        - pixie-env, connected and signed in to Pixie (pixie-env ls exits 0)
++      config:
++        AI_GATEWAY_API_KEY: The key the Ask AI chat sends to Vercel AI Gateway. The
++          environment sets it to the fixed text stand-in, because its gateway is
++          a stand-in.
++        NODE_OPTIONS: The environment preloads env/ai-gateway-stand-in/redirect.mjs,
++          which sends AI Gateway requests to the ai-gateway-stand-in service.
++        NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL: Optional. The host that absolute
++          links are built on. Not set in the environment.
++      launch: pixie-env up --wait 2700
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" docs -- curl
++          -fsS -o /dev/null http://localhost:3000/robots.txt
++      driver:
++        surface: gui
++        command: bash .claude/skills/run-docs/drive.sh
 +heavy:
 +  place: pixie
 diff --git a/.ouroboros/skills/check-codemod/SKILL.md b/.ouroboros/skills/check-codemod/SKILL.md
 new file mode 100644
-index 00000000..f10f8c27
+index 00000000..d4955416
 --- /dev/null
 +++ b/.ouroboros/skills/check-codemod/SKILL.md
 @@ -0,0 +1,80 @@
@@ -123,7 +141,7 @@ index 00000000..f10f8c27
 +worktree, so launch again after every edit. From the worktree root:
 +
 +```bash
-+pixie-env up --wait 1800
++pixie-env up --wait 2700
 +E=$(pixie-env status | awk 'NR==1{print $1}')
 +```
 +
@@ -193,7 +211,7 @@ index 00000000..f10f8c27
 +  tool, in the run-codemod skill.
 diff --git a/.ouroboros/skills/check-devtools/SKILL.md b/.ouroboros/skills/check-devtools/SKILL.md
 new file mode 100644
-index 00000000..1c996bbd
+index 00000000..52e9e76f
 --- /dev/null
 +++ b/.ouroboros/skills/check-devtools/SKILL.md
 @@ -0,0 +1,56 @@
@@ -210,7 +228,7 @@ index 00000000..1c996bbd
 +Start with the launch, which also builds your latest edits in (about 6 minutes after an edit), then set `env` once per shell:
 +
 +```bash
-+pixie-env up --wait 1800 && env=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env up --wait 2700 && env=$(pixie-env status | awk 'NR==1{print $1}')
 +```
 +
 +| Check            | Catches                                                            | Needs first                                                      | Service     | Whole package                                                                        | One file                                                                                                                            | Cost                                                                             |
@@ -255,10 +273,10 @@ index 00000000..1c996bbd
 +  runs: see the run-devtools skill.
 diff --git a/.ouroboros/skills/check-docs/SKILL.md b/.ouroboros/skills/check-docs/SKILL.md
 new file mode 100644
-index 00000000..d196361e
+index 00000000..187b5d80
 --- /dev/null
 +++ b/.ouroboros/skills/check-docs/SKILL.md
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,71 @@
 +---
 +name: check-docs
 +description: Format-check, lint, test, type-check and build the docs unit (the docs site in apps/docs and the MDX in content), and validate its PropertiesTable tags and home page code examples, for the whole unit or one file. Use when asked to check, lint, format, test, typecheck or build the docs, or before pushing a change to apps/docs or content.
@@ -270,28 +288,28 @@ index 00000000..d196361e
 +needs the workspace's installed packages. From the worktree root, bring the environment up and read its name:
 +
 +```bash
-+pixie-env up --wait 1800 && E="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env up --wait 2700 && E="$(pixie-env status | awk 'NR==1{print $1}')"
 +```
 +
 +The checks read the copy of the repo in the environment's image. Run this again after you change a file,
-+or they check the old text. A launch after an edit took about
-+6 minutes, and one that created the environment took 22. The launch succeeds even when
-+the `docs` service, which serves the site, has exited; no check here needs that service.
++or they check the old text. A launch after an edit to `apps/docs`
++or `content` took about 12 minutes, and one that created the environment took 27. The launch also
++builds the site into the image, so a site that does not build fails the launch.
 +
 +## The checks
 +
 +Put `pixie-env exec "$E" workspace --` in front of each command. Paths start at the repo root, except in
 +the one-file form of `test`. The times come from running the first five whole checks at once on 8 shared vCPUs.
 +
-+| Check             | Catches                                                                                        | Whole unit                                                                | One file                                                             | Cost                                                     |
-+| ----------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------- |
-+| format            | Unformatted TypeScript, CSS, JSON, Markdown and MDX                                            | `pnpm exec oxfmt --check apps/docs content`                               | `pnpm exec oxfmt --check <path>`                                     | 11 s for 719 files, 1 s for one                          |
-+| lint              | Bugs and banned patterns in TypeScript                                                         | `pnpm exec oxlint apps/docs content`                                      | `pnpm exec oxlint <path>`                                            | 3 s for 151 files, 1 s for one                           |
-+| properties-tables | A `<PropertiesTable>` parameter with no `name`, which crashes the page                         | `pnpm run validate:docs`                                                  | None: it always reads all of `content`                               | 3 s for 547 MDX files                                    |
-+| test              | Broken redirects, content sync, code templates, home page data and robots rules                | `pnpm --filter ai-sdk-docs test:site`                                     | `pnpm --filter ai-sdk-docs exec node --test scripts/<name>.test.mjs` | 3 s for 48 tests, 1 s for one file                       |
-+| home-examples     | Home page code examples that no longer compile against `packages/*/src`                        | `pnpm --filter ai-sdk-docs exec node scripts/home-examples.typecheck.mjs` | None: it always compiles all 164 examples                            | 14 s                                                     |
-+| type-check        | Type errors in the site. **Blocked, see below**                                                | `pnpm --filter ai-sdk-docs type-check:site`                               | None                                                                 | Not measured                                             |
-+| build             | Pages that fail to compile or prerender; this is the build Vercel runs. **Blocked, see below** | `pnpm --filter ai-sdk-docs build:site`                                    | None                                                                 | Not measured. `next.config.ts` calls it memory-intensive |
++| Check             | Catches                                                                         | Whole unit                                                                | One file                                                             | Cost                                         |
++| ----------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------- |
++| format            | Unformatted TypeScript, CSS, JSON, Markdown and MDX                             | `pnpm exec oxfmt --check apps/docs content`                               | `pnpm exec oxfmt --check <path>`                                     | 11 s for 719 files, 1 s for one              |
++| lint              | Bugs and banned patterns in TypeScript                                          | `pnpm exec oxlint apps/docs content`                                      | `pnpm exec oxlint <path>`                                            | 3 s for 151 files, 1 s for one               |
++| properties-tables | A `<PropertiesTable>` parameter with no `name`, which crashes the page          | `pnpm run validate:docs`                                                  | None: it always reads all of `content`                               | 3 s for 547 MDX files                        |
++| test              | Broken redirects, content sync, code templates, home page data and robots rules | `pnpm --filter ai-sdk-docs test:site`                                     | `pnpm --filter ai-sdk-docs exec node --test scripts/<name>.test.mjs` | 3 s for 48 tests, 1 s for one file           |
++| home-examples     | Home page code examples that no longer compile against `packages/*/src`         | `pnpm --filter ai-sdk-docs exec node scripts/home-examples.typecheck.mjs` | None: it always compiles all 164 examples                            | 14 s                                         |
++| type-check        | Type errors in the site                                                         | `pnpm --filter ai-sdk-docs type-check:site`                               | None                                                                 | 14 s                                         |
++| build             | Pages that fail to compile or prerender; this is the build Vercel runs          | `pnpm --filter ai-sdk-docs build:site`                                    | None                                                                 | 4 min for 3,127 pages, up to 23 GB of memory |
 +
 +`pnpm exec ultracite check apps/docs content` runs format, then lint, in one command. It is CI's
 +`pnpm run check` limited to this unit.
@@ -309,21 +327,22 @@ index 00000000..d196361e
 +
 +## Reading a failure
 +
-+- `could not fetch content for ref …` is a broken setup, not a finding in the code.
++- `could not fetch content for ref …` is a broken setup, not a finding in the code: `type-check` and `build`
++  download the pinned v6 and v5 docs from `codeload.github.com/vercel/ai`.
 +- `ultracite check` stops at a formatting failure and never reaches lint. Run `lint` on its own to see both.
 +- `type-check` and `build` both delete and rewrite `apps/docs/content` in the service. Run one at a time.
++- `pixie-env exec` stops a command after 2 minutes, so start `build` in the background, with its output and
++  exit code in a file, and read the file:
++
++  ```bash
++  pixie-env exec "$E" workspace -- sh -c '(setsid sh -c "pnpm --filter ai-sdk-docs build:site; echo exit \$?" > /tmp/build.log 2>&1 < /dev/null &)'
++  pixie-env exec "$E" workspace -- tail -3 /tmp/build.log
++  ```
++
 +
 +## What fails on the trunk today
 +
-+The first five checks pass. `type-check` and `build` stop after 2 seconds, before they read any site code:
-+
-+```text
-+Error: could not fetch content for ref b5444fed66a11d50ed21d2d9d8dfc0e11c846926
-+```
-+
-+Both first download the pinned v6 and v5 docs from `codeload.github.com/vercel/ai`, and the environment's
-+network rules answer 403. They can run once the environment is allowed to reach that repository. Do not
-+skip those versions or bring the content in another way.
++Nothing: every check passes.
 +
 +## Not a check
 +
@@ -331,7 +350,7 @@ index 00000000..d196361e
 +  belongs where the site runs.
 diff --git a/.ouroboros/skills/check-sdk/SKILL.md b/.ouroboros/skills/check-sdk/SKILL.md
 new file mode 100644
-index 00000000..de4b9c98
+index 00000000..1a155fd2
 --- /dev/null
 +++ b/.ouroboros/skills/check-sdk/SKILL.md
 @@ -0,0 +1,123 @@
@@ -346,7 +365,7 @@ index 00000000..de4b9c98
 +install. The image holds a copy of the worktree, so launch again after every edit. From the worktree root:
 +
 +```bash
-+pixie-env up --wait 1800
++pixie-env up --wait 2700
 +E=$(pixie-env status | awk 'NR==1{print $1}')
 +```
 +
@@ -530,7 +549,7 @@ index 00000000..ae49c4c0
 +  again once it ends.
 diff --git a/.ouroboros/skills/run-devtools/SKILL.md b/.ouroboros/skills/run-devtools/SKILL.md
 new file mode 100644
-index 00000000..54410d66
+index 00000000..55c95b53
 --- /dev/null
 +++ b/.ouroboros/skills/run-devtools/SKILL.md
 @@ -0,0 +1,57 @@
@@ -545,7 +564,7 @@ index 00000000..54410d66
 +root:
 +
 +```bash
-+pixie-env up --wait 1800                      # ready once the viewer answers
++pixie-env up --wait 2700                      # about 27 min for a new environment; ready once every service answers
 +bash .claude/skills/run-devtools/drive.sh     # about 20 s; ends "run-devtools: driven; screenshots in ..."
 +pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
 +```
@@ -591,6 +610,93 @@ index 00000000..54410d66
 +- **`pixie-env exec` stops a command after 2 minutes and keeps only the last 64 KB of its output.** The
 +  driver reads its screenshots in pieces for that reason.
 +- **`pnpm example` needs a real `AI_GATEWAY_API_KEY`**, because it calls a live model. It was not run here.
+diff --git a/.ouroboros/skills/run-docs/SKILL.md b/.ouroboros/skills/run-docs/SKILL.md
+new file mode 100644
+index 00000000..00d62e8d
+--- /dev/null
++++ b/.ouroboros/skills/run-docs/SKILL.md
+@@ -0,0 +1,81 @@
++---
++name: run-docs
++description: Launch, drive and screenshot the AI SDK documentation site (apps/docs and the MDX in content), with its v5, v6 and v7 docs, search and Ask AI chat. Use when asked to run, start, open, try, screenshot or test the docs site in a browser, or to confirm a change to it works.
++---
++
++## Run (agent path)
++
++The site runs as a production build in the `docs` service of this worktree's environment on Pixie. From the
++worktree root:
++
++```bash
++pixie-env up --wait 2700                  # about 27 min for a new environment, 12 after an edit to the site
++bash .claude/skills/run-docs/drive.sh     # about 30 s; ends "run-docs: driven; screenshots in ..."
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++Run `up` again after an edit: the container holds a copy of the repo from when the environment came up.
++Take the environment down only when no other check or run in this worktree still needs it.
++
++The driver runs headless Chromium inside the `docs` service and only reads the site. It checks that:
++
++- the introduction of v7, v6 and v5 answers as Markdown, `llms.txt` lists the docs, and an old address redirects;
++- the home page, a docs page of each version, a provider page and a recipe render, with no page error and no
++  5xx answer;
++- Ask AI searches the docs and shows an answer with links;
++- search in v7, v6 and v5 returns only that version's pages, also after switching version in the page;
++- two of the three tests in the site's own `apps/docs/scripts/search.e2e.mjs` pass. The third is below.
++
++Read the seven screenshots in the folder the last line names. A failed step also leaves `failed.jpg`.
++
++## Ask AI talks to a stand-in
++
++No AI Gateway key is available, so Ask AI never reaches Vercel AI Gateway here. The `ai-gateway-stand-in`
++service (`env/ai-gateway-stand-in/server.mjs`) answers in its place. It calls the search tool the site asks
++for, with the question as the query, then replies with a fixed sentence and links to the pages found. The
++chat panel, its route, the docs search and the installed gateway client are the real ones.
++
++A passing driver does not show:
++
++- what a model answers, or whether the site's instructions to it work;
++- that the real gateway accepts the site's key, its model name or its requests, because the stand-in takes
++  any key and any model;
++- the chat's other two tools, reading a page and listing pages, which the stand-in never calls;
++- the real gateway's errors, limits, speed or cost.
++
++To use the real gateway, store a key with `pixie-env secret set AI_GATEWAY_API_KEY`. Then, in
++`compose.env.yaml`, remove `AI_GATEWAY_API_KEY` and `NODE_OPTIONS` from the `docs` service and add
++`AI_GATEWAY_API_KEY: { target: [docs], as_env: true }` under `x-env.secrets`. This was not tried, and the
++driver's Ask AI step expects the stand-in's sentence.
++
++## What fails on the trunk today
++
++The site's test "search follows client-side version changes and preserves the query" fails, on a fault of the
++site. Open a page v5 does not have, such as `/docs/reference/ai-sdk-core/agent`, and switch to v5, which opens
++the page's parent section. Then pick v7: nothing happens, and the page stays on v5. Picking v6 there works.
++The driver leaves that test out. To run it once the fault is fixed:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" docs -- env DOCS_TEST_URL=http://localhost:3000 \
++  timeout 60 node --test --test-name-pattern=follows apps/docs/scripts/search.e2e.mjs
++```
++
++## Gotchas
++
++- **A site that does not build fails the whole launch.** The site is built into the image that
++  every service runs (`env/Dockerfile`).
++- **A new environment spends about 15 of its 27 minutes loading that image**, about 10 GB, onto its machine.
++  Until then `pixie-env status` says `starting` and no service has logs. This counts against
++  `x-env.ready.timeout` in `compose.env.yaml`, so keep that well above it.
++- **`You have reached your unauthenticated pull rate limit` is Docker Hub refusing Pixie's machine**, not a
++  fault of the repo. Take the environment down and launch again, which worked.
++- **Do not launch it with `dev:site` here.** After about nine kinds of page `next dev` had used all the
++  memory and was killed without a message. Several first visits at once also broke its
++  `.next/dev/prerender-manifest.json`, and every page then answered 500.
++- **Run nothing else against the site while the driver runs its search tests.** The server answers nothing
++  while it builds a search index, and a request that waited then failed with `fetch failed`.
++- **`pixie-env status` can call a dead `docs` service healthy.** `pixie-env exec` tells the truth: it says
++  `service "docs" is not running`.
++- **Never submit the feedback widget**: it posts to a live service, which files GitHub issues.
++- **`pixie-env exec` stops a command after 2 minutes and keeps only the last 64 KB of its output.** The driver
++  reads its screenshots in pieces for that reason.
 diff --git a/.ouroboros/skills/source-control/SKILL.md b/.ouroboros/skills/source-control/SKILL.md
 new file mode 100644
 index 00000000..d73f6741
@@ -663,12 +769,12 @@ index 597f1baa..255e4cad 100644
    "printWidth": 80,
 diff --git a/compose.env.yaml b/compose.env.yaml
 new file mode 100644
-index 00000000..6012a929
+index 00000000..3f96e67f
 --- /dev/null
 +++ b/compose.env.yaml
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,100 @@
 +# The environment ob runs this repo's checks and apps in, on Pixie:
-+# `pixie-env up --wait 1800` from the repo root.
++# `pixie-env up --wait 2700` from the repo root.
 +services:
 +  # Lint, tests, builds and the codemod command run here.
 +  workspace:
@@ -708,12 +814,24 @@ index 00000000..6012a929
 +      timeout: 5s
 +      retries: 24
 +
-+  # The documentation site.
++  # A stand-in for Vercel AI Gateway, which the docs site's Ask AI chat calls.
++  # No model runs in it.
++  ai-gateway-stand-in:
++    build: { context: ., dockerfile: env/Dockerfile }
++    init: true
++    command: ['node', 'env/ai-gateway-stand-in/server.mjs']
++
++  # The documentation site, as a production build: `next dev` ran out of memory
++  # after the driver had opened a few kinds of page. The preload sends its AI
++  # Gateway requests to the stand-in, which takes any key.
 +  docs:
 +    build: { context: ., dockerfile: env/Dockerfile }
 +    init: true
-+    environment: { OB_REMOTE_ENV: '1' }
-+    command: ['pnpm', '--filter', 'ai-sdk-docs', 'dev:site']
++    environment:
++      OB_REMOTE_ENV: '1'
++      AI_GATEWAY_API_KEY: stand-in
++      NODE_OPTIONS: --import=/repo/env/ai-gateway-stand-in/redirect.mjs
++    command: ['pnpm', '--filter', 'ai-sdk-docs', 'start:site']
 +    healthcheck:
 +      test:
 +        [
@@ -724,10 +842,9 @@ index 00000000..6012a929
 +          '/dev/null',
 +          'http://localhost:3000/robots.txt',
 +        ]
-+      interval: 10s
++      interval: 5s
 +      timeout: 60s
-+      retries: 12
-+      start_period: 10m
++      retries: 24
 +
 +x-env:
 +  version: 1
@@ -735,11 +852,14 @@ index 00000000..6012a929
 +  build:
 +    workspace:
 +      paths: ['**']
-+      resources: { cpus: 4, memory_gb: 16, disk_gb: 40 }
++      resources: { cpus: 8, memory_gb: 32, disk_gb: 60 }
 +    typecheck:
 +      paths: ['**']
 +      share_with: workspace
 +    devtools:
++      paths: ['**']
++      share_with: workspace
++    ai-gateway-stand-in:
 +      paths: ['**']
 +      share_with: workspace
 +    docs:
@@ -747,20 +867,18 @@ index 00000000..6012a929
 +      share_with: workspace
 +  expose:
 +    docs: { service: docs, port: 3000, kind: http, websocket: true }
-+  secrets:
-+    AI_GATEWAY_API_KEY: { target: [docs], as_env: true, required: false }
-+  # docs is left out, so a docs site that cannot start does not hold back the
-+  # other services.
 +  ready:
-+    healthy: [devtools]
-+    timeout: 10m
++    healthy: [devtools, docs]
++    # The boot includes loading the 10 GB image, which took 15 minutes on a new
++    # machine.
++    timeout: 30m
 +  runtime: { resources: { cpus: 8, memory_gb: 32, disk_gb: 60 } }
 diff --git a/env/Dockerfile b/env/Dockerfile
 new file mode 100644
-index 00000000..38a35865
+index 00000000..1fdb1c2a
 --- /dev/null
 +++ b/env/Dockerfile
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,40 @@
 +# The one image every service in compose.env.yaml runs: the whole workspace,
 +# installed and built as CI does it.
 +FROM node:22-bookworm AS manifests
@@ -789,14 +907,128 @@ index 00000000..38a35865
 +RUN git init -q
 +COPY --chown=node:node --from=manifests /manifests ./
 +RUN pnpm install --frozen-lockfile
++# The docs site is built here and not when its service starts, so the launch
++# waits only for the server. It reads only these two folders, so an edit
++# elsewhere reuses the built site. The build peaks at 23 GB, and its cache would
++# only make the image slower to load.
++COPY --chown=node:node apps/docs apps/docs
++COPY --chown=node:node content content
++RUN pnpm --filter ai-sdk-docs build:site && rm -rf apps/docs/.next/cache
 +COPY --chown=node:node . .
 +# A package that fails to build must not stop the environment the checks run in.
 +RUN pnpm exec turbo build --filter='@ai-sdk/*' --filter=ai --filter=konsistent-provider --continue \
 +  || echo "a package failed to build: run the build check"
 +CMD ["sleep", "infinity"]
+diff --git a/env/ai-gateway-stand-in/redirect.mjs b/env/ai-gateway-stand-in/redirect.mjs
+new file mode 100644
+index 00000000..70c8fc11
+--- /dev/null
++++ b/env/ai-gateway-stand-in/redirect.mjs
+@@ -0,0 +1,10 @@
++// Loaded into the docs server with NODE_OPTIONS. The gateway client the site
++// installs has no setting for its address, so requests to AI Gateway are sent
++// to the stand-in here, and the site's own code runs unchanged.
++const gateway = 'https://ai-gateway.vercel.sh/';
++const { fetch } = globalThis;
++
++globalThis.fetch = (input, init) =>
++  typeof input === 'string' && input.startsWith(gateway)
++    ? fetch(input.replace(gateway, 'http://ai-gateway-stand-in:8080/'), init)
++    : fetch(input, init);
+diff --git a/env/ai-gateway-stand-in/server.mjs b/env/ai-gateway-stand-in/server.mjs
+new file mode 100644
+index 00000000..6c420513
+--- /dev/null
++++ b/env/ai-gateway-stand-in/server.mjs
+@@ -0,0 +1,85 @@
++// A stand-in for Vercel AI Gateway, for the docs site's Ask AI chat. No model
++// runs here: it calls the tool a request forces, then answers with a fixed
++// sentence and the links that tool returned.
++import http from 'node:http';
++
++const usage = {
++  inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
++  outputTokens: { total: 0, text: 0, reasoning: 0 },
++};
++const textOf = message =>
++  message.content
++    .filter(part => part.type === 'text')
++    .map(part => part.text)
++    .join('\n');
++
++function reply({ prompt, toolChoice }) {
++  if (toolChoice?.type === 'tool') {
++    const question = textOf(prompt.findLast(({ role }) => role === 'user'));
++    return [
++      {
++        type: 'tool-call',
++        toolCallId: crypto.randomUUID(),
++        toolName: toolChoice.toolName,
++        input: JSON.stringify({ query: question }),
++      },
++      {
++        type: 'finish',
++        finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
++        usage,
++      },
++    ];
++  }
++  const results = JSON.stringify(
++    prompt.findLast(({ role }) => role === 'tool')?.content ?? '',
++  );
++  const links = [
++    ...results.matchAll(/\*\*([^*]+)\*\*\\nURL: ([^\s\\]+)/g),
++  ].map(([, title, url]) => `- [${title}](${url})`);
++  return [
++    { type: 'text-start', id: '0' },
++    {
++      type: 'text-delta',
++      id: '0',
++      delta: 'This is a stand-in answer, not a model. ',
++    },
++    {
++      type: 'text-delta',
++      id: '0',
++      delta: `The search returned ${links.length} pages:\n\n${links.join('\n')}`,
++    },
++    { type: 'text-end', id: '0' },
++    { type: 'finish', finishReason: { unified: 'stop', raw: 'stop' }, usage },
++  ];
++}
++
++http
++  .createServer(async (request, response) => {
++    let body = '';
++    for await (const chunk of request) body += chunk;
++    const { headers, method, url } = request;
++    const known =
++      method === 'POST' &&
++      url === '/v3/ai/language-model' &&
++      headers['ai-language-model-specification-version'] === '3' &&
++      headers['ai-language-model-streaming'] === 'true';
++    console.log(`${method} ${url} ${known ? 'answered' : 'refused'}`);
++    if (!known) {
++      response.writeHead(501, { 'content-type': 'application/json' });
++      response.end(
++        JSON.stringify({
++          error: {
++            type: 'internal_server_error',
++            message: `The AI Gateway stand-in does not answer ${method} ${url}`,
++          },
++        }),
++      );
++      return;
++    }
++    response.writeHead(200, { 'content-type': 'text/event-stream' });
++    for (const part of reply(JSON.parse(body))) {
++      response.write(`data: ${JSON.stringify(part)}\n\n`);
++    }
++    response.end('data: [DONE]\n\n');
++  })
++  .listen(8080);
 diff --git a/skills/check-codemod/SKILL.md b/skills/check-codemod/SKILL.md
 new file mode 100644
-index 00000000..f10f8c27
+index 00000000..d4955416
 --- /dev/null
 +++ b/skills/check-codemod/SKILL.md
 @@ -0,0 +1,80 @@
@@ -812,7 +1044,7 @@ index 00000000..f10f8c27
 +worktree, so launch again after every edit. From the worktree root:
 +
 +```bash
-+pixie-env up --wait 1800
++pixie-env up --wait 2700
 +E=$(pixie-env status | awk 'NR==1{print $1}')
 +```
 +
@@ -882,7 +1114,7 @@ index 00000000..f10f8c27
 +  tool, in the run-codemod skill.
 diff --git a/skills/check-devtools/SKILL.md b/skills/check-devtools/SKILL.md
 new file mode 100644
-index 00000000..1c996bbd
+index 00000000..52e9e76f
 --- /dev/null
 +++ b/skills/check-devtools/SKILL.md
 @@ -0,0 +1,56 @@
@@ -899,7 +1131,7 @@ index 00000000..1c996bbd
 +Start with the launch, which also builds your latest edits in (about 6 minutes after an edit), then set `env` once per shell:
 +
 +```bash
-+pixie-env up --wait 1800 && env=$(pixie-env status | awk 'NR==1{print $1}')
++pixie-env up --wait 2700 && env=$(pixie-env status | awk 'NR==1{print $1}')
 +```
 +
 +| Check            | Catches                                                            | Needs first                                                      | Service     | Whole package                                                                        | One file                                                                                                                            | Cost                                                                             |
@@ -944,10 +1176,10 @@ index 00000000..1c996bbd
 +  runs: see the run-devtools skill.
 diff --git a/skills/check-docs/SKILL.md b/skills/check-docs/SKILL.md
 new file mode 100644
-index 00000000..8777550a
+index 00000000..69d0bac2
 --- /dev/null
 +++ b/skills/check-docs/SKILL.md
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,71 @@
 +---
 +name: check-docs
 +description: Format-check, lint, test, type-check and build the docs unit (the docs site in apps/docs and the MDX in content), and validate its PropertiesTable tags and home page code examples, for the whole unit or one file. Use when asked to check, lint, format, test, typecheck or build the docs, or before pushing a change to apps/docs or content.
@@ -959,28 +1191,28 @@ index 00000000..8777550a
 +needs the workspace's installed packages. From the worktree root, bring the environment up and read its name:
 +
 +```bash
-+pixie-env up --wait 1800 && E="$(pixie-env status | awk 'NR==1{print $1}')"
++pixie-env up --wait 2700 && E="$(pixie-env status | awk 'NR==1{print $1}')"
 +```
 +
 +The checks read the copy of the repo in the environment's image. Run this again after you change a file,
-+or they check the old text. A launch after an edit took about
-+6 minutes, and one that created the environment took 22. The launch succeeds even when
-+the `docs` service, which serves the site, has exited; no check here needs that service.
++or they check the old text. A launch after an edit to `apps/docs`
++or `content` took about 12 minutes, and one that created the environment took 27. The launch also
++builds the site into the image, so a site that does not build fails the launch.
 +
 +## The checks
 +
 +Put `pixie-env exec "$E" workspace --` in front of each command. Paths start at the repo root, except in
 +the one-file form of `test`. The times come from running the first five whole checks at once on 8 shared vCPUs.
 +
-+| Check             | Catches                                                                                        | Whole unit                                                                | One file                                                             | Cost                                                     |
-+| ----------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------- |
-+| format            | Unformatted TypeScript, CSS, JSON, Markdown and MDX                                            | `pnpm exec oxfmt --check apps/docs content`                               | `pnpm exec oxfmt --check <path>`                                     | 11 s for 719 files, 1 s for one                          |
-+| lint              | Bugs and banned patterns in TypeScript                                                         | `pnpm exec oxlint apps/docs content`                                      | `pnpm exec oxlint <path>`                                            | 3 s for 151 files, 1 s for one                           |
-+| properties-tables | A `<PropertiesTable>` parameter with no `name`, which crashes the page                         | `pnpm run validate:docs`                                                  | None: it always reads all of `content`                               | 3 s for 547 MDX files                                    |
-+| test              | Broken redirects, content sync, code templates, home page data and robots rules                | `pnpm --filter ai-sdk-docs test:site`                                     | `pnpm --filter ai-sdk-docs exec node --test scripts/<name>.test.mjs` | 3 s for 48 tests, 1 s for one file                       |
-+| home-examples     | Home page code examples that no longer compile against `packages/*/src`                        | `pnpm --filter ai-sdk-docs exec node scripts/home-examples.typecheck.mjs` | None: it always compiles all 164 examples                            | 14 s                                                     |
-+| type-check        | Type errors in the site. **Blocked, see below**                                                | `pnpm --filter ai-sdk-docs type-check:site`                               | None                                                                 | Not measured                                             |
-+| build             | Pages that fail to compile or prerender; this is the build Vercel runs. **Blocked, see below** | `pnpm --filter ai-sdk-docs build:site`                                    | None                                                                 | Not measured. `next.config.ts` calls it memory-intensive |
++| Check             | Catches                                                                         | Whole unit                                                                | One file                                                             | Cost                                         |
++| ----------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------- |
++| format            | Unformatted TypeScript, CSS, JSON, Markdown and MDX                             | `pnpm exec oxfmt --check apps/docs content`                               | `pnpm exec oxfmt --check <path>`                                     | 11 s for 719 files, 1 s for one              |
++| lint              | Bugs and banned patterns in TypeScript                                          | `pnpm exec oxlint apps/docs content`                                      | `pnpm exec oxlint <path>`                                            | 3 s for 151 files, 1 s for one               |
++| properties-tables | A `<PropertiesTable>` parameter with no `name`, which crashes the page          | `pnpm run validate:docs`                                                  | None: it always reads all of `content`                               | 3 s for 547 MDX files                        |
++| test              | Broken redirects, content sync, code templates, home page data and robots rules | `pnpm --filter ai-sdk-docs test:site`                                     | `pnpm --filter ai-sdk-docs exec node --test scripts/<name>.test.mjs` | 3 s for 48 tests, 1 s for one file           |
++| home-examples     | Home page code examples that no longer compile against `packages/*/src`         | `pnpm --filter ai-sdk-docs exec node scripts/home-examples.typecheck.mjs` | None: it always compiles all 164 examples                            | 14 s                                         |
++| type-check        | Type errors in the site                                                         | `pnpm --filter ai-sdk-docs type-check:site`                               | None                                                                 | 14 s                                         |
++| build             | Pages that fail to compile or prerender; this is the build Vercel runs          | `pnpm --filter ai-sdk-docs build:site`                                    | None                                                                 | 4 min for 3,127 pages, up to 23 GB of memory |
 +
 +`pnpm exec ultracite check apps/docs content` runs format, then lint, in one command. It is CI's
 +`pnpm run check` limited to this unit.
@@ -998,21 +1230,22 @@ index 00000000..8777550a
 +
 +## Reading a failure
 +
-+- `could not fetch content for ref …` is a broken setup, not a finding in the code.
++- `could not fetch content for ref …` is a broken setup, not a finding in the code: `type-check` and `build`
++  download the pinned v6 and v5 docs from `codeload.github.com/vercel/ai`.
 +- `ultracite check` stops at a formatting failure and never reaches lint. Run `lint` on its own to see both.
 +- `type-check` and `build` both delete and rewrite `apps/docs/content` in the service. Run one at a time.
++- `pixie-env exec` stops a command after 2 minutes, so start `build` in the background, with its output and
++  exit code in a file, and read the file:
++
++  ```bash
++  pixie-env exec "$E" workspace -- sh -c '(setsid sh -c "pnpm --filter ai-sdk-docs build:site; echo exit \$?" > /tmp/build.log 2>&1 < /dev/null &)'
++  pixie-env exec "$E" workspace -- tail -3 /tmp/build.log
++  ```
++
 +
 +## What fails on the trunk today
 +
-+The first five checks pass. `type-check` and `build` stop after 2 seconds, before they read any site code:
-+
-+```text
-+Error: could not fetch content for ref b5444fed66a11d50ed21d2d9d8dfc0e11c846926
-+```
-+
-+Both first download the pinned v6 and v5 docs from `codeload.github.com/vercel/ai`, and the environment's
-+network rules answer 403. They can run once the environment is allowed to reach that repository. Do not
-+skip those versions or bring the content in another way.
++Nothing: every check passes.
 +
 +## Not a check
 +
@@ -1020,7 +1253,7 @@ index 00000000..8777550a
 +  belongs where the site runs.
 diff --git a/skills/check-sdk/SKILL.md b/skills/check-sdk/SKILL.md
 new file mode 100644
-index 00000000..b92a2512
+index 00000000..a00efcf4
 --- /dev/null
 +++ b/skills/check-sdk/SKILL.md
 @@ -0,0 +1,123 @@
@@ -1035,7 +1268,7 @@ index 00000000..b92a2512
 +install. The image holds a copy of the worktree, so launch again after every edit. From the worktree root:
 +
 +```bash
-+pixie-env up --wait 1800
++pixie-env up --wait 2700
 +E=$(pixie-env status | awk 'NR==1{print $1}')
 +```
 +
@@ -1149,7 +1382,7 @@ index 00000000..b92a2512
 +  The svelte package runs its own publint as part of `build`.
 diff --git a/skills/run-codemod/SKILL.md b/skills/run-codemod/SKILL.md
 new file mode 100644
-index 00000000..2b470d25
+index 00000000..487a8d02
 --- /dev/null
 +++ b/skills/run-codemod/SKILL.md
 @@ -0,0 +1,72 @@
@@ -1161,7 +1394,7 @@ index 00000000..2b470d25
 +| Fact | Value |
 +| --- | --- |
 +| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- pnpm exec turbo build --filter=@ai-sdk/codemod` |
-+| Launch | `pixie-env up --wait 1800` |
++| Launch | `pixie-env up --wait 2700` |
 +| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- node packages/codemod/dist/bin/codemod.js --help` |
 +| Surface | `cli` |
 +| Driver | `bash .claude/skills/run-codemod/drive.sh` |
@@ -1307,7 +1540,7 @@ index 00000000..257e0d3c
 +echo "run-codemod: driven in $env_name; output in $out"
 diff --git a/skills/run-devtools/SKILL.md b/skills/run-devtools/SKILL.md
 new file mode 100644
-index 00000000..a6377e46
+index 00000000..5d85f4dc
 --- /dev/null
 +++ b/skills/run-devtools/SKILL.md
 @@ -0,0 +1,67 @@
@@ -1321,7 +1554,7 @@ index 00000000..a6377e46
 +| Prerequisites | `pixie-env, connected and signed in to Pixie (pixie-env ls exits 0)` |
 +| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" workspace -- pnpm exec turbo build --filter=@ai-sdk/devtools` |
 +| Config | `AI_SDK_DEVTOOLS_PORT=Optional. The viewer's port, and the port an app's telemetry notifies. Default 4983., AI_SDK_DEVTOOLS_DEV=Optional. Any value but false or 0 makes the server send the page to Vite's dev server on port 5173. Leave it unset to serve the built page., NODE_ENV=The telemetry refuses to run when this is production.` |
-+| Launch | `pixie-env up --wait 1800` |
++| Launch | `pixie-env up --wait 2700` |
 +| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" devtools -- curl -fsS -o /dev/null http://localhost:4983/api/runs` |
 +| Surface | `gui` |
 +| Driver | `bash .claude/skills/run-devtools/drive.sh` |
@@ -1332,7 +1565,7 @@ index 00000000..a6377e46
 +root:
 +
 +```bash
-+pixie-env up --wait 1800                      # ready once the viewer answers
++pixie-env up --wait 2700                      # about 27 min for a new environment; ready once every service answers
 +bash .claude/skills/run-devtools/drive.sh     # about 20 s; ends "run-devtools: driven; screenshots in ..."
 +pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
 +```
@@ -1687,6 +1920,291 @@ index 00000000..50f88f41
 +
 +[ "$status" -eq 0 ] || { echo "run-devtools: failed; screenshots in $out" >&2; exit "$status"; }
 +echo "run-devtools: driven; screenshots in $out"
+diff --git a/skills/run-docs/SKILL.md b/skills/run-docs/SKILL.md
+new file mode 100644
+index 00000000..faf7883b
+--- /dev/null
++++ b/skills/run-docs/SKILL.md
+@@ -0,0 +1,90 @@
++---
++name: run-docs
++description: Launch, drive and screenshot the AI SDK documentation site (apps/docs and the MDX in content), with its v5, v6 and v7 docs, search and Ask AI chat. Use when asked to run, start, open, try, screenshot or test the docs site in a browser, or to confirm a change to it works.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.docs.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Prerequisites | `pixie-env, connected and signed in to Pixie (pixie-env ls exits 0)` |
++| Config | `AI_GATEWAY_API_KEY=The key the Ask AI chat sends to Vercel AI Gateway. The environment sets it to the fixed text stand-in, because its gateway is a stand-in., NODE_OPTIONS=The environment preloads env/ai-gateway-stand-in/redirect.mjs, which sends AI Gateway requests to the ai-gateway-stand-in service., NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL=Optional. The host that absolute links are built on. Not set in the environment.` |
++| Launch | `pixie-env up --wait 2700` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" docs -- curl -fsS -o /dev/null http://localhost:3000/robots.txt` |
++| Surface | `gui` |
++| Driver | `bash .claude/skills/run-docs/drive.sh` |
++<!-- ob:end generated -->
++## Run (agent path)
++
++The site runs as a production build in the `docs` service of this worktree's environment on Pixie. From the
++worktree root:
++
++```bash
++pixie-env up --wait 2700                  # about 27 min for a new environment, 12 after an edit to the site
++bash .claude/skills/run-docs/drive.sh     # about 30 s; ends "run-docs: driven; screenshots in ..."
++pixie-env down "$(pixie-env status | awk 'NR==1{print $1}')" --wait 600
++```
++
++Run `up` again after an edit: the container holds a copy of the repo from when the environment came up.
++Take the environment down only when no other check or run in this worktree still needs it.
++
++The driver runs headless Chromium inside the `docs` service and only reads the site. It checks that:
++
++- the introduction of v7, v6 and v5 answers as Markdown, `llms.txt` lists the docs, and an old address redirects;
++- the home page, a docs page of each version, a provider page and a recipe render, with no page error and no
++  5xx answer;
++- Ask AI searches the docs and shows an answer with links;
++- search in v7, v6 and v5 returns only that version's pages, also after switching version in the page;
++- two of the three tests in the site's own `apps/docs/scripts/search.e2e.mjs` pass. The third is below.
++
++Read the seven screenshots in the folder the last line names. A failed step also leaves `failed.jpg`.
++
++## Ask AI talks to a stand-in
++
++No AI Gateway key is available, so Ask AI never reaches Vercel AI Gateway here. The `ai-gateway-stand-in`
++service (`env/ai-gateway-stand-in/server.mjs`) answers in its place. It calls the search tool the site asks
++for, with the question as the query, then replies with a fixed sentence and links to the pages found. The
++chat panel, its route, the docs search and the installed gateway client are the real ones.
++
++A passing driver does not show:
++
++- what a model answers, or whether the site's instructions to it work;
++- that the real gateway accepts the site's key, its model name or its requests, because the stand-in takes
++  any key and any model;
++- the chat's other two tools, reading a page and listing pages, which the stand-in never calls;
++- the real gateway's errors, limits, speed or cost.
++
++To use the real gateway, store a key with `pixie-env secret set AI_GATEWAY_API_KEY`. Then, in
++`compose.env.yaml`, remove `AI_GATEWAY_API_KEY` and `NODE_OPTIONS` from the `docs` service and add
++`AI_GATEWAY_API_KEY: { target: [docs], as_env: true }` under `x-env.secrets`. This was not tried, and the
++driver's Ask AI step expects the stand-in's sentence.
++
++## What fails on the trunk today
++
++The site's test "search follows client-side version changes and preserves the query" fails, on a fault of the
++site. Open a page v5 does not have, such as `/docs/reference/ai-sdk-core/agent`, and switch to v5, which opens
++the page's parent section. Then pick v7: nothing happens, and the page stays on v5. Picking v6 there works.
++The driver leaves that test out. To run it once the fault is fixed:
++
++```bash
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" docs -- env DOCS_TEST_URL=http://localhost:3000 \
++  timeout 60 node --test --test-name-pattern=follows apps/docs/scripts/search.e2e.mjs
++```
++
++## Gotchas
++
++- **A site that does not build fails the whole launch.** The site is built into the image that
++  every service runs (`env/Dockerfile`).
++- **A new environment spends about 15 of its 27 minutes loading that image**, about 10 GB, onto its machine.
++  Until then `pixie-env status` says `starting` and no service has logs. This counts against
++  `x-env.ready.timeout` in `compose.env.yaml`, so keep that well above it.
++- **`You have reached your unauthenticated pull rate limit` is Docker Hub refusing Pixie's machine**, not a
++  fault of the repo. Take the environment down and launch again, which worked.
++- **Do not launch it with `dev:site` here.** After about nine kinds of page `next dev` had used all the
++  memory and was killed without a message. Several first visits at once also broke its
++  `.next/dev/prerender-manifest.json`, and every page then answered 500.
++- **Run nothing else against the site while the driver runs its search tests.** The server answers nothing
++  while it builds a search index, and a request that waited then failed with `fetch failed`.
++- **`pixie-env status` can call a dead `docs` service healthy.** `pixie-env exec` tells the truth: it says
++  `service "docs" is not running`.
++- **Never submit the feedback widget**: it posts to a live service, which files GitHub issues.
++- **`pixie-env exec` stops a command after 2 minutes and keeps only the last 64 KB of its output.** The driver
++  reads its screenshots in pieces for that reason.
+diff --git a/skills/run-docs/drive.mjs b/skills/run-docs/drive.mjs
+new file mode 100644
+index 00000000..52d25ee7
+--- /dev/null
++++ b/skills/run-docs/drive.mjs
+@@ -0,0 +1,141 @@
++// Runs inside the docs container; drive.sh starts it.
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import path from 'node:path';
++
++const [dir] = process.argv.slice(1);
++fs.mkdirSync(path.join(dir, 'shots'), { recursive: true });
++const { chromium, expect } =
++  await import('/repo/node_modules/@playwright/test/index.mjs');
++const base = 'http://localhost:3000';
++
++let shot;
++const step = async (name, run) => {
++  try {
++    await run();
++  } catch (error) {
++    await shot?.('failed');
++    throw error;
++  }
++  console.log(`ok - ${name}`);
++};
++
++await step('every version answers with Markdown', async () => {
++  for (const docs of ['/docs', '/v6/docs', '/v5/docs']) {
++    const response = await fetch(`${base}${docs}/introduction.md`);
++    assert.equal(response.status, 200, docs);
++    assert.match(response.headers.get('content-type'), /text\/markdown/);
++    assert.match(await response.text(), /AI SDK by Vercel/);
++  }
++});
++await step('llms.txt lists the docs, and an old address redirects', async () => {
++  const llms = await fetch(`${base}/llms.txt`);
++  assert.equal(llms.status, 200);
++  assert.match(await llms.text(), /streamText/);
++  const old = await fetch(`${base}/v7/docs`, { redirect: 'manual' });
++  assert.equal(old.status, 308);
++  assert.equal(old.headers.get('location'), '/docs/introduction');
++});
++
++const browser = await chromium.launch();
++try {
++  const page = await browser.newPage({
++    viewport: { width: 1280, height: 800 },
++  });
++  page.setDefaultTimeout(15_000);
++  const errors = [];
++  page.on('pageerror', error => errors.push(String(error)));
++  page.on('response', response => {
++    if (response.url().startsWith(base) && response.status() >= 500) {
++      errors.push(`${response.status()} ${response.url()}`);
++    }
++  });
++  shot = name =>
++    page.screenshot({
++      path: path.join(dir, 'shots', `${name}.jpg`),
++      quality: 80,
++    });
++  const heading = page.locator('h1').first();
++
++  await step('the home page shows its heading', async () => {
++    await page.goto(base);
++    await expect(heading).toHaveText(
++      'Universal AI layer for building frameworks and agents',
++    );
++    await shot('1-home');
++  });
++  for (const [name, url, title] of [
++    ['2-docs-v7', '/docs/ai-sdk-core/generating-text', /Generating/],
++    ['3-docs-v6', '/v6/docs/ai-sdk-core/generating-text', /Generating/],
++    ['4-docs-v5', '/v5/docs/ai-sdk-core/generating-text', /Generating/],
++    ['5-provider', '/providers/ai-sdk-providers/openai', /OpenAI/],
++    ['6-recipe', '/cookbook/next/generate-text', /Generate Text/],
++  ]) {
++    await step(`${url} renders its page`, async () => {
++      const response = await page.goto(`${base}${url}`);
++      assert.equal(response.status(), 200);
++      await expect(heading).toHaveText(title);
++      await expect(page.locator('pre code').first()).toBeVisible();
++      await shot(name);
++    });
++  }
++  await step('search follows a switch of version', async () => {
++    // The dialog keeps its query, so switching the version already searches.
++    const found = new Map();
++    page.on('response', async response => {
++      const { pathname, searchParams } = new URL(response.url());
++      if (pathname === '/api/search' && searchParams.get('query') === 'streamText') {
++        found.set(searchParams.get('tag'), await response.json());
++      }
++    });
++    await page.goto(`${base}/docs/ai-sdk-core/generating-text`);
++    for (const [version, prefix] of [
++      ['v6', '/v6'],
++      ['v5', '/v5'],
++      ['v7', ''],
++    ]) {
++      await page
++        .getByRole('button', { name: 'Select documentation version' })
++        .click();
++      await page
++        .getByRole('menuitem', { name: new RegExp(`^${version} `) })
++        .click();
++      await page.waitForURL(`${base}${prefix}/docs/ai-sdk-core/generating-text`);
++      await page.getByRole('button', { name: /Search…/ }).click();
++      const dialog = page.getByRole('dialog');
++      await dialog.getByRole('textbox').fill('streamText');
++      await expect.poll(() => found.has(version)).toBe(true);
++      const results = found.get(version);
++      assert.ok(results.length > 0, version);
++      assert.ok(
++        results.every(({ url }) => /^\/(v[56])?/.exec(url)[0] === (prefix || '/')),
++        `${version} results stay in ${version}`,
++      );
++      await expect(dialog.getByRole('option')).toHaveCount(results.length);
++      await page.keyboard.press('Escape');
++      await expect(dialog).toBeHidden();
++    }
++      });
++  // AI Gateway is a stand-in here, so this covers the chat panel, its route and
++  // its docs search, and not what a model would answer.
++  await step('Ask AI searches the docs and shows the answer', async () => {
++    await page.goto(`${base}/docs/introduction`);
++    await page.getByRole('button', { name: 'Ask AI', exact: true }).click();
++    const input = page.getByPlaceholder('Ask a question...');
++    await input.fill('streamText');
++    await input.press('Enter');
++    const log = page.getByRole('log');
++    await expect(log).toContainText('This is a stand-in answer', {
++      timeout: 60_000,
++    });
++    await expect(
++      log.getByRole('link', { name: 'Generating Text' }),
++    ).toBeVisible();
++    await shot('7-ask-ai');
++  });
++  await step('no page threw and no request failed on the server', () =>
++    assert.deepEqual(errors, []),
++  );
++} finally {
++  await browser.close();
++}
+diff --git a/skills/run-docs/drive.sh b/skills/run-docs/drive.sh
+new file mode 100755
+index 00000000..ab6c131c
+--- /dev/null
++++ b/skills/run-docs/drive.sh
+@@ -0,0 +1,36 @@
++#!/usr/bin/env bash
++# Drives the docs site in this worktree's environment on Pixie, which must
++# already be up. Exits 0 only when every step passed.
++set -euo pipefail
++here=$(cd "$(dirname "$0")" && pwd)
++cd "$(git rev-parse --show-toplevel)"
++env=$(pixie-env status | awk 'NR==1{print $1}')
++id=run-docs-$(date +%s)-$$
++out="${TMPDIR:-/tmp}/$id"
++mkdir -p "$out"
++inside() { pixie-env exec "$env" docs -- "$@"; }
++trap 'inside rm -rf "/tmp/$id" >/dev/null 2>&1' EXIT
++
++# One after the other: the server answers nothing while it builds a search index,
++# and drops requests that wait. The site's third search test fails on a fault of
++# the site. See the skill.
++status=0
++inside node --input-type=module -e "$(cat "$here/drive.mjs")" "/tmp/$id" || status=1
++inside env DOCS_TEST_URL=http://localhost:3000 node --test --test-name-pattern=scope apps/docs/scripts/search.e2e.mjs || status=1
++
++# `pixie-env exec` keeps only the last 64 KB of output, so each screenshot is
++# read in pieces.
++fetch() {
++  local size at
++  size=$(inside stat -c %s "/tmp/$id/shots/$1" | tr -dc 0-9)
++  for ((at = 1; at <= size; at += 45000)); do
++    inside sh -c "tail -c +$at /tmp/$id/shots/$1 | head -c 45000 | base64 -w0" | base64 -d
++  done > "$out/$1"
++}
++for shot in $(inside sh -c "ls /tmp/$id/shots 2>/dev/null" | tr -d '\r'); do
++  fetch "$shot" &
++done
++wait
++
++[ "$status" -eq 0 ] || { echo "run-docs: failed; screenshots in $out" >&2; exit 1; }
++echo "run-docs: driven; screenshots in $out"
 diff --git a/skills/source-control/SKILL.md b/skills/source-control/SKILL.md
 new file mode 100644
 index 00000000..db1e6a72

@@ -77,7 +77,8 @@ The box sits on an internal Docker network with no route out. Its only exit is a
 (`sandbox/proxy/repo_block.py`) whose CA the box trusts. The proxy refuses:
 
 - any URL naming the case's repository on any host: github.com, api.github.com, raw, codeload,
-  objects, deepwiki, sourcegraph, jsdelivr `gh/`, and others;
+  objects, deepwiki, sourcegraph, jsdelivr `gh/`, and others. Only the files of a commit the base itself names by its
+  full id come through, since such a commit is older than the base;
 - GitHub GraphQL queries that name the repository;
 - private and loopback addresses, so the box cannot reach the host or the LAN.
 
@@ -152,14 +153,24 @@ case's repository is set up once beforehand, and every `--mode ob` run starts fr
 node setup-profiles.mjs --case pytest-13893     # one case
 node setup-profiles.mjs                         # all 20, six at a time
 node setup-profiles.mjs --prove --case <id>     # proves a saved setup again, with no session
+node setup-profiles.mjs --gap --case <id>       # fills what gaps.json says a saved setup lacks
 ```
 
 For each case it starts a hosted environment as a run does, behind the same proxy, at the same base. The session is
 typed `/ob:hello` and nothing else, and the issue's text is never put in that environment. The one trace of the issue
 is its number, in the case's folder name. Its menus get the same answers in every case (`sandbox/hello-answer.mjs`):
 every unit; Checks and Run; heavy work on Pixie; none of the shared tools; leave the setup's pull
-request open; Skip for a credential, for anything a person would have to do, such as a sign-in or an install, and for a
-fix to the project's own code. What the session offers to do itself, it does, with its recommended option.
+request open; Skip for anything a person would have to do, such as a sign-in or an install, and for a fix to the
+project's own code. What the session offers to do itself, it does, with its recommended option.
+
+No case has an account or a key of its own service. Asked for one, the engineer has none to give, and asks for a small
+**stand-in** of that service in the project's environment, which the unit's run skill must name as one. The exception is
+Claude: the bench's own `CLAUDE_CODE_OAUTH_TOKEN` is lent to the case's project while the case runs, as a stored secret
+of that name, so a unit that needs Claude Code runs the real one.
+
+A setup that came out with a unit missing is completed, not made again: `--gap` applies the saved setup and types
+`/ob:hello gap <what gaps.json says of the case>`. `setup.json` lists each such run under `gaps`. A case whose apps take
+long to build needs a longer limit than six hours: `--timeout-min 600`.
 
 The setup is then **proven** with no model (`lib/profile.mjs`): on a clean checkout of the base with only the saved
 files added, each unit is launched with its profile's own commands, and its run driver must exit 0. A unit
@@ -191,6 +202,10 @@ variables is not stopped. An image of the project itself, a build step that fetc
 context or an inline Dockerfile is refused, with the reason.
 
 Count two to three of the plan's environments for each running case.
+
+Hosted environments share one address on the internet, and Docker Hub lets an address download 100 images an hour
+without a sign-in. Past that, an environment that needs an image from there fails to start with `429 Too Many Requests`
+until the hour is over. An envd without yiouli/ouroboros#104 needs one such image for every environment.
 
 An envd without yiouli/ouroboros#101 loses every hosted environment of the machine once it has reached about 70 of them,
 with "the stream names no grant of this session", then "the stream's grant has expired". A full run gets there. envd

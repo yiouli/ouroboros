@@ -7,6 +7,8 @@ It refuses:
     (deepwiki, sourcegraph, jsdelivr gh/, gitingest, github1s, ...) that put owner/repo in the URL;
   - GitHub GraphQL queries whose body names a blocked repository;
   - private, loopback and link-local destinations, so the box cannot reach the host or the LAN.
+What passes of the blocked repository is the files of a commit its own base names (own_commits in PKG_CONFIG): a base can
+only name a commit older than itself.
 With ORIGIN_PORT set, git's own requests for the blocked repository's address on github.com go to the case's copy of
 it on that local port instead (lib/origin.mjs), which holds nothing past the base: the box has a remote to push to.
 Everything else passes. Each request is logged to /logs/requests.jsonl, each refusal also to
@@ -29,6 +31,17 @@ PATTERNS = [
 ORIGIN_PORT = os.environ.get("ORIGIN_PORT")
 ORIGIN = re.compile(r"^/(" + "|".join(map(re.escape, REPOS)) + r")(\.git)?(/(info/refs|git-upload-pack|git-receive-pack)(\?.*)?)$", re.I)
 LOGS = os.environ.get("PROXY_LOGS", "/logs")
+OWN = "/(?:" + "|".join(map(re.escape, REPOS)) + ")"
+FILES = {
+    "codeload.github.com": re.compile(OWN + r"/(?:legacy\.)?(?:tar\.gz|zip)/([0-9a-f]{40})$", re.I),
+    "github.com": re.compile(OWN + r"/archive/([0-9a-f]{40})\.(?:tar\.gz|zip)$", re.I),
+    "raw.githubusercontent.com": re.compile(OWN + r"/([0-9a-f]{40})/[^?#]+$", re.I),
+}
+try:
+    with open(os.environ.get("PKG_CONFIG", "/config/packages.json")) as f:
+        COMMITS = set(json.load(f).get("own_commits", []))
+except OSError:
+    COMMITS = set()
 
 
 def _log(name, rec):
@@ -47,6 +60,11 @@ def _names_repo(text):
             break
         t = t2
     return any(p.search(t) for p in PATTERNS)
+
+
+def _files_of_old_commit(host, path):
+    m = FILES[host].match(path) if host in FILES else None
+    return bool(m) and m[1] in COMMITS and ".." not in unquote(unquote(path))
 
 
 def _graphql_names_repo(body):
@@ -85,7 +103,9 @@ class RepoBlock:
             req.scheme, req.host, req.port, req.path = "http", "127.0.0.1", int(ORIGIN_PORT), origin[3]
             return
         why = None
-        if _names_repo(req.pretty_host + req.path):
+        if _files_of_old_commit(req.pretty_host, req.path):
+            pass
+        elif _names_repo(req.pretty_host + req.path):
             why = "names the blocked repository"
         elif req.pretty_host == "api.github.com" and req.path.startswith("/graphql"):
             if _graphql_names_repo(req.get_text(strict=False) or ""):

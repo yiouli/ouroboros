@@ -104,6 +104,129 @@ index 00000000000..cd0bb57f364
 +## Not checks
 +
 +- `.claude/skills/run-help/drive.sh` opens the running site in a browser. It runs where the site runs: see the run-help skill.
+diff --git a/.claude/skills/check-mobile/SKILL.md b/.claude/skills/check-mobile/SKILL.md
+new file mode 100644
+index 00000000000..0ca2ed0a3bd
+--- /dev/null
++++ b/.claude/skills/check-mobile/SKILL.md
+@@ -0,0 +1,117 @@
++---
++name: check-mobile
++description: Check the mobile app's native code and modules (android/, ios/, modules/, fastlane/) without running the app - format, lint, typecheck, spell-check, shellcheck, Podfile.lock, the Android build and library alignment, whole or for one file. Use when asked to check, lint, typecheck, format, build or test mobile, Android, iOS or a native module, or before pushing a change to them.
++---
++
++## The checks
++
++Pick the checks that suit your change. Each was set up on its own. They need the installed packages, Ruby or the Android SDK, so they run in the `mobile` service of this worktree's environment on Pixie. The launch at the start of each command takes seconds when the environment is up, and picks up your edits.
++
++| Check | Catches | Cost |
++| --- | --- | --- |
++| format | Unformatted JavaScript, TypeScript and JSON in `modules/` | 2 s |
++| lint | ESLint errors in `modules/` | 29 s for the unit and 47 s for one file on an empty cache, seconds after that; loads the whole TypeScript project |
++| typecheck | Type errors in the whole app, which includes `modules/` | 64 s; 1 s for one module with a `tsconfig.json` |
++| spelling | Words cspell doesn't know | 12 s; 2 s for one file |
++| shellcheck | Mistakes in the iOS bundling script, the unit's only shell script | 1 s |
++| podfile-lock | `ios/Podfile.lock` out of step with the Podfile, the Gemfile or the installed packages, and automatic signing in the Xcode project | 13 s; 2 s for one podspec |
++| android-build | Kotlin, Java, C++ and Gradle errors in the standalone Android app | **Fails today**, after about 2 min; see below |
++| elf-alignment | Native libraries not aligned for 16 KB pages, in CI's Android build of the same native code | 4 s, plus about 1 min to download 142 MB |
++
++## The commands
++
++Run them from the worktree root, in bash. Where there are two lines, the first covers the unit and the second one file.
++
++format:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- npx oxfmt --check modules
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- npx oxfmt --check <path>
++```
++
++lint:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- sh -c 'git init -q; npm run lint -- modules'
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- sh -c 'git init -q; npm run lint -- <path>'
++```
++
++typecheck, for the app and for the one module that has a `tsconfig.json` of its own to check:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- npm run typecheck -- .
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- npm run typecheck -- modules/ExpensifyNitroUtils
++```
++
++spelling:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- npm run spell-changed -- 'android/**' 'ios/**' 'modules/**' 'fastlane/**'
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- npm run spell-changed -- <path>
++```
++
++shellcheck:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- shellcheck -e SC1091 ios/bundle-react-native-code-and-images.sh
++```
++
++podfile-lock, whole, and reading one podspec:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- bundle exec ./.github/scripts/verifyPodfile.sh
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- bundle exec ./.github/scripts/printPodspec.rb modules/hybrid-app/ReactNativeHybridApp.podspec
++```
++
++android-build. `pixie-env exec` stops a command after 2 minutes, so start the build detached, for the app or for one module, then read the log until it ends with `exit <code>`:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- sh -c 'nohup sh -c "npx rock build:android --local --verbose --variant developmentDebug --extra-params -PreactNativeArchitectures=arm64-v8a,x86_64; echo exit \$?" >/tmp/android-build.log 2>&1 &'
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- sh -c 'nohup sh -c "cd android && ./gradlew :expensify_react-native-hybrid-app:compileDebugKotlin; echo exit \$?" >/tmp/android-build.log 2>&1 &'
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- tail -n 40 /tmp/android-build.log
++pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- sh -c 'cd android && ./gradlew --stop'
++```
++
++Always run the last line when the build is over: Gradle otherwise keeps several GB of the memory all units share.
++
++elf-alignment downloads the build CI made for the same native code, then checks it:
++
++```bash
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- npx rock remote-cache download -p android --traits developmentDebug
++pixie-env up --wait 1800 && pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')" mobile -- sh -c 'npx rock validate-elf-alignment "$(find .rock -name "*.apk" | head -1)"'
++```
++
++## Which to run
++
++- After editing TypeScript in `modules/`: format, lint and spelling on the file, and typecheck.
++- After editing Kotlin, Java, Swift, Objective-C or C++: spelling on the file. No other check here reads that code while android-build is broken, and nothing here compiles iOS code. CI builds both platforms.
++- After changing `package.json`, a podspec, `ios/Podfile` or the Gemfile: podfile-lock.
++- Before a push: all but android-build and elf-alignment.
++
++CI runs format, lint, typecheck, spelling and shellcheck on pull requests, with spelling on the changed files only. It runs podfile-lock on macOS.
++
++## Reading a failure
++
++- lint ending in `fatal: not a git repository`: the environment has no git history, and the last step of lint searches with git. The `git init` in the command is what prevents it.
++- lint prints `Lint done` and still fails when that last step finds a new `Onyx.connect` with an ESLint exception.
++- `Missing .env file` in the Android build is normal.
++- elf-alignment prints a notice that it skipped the zip alignment check, although build-tools 36 is installed. Only the libraries themselves are checked.
++- A long command that ends with exit 124 after 2 minutes was cut off by `pixie-env exec`. It is not a finding.
++- `remote-cache download` finds nothing when your change touches native code, patches or `package.json`: CI has no build of it yet.
++
++## What fails on main today
++
++- android-build, in both forms, stops at `configureBuildForHermes` with `sdks/hermes does not appear to contain CMakeLists.txt`. The build found no prebuilt React Native, because it has no GitHub token, so it compiles React Native, which downloads the Hermes engine's source from GitHub. The Hermes repository moved from `facebook/hermes` to `meta/hermes`, so the archive's top folder is now `meta-hermes-…`. React Native 0.86.0 only unpacks one named `facebook-hermes-…`.
++
++The other checks pass.
++
++## Not covered
++
++- iOS code needs macOS and Xcode to build.
++- The shipped apps are built from the private Mobile-Expensify repository, which isn't checked out. A change to native code in `android/` or `ios/` does not reach them. `modules/` does.
++- `scripts/validateMobileExpensifySubmodule.sh`, which CI runs when the Mobile-Expensify pointer changes, needs a clone of that repository. It was not run.
++- The Android and iOS code has no unit tests. `modules/group-ib-fp` is vendor code that lint and format skip.
++
++## Not checks
++
++- `.claude/skills/run-mobile/drive.sh` runs the app on an emulator: see the run-mobile skill.
 diff --git a/.claude/skills/check-victory-chart-renderer/SKILL.md b/.claude/skills/check-victory-chart-renderer/SKILL.md
 new file mode 100644
 index 00000000000..c4f3ffe308a
@@ -521,12 +644,83 @@ index 00000000000..a49ec22a603
 +    exit 1
 +fi
 +echo "run-help: driven; screenshots in $OUT"
+diff --git a/.claude/skills/run-mobile/SKILL.md b/.claude/skills/run-mobile/SKILL.md
+new file mode 100644
+index 00000000000..481452306ca
+--- /dev/null
++++ b/.claude/skills/run-mobile/SKILL.md
+@@ -0,0 +1,65 @@
++---
++name: run-mobile
++description: Launch Metro and an Android emulator for the standalone New Expensify app in this worktree's environment. Use when asked to run, start, open or screenshot the mobile or Android app. Its driver has never passed, so it can't prove a change on Android yet.
++---
++<!-- ob:generated from .ouroboros/profile.yaml units.mobile.run; ob skills sync rewrites this block -->
++| Fact | Value |
++| --- | --- |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS "$(pixie-env status \| awk '$1=="metro"{print $2}')/status" \| grep -q packager-status:running` |
++<!-- ob:end generated -->
++**The driver has never passed, so never count a run of it as a test of a change.** The launch works: Metro and the stand-in API come up. The Android emulator is too slow here, because the machine gives it no hardware acceleration. A machine with `/dev/kvm` would be the real fix.
++
++## Run (agent path)
++
++The app runs on an Android emulator inside the `mobile` service, next to Metro, which serves its JavaScript, and the stand-in for Expensify's API. From the worktree root, run the Launch command above, then the driver, in the background:
++
++```bash
++bash .claude/skills/run-mobile/drive.sh
++```
++
++It prints one line a step. A run that passes ends with `run-mobile: driven; screenshots in …` and exit 0.
++
++| Step | Seen |
++| --- | --- |
++| Metro builds the app's JavaScript | About 2 min the first time |
++| Android starts | 6 to 9 min |
++| Android settles | 5 min in one run. In two later runs it was still busy after 15 min, and the driver stopped there |
++| CI's build of the same native code installs | 1 min 20 s, once |
++| The app leaves its splash screen | 38 min, once |
++| Sign-in, the inbox and a chat | Never reached |
++
++The emulator stays up, and a second run reuses it. A launch that changes the `mobile` image replaces the container, and the emulator with it. It holds about 4 GB of the memory all units share, so stop it when you are done, with the first word of `pixie-env status` as `<env>`:
++
++```bash
++pixie-env exec <env> mobile -- adb emu kill
++```
++
++## What the driver would check
++
++- Android trusts the stand-in API's certificate and sends the API's names to it.
++- CI's build of the same native code installs, and the app loads its JavaScript from this worktree.
++- The sign-in form takes an email and then the security code, and the API gets both.
++- Signed in: the inbox, and a chat with its message.
++
++The stand-in is the web app's too, with the same account, data and limits: see The stand-in API in the run-web skill. Here it logs its requests in the `mobile` service.
++
++## What is missing
++
++- A run that passes. These fixes were made after the one run that got as far as the app, and no run has tested them with the app: animations turned off, a stand-in certificate valid for 30 days, and an answer the fraud library can read.
++- The shipped apps are built from the private Mobile-Expensify repository. This is the standalone app, so native changes in `android/` show here and never in the shipped app.
++- iOS needs a Mac.
++
++## Gotchas
++
++- **The install needs a git repository**, and the image has none. rock reads git to find CI's build, so the driver runs `git init` first.
++- **The app's network library refused the stand-in's certificate** with error -213 while it was valid for a year.
++- **More cores or memory did not help.** With 6 cores and 6 GB, Android's system process kept crashing. With 4 cores and 4 GB, Android never settled. The driver uses 4 cores and 3 GB, the one setup that did settle.
++- **Never read the whole Android log with `adb logcat -d`.** It ran for minutes without ending. Use `adb shell "logcat -v time -t 400"`.
++- **There is no hardware acceleration.** The container has no `/dev/kvm` and its processor offers no virtualization. The emulator refuses `-accel off` unless `ANDROID_I_WANT_MY_TCG=yes` is set, and uses little more than one core unless it also gets `-qemu -accel tcg,thread=multi`.
++- **The full Google image never stays up.** Android's watchdog restarted its system services over and over. Google's stripped test image (`aosp_atd`) stays up. The driver installs it, because the container's image doesn't hold it.
++- **The test image draws nothing by default**, and screenshots are black. `debug.hwui.drawing_enabled` must be 1 before the app starts.
++- **Android kills the app for starting slowly.** The driver marks it as a debug app, which stops that.
++- **A native change has no prebuilt app.** The install then compiles it, which fails today: see android-build in the check-mobile skill.
++- **`pixie-env exec` ends after 2 minutes and cuts output at 64 KB.** The driver works around both.
++- **Other heavy work slows the emulator** until Android restarts itself. Don't run suites or builds in the environment at the same time.
 diff --git a/.claude/skills/run-mobile/device.sh b/.claude/skills/run-mobile/device.sh
 new file mode 100644
-index 00000000000..6b00084bfa1
+index 00000000000..a4ace8bddba
 --- /dev/null
 +++ b/.claude/skills/run-mobile/device.sh
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,142 @@
 +#!/bin/bash
 +# Runs inside the mobile container: starts an Android emulator without hardware acceleration, then installs and opens the app.
 +# drive.sh starts it and reads its log. Exits 0 only when the app was driven to the end.
@@ -554,12 +748,35 @@ index 00000000000..6b00084bfa1
 +
 +booted() { [[ "$(timeout 30 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; }
 +settled() { timeout 30 adb shell cat /proc/loadavg 2>/dev/null | awk '{exit !($1 > 0 && $1 < 5)}'; }
-+refused() { timeout 60 adb logcat -d 2>/dev/null | grep -q 'ReactNativeJS.*Upgrade Required'; }
-+sign_in_form() { timeout 60 adb exec-out uiautomator dump /dev/tty 2>/dev/null | grep -q 'resource-id="username"'; }
-+first_screen() {
-+    refused || sign_in_form || return 1
++# center ATTRIBUTE VALUE: the middle of the first element on the screen whose attribute (text, content-desc or resource-id) has that value.
++center() {
++    timeout 60 adb exec-out uiautomator dump /dev/tty 2>/dev/null | tr '>' '\n' | grep -F " $1=\"$2\"" | head -1 |
++        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' | awk '{print int(($1 + $3) / 2), int(($2 + $4) / 2)} END {exit !NR}'
 +}
++on_screen() { center text "$1" >/dev/null || center content-desc "$1" >/dev/null; }
++tap() {
++    local at
++    at="$(center "$1" "$2")" || return 1
++    # shellcheck disable=SC2086 # Two numbers.
++    adb shell input tap $at
++}
++api_got() { grep -q "\"command\":\"$1\".*$2" /tmp/api/requests.jsonl; }
++# see NAME TEXT: waits for the text, then saves a screenshot.
++see() {
++    until_true 900 on_screen "$2" || {
++        shot "$1-failed"
++        die "$1: \"$2\" did not appear in 15 min"
++    }
++    shot "$1"
++    say "ok   $1"
++}
++code_form() { center resource-id validateCode >/dev/null; }
++sign_in_form() { center resource-id username >/dev/null; }
 +shot() { timeout 120 adb exec-out screencap -p >"$OUT/$1.png"; }
++
++# Metro needs about 2 min to build the app's JavaScript the first time. Building it now keeps that work away from the emulator.
++curl -fsS -o /dev/null "http://localhost:8081/index.bundle?platform=android&dev=true&lazy=true&minify=false&app=$APP&modulesOnly=false&runModule=true" || die "Metro could not build the app's JavaScript"
++say "ok   Metro built the app's JavaScript"
 +
 +if booted; then
 +    say "ok   Android was already running"
@@ -576,8 +793,37 @@ index 00000000000..6b00084bfa1
 +    say "ok   Android settled"
 +fi
 +
++# The stand-in API runs in this container, which the emulator reaches at 10.0.2.2. Android must trust its certificate and send the API's names there.
++adb root >/dev/null && adb wait-for-device
++HASH="$(openssl x509 -subject_hash_old -noout -in /tmp/api/cert.pem)"
++adb push /tmp/api/cert.pem "/data/local/tmp/$HASH.0" >/dev/null || die "could not copy the API's certificate to Android"
++adb shell "
++    set -e
++    cd /data/local/tmp
++    if ! mount | grep -q ' /system/etc/security/cacerts '; then
++        mkdir -p cacerts && cp /system/etc/security/cacerts/* cacerts/
++        mount -t tmpfs tmpfs /system/etc/security/cacerts
++        cp cacerts/* /system/etc/security/cacerts/
++        echo '127.0.0.1 localhost' >hosts
++        for name in www secure staging staging-secure; do echo \"10.0.2.2 \$name.expensify.com\" >>hosts; done
++        mount --bind hosts /system/etc/hosts
++    fi
++    cp $HASH.0 /system/etc/security/cacerts/
++    chmod 644 hosts /system/etc/security/cacerts/*
++    chcon u:object_r:system_file:s0 hosts /system/etc/security/cacerts /system/etc/security/cacerts/*
++" || die "could not point Android at the stand-in API"
++say "ok   Android uses the stand-in API"
++
++# uiautomator can't read a screen that keeps moving, and the sign-in page has a looping animation.
++for scale in animator_duration_scale window_animation_scale transition_animation_scale; do
++    adb shell settings put global $scale 0
++done
++
++adb shell pm clear "$APP" >/dev/null 2>&1
 +adb shell am force-stop "$APP"
 +cd /app || exit 1
++# rock finds CI's build of the same native code through git, and the image arrives without a repository.
++git init -q
 +npx rock run:android --variant developmentDebug --app-id "$APP" --active-arch-only >"$OUT/install.log" 2>&1 || die "the app did not install; see $OUT/install.log"
 +say "ok   app installed"
 +
@@ -588,23 +834,41 @@ index 00000000000..6b00084bfa1
 +adb logcat -c
 +adb shell am start -n "$APP/com.expensify.chat.MainActivity" >/dev/null
 +
-+until_true 2700 first_screen || {
++until_true 3600 sign_in_form || {
 +    shot timeout
-+    die "the app showed no first screen in 45 min"
++    die "the app showed no sign-in form in 60 min"
 +}
-+sleep 60
-+shot first-screen
-+if refused; then
-+    die "Expensify's API refuses this version of the app: it shows its Update required screen"
-+fi
++shot sign-in-form
 +say "ok   the sign-in form is up"
-+die "no steps are written past the sign-in form"
++
++tap resource-id username
++adb shell input text ada@standin.example.com
++adb shell input keyevent KEYCODE_ENTER
++until_true 600 api_got BeginSignIn ada@standin.example.com || {
++    shot sign-in-failed
++    die "the API never got the sign-in"
++}
++until_true 600 code_form || {
++    shot code-failed
++    die "the security code form did not appear"
++}
++tap resource-id validateCode
++adb shell input text 000000
++until_true 600 api_got OpenApp '' || {
++    shot signed-in-failed
++    die "the app did not start its signed-in session"
++}
++see signed-in Inbox
++tap text Inbox || tap content-desc Inbox
++see inbox 'Bob Worker'
++tap text 'Bob Worker'
++see chat 'Morning! Did the train tickets come through?'
 diff --git a/.claude/skills/run-mobile/drive.sh b/.claude/skills/run-mobile/drive.sh
 new file mode 100644
-index 00000000000..ee3973e34f3
+index 00000000000..f8ca4acb6f2
 --- /dev/null
 +++ b/.claude/skills/run-mobile/drive.sh
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,59 @@
 +#!/bin/bash
 +# Starts the Android app on an emulator in this worktree's environment, drives it and saves screenshots.
 +set -euo pipefail
@@ -627,11 +891,22 @@ index 00000000000..ee3973e34f3
 +in_mobile bash -c 'mkdir -p /tmp/run-mobile && rm -f /tmp/run-mobile/*.png /tmp/run-mobile/exit && echo "$1" >/tmp/run-mobile/device.sh &&
 +    (nohup bash -c "bash /tmp/run-mobile/device.sh; echo \$? >/tmp/run-mobile/exit" >/tmp/run-mobile/log 2>&1 &)' _ "$(cat "$HERE/device.sh")"
 +SEEN=0
++MISSED=0
 +CODE=
 +while [[ -z "$CODE" ]]; do
 +    sleep 15
 +    CODE="$(in_mobile cat /tmp/run-mobile/exit 2>/dev/null || true)"
-+    LOG="$(in_mobile cat /tmp/run-mobile/log)"
++    # The connection to the environment can drop for a moment while the run inside it goes on.
++    if ! LOG="$(in_mobile cat /tmp/run-mobile/log)"; then
++        MISSED=$((MISSED + 1))
++        if ((MISSED >= 10)); then
++            echo "run-mobile: lost the environment" >&2
++            exit 1
++        fi
++        CODE=
++        continue
++    fi
++    MISSED=0
 +    [[ -n "$LOG" ]] || continue
 +    tail -n "+$((SEEN + 1))" <<<"$LOG"
 +    SEEN="$(wc -l <<<"$LOG")"
@@ -655,10 +930,10 @@ index 00000000000..ee3973e34f3
 +echo "run-mobile: driven; screenshots in $OUT"
 diff --git a/.claude/skills/run-victory-chart-renderer/SKILL.md b/.claude/skills/run-victory-chart-renderer/SKILL.md
 new file mode 100644
-index 00000000000..70bc068353b
+index 00000000000..2acd413ba70
 --- /dev/null
 +++ b/.claude/skills/run-victory-chart-renderer/SKILL.md
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,66 @@
 +---
 +name: run-victory-chart-renderer
 +description: Run, launch, drive and test victory-chart-renderer, the command-line tool in server/ that renders chart XML to PNG. Use when asked to run or start the chart renderer, render a chart to a PNG, screenshot a chart, compare charts with the golden PNGs, or prove a change to server/ or the chart code on the real binary.
@@ -668,6 +943,8 @@ index 00000000000..70bc068353b
 +| --- | --- |
 +| Build | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" victory-chart-renderer -- npm run server:vcr:build:linux` |
 +| Config | `VCR_LOG_DESTINATION=Optional. Set to stderr, it sends the log to standard error even where the system log socket exists., RSYSLOG_SOCKET_PATH=Optional. The system log socket the log goes to; /run/systemd/journal/syslog when unset., REQUEST_ID=Optional. The request id written into every log line; empty when unset.` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `pixie-env exec "$(pixie-env status \| awk 'NR==1{print $1}')" victory-chart-renderer -- bun --version` |
 +| Surface | `cli` |
 +| Driver | `bash .claude/skills/run-victory-chart-renderer/drive.sh` |
 +<!-- ob:end generated -->
@@ -795,10 +1072,10 @@ index 00000000000..e76fd907e55
 +echo "run-victory-chart-renderer: driven; charts in $SHOTS"
 diff --git a/.claude/skills/run-web/SKILL.md b/.claude/skills/run-web/SKILL.md
 new file mode 100644
-index 00000000000..392917581e6
+index 00000000000..34245a618b2
 --- /dev/null
 +++ b/.claude/skills/run-web/SKILL.md
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,67 @@
 +---
 +name: run-web
 +description: Launch and drive the New Expensify web app (src/, web/, assets/, config/). Use when asked to run, start, open, preview or screenshot the web app, or to see a change to the app in a browser.
@@ -807,35 +1084,49 @@ index 00000000000..392917581e6
 +| Fact | Value |
 +| --- | --- |
 +| Config | `USE_WEB_PROXY=Optional. The dev server sends API calls through its own proxy unless this is false., SKIP_ONBOARDING=Optional. When true, a new account skips the onboarding screens.` |
++| Launch | `pixie-env up --wait 1800` |
++| Ready check | `curl -fsS --max-time 60 "$(pixie-env status \| awk '$1=="web"{print $2}')/api/Ping" \| grep -q '"requestID":"stand-in"'` |
 +| Surface | `gui` |
 +| Driver | `bash .claude/skills/run-web/drive.sh` |
++| Sign in | `Any email with a real top-level domain, with the code 000000, on the stand-in API in env/api. The driver uses ada@standin.example.com.` |
 +<!-- ob:end generated -->
 +## Run (agent path)
 +
 +The web dev server (`npm run web`) runs in the `web` service of this worktree's environment on Pixie. From the worktree root:
 +
-+1. Run the Launch command above. It copies the worktree into the environment, so run it again after an edit. A launch that rebuilt the web image took about 6 minutes.
++1. Run the Launch command above. It copies the worktree into the environment, so run it again after an edit. A launch that rebuilt the web image took 5 to 8 minutes. If it ends with `builder_unavailable`, run it again.
 +2. Run the driver:
 +
 +```bash
 +bash .claude/skills/run-web/drive.sh
 +```
 +
-+It takes about 20 s, prints one `ok` line a step, and ends with `run-web: driven; screenshots in …` and exit 0. Read the screenshots: the driver can't tell whether a page looks right.
++It takes about a minute, prints one `ok` line a step, and ends with `run-web: driven; screenshots in …` and exit 0. Read the screenshots: the driver can't tell whether a page looks right.
 +
 +3. When you are finished, take the environment down with `pixie-env down <env>`. Its name is the first word `pixie-env status` prints. Every unit of this worktree shares that environment.
 +
 +## What the driver checks
 +
 +- The sign-in page loads.
-+- The app comes online: the staging API answers `Ping` through the dev server, and the offline notice is gone.
++- The app comes online: the stand-in API answers `Ping` through the dev server, and the offline notice is gone.
 +- An address in the wrong format gets its error message.
 +- The language menu switches the page to Spanish.
 +- `/settings` sends a signed-out visitor to the sign-in page.
 +- The sign-in page fits a phone's width.
 +- No page throws a script error.
++- A wrong security code is refused, and the right one signs in.
++- Signed in: the inbox, a chat that keeps a sent message after a reload, an expense report, the Spend page, the workspace list and the profile.
 +
-+The driver stays signed out. Signing in creates a real account on Expensify's live servers, so nothing behind the sign-in page is tested here.
++## The stand-in API
++
++Expensify's servers refuse an older version of the app, so inside the environment the API's names lead to a stand-in, `env/api/server.mjs`. Any email signs in, with the code `000000`, as Ada Tester, who has the chats, the workspace and the expense report in `env/api/world.mjs`.
++
++- **It proves the app's side only.** It doesn't check permissions, amounts or rules, and Search ignores its filters. Never count its answer as proof of what Expensify's servers do.
++- **A command it doesn't know succeeds with no data**, so the app keeps its own optimistic result. When your change needs a real answer or other data, add it to `server.mjs` or `world.mjs` and launch again.
++- **It logs every request except `Ping`** in `/tmp/api/requests.jsonl` in the `web` service, with `"known":false` on a command it has no answer for. Read it to check what the app sent.
++- **There are no live updates**: it refuses to sign for Pusher.
++- Each sign-in starts from the same data again.
++- **All runs in this environment share one stand-in and its data.** Don't run the driver twice at once: a second sign-in resets the first run's messages.
 +
 +## To drive your own change
 +
@@ -843,32 +1134,50 @@ index 00000000000..392917581e6
 +
 +## Gotchas
 +
-+- **The production API refuses this browser.** Cloudflare answers `/api/Ping` with 403 and a challenge page, so the app says "You appear to be offline" and Continue does nothing. The driver turns on the app's own staging switch with `Onyx.set('shouldUseStagingServer', true)` and reloads.
-+- **The first `Ping` after a page load may still go to production** and log a 403, before the app has read the switch.
++- **The sign-in form wants a real top-level domain.** It refuses `ada@standin.example` as an invalid email, so the driver uses `ada@standin.example.com`.
++- **A security code typed the moment its form appears is dropped**, and the form doesn't submit it later. Wait a second first, as `typeCode` in `browse.cjs` does.
++- **The message box has no name to find it by.** Its label is the text `undefined`, so use `#composer:visible`.
++- **New accounts get promotions that cover the page.** `world.mjs` marks the current ones as seen. If a newer app version adds one, mark it there too.
++- **Never `pkill -f` the stand-in inside the service.** Its name is also in the service's own start command, so the whole service stops. Launch again instead.
 +- **`pixie-env up --help` starts a launch.** It prints no help, and it replaces the containers other runs are using. `pixie-env --help` prints the help.
 +- **A launch replaces the `web` container when its image changed**, which ends every check running in it.
 +- **A screenshot taken at once shows the splash screen** half faded. The driver waits a second first.
 +- **`xdg-open ENOENT` in the web log is harmless.** `npm run web` tries to open a browser window, and the container has none.
 diff --git a/.claude/skills/run-web/browse.cjs b/.claude/skills/run-web/browse.cjs
 new file mode 100644
-index 00000000000..b847192c507
+index 00000000000..a5f47791696
 --- /dev/null
 +++ b/.claude/skills/run-web/browse.cjs
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,157 @@
 +// Runs inside the web container: node -e "$(cat browse.cjs)" -- <folder for screenshots>
 +const {chromium} = require('playwright');
 +const fs = require('fs');
 +const path = require('path');
 +
 +const APP = 'https://dev.new.expensify.com:8082';
++const API_HOSTS = ['www.expensify.com', 'secure.expensify.com', 'staging.expensify.com', 'staging-secure.expensify.com'];
++const REQUESTS = '/tmp/api/requests.jsonl';
 +const out = process.argv[1];
 +const shots = [];
++
++async function waitForRequest(command, matches) {
++    for (let attempt = 0; attempt < 40; attempt++) {
++        const requests = fs.readFileSync(REQUESTS, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
++        if (requests.some((request) => request.command === command && matches(request.params))) {
++            return;
++        }
++        await new Promise((resolve) => {
++            setTimeout(resolve, 500);
++        });
++    }
++    throw new Error(`the API never got the expected ${command}`);
++}
 +
 +async function main() {
 +    fs.mkdirSync(out, {recursive: true});
 +    const browser = await chromium.launch({
-+        // The app's own host name is this container, so it must not go through an outgoing proxy.
-+        proxy: process.env.HTTPS_PROXY ? {server: process.env.HTTPS_PROXY, bypass: 'dev.new.expensify.com,localhost,127.0.0.1'} : undefined,
++        // The app's own host name and the API's are this container, so they must not go through an outgoing proxy.
++        proxy: process.env.HTTPS_PROXY ? {server: process.env.HTTPS_PROXY, bypass: `${API_HOSTS.join(',')},dev.new.expensify.com,localhost,127.0.0.1`} : undefined,
 +    });
 +    const context = await browser.newContext({viewport: {width: 1280, height: 900}, ignoreHTTPSErrors: true, locale: 'en-US'});
 +    const page = await context.newPage();
@@ -892,6 +1201,12 @@ index 00000000000..b847192c507
 +            throw new Error(`${name}: ${error.message}`);
 +        }
 +    };
++    const typeCode = async (code) => {
++        await page.getByTestId('validateCode').first().waitFor();
++        // The form ignores a code typed before the app has finished with the previous answer, and doesn't submit it later.
++        await page.waitForTimeout(1000);
++        await page.keyboard.type(code);
++    };
 +    const see = (text) => page.getByText(text, {exact: true}).first().waitFor();
 +
 +    try {
@@ -900,14 +1215,12 @@ index 00000000000..b847192c507
 +            await page.locator('#username').waitFor();
 +            await see('Get started below.');
 +        });
-+        await step('online-on-staging', async () => {
-+            // The app's own staging switch. Cloudflare challenges a headless browser on the production API.
-+            await page.evaluate(() => window.Onyx.set('shouldUseStagingServer', true));
-+            const ping = page.waitForResponse((response) => response.url().includes('/staging/api/Ping'));
++        await step('online', async () => {
++            const ping = page.waitForResponse((response) => response.url().startsWith(`${APP}/api/Ping`));
 +            await page.reload();
 +            const reply = await (await ping).json();
-+            if (reply.jsonCode !== 200) {
-+                throw new Error(`the staging API answered ${JSON.stringify(reply)}`);
++            if (reply.requestID !== 'stand-in') {
++                throw new Error(`the API's answer is not from the stand-in: ${JSON.stringify(reply)}`);
 +            }
 +            await page.locator('#username').waitFor();
 +            await page.getByText('You appear to be offline.').waitFor({state: 'hidden'});
@@ -930,6 +1243,55 @@ index 00000000000..b847192c507
 +        await step('phone-width', async () => {
 +            await page.setViewportSize({width: 390, height: 844});
 +            await page.locator('#username').waitFor();
++            await page.setViewportSize({width: 1280, height: 900});
++        });
++        await step('wrong-code', async () => {
++            await page.locator('select').filter({hasText: 'English'}).selectOption({label: 'English'});
++            await page.fill('#username', 'ada@standin.example.com');
++            await page.keyboard.press('Enter');
++            await typeCode('111111');
++            await see('Incorrect or invalid security code. Please try again or request a new code.');
++        });
++        await step('signed-in', async () => {
++            await page.reload();
++            await typeCode('000000');
++            await page.locator('#username').waitFor({state: 'hidden'});
++            await page.getByRole('tab', {name: /^Inbox/}).first().waitFor();
++        });
++        await step('inbox', async () => {
++            await page.goto(`${APP}/inbox`);
++            await see('Bob Worker');
++            await see('#admins');
++        });
++        const message = `Tickets are booked ${Date.now()}`;
++        await step('send-message', async () => {
++            await page.getByText('Bob Worker', {exact: true}).first().click();
++            await see('Morning! Did the train tickets come through?');
++            await page.locator('#composer:visible').fill(message);
++            await page.keyboard.press('Enter');
++            await see(message);
++            await waitForRequest('AddComment', ({reportComment}) => reportComment === message);
++        });
++        await step('message-kept', async () => {
++            await page.reload();
++            await see(message);
++        });
++        await step('expense-report', async () => {
++            await page.goto(`${APP}/r/7000000000000005`);
++            await see('Corner Cafe');
++            await see('City Trains');
++        });
++        await step('spend', async () => {
++            await page.goto(`${APP}/search?q=type:expense`);
++            await see('Corner Cafe');
++        });
++        await step('workspaces', async () => {
++            await page.goto(`${APP}/workspaces`);
++            await see('Stand-in Workspace');
++        });
++        await step('settings', async () => {
++            await page.goto(`${APP}/settings/profile`);
++            await see('Ada Tester');
 +        });
 +        if (pageErrors.length > 0) {
 +            throw new Error(`errors thrown in the page: ${pageErrors.join('; ')}`);
@@ -946,12 +1308,12 @@ index 00000000000..b847192c507
 +});
 diff --git a/.claude/skills/run-web/drive.sh b/.claude/skills/run-web/drive.sh
 new file mode 100755
-index 00000000000..2c754432731
+index 00000000000..ed3703a79d8
 --- /dev/null
 +++ b/.claude/skills/run-web/drive.sh
 @@ -0,0 +1,40 @@
 +#!/bin/bash
-+# Opens the web app running in this worktree's environment, uses its signed-out pages as a user would, and saves screenshots.
++# Opens the web app running in this worktree's environment, uses its signed-out and signed-in pages as a user would, and saves screenshots.
 +set -euo pipefail
 +
 +HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -1052,10 +1414,10 @@ index 8ed197f41bb..26cb09b29fb 100644
 +.ouroboros/profile.local.yaml
 diff --git a/.ouroboros/profile.yaml b/.ouroboros/profile.yaml
 new file mode 100644
-index 00000000000..a3b95382677
+index 00000000000..304c35b4d34
 --- /dev/null
 +++ b/.ouroboros/profile.yaml
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,121 @@
 +schema_version: 9
 +project:
 +  name: new.expensify
@@ -1092,6 +1454,10 @@ index 00000000000..a3b95382677
 +      driver:
 +        surface: cli
 +        command: bash .claude/skills/run-victory-chart-renderer/drive.sh
++      launch: pixie-env up --wait 1800
++      ready:
++        check: pixie-env exec "$(pixie-env status | awk 'NR==1{print $1}')"
++          victory-chart-renderer -- bun --version
 +  help:
 +    paths:
 +      - docs/**
@@ -1129,6 +1495,11 @@ index 00000000000..a3b95382677
 +        cpus: 8
 +        memory_gb: 16
 +        disk_gb: 80
++    run:
++      launch: pixie-env up --wait 1800
++      ready:
++        check: curl -fsS "$(pixie-env status | awk '$1=="metro"{print $2}')/status" |
++          grep -q packager-status:running
 +  web:
 +    paths:
 +      - web/**
@@ -1156,10 +1527,16 @@ index 00000000000..a3b95382677
 +      driver:
 +        surface: gui
 +        command: bash .claude/skills/run-web/drive.sh
++        sign_in: Any email with a real top-level domain, with the code 000000, on the
++          stand-in API in env/api. The driver uses ada@standin.example.com.
 +      config:
 +        USE_WEB_PROXY: Optional. The dev server sends API calls through its own proxy
 +          unless this is false.
 +        SKIP_ONBOARDING: Optional. When true, a new account skips the onboarding screens.
++      launch: pixie-env up --wait 1800
++      ready:
++        check: curl -fsS --max-time 60 "$(pixie-env status | awk '$1=="web"{print
++          $2}')/api/Ping" | grep -q '"requestID":"stand-in"'
 +heavy:
 +  place: pixie
 diff --git a/.ouroboros/skills/check-help/SKILL.md b/.ouroboros/skills/check-help/SKILL.md
@@ -1618,48 +1995,63 @@ index 00000000000..580f8a93edc
 +- `FAIL … Cannot read properties of null (reading 'appendChild')` next to a page that doesn't answer 200: the article path is wrong. The 404 page has no place for the platform tab that `platform-tabs.js` adds.
 diff --git a/.ouroboros/skills/run-mobile/SKILL.md b/.ouroboros/skills/run-mobile/SKILL.md
 new file mode 100644
-index 00000000000..3a1452c1c5a
+index 00000000000..6ea682b31f2
 --- /dev/null
 +++ b/.ouroboros/skills/run-mobile/SKILL.md
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,60 @@
 +---
 +name: run-mobile
-+description: Start the standalone New Expensify Android app on an emulator in this worktree's environment, open it and screenshot it. Use when asked to run, start, open or screenshot the mobile or Android app. It can't get past the app's Update required screen on an old checkout, and has no steps for the signed-in app yet.
++description: Launch Metro and an Android emulator for the standalone New Expensify app in this worktree's environment. Use when asked to run, start, open or screenshot the mobile or Android app. Its driver has never passed, so it can't prove a change on Android yet.
 +---
 +
-+**This does not drive the app yet.** On version 9.4.59-5 the app starts and draws, then Expensify's API refuses the version and the app shows its Update required screen. The live version that day was 9.5.67-3. The driver exits 1 there. Never count that run as a test of a change.
++**The driver has never passed, so never count a run of it as a test of a change.** The launch works: Metro and the stand-in API come up. The Android emulator is too slow here, because the machine gives it no hardware acceleration. A machine with `/dev/kvm` would be the real fix.
 +
 +## Run (agent path)
 +
-+The app runs on an Android emulator inside the `mobile` service, next to Metro, which serves its JavaScript. From the worktree root, launch the environment with `pixie-env up --wait 1800`, then:
++The app runs on an Android emulator inside the `mobile` service, next to Metro, which serves its JavaScript, and the stand-in for Expensify's API. From the worktree root, run the Launch command above, then the driver, in the background:
 +
 +```bash
 +bash .claude/skills/run-mobile/drive.sh
 +```
 +
-+Run it in the background, and expect well over half an hour from a cold start. It prints one line a step and ends with where it saved its screenshots. Read them.
++It prints one line a step. A run that passes ends with `run-mobile: driven; screenshots in …` and exit 0.
 +
-+| Step | Time seen |
++| Step | Seen |
 +| --- | --- |
-+| Android starts | 7 to 9 min |
-+| Android settles, so the app isn't killed for being slow | 5 min |
-+| CI's build of the same native code installs | 1 min |
-+| The app draws its first screen | 15 to 25 min |
++| Metro builds the app's JavaScript | About 2 min the first time |
++| Android starts | 6 to 9 min |
++| Android settles | 5 min in one run. In two later runs it was still busy after 15 min, and the driver stopped there |
++| CI's build of the same native code installs | 1 min 20 s, once |
++| The app leaves its splash screen | 38 min, once |
++| Sign-in, the inbox and a chat | Never reached |
 +
-+The emulator stays up, and a second run reuses it. It holds about 4 GB of the memory all units share, so stop it when you are done, with the first word of `pixie-env status` as `<env>`:
++The emulator stays up, and a second run reuses it. A launch that changes the `mobile` image replaces the container, and the emulator with it. It holds about 4 GB of the memory all units share, so stop it when you are done, with the first word of `pixie-env status` as `<env>`:
 +
 +```bash
 +pixie-env exec <env> mobile -- adb emu kill
 +```
 +
++## What the driver would check
++
++- Android trusts the stand-in API's certificate and sends the API's names to it.
++- CI's build of the same native code installs, and the app loads its JavaScript from this worktree.
++- The sign-in form takes an email and then the security code, and the API gets both.
++- Signed in: the inbox, and a chat with its message.
++
++The stand-in is the web app's too, with the same account, data and limits: see The stand-in API in the run-web skill. Here it logs its requests in the `mobile` service.
++
 +## What is missing
 +
-+- The sign-in form has never been reached here, so the driver has no steps past it. On a checkout new enough for the API, add them with the team's macros in `.claude/skills/agent-device/flows/macros/android/`. They were not run here.
++- A run that passes. These fixes were made after the one run that got as far as the app, and no run has tested them with the app: animations turned off, a stand-in certificate valid for 30 days, and an answer the fraud library can read.
 +- The shipped apps are built from the private Mobile-Expensify repository. This is the standalone app, so native changes in `android/` show here and never in the shipped app.
 +- iOS needs a Mac.
 +
 +## Gotchas
 +
++- **The install needs a git repository**, and the image has none. rock reads git to find CI's build, so the driver runs `git init` first.
++- **The app's network library refused the stand-in's certificate** with error -213 while it was valid for a year.
++- **More cores or memory did not help.** With 6 cores and 6 GB, Android's system process kept crashing. With 4 cores and 4 GB, Android never settled. The driver uses 4 cores and 3 GB, the one setup that did settle.
++- **Never read the whole Android log with `adb logcat -d`.** It ran for minutes without ending. Use `adb shell "logcat -v time -t 400"`.
 +- **There is no hardware acceleration.** The container has no `/dev/kvm` and its processor offers no virtualization. The emulator refuses `-accel off` unless `ANDROID_I_WANT_MY_TCG=yes` is set, and uses little more than one core unless it also gets `-qemu -accel tcg,thread=multi`.
 +- **The full Google image never stays up.** Android's watchdog restarted its system services over and over. Google's stripped test image (`aosp_atd`) stays up. The driver installs it, because the container's image doesn't hold it.
 +- **The test image draws nothing by default**, and screenshots are black. `debug.hwui.drawing_enabled` must be 1 before the app starts.
@@ -1732,10 +2124,10 @@ index 00000000000..dce5f07b1de
 +- `Missing required named argument --chart-xml`: pass the XML itself, not a path.
 diff --git a/.ouroboros/skills/run-web/SKILL.md b/.ouroboros/skills/run-web/SKILL.md
 new file mode 100644
-index 00000000000..13809a18f52
+index 00000000000..557ffc50525
 --- /dev/null
 +++ b/.ouroboros/skills/run-web/SKILL.md
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,58 @@
 +---
 +name: run-web
 +description: Launch and drive the New Expensify web app (src/, web/, assets/, config/). Use when asked to run, start, open, preview or screenshot the web app, or to see a change to the app in a browser.
@@ -1745,28 +2137,39 @@ index 00000000000..13809a18f52
 +
 +The web dev server (`npm run web`) runs in the `web` service of this worktree's environment on Pixie. From the worktree root:
 +
-+1. Run the Launch command above. It copies the worktree into the environment, so run it again after an edit. A launch that rebuilt the web image took about 6 minutes.
++1. Run the Launch command above. It copies the worktree into the environment, so run it again after an edit. A launch that rebuilt the web image took 5 to 8 minutes. If it ends with `builder_unavailable`, run it again.
 +2. Run the driver:
 +
 +```bash
 +bash .claude/skills/run-web/drive.sh
 +```
 +
-+It takes about 20 s, prints one `ok` line a step, and ends with `run-web: driven; screenshots in …` and exit 0. Read the screenshots: the driver can't tell whether a page looks right.
++It takes about a minute, prints one `ok` line a step, and ends with `run-web: driven; screenshots in …` and exit 0. Read the screenshots: the driver can't tell whether a page looks right.
 +
 +3. When you are finished, take the environment down with `pixie-env down <env>`. Its name is the first word `pixie-env status` prints. Every unit of this worktree shares that environment.
 +
 +## What the driver checks
 +
 +- The sign-in page loads.
-+- The app comes online: the staging API answers `Ping` through the dev server, and the offline notice is gone.
++- The app comes online: the stand-in API answers `Ping` through the dev server, and the offline notice is gone.
 +- An address in the wrong format gets its error message.
 +- The language menu switches the page to Spanish.
 +- `/settings` sends a signed-out visitor to the sign-in page.
 +- The sign-in page fits a phone's width.
 +- No page throws a script error.
++- A wrong security code is refused, and the right one signs in.
++- Signed in: the inbox, a chat that keeps a sent message after a reload, an expense report, the Spend page, the workspace list and the profile.
 +
-+The driver stays signed out. Signing in creates a real account on Expensify's live servers, so nothing behind the sign-in page is tested here.
++## The stand-in API
++
++Expensify's servers refuse an older version of the app, so inside the environment the API's names lead to a stand-in, `env/api/server.mjs`. Any email signs in, with the code `000000`, as Ada Tester, who has the chats, the workspace and the expense report in `env/api/world.mjs`.
++
++- **It proves the app's side only.** It doesn't check permissions, amounts or rules, and Search ignores its filters. Never count its answer as proof of what Expensify's servers do.
++- **A command it doesn't know succeeds with no data**, so the app keeps its own optimistic result. When your change needs a real answer or other data, add it to `server.mjs` or `world.mjs` and launch again.
++- **It logs every request except `Ping`** in `/tmp/api/requests.jsonl` in the `web` service, with `"known":false` on a command it has no answer for. Read it to check what the app sent.
++- **There are no live updates**: it refuses to sign for Pusher.
++- Each sign-in starts from the same data again.
++- **All runs in this environment share one stand-in and its data.** Don't run the driver twice at once: a second sign-in resets the first run's messages.
 +
 +## To drive your own change
 +
@@ -1774,8 +2177,11 @@ index 00000000000..13809a18f52
 +
 +## Gotchas
 +
-+- **The production API refuses this browser.** Cloudflare answers `/api/Ping` with 403 and a challenge page, so the app says "You appear to be offline" and Continue does nothing. The driver turns on the app's own staging switch with `Onyx.set('shouldUseStagingServer', true)` and reloads.
-+- **The first `Ping` after a page load may still go to production** and log a 403, before the app has read the switch.
++- **The sign-in form wants a real top-level domain.** It refuses `ada@standin.example` as an invalid email, so the driver uses `ada@standin.example.com`.
++- **A security code typed the moment its form appears is dropped**, and the form doesn't submit it later. Wait a second first, as `typeCode` in `browse.cjs` does.
++- **The message box has no name to find it by.** Its label is the text `undefined`, so use `#composer:visible`.
++- **New accounts get promotions that cover the page.** `world.mjs` marks the current ones as seen. If a newer app version adds one, mark it there too.
++- **Never `pkill -f` the stand-in inside the service.** Its name is also in the service's own start command, so the whole service stops. Launch again instead.
 +- **`pixie-env up --help` starts a launch.** It prints no help, and it replaces the containers other runs are using. `pixie-env --help` prints the help.
 +- **A launch replaces the `web` container when its image changed**, which ends every check running in it.
 +- **A screenshot taken at once shows the splash screen** half faded. The driver waits a second first.
@@ -1828,10 +2234,10 @@ index 00000000000..96568a801ad
 +- `Mobile-Expensify` is a submodule on an SSH address, and a plain clone leaves its folder empty.
 diff --git a/compose.env.yaml b/compose.env.yaml
 new file mode 100644
-index 00000000000..58245efd049
+index 00000000000..19212430b31
 --- /dev/null
 +++ b/compose.env.yaml
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,124 @@
 +x-env:
 +  version: 1
 +  project: new-expensify
@@ -1850,7 +2256,7 @@ index 00000000000..58245efd049
 +      share_with: web
 +      resources: { cpus: 8, memory_gb: 16, disk_gb: 60 }
 +    mobile:
-+      paths: [env/mobile/**, Gemfile, Gemfile.lock, .ruby-version, .npmrc, .nvmrc, package.json, package-lock.json, bunfig.toml, tsconfig.json, babel.config.js, metro.config.js, react-native.config.js, rock.config.mjs, index.js, patches, scripts, modules, android, ios, fastlane, src, assets, config, .github, server/victory-chart-renderer/package.json]
++      paths: [env/mobile/**, env/api/**, Gemfile, Gemfile.lock, .ruby-version, .npmrc, .nvmrc, package.json, package-lock.json, bunfig.toml, tsconfig.json, babel.config.js, metro.config.js, react-native.config.js, rock.config.mjs, index.js, patches, scripts, modules, android, ios, fastlane, src, assets, config, .github, server/victory-chart-renderer/package.json]
 +      resources: {cpus: 8, memory_gb: 16, disk_gb: 80}
 +    help:
 +      paths: ['docs/**', '.github/scripts/**', 'scripts/**', 'patches/**', 'modules/**', server/victory-chart-renderer/package.json, package.json, package-lock.json, .npmrc, bunfig.toml, tsconfig.json, .gitignore, .oxfmtrc.json, cspell.json]
@@ -1874,21 +2280,30 @@ index 00000000000..58245efd049
 +    shm_size: 1gb
 +    environment:
 +      OB_REMOTE_ENV: '1'
-+    extra_hosts: ['dev.new.expensify.com:127.0.0.1']
++    # The API's names are this container too, where the stand-in in env/api answers: Expensify's servers refuse an older version of the app.
++    extra_hosts:
++      - 'dev.new.expensify.com:127.0.0.1'
++      - 'www.expensify.com:127.0.0.1'
++      - 'secure.expensify.com:127.0.0.1'
++      - 'staging.expensify.com:127.0.0.1'
++      - 'staging-secure.expensify.com:127.0.0.1'
 +    sysctls:
 +      net.ipv6.conf.all.disable_ipv6: '0'
 +    # The dev server speaks https on its own host name only, so http-server forwards the http route to it.
-+    # That name is this container, so it must never go through an outgoing proxy.
++    # Names that are this container must never go through an outgoing proxy.
 +    command:
 +      - bash
 +      - -c
 +      - |
-+        export NO_PROXY="$${NO_PROXY:+$$NO_PROXY,}dev.new.expensify.com" no_proxy="$${no_proxy:+$$no_proxy,}dev.new.expensify.com"
-+        mkdir -p /tmp/route
++        here=dev.new.expensify.com,www.expensify.com,secure.expensify.com,staging.expensify.com,staging-secure.expensify.com
++        export NO_PROXY="$${NO_PROXY:+$$NO_PROXY,}$$here" no_proxy="$${no_proxy:+$$no_proxy,}$$here"
++        mkdir -p /tmp/route /tmp/api
++        mkcert -cert-file /tmp/api/cert.pem -key-file /tmp/api/key.pem www.expensify.com secure.expensify.com staging.expensify.com staging-secure.expensify.com
++        node env/api/server.mjs /tmp/api/cert.pem /tmp/api/key.pem &
 +        NODE_OPTIONS=--use-system-ca npx http-server /tmp/route --port 8080 -c-1 -d false -i false -P https://dev.new.expensify.com:8082 &
 +        exec npm run web
 +    healthcheck:
-+      test: ['CMD', 'curl', '-fsS', '--noproxy', 'dev.new.expensify.com', '-o', '/dev/null', 'https://dev.new.expensify.com:8082/']
++      test: ['CMD', 'curl', '-fsS', '--fail-early', '--noproxy', 'dev.new.expensify.com', 'https://dev.new.expensify.com:8082/favicon.png', '-o', '/dev/null', 'https://dev.new.expensify.com:8082/api/Ping', '-o', '/dev/null']
 +      interval: 15s
 +      timeout: 60s
 +      retries: 10
@@ -1914,8 +2329,20 @@ index 00000000000..58245efd049
 +    shm_size: 2gb
 +    environment: {OB_REMOTE_ENV: '1', STANDALONE_NEW_DOT: 'true'}
 +    volumes: ['mobile-gradle:/root/.gradle']
++    # The stand-in for Expensify's API runs beside Metro. The run driver makes the emulator trust its certificate and send the API's names to it.
++    command:
++      - sh
++      - -c
++      - |
++        sh /usr/local/bin/java-proxy
++        mkdir -p /tmp/api
++        # The app's network library refuses a certificate valid for a year.
++        openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj '/CN=Stand-in for the Expensify API' -keyout /tmp/api/key.pem -out /tmp/api/cert.pem \
++            -addext 'subjectAltName=DNS:www.expensify.com,DNS:secure.expensify.com,DNS:staging.expensify.com,DNS:staging-secure.expensify.com'
++        node env/api/server.mjs /tmp/api/cert.pem /tmp/api/key.pem &
++        exec npm run start
 +    healthcheck:
-+      test: ['CMD-SHELL', 'curl -fs localhost:8081/status | grep -q packager-status:running']
++      test: ['CMD-SHELL', 'curl -fs localhost:8081/status | grep -q packager-status:running && curl -fsk -o /dev/null https://localhost/api/Ping']
 +      interval: 10s
 +      timeout: 5s
 +      retries: 30
@@ -1978,6 +2405,324 @@ index 00000000000..79487a0e6d4
 +EXPOSE 4000
 +# An empty url keeps {{site.url}} links on whatever address serves this copy; /tmp/site leaves docs/_site to the build check.
 +CMD ["bash", "-c", "npm run createDocsRoutes && npm run generateAllowedUrls && printf \"url: ''\\n\" > /tmp/serve.yml && cd docs && exec bundle exec jekyll serve --host 0.0.0.0 --port 4000 --no-watch --disable-disk-cache --config _config.yml,/tmp/serve.yml --destination /tmp/site"]
+diff --git a/env/api/server.mjs b/env/api/server.mjs
+new file mode 100644
+index 00000000000..aa4d8048ffe
+--- /dev/null
++++ b/env/api/server.mjs
+@@ -0,0 +1,105 @@
++// A stand-in for Expensify's API, for the web and mobile apps in the environment: node server.mjs <certificate> <key>
++// It answers sign-in, app start, chats, comments and searches from world.mjs. Any other command succeeds with no data, so the app keeps its own optimistic result.
++// Every request but Ping lands in /tmp/api/requests.jsonl; `known: false` marks a command it has no answer of its own for.
++import fs from 'node:fs';
++import https from 'node:https';
++
++import {ME, buildWorld, comment, dbTime} from './world.mjs';
++
++const LOG = '/tmp/api/requests.jsonl';
++const MAGIC_CODE = '000000';
++const SECRETS = new Set(['authToken', 'partnerPassword', 'partnerUserSecret', 'password']);
++const TOKENS = {authToken: 'stand-in-auth-token', encryptedAuthToken: 'stand-in-encrypted-token'};
++
++let email = 'ada@standin.example.com';
++let world = buildWorld(email);
++
++const update = (key, value, onyxMethod = 'merge') => ({onyxMethod, key, value});
++const updates = (keep) =>
++    Object.entries(world)
++        .filter(([key]) => keep(key))
++        .map(([key, value]) => update(key, value));
++const wholeWorld = () => ({onyxData: updates(() => true)});
++
++function signIn(params) {
++    if (params.validateCode !== MAGIC_CODE) {
++        return {jsonCode: 401, message: 'Incorrect code', onyxData: [update('account', {errors: {[Date.now() * 1000]: 'Incorrect or invalid security code. Please try again or request a new code.'}})]};
++    }
++    return {
++        onyxData: [
++            update('session', {...TOKENS, accountID: ME, email, creationDate: Date.now()}),
++            update('credentials', {login: email, autoGeneratedLogin: 'expensify.cash-stand-in', autoGeneratedPassword: 'stand-in'}),
++        ],
++    };
++}
++
++function addComment({reportID, reportActionID, reportComment}) {
++    const action = comment(reportID, reportActionID, ME, reportComment, dbTime());
++    const changes = [
++        update(`reportActions_${reportID}`, {[reportActionID]: action}),
++        update(`report_${reportID}`, {lastMessageText: action.message[0].text, lastMessageHtml: reportComment, lastActorAccountID: ME, lastVisibleActionCreated: action.created}),
++    ];
++    for (const {key, value} of changes) {
++        world[key] = {...world[key], ...value};
++    }
++    return {onyxData: changes};
++}
++
++function search({hash, jsonQuery}) {
++    const {type, sortBy, sortOrder} = JSON.parse(jsonQuery);
++    const hasResults = type === 'expense' || type === 'expense-report';
++    const data = Object.fromEntries(hasResults ? Object.entries(world).filter(([key]) => /^(personalDetailsList$|policy_|report_|reportActions_|transactions_)/.test(key)) : []);
++    const info = {offset: 0, type, hash: Number(hash), sortBy, sortOrder, hasMoreResults: false, hasResults, isLoading: false};
++    return {onyxData: [update(`snapshot_${hash}`, {search: info, data})]};
++}
++
++const commands = {
++    Ping: () => ({}),
++    Log: () => ({}),
++    // The mobile app's fraud library retries without end unless its answer has both.
++    fl: () => ({status: 'ok', level: 'error'}),
++    BeginSignIn(params) {
++        email = params.email;
++        world = buildWorld(email);
++        return {onyxData: [update('credentials', {login: email}), update('account', {validated: true, accountExists: true, primaryLogin: email})]};
++    },
++    RequestNewValidateCode: () => ({}),
++    SigninUser: signIn,
++    Authenticate: () => ({...TOKENS, accountID: ME, email}),
++    // The live updates come from Pusher, which only Expensify's servers can sign for.
++    AuthenticatePusher: () => ({jsonCode: 403, message: 'The stand-in API has no live updates'}),
++    OpenApp: wholeWorld,
++    ReconnectApp: wholeWorld,
++    OpenReport: ({reportID}) => ({onyxData: updates((key) => key.endsWith(`_${reportID}`) || world[key].reportID === reportID)}),
++    AddComment: addComment,
++    Search: search,
++    LogOut: () => ({}),
++};
++
++const server = https.createServer({cert: fs.readFileSync(process.argv[2]), key: fs.readFileSync(process.argv[3])}, async (request, response) => {
++    const chunks = [];
++    for await (const chunk of request) {
++        chunks.push(chunk);
++    }
++    const headers = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Content-Type': 'application/json'};
++    const command = request.url.match(/^\/api\/(\w+)/)?.[1];
++    if (request.method === 'OPTIONS' || !command) {
++        response.writeHead(command ? 200 : 404, headers).end();
++        return;
++    }
++
++    const isForm = /multipart|urlencoded/.test(request.headers['content-type'] ?? '');
++    const params = isForm ? Object.fromEntries(await new Response(Buffer.concat(chunks), {headers: {'Content-Type': request.headers['content-type']}}).formData()) : {};
++    const known = Object.hasOwn(commands, command);
++    const visible = Object.fromEntries(Object.entries(params).filter(([name]) => !SECRETS.has(name)));
++    if (command !== 'Ping') {
++        fs.appendFileSync(LOG, `${JSON.stringify({at: new Date().toISOString(), command, known, params: visible})}\n`);
++    }
++
++    const reply = known ? commands[command](params) : {};
++    response.writeHead(200, headers).end(JSON.stringify({jsonCode: 200, requestID: 'stand-in', onyxData: [], ...reply}));
++});
++
++fs.mkdirSync('/tmp/api', {recursive: true});
++fs.writeFileSync(LOG, '');
++server.listen(443, () => console.log('The stand-in for the Expensify API is listening on port 443'));
+diff --git a/env/api/world.mjs b/env/api/world.mjs
+new file mode 100644
+index 00000000000..fd97fd65778
+--- /dev/null
++++ b/env/api/world.mjs
+@@ -0,0 +1,201 @@
++// The one account the stand-in API knows, and everything it can see. Keys and values are the app's own Onyx keys and shapes (src/ONYXKEYS.ts, src/types/onyx).
++
++const ME = 1001;
++const BOB = 1002;
++const CONCIERGE = 8392101;
++const POLICY_ID = '5A7D1BAC00000001';
++const CONCIERGE_CHAT = '7000000000000001';
++const BOB_CHAT = '7000000000000002';
++const ADMINS_ROOM = '7000000000000003';
++const EXPENSE_CHAT = '7000000000000004';
++const EXPENSE_REPORT = '7000000000000005';
++
++const NAMES = {[ME]: ['Ada', 'Tester'], [BOB]: ['Bob', 'Worker'], [CONCIERGE]: ['Concierge', '']};
++
++/** A date the way the API writes it, some minutes ago. */
++const dbTime = (minutesAgo = 0) => new Date(Date.now() - minutesAgo * 60000).toISOString().replace('T', ' ').replace('Z', '');
++
++function comment(reportID, reportActionID, actorAccountID, html, created) {
++    return {
++        reportActionID,
++        reportID,
++        actionName: 'ADDCOMMENT',
++        actorAccountID,
++        person: [{type: 'TEXT', style: 'strong', text: NAMES[actorAccountID].join(' ').trim()}],
++        created,
++        message: [{type: 'COMMENT', html, text: html.replace(/<[^>]+>/g, '')}],
++        originalMessage: {html, whisperedTo: []},
++        shouldShow: true,
++    };
++}
++
++function buildWorld(email) {
++    const person = (accountID, login) => ({
++        accountID,
++        login,
++        firstName: NAMES[accountID][0],
++        lastName: NAMES[accountID][1],
++        displayName: NAMES[accountID].join(' ').trim(),
++        avatar: `https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/default-avatar_${(accountID % 24) + 1}.png`,
++        timezone: {selected: 'America/New_York', automatic: false},
++    });
++    const participants = (...accountIDs) => Object.fromEntries(accountIDs.map((accountID) => [accountID, {notificationPreference: 'always', role: accountID === ME ? 'admin' : 'member'}]));
++    const report = (reportID, fields) => ({reportID, type: 'chat', reportName: '', stateNum: 0, statusNum: 0, currency: 'USD', isPinned: false, lastReadTime: dbTime(), ...fields});
++    const created = (reportID, reportActionID) => ({
++        reportActionID,
++        reportID,
++        actionName: 'CREATED',
++        actorAccountID: ME,
++        person: [{type: 'TEXT', style: 'strong', text: 'Ada Tester'}],
++        created: dbTime(3000),
++        message: [{type: 'TEXT', style: 'strong', text: 'created this report'}],
++        shouldShow: true,
++    });
++    const byID = (...actions) => Object.fromEntries(actions.map((action) => [action.reportActionID, action]));
++
++    // An expense report holds its amounts as negative numbers of cents.
++    const expense = (transactionID, amount, merchant, category, minutesAgo) => ({
++        transactionID,
++        reportID: EXPENSE_REPORT,
++        amount: -amount,
++        currency: 'USD',
++        merchant,
++        category,
++        created: dbTime(minutesAgo).slice(0, 10),
++        inserted: dbTime(minutesAgo),
++        comment: {comment: ''},
++        reimbursable: true,
++        billable: false,
++        status: 'Posted',
++    });
++    const expenses = [expense('8000000000000001', 2550, 'Corner Cafe', 'Meals', 600), expense('8000000000000002', 12000, 'City Trains', 'Travel', 540)];
++    const total = expenses.reduce((sum, {amount}) => sum + amount, 0);
++    const expenseAction = ({transactionID, amount}, index) => ({
++        reportActionID: `9000000000000${index}5`,
++        reportID: EXPENSE_REPORT,
++        actionName: 'IOU',
++        actorAccountID: ME,
++        person: [{type: 'TEXT', style: 'strong', text: 'Ada Tester'}],
++        created: dbTime(600 - index),
++        message: [{type: 'COMMENT', html: `$${-amount / 100} expense`, text: `$${-amount / 100} expense`}],
++        originalMessage: {type: 'create', amount: -amount, currency: 'USD', IOUTransactionID: transactionID, IOUReportID: EXPENSE_REPORT, participantAccountIDs: [ME]},
++        shouldShow: true,
++    });
++    const greeting = comment(CONCIERGE_CHAT, '9000000000000012', CONCIERGE, 'Hi there! How can I help?', dbTime(2900));
++    const hello = comment(BOB_CHAT, '9000000000000022', BOB, 'Morning! Did the train tickets come through?', dbTime(500));
++    // The app hides an empty room from the inbox.
++    const welcome = comment(ADMINS_ROOM, '9000000000000032', CONCIERGE, 'Welcome to the admins room!', dbTime(2800));
++    const preview = {
++        reportActionID: '9000000000000042',
++        reportID: EXPENSE_CHAT,
++        actionName: 'REPORTPREVIEW',
++        actorAccountID: ME,
++        person: [{type: 'TEXT', style: 'strong', text: 'Ada Tester'}],
++        created: dbTime(600),
++        message: [{type: 'COMMENT', html: 'October trip', text: 'October trip'}],
++        originalMessage: {linkedReportID: EXPENSE_REPORT},
++        childReportID: EXPENSE_REPORT,
++        childMoneyRequestCount: expenses.length,
++        childOwnerAccountID: ME,
++        childManagerAccountID: ME,
++        shouldShow: true,
++    };
++    const lastMessage = (action) => ({
++        lastMessageText: action.message[0].text,
++        lastMessageHtml: action.message[0].html,
++        lastActorAccountID: action.actorAccountID,
++        lastVisibleActionCreated: action.created,
++    });
++
++    return {
++        personalDetailsList: {[ME]: person(ME, email), [BOB]: person(BOB, 'bob@standin.example.com'), [CONCIERGE]: person(CONCIERGE, 'concierge@expensify.com')},
++        loginList: {[email]: {partnerUserID: email, partnerName: 'expensify.com', validatedDate: dbTime(9000)}},
++        account: {validated: true, primaryLogin: email, requiresTwoFactorAuth: false, isFromPublicDomain: false},
++        betas: [],
++        nvp_onboarding: {hasCompletedGuidedSetupFlow: true, selfTourViewed: true},
++        // Without this, a promotion covers the first signed-in page.
++        nvp_dismissedProductTraining: {aiFeaturesPromoModal: {timestamp: dbTime(9000), dismissedMethod: 'click'}},
++        // A key this version of the app doesn't know counts as an announcement already seen on a newer one, so none shows.
++        nvp_lastDismissedMarketingWindow: 'seen_on_a_newer_app',
++        nvp_introSelected: {choice: 'newDotManageTeam'},
++        nvp_priorityMode: 'default',
++        nvp_preferredLocale: 'en',
++        nvp_expensify_activePolicyID: POLICY_ID,
++        conciergeReportID: CONCIERGE_CHAT,
++        currencyList: {
++            EUR: {symbol: '€', name: 'Euro', ISO4217: '978'},
++            GBP: {symbol: '£', name: 'British Pound', ISO4217: '826'},
++            USD: {symbol: '$', name: 'United States Dollar', ISO4217: '840'},
++        },
++        [`policy_${POLICY_ID}`]: {
++            id: POLICY_ID,
++            name: 'Stand-in Workspace',
++            type: 'team',
++            role: 'admin',
++            owner: email,
++            ownerAccountID: ME,
++            outputCurrency: 'USD',
++            created: dbTime(9000),
++            isPolicyExpenseChatEnabled: true,
++            areCategoriesEnabled: true,
++            areWorkflowsEnabled: true,
++            approvalMode: 'BASIC',
++            approver: email,
++            autoReporting: true,
++            autoReportingFrequency: 'manual',
++            harvesting: {enabled: false},
++            chatReportIDAdmins: Number(ADMINS_ROOM),
++            employeeList: {[email]: {email, role: 'admin', submitsTo: email}, 'bob@standin.example.com': {email: 'bob@standin.example.com', role: 'user', submitsTo: email}},
++            customUnits: {},
++        },
++        [`policyCategories_${POLICY_ID}`]: Object.fromEntries(['Meals', 'Travel'].map((name) => [name, {name, enabled: true, unencodedName: name, areCommentsRequired: false, externalID: '', origin: ''}])),
++        [`report_${CONCIERGE_CHAT}`]: report(CONCIERGE_CHAT, {participants: participants(ME, CONCIERGE), ...lastMessage(greeting)}),
++        [`report_${BOB_CHAT}`]: report(BOB_CHAT, {participants: participants(ME, BOB), ...lastMessage(hello)}),
++        [`report_${ADMINS_ROOM}`]: report(ADMINS_ROOM, {
++            chatType: 'policyAdmins',
++            reportName: '#admins',
++            policyID: POLICY_ID,
++            policyName: 'Stand-in Workspace',
++            participants: participants(ME),
++            visibility: 'restricted',
++            ...lastMessage(welcome),
++        }),
++        [`report_${EXPENSE_CHAT}`]: report(EXPENSE_CHAT, {
++            chatType: 'policyExpenseChat',
++            reportName: 'Ada Tester',
++            policyID: POLICY_ID,
++            policyName: 'Stand-in Workspace',
++            ownerAccountID: ME,
++            isOwnPolicyExpenseChat: true,
++            iouReportID: EXPENSE_REPORT,
++            participants: participants(ME),
++            ...lastMessage(preview),
++        }),
++        [`report_${EXPENSE_REPORT}`]: report(EXPENSE_REPORT, {
++            type: 'expense',
++            reportName: 'October trip',
++            policyID: POLICY_ID,
++            policyName: 'Stand-in Workspace',
++            ownerAccountID: ME,
++            managerID: ME,
++            chatReportID: EXPENSE_CHAT,
++            parentReportID: EXPENSE_CHAT,
++            parentReportActionID: preview.reportActionID,
++            participants: participants(ME),
++            total,
++            unheldTotal: total,
++            nonReimbursableTotal: 0,
++            transactionCount: expenses.length,
++            created: dbTime(600),
++            lastVisibleActionCreated: dbTime(540),
++        }),
++        [`reportActions_${CONCIERGE_CHAT}`]: byID(created(CONCIERGE_CHAT, '9000000000000011'), greeting),
++        [`reportActions_${BOB_CHAT}`]: byID(created(BOB_CHAT, '9000000000000021'), hello),
++        [`reportActions_${ADMINS_ROOM}`]: byID(created(ADMINS_ROOM, '9000000000000031'), welcome),
++        [`reportActions_${EXPENSE_CHAT}`]: byID(created(EXPENSE_CHAT, '9000000000000041'), preview),
++        [`reportActions_${EXPENSE_REPORT}`]: byID(created(EXPENSE_REPORT, '9000000000000051'), ...expenses.map(expenseAction)),
++        ...Object.fromEntries(expenses.map((transaction) => [`transactions_${transaction.transactionID}`, transaction])),
++    };
++}
++
++export {ME, buildWorld, comment, dbTime};
 diff --git a/env/mobile/Dockerfile b/env/mobile/Dockerfile
 new file mode 100644
 index 00000000000..fbd7594c5f2
