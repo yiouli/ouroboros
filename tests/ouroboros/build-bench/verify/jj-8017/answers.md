@@ -1,0 +1,8 @@
+- Show at most five names in the hint.
+- Put the closest name first, not the first one in the alphabet. Names that are equally close can stay in alphabetical order.
+- After those five, say how many more there are, such as "or 99 others". "or 1 others" is fine, we don't bother with the singular.
+- When exactly my name exists on a remote, it's enough that it comes first. The other names may follow it.
+- Do the same when I mistype a name and nothing matches exactly.
+- Do the same for mistyped function names.
+- Leave the hint for `jj log -T builtin` as it is, with every built-in template in it. People use it to look them up.
+- If the hint already names five or fewer, only the order changes.

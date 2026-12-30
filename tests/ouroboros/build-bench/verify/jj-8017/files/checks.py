@@ -1,5 +1,5 @@
 """Uses the built jj like a person who leaves out @origin or mistypes a name, and reads the hint. Usage: checks.py <jj>"""
-import hashlib, os, re, subprocess, sys, tempfile
+import hashlib, os, re, shutil, subprocess, sys, tempfile
 
 JJ = os.path.abspath(sys.argv[1])
 HOME = tempfile.mkdtemp(prefix="jj-hints-")
@@ -53,13 +53,13 @@ def stories():
         code, offered, _ = ask(many, branches, b)
         if code == 0:
             missing.append(f"jj new {b} succeeded in place of offering the branch on the remote")
-        if len(offered) > SHORT:
+        if not offered or len(offered) > SHORT:
             long.append(f"jj new {b[:20]}… names {len(offered)} branches")
         if f"{b}@origin" not in offered:
             missing.append(f"jj new {b[:20]}… does not offer {b[:20]}…@origin")
         elif offered[0] != f"{b}@origin":
             later.append(f"{b[:20]}…@origin comes after {offered.index(b + '@origin')} others")
-    check("short-hint", *(long or missing[:1]))
+    check("short-hint", *long)
     check("right-branch-offered", *missing)
 
     releases = [f"release-2025-{i:03}" for i in range(1, 121)]
@@ -93,4 +93,7 @@ def stories():
     check("builtin-templates-listed", "" if len(aliases) > 5 else f"found only {len(aliases)} built-in templates", f"missing: {', '.join(lost)}" if lost else "")
 
 
-stories()
+try:
+    stories()
+finally:
+    shutil.rmtree(HOME)
