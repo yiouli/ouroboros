@@ -70,8 +70,9 @@ export async function prove({ checkout, env, log }) {
     const settings = paths.map((g) => ob("part", "checks", g.replace(/\*+/g, "x"), "--json")).find((r) => r.part === name)?.settings ?? {};
     const value = (k) => settings[k];
     if (!value("run.launch") || !value("run.driver.command")) { unit.why = NO_RUN; continue; }
-    // The launch comes first: on Pixie, setup and build may run inside the environment.
-    for (const [k, minutes] of [["run.launch", 60], ["run.ready.check", 5], ["run.setup", 60], ["run.build", 40], ["run.driver.command", 40]]) {
+    // The launch comes first: on Pixie, setup and build may run inside the environment. An Android app on an emulator
+    // there, with no hardware behind it, takes its driver over an hour.
+    for (const [k, minutes] of [["run.launch", 60], ["run.ready.check", 5], ["run.setup", 60], ["run.build", 40], ["run.driver.command", 120]]) {
       if (!value(k)) continue;
       let r = await sh(value(k), { cwd: checkout, env, minutes });
       // A build the service itself broke off says nothing about the setup.
