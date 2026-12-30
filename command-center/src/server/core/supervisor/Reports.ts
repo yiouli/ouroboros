@@ -32,6 +32,7 @@ import {
   isHaltCause,
   isHalted,
   isManualDive,
+  latestOfTicket,
   needCause,
   type Piece,
   pieces,
@@ -644,7 +645,8 @@ export class Reports {
   /** A build's row in the overview. */
   private rowOf(key: WorkKey, piece: Piece, w: WorkFacts, all: Map<WorkKey, Piece>): OverviewRow {
     const done = w.tasks.filter((t) => t.state === "done").length;
-    const root = this.deps.db.roots().find((r) => r.work_key === key);
+    const shown = latestOfTicket(key, all);
+    const root = this.deps.db.roots().findLast((r) => r.work_key === shown);
     return {
       ...namesOf(piece),
       state: workStateOf(key, all),
@@ -874,21 +876,6 @@ export class Reports {
     }
   }
 
-  /** The build a root's status message shows: of the builds sharing its ticket's thread, the one changed last. */
-  private cardKey(key: WorkKey, all: Map<WorkKey, Piece>): WorkKey {
-    const w = all.get(key)?.work ?? null;
-    if (w === null || w.ticket === null) return key;
-    let best: [WorkKey, number] = [key, w.updatedAt];
-    for (const [k, p] of all)
-      if (
-        p.work?.ticket === w.ticket &&
-        p.work.projectDir === w.projectDir &&
-        p.work.updatedAt > best[1]
-      )
-        best = [k, p.work.updatedAt];
-    return best[0];
-  }
-
   /** The status message of the build the latest snapshot holds under `key`, for a supervisor agent (GH-1099). */
   async cardFor(key: WorkKey): Promise<WorkCard | null> {
     const all = pieces(this.deps.db.loadSnapshot() ?? EMPTY_SNAPSHOT);
@@ -936,7 +923,7 @@ export class Reports {
     const { db } = this.deps;
     for (const row of db.roots()) {
       if (!row.work_key.startsWith("work:") || !isWorkKey(row.work_key)) continue;
-      const key = this.cardKey(row.work_key, all);
+      const key = latestOfTicket(row.work_key, all);
       const piece = all.get(key);
       const w = piece?.work ?? null;
       if (piece === undefined || w === null) continue;
@@ -949,7 +936,7 @@ export class Reports {
           { channel: row.channel, id: row.ts },
           { kind: "workCard", card },
         );
-        db.setSentText(row.id, json);
+        db.setRootCard(row.id, key, json);
       } catch (error) {
         if (!(error instanceof MessengerError && error.kind === "gone")) {
           this.deps.log(`[Supervisor] couldn't edit a build's status message: ${errorText(error)}`);

@@ -1339,3 +1339,73 @@ describe("OwnerThreads: watches (GH-1099)", () => {
     expect(w.logged.some((l) => l.includes("claude exited"))).toBe(true);
   });
 });
+
+describe("OwnerThreads: a ticket's thread after its build moved to a new record", () => {
+  /** GH-717's first record is delivered, and its session works on the second. */
+  const moved = () =>
+    snap(
+      [session({ workId: "w2" })],
+      [work({ stage: "delivered" }), work({ id: "w2", updatedAt: T0 })],
+    );
+
+  it("gives a reply in the thread to the session on the new record (teeth)", async () => {
+    const w = setup({
+      snapshot: moved(),
+      route: () => ({ to: "session", work: null, blocker: null }),
+    });
+    const root = await reportThread(w);
+    await w.owner.message(ownerSays(w, "go with staging", root));
+    expect(w.sent.map((m) => [m.sessionId, m.text])).toEqual([["s1", "go with staging"]]);
+    expect(w.routed[0]?.builds.map((b) => b.key)).toEqual(["work:w2"]);
+  });
+
+  it("answers the open question of the session on the new record", async () => {
+    const w = setup({ snapshot: moved(), typed: "answered" });
+    const root = await reportThread(w);
+    await w.owner.message(ownerSays(w, "The staging one.", root));
+    expect(w.typed).toEqual([{ sessionId: "s1", text: "The staging one." }]);
+  });
+
+  it("tells a new agent in the thread the new record's key", async () => {
+    const w = setup({ snapshot: moved() });
+    const root = await reportThread(w);
+    await w.owner.message(ownerSays(w, "what else runs?", root));
+    expect(w.toAgent[0]?.text).toContain("GH-717 (work key work:w2)");
+  });
+
+  it("keeps the thread with a record still in progress, whatever other record of the ticket changed last", async () => {
+    const w = setup({
+      snapshot: snap(
+        [session(), session({ id: "s2", workId: "w2" })],
+        [work(), work({ id: "w2", updatedAt: T0 })],
+      ),
+      typed: "answered",
+    });
+    const root = await reportThread(w);
+    await w.owner.message(ownerSays(w, "The staging one.", root));
+    expect(w.typed.map((t) => t.sessionId)).toEqual(["s1"]);
+  });
+
+  it("finds the new record by the ticket, and the old one by its own key", () => {
+    const w = setup({ snapshot: moved() });
+    expect(w.owner.pieceOf("GH-717")?.key).toBe("work:w2");
+    expect(w.owner.pieceOf("work:w1")?.key).toBe("work:w1");
+  });
+
+  it("tells a watch set on the old record what either record reached", async () => {
+    const w = setup({ snapshot: moved() });
+    const m = ownerSays(w, "tell me about GH-717");
+    await w.owner.message(m);
+    w.owner.watch(m.at.id, "work:w1", "delivered");
+    w.owner.watch(m.at.id, "work:w1", "design");
+    const milestone = { kind: "milestone", of: null, link: null, detail: "" } as const;
+    await w.owner.handle(
+      [
+        { ...milestone, key: "work:w1", milestone: 9 },
+        { ...milestone, key: "work:w2", milestone: 4 },
+      ],
+      [],
+    );
+    expect(w.owner.watchesOf(m.at.id)).toEqual([]);
+  });
+});

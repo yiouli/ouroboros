@@ -41,6 +41,22 @@ describe("a blocker's answer state", () => {
   });
 });
 
+describe("a build's root", () => {
+  it("takes the build its card shows when the database opens, as a row an earlier release left on the ticket's first build", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "cc-roots-")), "supervisor.db");
+    const db = SupervisorDb.open(file);
+    const root = (ts: string, text: string) =>
+      db.addSent({ workKey: "work:w1", kind: "root", channel: "D1", ts, sentAt: T0, text });
+    root("1", JSON.stringify({ workKey: "work:w2" }));
+    root("2", "a root from before status cards");
+    root("3", JSON.stringify({ name: "GH-3" }));
+    db.close();
+    const again = SupervisorDb.open(file);
+    expect(again.roots().map((r) => r.work_key)).toEqual(["work:w2", "work:w1", "work:w1"]);
+    again.close();
+  });
+});
+
 describe("the owner's handled messages", () => {
   it("reads the newest by the time it was sent, also from a database an earlier release wrote with Slack's ids alone", () => {
     const file = join(mkdtempSync(join(tmpdir(), "cc-handled-")), "supervisor.db");
