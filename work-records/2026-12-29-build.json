@@ -78,7 +78,7 @@
     {
       "id": "T7",
       "title": "Open the pull request with proof, merge it, rerun the checks on main and clean up.",
-      "state": "pending"
+      "state": "building"
     }
   ],
   "prs": [
@@ -114,5 +114,5 @@
     "criteria": 12,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T23:56:39.101Z"
+  "updated_at": "2026-12-30T23:56:39.228Z"
 }
