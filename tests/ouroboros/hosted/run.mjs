@@ -24,7 +24,7 @@
 // driver runs from there, so a driver and its files need not be in the image. --on names one environment already up.
 // --services ob starts only the services the eval uses, such as ob, and what they depend on.
 //
-//   node run.mjs <eval> [--case <id>]... [--envs a,b] [--services ob] [--parallel N] [--env-per-case] [--cpus N] [--memory-gb N]
+//   node run.mjs <eval> [--case <id>]... [--set <name>] [--envs a,b] [--services ob] [--parallel N] [--env-per-case] [--cpus N] [--memory-gb N]
 //                [--disk-gb N] [--attach <case>@<env>]... [--poll-sec 60] [--out <dir>] [--no-clean]
 //                [--driver <path>] [--send <dir>] [--on <environment id>]
 //                [any other option, passed to every case's driver, such as --model claude-opus-5-6 or --mode ob]
@@ -38,11 +38,12 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { pickCases } from "../lib/pick-cases.mjs";
 import { resultsPath, saveResults } from "../lib/save-results.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const [bench, ...argv] = process.argv.slice(2);
-const opt = { case: [], attach: [], envs: "", services: "", parallel: 0, "env-per-case": false, cpus: 0, "memory-gb": 0, "disk-gb": 0, "poll-sec": 60, out: null, "no-clean": false, driver: `tests/ouroboros/${bench}/hosted/driver.mjs`, send: "", on: "" }, pass = [];
+const opt = { case: [], set: "", attach: [], envs: "", services: "", parallel: 0, "env-per-case": false, cpus: 0, "memory-gb": 0, "disk-gb": 0, "poll-sec": 60, out: null, "no-clean": false, driver: `tests/ouroboros/${bench}/hosted/driver.mjs`, send: "", on: "" }, pass = [];
 for (let i = 0; i < argv.length; i++) {
   const k = argv[i].replace(/^--/, "");
   const flag = i + 1 >= argv.length || argv[i + 1].startsWith("--");
@@ -55,11 +56,10 @@ if (!bench || !existsSync(join(ROOT, DRIVER))) { console.error(`usage: run.mjs <
 // The driver's process, as pgrep and pkill match it, without matching their own command line.
 const DRIVER_RE = DRIVER.split("/").slice(-2).join("/").replace(/r\.mjs$/, "[r].mjs");
 const cases = JSON.parse(readFileSync(join(ROOT, `tests/ouroboros/${bench}/cases.json`), "utf8"));
-const find = (id) => cases.find((c) => c.id === id) ?? (console.error(`no case ${id}`), process.exit(64));
 // --attach <case>@<env>: a case an earlier runner started there, which this one polls, copies out and, with
 // --env-per-case, takes down, as its own.
-const attached = opt.attach.map((a) => { const [id, env] = a.split("@"); return { ...find(id), env }; });
-const picked = (opt.case.length ? opt.case.map(find) : cases).filter((c) => !attached.some((a) => a.id === c.id));
+const attached = opt.attach.map((a) => { const [id, env] = a.split("@"); return { ...pickCases(cases, { ids: [id] })[0], env }; });
+const picked = pickCases(cases, { ids: opt.case, set: opt.set }).filter((c) => !attached.some((a) => a.id === c.id));
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const outRoot = resolve(opt.out ?? join(homedir(), `.cache/ob-${bench}/runs`, stamp));
 mkdirSync(outRoot, { recursive: true });

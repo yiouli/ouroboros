@@ -1,0 +1,10 @@
+- When a month has no 29th, 30th or 31st, use that month's last day, so the payment stays in its own month.
+- In longer months a schedule keeps its own day. One on the 30th stays on the 30th in July and never moves to the 31st.
+- In a leap year February ends on the 29th, and the payment comes once, not on both the 28th and the 29th.
+- This is how every such schedule works, including the ones people already have. There is no setting to turn it on, and saved schedules don't need converting.
+- Schedules set to the last day of the month, or to a weekday of the month, keep their dates.
+- The same rule holds for schedules that repeat every few months, whatever the interval.
+- A schedule limited to a number of payments counts the short months too, and stops after exactly that many.
+- With several days picked, a short month never gets two payments on the same date. The 30th and the 31st both fall on 30 April as one payment.
+- A yearly schedule that starts on 29 February uses 28 February in the other years.
+- It is good to say in the schedule editor that months without the chosen day use their last day, but only where that really happens.

@@ -9,7 +9,7 @@
 //      it through the proxy variables, and starts it again whenever it dies: a session may kill it while it cleans up;
 //   3. installs the mode's toolkit, if it has one (modes.json), through that proxy into the case's own HOME;
 //   4. runs headless Claude Code on the mode's steps, the first holding the issue text, its own HOME, every question
-//      answered "your recommendation"; when it stops, the Sonnet judge says done (next step, or the end), blocked or
+//      answered "your recommendation", or by the case's requester when it has one (lib/requester.mjs); when it stops, the Sonnet judge says done (next step, or the end), blocked or
 //      asking (reply and go on);
 //   5. packs the change (every branch and worktree, lib/capture.mjs), last message, stream, transcripts and proxy logs into /work/<id>/out.tgz.
 // A mode's "profile" says what the case's ob setup (lib/profile.mjs) is to it. "use": the saved setup is committed on
@@ -29,6 +29,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runSession } from "../lib/session.mjs";
 import { makeJudge } from "../lib/judge.mjs";
+import { makeRequester, serveRequester } from "../lib/requester.mjs";
 import { baseTime, ownCommits, packagesAt } from "../lib/packages.mjs";
 import { captureChanges } from "../lib/capture.mjs";
 import { serveOrigin, standInGh } from "../lib/origin.mjs";
@@ -148,9 +149,13 @@ try {
   for (let i = 0; i < 120 && !(up = await listening()); i++) await new Promise((r) => setTimeout(r, 500));
   if (!up) throw new Error(`the proxy did not start: ${perr.slice(0, 500)}`);
 
+  // A vague case's questions are answered with what the project really decided (lib/requester.mjs).
+  const points = join(BENCH, "verify", c.id, "answers.md");
+  const requester = !making && existsSync(points) ? makeRequester({ model: opt["judge-model"], task: issue, points: readFileSync(points, "utf8"), logFile: join(out, "answers.jsonl") }) : null;
+  const hook = making ? "sandbox/hello-answer.mjs" : requester ? `sandbox/answer.mjs ${await serveRequester(requester)}` : "sandbox/answer.mjs";
   const settings = join(work, "settings.json");
   writeFileSync(settings, JSON.stringify({ disableClaudeAiConnectors: true,
-    hooks: { PreToolUse: [{ matcher: "AskUserQuestion", hooks: [{ type: "command", command: `node ${join(BENCH, making ? "sandbox/hello-answer.mjs" : "sandbox/answer.mjs")}` }] }] } }));
+    hooks: { PreToolUse: [{ matcher: "AskUserQuestion", hooks: [{ type: "command", command: `node ${join(BENCH, hook)}` }] }] } }));
   const proxyUrl = `http://127.0.0.1:${port}`;
   const ca = "/etc/ssl/certs/ca-certificates.crt";
   const env = { HOME: home, IS_SANDBOX: "1", DISABLE_AUTOUPDATER: "1", NODE_USE_ENV_PROXY: "1",
@@ -233,7 +238,7 @@ try {
     streamPath: join(out, "stream.jsonl"), settingsPath: settings, env, strays: mine,
     claudeArgs: [...(mode.plugin_dirs ?? []).flatMap((d) => ["--plugin-dir", fill(d)]),
       // A headless session has the menu tool only with this; the answers come from the hook above.
-      ...(making ? ["--permission-prompt-tool", "stdio"] : [])],
+      ...(making || requester ? ["--permission-prompt-tool", "stdio"] : [])],
     ...(isOb ? { holding: () => lanes(join(work, "ob-state")) } : {}),
     // /ob:hello commits the profile only at its close, and closes with "Try it out"; anything before is a question the
     // preset answers did not reach. A reply after the close would start other work on top of the setup.
@@ -241,7 +246,10 @@ try {
     decide: gap ? async (last) => (/\/pull\/\d+/.test(last ?? "") ? { verdict: "done", reason: "the gap's pull request is open" } : { verdict: "asking", reason: "stopped before the pull request" })
       : making ? async (last) => (spawnSync("git", ["-C", repo, "cat-file", "-e", "HEAD:.ouroboros/profile.yaml"]).status === 0 || /\bTry it out\b/.test(last ?? "")
       ? { verdict: "done", reason: "/ob:hello has closed" } : { verdict: "asking", reason: "stopped before the close" })
-      : (last) => judge(task, last),
+      : async (last) => {
+        const v = await judge(task, last);
+        return requester && v.verdict === "asking" ? { ...v, reply: await requester(last) } : v;
+      },
     limits: { maxReplies: lim.maxReplies, timeoutMin: lim.timeoutMin, strayGraceMin: opt["stray-grace-min"], quietSec: opt["quiet-sec"] }, log,
   });
   clearInterval(sampler); sample();

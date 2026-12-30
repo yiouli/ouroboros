@@ -1,0 +1,9 @@
+- The message starts right under the status, with no blank space between them.
+- Let the message wrap inside its box, also when it is one long name without spaces. A break after a colon reads best, but the text itself stays as it is.
+- Show up to four lines of it. What is longer is cut off there.
+- When the message is cut off, pointing at it with the mouse shows all of it in a tooltip.
+- When the message already shows in full, there is no tooltip.
+- Put the tooltip below the message, and above it only when there is no room below.
+- The tooltip works with the mouse only, like the other tooltips here. I don't want keyboard focus or Escape handling added for it.
+- This is about the messages in the status panel. The other messages there, such as the one of the last sync, may get the same treatment, but the author and comment lines of a revision stay as they are.
+- What the message says doesn't change. I'm not asking for more information in it.

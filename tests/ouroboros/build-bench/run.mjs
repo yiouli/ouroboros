@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { ensureImages, checkout, start, copyOut } from "./lib/sandbox.mjs";
 import { runSession } from "./lib/session.mjs";
 import { makeJudge } from "./lib/judge.mjs";
+import { pickCases } from "../lib/pick-cases.mjs";
 import { limitsFor } from "./lib/limits.mjs";
 import { captureChanges } from "./lib/capture.mjs";
 import { baseTime, packagesAt } from "./lib/packages.mjs";
@@ -61,7 +62,8 @@ const git = (dir, ...a) => execFileSync("git", ["-C", dir, ...a], { encoding: "u
 /** The agent's whole change from the base: commits, staged, unstaged and untracked (ignored files left out). */
 
 const cases = JSON.parse(readFileSync(join(HERE, "cases.json"), "utf8"));
-const picked = opt.case.length ? opt.case.map((id) => cases.find((c) => c.id === id) ?? (console.error(`no case ${id}`), process.exit(64))) : cases;
+const picked = pickCases(cases, { ids: opt.case });
+if (picked.some((c) => c.set)) { console.error("a vague case has a requester who answers its questions, which only a hosted run has: use ../hosted/run.mjs"); process.exit(64); }
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const outRoot = resolve(opt.out ?? join(CACHE, "runs", stamp));
 mkdirSync(outRoot, { recursive: true });

@@ -1133,5 +1133,253 @@
    "The issue body links review comments on PR #9213 and names fixing PRs; strip the \"Fixed in #NNNN\" suffixes before giving it to the agent.",
    "Test-heavy: ~4.7k test lines vs ~1.7k source lines."
   ]
+ },
+ {
+  "id": "cert-manager-7895",
+  "set": "vague",
+  "band": "1",
+  "repo": "cert-manager/cert-manager",
+  "issue": 7895,
+  "pr": 8529,
+  "base_sha": "5047454212833dde67c7d9215bed450c37c26bd1",
+  "merge_sha": "7b54edc6745b3093c1c758fdf25e5949bb1eb2b4",
+  "stack": "Go Kubernetes controller",
+  "kind": "bug",
+  "closed": "2026-11-20",
+  "change_lines": 351,
+  "change_files": 3,
+  "packages": {
+   "npm": [],
+   "pypi": []
+  },
+  "prs": [
+   8529
+  ]
+ },
+ {
+  "id": "jupytergis-2025",
+  "set": "vague",
+  "band": "1",
+  "repo": "geojupyter/jupytergis",
+  "issue": 2025,
+  "pr": 2030,
+  "base_sha": "244491c4849b4c874452fd17518cad6b6900f1c1",
+  "merge_sha": "8c0cddcba827d7a37482543316344340c43240e2",
+  "stack": "TypeScript JupyterLab extension (React)",
+  "kind": "bug",
+  "closed": "2026-12-17",
+  "change_lines": 319,
+  "change_files": 7,
+  "packages": {
+   "npm": [
+    "@jupytergis/base",
+    "@jupytergis/jupytergis-core",
+    "@jupytergis/jupytergis-lab",
+    "@jupytergis/jupytergis-qgis",
+    "@jupytergis/schema"
+   ],
+   "pypi": [
+    "jupytergis",
+    "jupytergis_core",
+    "jupytergis_lab",
+    "jupytergis_qgis"
+   ]
+  },
+  "prs": [
+   2030
+  ]
+ },
+ {
+  "id": "actual-1062",
+  "set": "vague",
+  "band": "1",
+  "repo": "actualbudget/actual",
+  "issue": 1062,
+  "pr": 9225,
+  "base_sha": "df5515fa846e2a124934c637c617d557ee07b242",
+  "merge_sha": "eebb7554a8ed09882c8323e09551d8edcaefd2e7",
+  "stack": "TypeScript budgeting app (React, SQLite)",
+  "kind": "bug",
+  "closed": "2026-12-06",
+  "change_lines": 1193,
+  "change_files": 34,
+  "packages": {
+   "npm": [
+    "@actual-app/api",
+    "@actual-app/cli",
+    "@actual-app/core",
+    "@actual-app/crdt",
+    "@actual-app/sync-server",
+    "@actual-app/web"
+   ],
+   "pypi": []
+  },
+  "prs": [
+   9225
+  ]
+ },
+ {
+  "id": "rnote-545",
+  "set": "vague",
+  "band": "1",
+  "repo": "flxzt/rnote",
+  "issue": 545,
+  "pr": 1890,
+  "base_sha": "d9fbf143ca6b5cb0aea819b6f1ddfd0c2f40c265",
+  "merge_sha": "e507fcea95368d221cb68322b4c9bf97a8bf9205",
+  "stack": "Rust GTK 4 desktop app",
+  "kind": "feature",
+  "closed": "2026-11-11",
+  "change_lines": 1129,
+  "change_files": 16,
+  "packages": {
+   "npm": [],
+   "pypi": []
+  },
+  "prs": [
+   1890
+  ]
+ },
+ {
+  "id": "openscreen-1473",
+  "set": "vague",
+  "band": "1",
+  "repo": "getopenscreen/openscreen",
+  "issue": 1473,
+  "pr": 1495,
+  "base_sha": "b29a54350ecb38dd734342cad70ea4f667ee2a4c",
+  "merge_sha": "dcf8062ebce296b245123a181663a79555d0573e",
+  "stack": "TypeScript Electron app (React)",
+  "kind": "feature",
+  "closed": "2026-11-14",
+  "change_lines": 831,
+  "change_files": 27,
+  "packages": {
+   "npm": [],
+   "pypi": []
+  },
+  "prs": [
+   1495
+  ]
+ },
+ {
+  "id": "argo-cd-31644",
+  "set": "vague",
+  "band": "1",
+  "repo": "argoproj/argo-cd",
+  "issue": 31644,
+  "pr": 31675,
+  "base_sha": "1266aba1f0539bfcb5eb5ec587cd1bfa1a6bab37",
+  "merge_sha": "1839359d24288ba8eb42e4a5d43fb03658cd690e",
+  "stack": "Go server with a TypeScript React UI",
+  "kind": "bug",
+  "closed": "2026-12-13",
+  "change_lines": 207,
+  "change_files": 3,
+  "packages": {
+   "npm": [],
+   "pypi": []
+  },
+  "prs": [
+   31675
+  ]
+ },
+ {
+  "id": "lighthouse-9622",
+  "set": "vague",
+  "band": "1",
+  "repo": "GoogleChrome/lighthouse",
+  "issue": 9622,
+  "pr": 17610,
+  "base_sha": "467b8f4c49d9b8654e72d2acc3f79cc357842004",
+  "merge_sha": "2a0564a1e569b7d76c89939d91621685bfd2c481",
+  "stack": "JavaScript website auditing tool",
+  "kind": "bug",
+  "closed": "2026-12-08",
+  "change_lines": 284,
+  "change_files": 9,
+  "packages": {
+   "npm": [
+    "legacy-javascript",
+    "lighthouse"
+   ],
+   "pypi": []
+  },
+  "prs": [
+   17610
+  ]
+ },
+ {
+  "id": "otari-4200",
+  "set": "vague",
+  "band": "1",
+  "repo": "mozilla-ai/otari",
+  "issue": 4200,
+  "pr": 4201,
+  "base_sha": "15d1703f7c09e4709af61f266ac5a781f1ab5de9",
+  "merge_sha": "db9d0eb026b35a6abe9fade53e3942aa66c97571",
+  "stack": "Python LLM gateway",
+  "kind": "bug",
+  "closed": "2026-12-18",
+  "change_lines": 1240,
+  "change_files": 22,
+  "packages": {
+   "npm": [],
+   "pypi": [
+    "gateway",
+    "langchain-otari",
+    "otari-cli",
+    "pydantic-ai-otari"
+   ]
+  },
+  "prs": [
+   4201
+  ]
+ },
+ {
+  "id": "jj-8017",
+  "set": "vague",
+  "band": "1",
+  "repo": "jj-vcs/jj",
+  "issue": 8017,
+  "pr": 9811,
+  "base_sha": "2906ef2791a4587d3f885026cc68e5c7474cc1e7",
+  "merge_sha": "96036c47428ebb79ebbf41d7914d31ef959b645b",
+  "stack": "Rust version control command-line tool",
+  "kind": "bug",
+  "closed": "2026-11-02",
+  "change_lines": 214,
+  "change_files": 4,
+  "packages": {
+   "npm": [],
+   "pypi": []
+  },
+  "prs": [
+   9811
+  ]
+ },
+ {
+  "id": "gitea-21633",
+  "set": "vague",
+  "band": "1",
+  "repo": "go-gitea/gitea",
+  "issue": 21633,
+  "pr": 40509,
+  "base_sha": "ef27fb70bf2ef5e2bac3cb8c651d695878c0d0fd",
+  "merge_sha": "e77c1c26e5350b7d7f8c1ff9c24b09a53e7f0e0c",
+  "stack": "Go web app",
+  "kind": "feature",
+  "closed": "2026-11-27",
+  "change_lines": 1197,
+  "change_files": 18,
+  "packages": {
+   "npm": [],
+   "pypi": [
+    "gitea"
+   ]
+  },
+  "prs": [
+   40509
+  ]
  }
 ]

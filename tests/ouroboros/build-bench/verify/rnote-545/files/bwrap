@@ -1,0 +1,4 @@
+#!/bin/sh
+# GTK loads its icons through helper programs in a bwrap sandbox, which can't start in this container: runs them without one.
+until case "$1" in /usr/libexec/glycin-loaders/*) true;; *) false;; esac; do [ $# -gt 1 ] || exit 1; shift; done
+exec "$@"

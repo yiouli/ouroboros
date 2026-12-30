@@ -1,8 +1,7 @@
 // The stop judge: a small Sonnet call on the host that reads the agent's last message and says
 // whether the session is done, incomplete (stopped with parts of the task it says it left for later), blocked,
 // or waiting on the person (asking). An incomplete verdict carries the reply that sends the agent back to work.
-import { spawn } from "node:child_process";
-import { tmpdir } from "node:os";
+import { askModel } from "./ask-model.mjs";
 
 const SCHEMA = {
   type: "object",
@@ -31,26 +30,8 @@ ${(last || "(the agent sent no text)").slice(-12000)}
 
 /** Returns judge(task, lastMessage) -> Promise<{verdict, reason, cost}>. */
 export function makeJudge({ model }) {
-  // The judge runs as plain headless Claude Code on the host: no user settings (so no plugins or
-  // hooks), no tools, no MCP, no saved session, and none of this session's CLAUDE* variables.
-  // The subscription token stays: in the hosted environment it is how the judge signs in.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("CLAUDE") || k === "CLAUDE_CODE_OAUTH_TOKEN"));
-  return (task, last) => new Promise((resolve, reject) => {
-    const child = spawn("claude", ["-p", "--setting-sources", "", "--strict-mcp-config", "--tools", "", "--no-session-persistence",
-      "--model", model, "--effort", "low", "--output-format", "json", "--json-schema", JSON.stringify(SCHEMA)],
-      { cwd: tmpdir(), env, stdio: ["pipe", "pipe", "pipe"] });
-    let out = "", err = "";
-    child.stdout.on("data", (d) => (out += d));
-    child.stderr.on("data", (d) => (err += d));
-    const timer = setTimeout(() => child.kill("SIGKILL"), 180_000);
-    child.on("exit", () => {
-      clearTimeout(timer);
-      try {
-        const r = JSON.parse(out);
-        if (r.is_error || !r.structured_output) throw new Error(r.result || "no structured output");
-        resolve({ ...r.structured_output, ...(r.structured_output.verdict === "incomplete" ? { reply: CONTINUE } : {}), cost: r.total_cost_usd ?? 0 });
-      } catch (e) { reject(new Error(`${e.message} ${err.slice(0, 300)}`)); }
-    });
-    child.stdin.end(prompt(task, last));
-  });
+  return async (task, last) => {
+    const v = await askModel({ model, schema: SCHEMA, prompt: prompt(task, last) });
+    return { ...v, ...(v.verdict === "incomplete" ? { reply: CONTINUE } : {}) };
+  };
 }

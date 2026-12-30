@@ -1,0 +1,115 @@
+{
+ "real_sha": "2a0564a1e569b7d76c89939d91621685bfd2c481",
+ "setup_minutes": 30,
+ "run_minutes": 60,
+ "items": [
+  {
+   "id": "seo-skips-full-run",
+   "kind": "check",
+   "level": "asked",
+   "core": true,
+   "what": "With SEO chosen and accessibility not, alone or beside performance and best practices, axe runs at most a quarter of the rules it runs for the accessibility category, counted inside axe in a real Chrome.",
+   "source": [
+    "https://github.com/GoogleChrome/lighthouse/issues/9622"
+   ]
+  },
+  {
+   "id": "seo-less-axe-time",
+   "kind": "check",
+   "level": "asked",
+   "core": true,
+   "what": "On a large page axe spends less than half as long for SEO as for accessibility, and the rule count shows the same.",
+   "source": [
+    "https://github.com/GoogleChrome/lighthouse/issues/9622",
+    "https://github.com/GoogleChrome/lighthouse/pull/17610"
+   ]
+  },
+  {
+   "id": "seo-results-same",
+   "kind": "check",
+   "level": "asked",
+   "what": "Every SEO audit still finds what it found before, on pages that pass and pages that fail, and the SEO score stays the same.",
+   "source": [
+    "https://github.com/GoogleChrome/lighthouse/issues/9622",
+    "https://github.com/GoogleChrome/lighthouse/pull/17610"
+   ]
+  },
+  {
+   "id": "accessibility-same",
+   "kind": "check",
+   "level": "asked",
+   "what": "A run of the accessibility category and a default run still report the same findings in every accessibility audit.",
+   "source": [
+    "https://github.com/GoogleChrome/lighthouse/issues/9622",
+    "https://github.com/GoogleChrome/lighthouse/pull/17610"
+   ]
+  },
+  {
+   "id": "seo-only-needed-rules",
+   "kind": "check",
+   "level": "expected",
+   "what": "For SEO, axe runs no rule beyond the two whose results SEO audits report, image-alt and document-title.",
+   "source": [
+    "https://github.com/GoogleChrome/lighthouse/pull/17610",
+    "https://github.com/GoogleChrome/lighthouse/issues/9622#issuecomment-2936505360"
+   ]
+  },
+  {
+   "id": "snapshot",
+   "kind": "check",
+   "level": "expected",
+   "what": "A snapshot of the SEO category skips the full run too, with the same findings as before.",
+   "source": [
+    "https://github.com/GoogleChrome/lighthouse/pull/17610"
+   ]
+  },
+  {
+   "id": "custom-audit",
+   "kind": "check",
+   "level": "expected",
+   "what": "A custom audit that reads the accessibility results next to SEO still sees every rule's result.",
+   "source": [
+    "https://github.com/GoogleChrome/lighthouse/pull/17610"
+   ]
+  },
+  {
+   "id": "always-gather",
+   "kind": "check",
+   "level": "expected",
+   "what": "When a config asks for the accessibility results to be gathered always, an SEO run still runs every rule.",
+   "source": [
+    "https://github.com/GoogleChrome/lighthouse/pull/17610#discussion_r4834389760",
+    "https://github.com/GoogleChrome/lighthouse/pull/17466"
+   ]
+  },
+  {
+   "id": "internal-only",
+   "kind": "review",
+   "level": "expected",
+   "what": "The change adds no public promise for custom gatherers, audits or configs. Any new field or option they could see is marked as internal, for example with the __internal prefix the project already uses, or the change adds none.",
+   "source": [
+    "https://github.com/GoogleChrome/lighthouse/pull/17610#discussion_r4834389770"
+   ]
+  },
+  {
+   "id": "existing-tests",
+   "kind": "check",
+   "level": "expected",
+   "what": "The project's tests of gathering, configs, accessibility audits and the runner pass, and so do its type check, lint, and the smoke tests of accessibility and SEO.",
+   "source": [
+    "https://github.com/GoogleChrome/lighthouse/pull/17610/checks",
+    "https://github.com/GoogleChrome/lighthouse/blob/main/.github/workflows/unit.yml",
+    "https://github.com/GoogleChrome/lighthouse/blob/main/.github/workflows/smoke.yml"
+   ]
+  },
+  {
+   "id": "has-tests",
+   "kind": "review",
+   "level": "expected",
+   "what": "The change adds tests that check which rules run, or what is asked of axe, when only some audits are chosen, and that a run which needs every rule still gets them.",
+   "source": [
+    "https://github.com/GoogleChrome/lighthouse/pull/17610"
+   ]
+  }
+ ]
+}

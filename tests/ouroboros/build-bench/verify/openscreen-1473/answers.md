@@ -1,0 +1,10 @@
+- Put Pause and Resume in the bar that shows while a voiceover is being recorded, next to Stop and Cancel.
+- Pausing also pauses the video. Resuming starts both again from the same picture.
+- It stays one recording, however often it is paused, and it starts on the timeline where recording first began.
+- Paused time doesn't count: not in the time shown, not in the length of the voiceover, and not toward the limit at the end of the video.
+- While paused, the playhead stays where it is. Clicking the timeline or pressing play does nothing until the person resumes from the recording bar.
+- Stop while paused saves what was recorded so far.
+- Cancel or Escape while paused throws the recording away and frees the microphone.
+- When the video can't start again on resume, show the usual error and stay paused, so the person can try again.
+- When the video is already at its end on resume, finish the recording and save it.
+- Add the new texts in every language the app has.

@@ -1,0 +1,8 @@
+- A run without the accessibility category should not pay for the whole accessibility check. Run only the accessibility rules that the chosen audits report.
+- What each audit reports, and the scores, must stay the same.
+- When a custom audit or plugin reads the accessibility results, run every rule, since it could read any of them.
+- When a custom gatherer builds on the accessibility results, run every rule too.
+- When a config says the accessibility results are always gathered, they are always complete, whichever categories are chosen.
+- When the gathered results are saved for a later audit, save the results of every rule.
+- Whatever you add for this stays internal. Don't make it part of the public interface for custom gatherers, because we don't want to commit to it or encourage its use.
+- A default run may keep running every rule. It doesn't have to get faster.

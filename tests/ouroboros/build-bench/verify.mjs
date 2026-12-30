@@ -4,22 +4,23 @@
 // What a run folder's change got lands in <run folder>/<case id>/verify/, where grade.mjs reads it; base and real land in
 // ~/.cache/ob-build-bench/verify/controls/<case id>/. Prints each case's result, and exits 1 when a method is not proven:
 // the real change must pass every check, and the base must fail every core check.
-//   node verify.mjs [<run folder>...] [--case <id>]... [--no-controls] [--on <environment id>] [--parallel N]
+//   node verify.mjs [<run folder>...] [--case <id>]... [--set vague] [--no-controls] [--on <environment id>] [--parallel N]
 import { execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pickCases } from "../lib/pick-cases.mjs";
 import { changeOf } from "./lib/change.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = join(HERE, "../../..");
-const opt = { case: [], controls: true, on: "", parallel: 8 }, runs = [];
+const opt = { case: [], set: "", controls: true, on: "", parallel: 8 }, runs = [];
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
-  if (argv[i] === "--case") opt.case.push(argv[++i]); else if (argv[i] === "--no-controls") opt.controls = false;
+  if (argv[i] === "--case") opt.case.push(argv[++i]); else if (argv[i] === "--set") opt.set = argv[++i]; else if (argv[i] === "--no-controls") opt.controls = false;
   else if (argv[i] === "--on") opt.on = argv[++i]; else if (argv[i] === "--parallel") opt.parallel = +argv[++i]; else runs.push(resolve(argv[i]));
 }
-const cases = JSON.parse(readFileSync(join(HERE, "cases.json"), "utf8")).filter((c) => (opt.case.length ? opt.case.includes(c.id) : existsSync(join(HERE, "verify", c.id, "items.json"))));
+const cases = pickCases(JSON.parse(readFileSync(join(HERE, "cases.json"), "utf8")), { ids: opt.case, set: opt.set });
 const CACHE = join(homedir(), ".cache/ob-build-bench/verify"), stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + `-${process.pid}`;
 const send = join(CACHE, "send", stamp), outRoot = join(CACHE, "runs", stamp);
 const items = (id) => JSON.parse(readFileSync(join(HERE, "verify", id, "items.json"), "utf8"));

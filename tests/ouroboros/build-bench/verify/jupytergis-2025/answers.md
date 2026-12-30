@@ -1,0 +1,9 @@
+- While the slider is in use, the map shows only the features whose date is inside the current frame, both ends included, and nothing outside it is drawn at all.
+- It must work the same in both renderers.
+- It must work for every way a vector layer can be drawn: points, lines, areas, heatmaps, and layers with several symbology layers.
+- When the user's symbology has conditions of its own, the time window comes on top of them. A feature shows only when it meets both, also when the user's conditions are joined with "any".
+- I don't want a special case for the slider. Find out why the map ignores it and fix that in general.
+- A feature that has no date is hidden while the slider is in use.
+- The slider's window is only for looking around. It must not end up in the user's saved symbology.
+- Keeping the window when something else in the layer is edited is not part of this. Neither is making the slider faster.
+- Layers from GeoParquet or Shapefile sources in MapLibre may stay as they are for now.

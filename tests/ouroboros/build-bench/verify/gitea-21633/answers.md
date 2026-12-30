@@ -1,0 +1,10 @@
+- Offer it for Markdown, and for the other text formats that Gitea already shows rendered in the page, such as Org mode. Leave out formats that show in a frame of their own.
+- Offer it wherever changed files are shown: on a commit, when comparing two branches, and in a pull request. Leave the wiki's own history and the web editor for later.
+- Put a switch between source and rendered on each file, as images and CSV files already have. The source diff stays what people see first.
+- Work out the rendered diff only when someone opens it.
+- Mark a changed block at its side, and mark the added and removed words inside it. Show words whole, never a mix of old and new letters.
+- When only the formatting or a link's address changed, mark the text once as changed. Don't show it as removed and added again.
+- In a table mark the cells that changed. When the columns changed, show the whole old table and the whole new one.
+- Compare code blocks line by line. Show a changed formula or diagram as the whole old one and the whole new one.
+- For a renamed file compare with the version under the old name. When the old name was not such a format, don't offer the rendered view.
+- When a file is too large or the comparison takes too long, say that it is too large, as the source diff does.
