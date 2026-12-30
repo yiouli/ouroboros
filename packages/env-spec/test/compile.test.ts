@@ -75,7 +75,7 @@ describe("compile: the overlay (design §6.1)", () => {
   it("runs the edge from an image pinned by digest (design §9.2)", async () => {
     const { out } = await compileFixture("generic", "local-compose");
     const doc = parse(out.files["compose.pixie.yaml"]!, { customTags: TAGS }) as { services: Record<string, { image?: string }> };
-    expect(doc.services[EDGE_SERVICE]!.image).toMatch(/^caddy:[\w.-]+@sha256:[0-9a-f]{64}$/);
+    expect(doc.services[EDGE_SERVICE]!.image).toMatch(/^public\.ecr\.aws\/docker\/library\/caddy:[\w.-]+@sha256:[0-9a-f]{64}$/);
   });
 
   it("pins built services to digest-tagged images and points share_with at the source image", async () => {
