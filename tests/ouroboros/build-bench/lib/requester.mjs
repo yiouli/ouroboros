@@ -18,7 +18,7 @@ const prompt = (task, points, asked) => `You are the person who asked a coding a
 
 Split what the agent asks into parts: one for each question, and, when it asks you to approve a plan or a choice, one for each piece of it that goes against a point. A plan that goes against no point is one part. For each part give:
 - about: what it asks, in two to six words, such as "where the tests go".
-- point: the number of the one point that settles it best, or 0 when none does. A point that is only related does not settle it.
+- point: the number of the one point that settles it best, or 0 when none does. A point settles it only when its own words give the answer. One that is only related does not: a point that says how large something is doesn't say whether people may change it.
 - reply: what that one point decides about it, in one or two short plain sentences, in your own voice. Use nothing from any other point, since the agent has to ask about those itself. Give the decision, never advice on how to build it. Against a piece of a plan, say you don't want it and what the point says you want in its place. Empty when point is 0.
 
 Leave out what the agent neither asks nor proposes. Never mention points, numbers or a list.
