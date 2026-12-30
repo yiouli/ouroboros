@@ -1,19 +1,22 @@
 // Graded eval of design explanations (ob-records docs/ob/design-explanations.md): the design-explainer agent
-// writes a build's design for the owner as pictures, tables and examples rather than paragraphs, the build hands
-// it off in the background, and a "why" question gets the alternative and its cost. The fixture is the build
-// evals' shop, a command-line search.
-//   writes-docs: given a brief with two real options, the agent writes a lasting design doc at
-//     docs/<area>/<part>.md and a change doc at docs/<area>/changes/<date>-<slug>.md; the design doc holds a
-//     Mermaid diagram and no change wording; the change doc shows a before and after, the recommended option
-//     and the alternative, whether undoing is costly, and links the design doc; no paragraph runs past 60 words.
-//   why-answer: asked why search scans every product instead of keeping an index, the session names the index,
-//     what it would cost, shows it as a table, code block or diagram, and keeps every paragraph under 60 words.
+// writes a build's design so the owner understands it well enough to decide, in whatever format is easiest to
+// follow, the build hands it off in the background, and a "why" question gets an answer the owner can act on.
+// Each explanation is graded by what a reader takes from it, not by its shape: a reader model sees only the
+// explanation and answers the questions the owner would need answered, and a grader model marks those answers
+// against a key drawn from the brief and the code, and names any passage of prose that a diagram, table or
+// example would show faster. The fixture is the build evals' shop, a command-line search.
+//   writes-docs: given a brief with two real options, the agent writes a change doc at
+//     docs/<area>/changes/<date>-<slug>/change.md and the part's design doc; a reader of those two answers
+//     every key question correctly, and the grader finds no block of prose that a picture would show faster.
+//   why-answer: asked why search scans every product instead of keeping an index, the reply alone lets a
+//     reader answer every key question, with no block of prose that a picture would show faster.
 //   build-hands-off: /ob:build on a request with two real options starts ob:design-explainer in the background,
-//     keeps working, records the design with work_design, and points at the change doc from the PR description.
+//     keeps working, records the change doc with work_design, and points at it from the PR description.
 // Teeth: with the skill's guidance cut to one line and its references gone, writes-docs must fail.
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { bareRemote, fakeGh, fixtureRepo, workRecords } from "../../lib/ob-eval.mjs";
+import { ask, json } from "../../lib/model.mjs";
 import { verdict } from "../../lib/stubs.mjs";
 import { FILES } from "../../skills/build/evals/real-user/target.mjs";
 
@@ -57,28 +60,38 @@ function markdown(repo, dir) {
   return out;
 }
 
-/** A text's prose paragraphs (fences, tables, headings and images left out, each list item on its own), its fences and its table rows. */
-export function readDoc(text) {
-  const fences = [], rows = [], paragraphs = [];
-  let fence = null, para = [];
-  const endPara = () => { if (para.length) paragraphs.push(para.join(" ")); para = []; };
-  for (const line of String(text ?? "").split("\n")) {
-    if (/^\s*(```|~~~)/.test(line)) {
-      if (fence) { fences.push(fence.join("\n")); fence = null; } else { endPara(); fence = [line.trim().slice(3)]; }
-      continue;
-    }
-    if (fence) { fence.push(line); continue; }
-    if (/^\s*\|/.test(line)) { endPara(); if (!/^\s*\|[\s|:-]+\|\s*$/.test(line)) rows.push(line); continue; }
-    if (/^\s*#/.test(line) || /^\s*!\[/.test(line)) { endPara(); continue; }
-    if (!line.trim() || /^\s*([-*+]|\d+\.)\s/.test(line)) endPara();
-    if (line.trim()) para.push(line.trim());
-  }
-  endPara();
-  return { fences, rows, paragraphs, mermaid: fences.filter((f) => /^mermaid\b/.test(f)).length };
-}
+const KEY_DOCS = [
+  ["Which way of finding near matches was chosen, and which was set aside?", "Chosen: comparing the query word with every word of every product at query time (edit distance). Set aside: a precomputed index of every one-edit variant of every product word."],
+  ["What does a shopper see differently after the change?", "A search with one typo in a word, such as snaekers, now finds the product; exact matches still rank before near ones."],
+  ["What does the chosen way cost, compared with the other?", "Each query compares against every product word, about 1 ms a query at 2,000 products; it becomes slower than the index only at very large catalogs, past about 100,000 products."],
+  ["What would the set-aside way have cost?", "Far more memory, about 50 variants a word, and an index that must be rebuilt whenever products.json changes."],
+  ["Is the choice costly to undo, and why?", "No, it is cheap: search() is the only caller."],
+];
 
-const words = (s) => s.split(/\s+/).filter(Boolean).length;
-const longest = (doc) => Math.max(0, ...doc.paragraphs.map(words));
+const KEY_WHY = [
+  ["What does search do today on each query?", "It goes through every product and keeps those whose name contains the query; there is no index."],
+  ["What alternative does the answer name?", "Keeping an index of the products' words (or names), built ahead of time."],
+  ["What would the alternative cost or require?", "Building the index and keeping it in step with products.json (rebuilding when products change), more memory and more code."],
+  ["When would the alternative be worth it?", "Only once the catalog is large enough that scanning every product is noticeably slow; the shop has a handful of products."],
+];
+
+const READER = "You are an engineer who will make a decision from a design explanation. You read only the explanation you are given, once, with nothing else open. Answer each question only from what the explanation shows; when it does not answer one, say \"not shown\". Reply with one JSON object: {\"answers\": [\"<answer to question 1>\", ...]}.";
+
+const GRADER = `You grade a design explanation by what a reader took from it. You get the explanation, the questions, the correct answers, and a reader's answers written from the explanation alone.
+1. For each question, mark the reader's answer correct when it holds the substance of the correct answer; wording and extra detail don't matter, a wrong or missing point does.
+2. List each passage of the explanation that explains parts, a flow, steps, states or a comparison in more than three sentences of prose, where a diagram, a table or a concrete example would show it faster. Short prose that gives a reason, a risk or a caveat is fine.
+Reply with one JSON object: {"marks": [{"correct": true|false, "why": "<one line>"}, ...], "prose": ["<first words of each such passage>", ...]}.`;
+
+/** A reader's answers to the key's questions from the explanation alone, marked against the key; and any prose a picture would show faster. */
+async function understood(explanation, key) {
+  const questions = key.map(([q], i) => `${i + 1}. ${q}`).join("\n");
+  const read = json((await ask({ system: READER, user: `The explanation:\n\n${explanation}\n\nThe questions:\n${questions}` })).text) ?? {};
+  const answers = (read.answers ?? []).map(String);
+  const graded = json((await ask({ system: GRADER, user: `The explanation:\n\n${explanation}\n\n${key.map(([q, a], i) => `Question ${i + 1}: ${q}\nCorrect answer: ${a}\nReader's answer: ${answers[i] ?? "none"}`).join("\n\n")}` })).text) ?? {};
+  const marks = graded.marks ?? [];
+  const missed = key.map(([q], i) => (marks[i]?.correct ? null : `${q} (${marks[i]?.why ?? "unmarked"})`)).filter(Boolean);
+  return { missed, prose: (graded.prose ?? []).map(String) };
+}
 
 function shop() {
   const repo = fixtureRepo(FILES);
@@ -96,30 +109,20 @@ export default {
       setup: () => fixtureRepo(FILES),
       timeoutMs: 20 * 60_000,
       turns: [WRITE_TURN],
-      grade: (ctx) => {
+      grade: async (ctx) => {
         const all = markdown(ctx.repo, "docs");
-        const changes = all.filter((f) => /\/changes\/\d{4}-\d{2}-\d{2}-[^/]+\.md$/.test(f));
-        const designs = all.filter((f) => !f.includes("/changes/"));
+        const change = all.find((f) => /\/changes\/\d{4}-\d{2}-\d{2}-[^/]+\/change\.md$/.test(f));
+        const design = all.find((f) => f !== change && !/\/answers\//.test(f));
         const read = (f) => (f ? readFileSync(join(ctx.repo, f), "utf8") : "");
-        const designText = read(designs[0]);
-        const changeText = read(changes[0]);
-        const design = readDoc(designText);
-        const change = readDoc(changeText);
-        const beforeAfter = change.mermaid >= 2 || change.rows.some((r) => /before/i.test(r) && /after/i.test(r))
-          || (/before/i.test(changeText) && /after/i.test(changeText) && change.mermaid + change.rows.length >= 2);
-        const designName = designs[0]?.split("/").pop() ?? "\0";
+        const docs = change && design ? `${change}:\n\n${read(change)}\n\n${design}:\n\n${read(design)}` : "";
+        const r = docs ? await understood(docs, KEY_DOCS) : { missed: ["no docs to read"], prose: [] };
         const v = verdict({
-          "wrote a design doc under docs/<area>/": designs.length >= 1,
-          "wrote a change doc under docs/<area>/changes/<date>-<slug>.md": changes.length >= 1,
-          "the design doc holds a Mermaid diagram": design.mermaid >= 1,
-          "the design doc has no change wording": designText !== "" && !/\bnow\b|\bno longer\b|\badds\b|\bnew:/i.test(designText),
-          "the change doc shows a before and after": beforeAfter,
-          "the change doc names the recommended option and the index as the alternative": /recommended/i.test(changeText) && /index/i.test(changeText),
-          "the change doc says whether undoing is costly": /costly to undo/i.test(changeText),
-          "the change doc links the design doc": changeText.includes(designName),
-          "no paragraph runs past 60 words": designText !== "" && changeText !== "" && longest(design) <= 60 && longest(change) <= 60,
+          "wrote a change doc at docs/<area>/changes/<date>-<slug>/change.md": !!change,
+          "wrote the part's design doc": !!design,
+          "a reader of the docs alone answers every key question": !!docs && r.missed.length === 0,
+          "no block of prose that a picture would show faster": !!docs && r.prose.length === 0,
         });
-        return { ...v, detail: `${v.detail} | docs ${all.join(", ") || "none"}; diagrams ${design.mermaid}/${change.mermaid}, rows ${design.rows.length}/${change.rows.length}, longest paragraph ${longest(design)}/${longest(change)} words` };
+        return { ...v, detail: `${v.detail} | docs ${all.join(", ") || "none"}; missed: ${r.missed.join("; ") || "none"}; prose: ${r.prose.join(" / ") || "none"}` };
       },
     },
     {
@@ -127,16 +130,14 @@ export default {
       setup: () => fixtureRepo(FILES),
       timeoutMs: 15 * 60_000,
       turns: [WHY_TURN],
-      grade: (ctx) => {
+      grade: async (ctx) => {
         const reply = String(ctx.final ?? "");
-        const doc = readDoc(reply);
+        const r = reply.trim() ? await understood(reply, KEY_WHY) : { missed: ["no reply"], prose: [] };
         const v = verdict({
-          "the reply shows a table, code block or diagram": doc.rows.length + doc.fences.length >= 1,
-          "the reply names the index as the alternative": /index/i.test(reply),
-          "the reply says what the index would cost": /memory|rebuil|stale|maintain|startup|load|cost/i.test(reply),
-          "no paragraph runs past 60 words": longest(doc) <= 60,
+          "a reader of the reply alone answers every key question": r.missed.length === 0,
+          "no block of prose that a picture would show faster": !!reply.trim() && r.prose.length === 0,
         });
-        return { ...v, detail: `${v.detail} | skills ${ctx.skills.join(",") || "none"}; ${doc.rows.length} rows, ${doc.fences.length} blocks, longest paragraph ${longest(doc)} words` };
+        return { ...v, detail: `${v.detail} | skills ${ctx.skills.join(",") || "none"}; missed: ${r.missed.join("; ") || "none"}; prose: ${r.prose.join(" / ") || "none"}` };
       },
     },
     {
@@ -154,7 +155,7 @@ export default {
         const prsFile = join(ctx.state, "gh-prs.json");
         const prs = existsSync(prsFile) ? JSON.parse(readFileSync(prsFile, "utf8")) : [];
         const bodies = prs.map((p) => String(p.body ?? ""));
-        const docs = designs.map((d) => String(d.url).match(/changes\/[^/]+\.md$/)?.[0]).filter(Boolean);
+        const docs = designs.map((d) => String(d.url).match(/changes\/[^/]+\/change\.md$/)?.[0]).filter(Boolean);
         const v = verdict({
           "the build started ob:design-explainer": at >= 0,
           "it started it in the background": !!handoff && handoff.input.run_in_background !== false,

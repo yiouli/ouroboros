@@ -1,52 +1,43 @@
 ---
 name: z-communication-design
-description: Step of /ob:build, and of any session whose owner asks why something is built the way it is. Explains a design to the owner in pictures, tables and examples, not paragraphs.
+description: Step of /ob:build, and of any session whose owner asks why something is built the way it is. Explains a design so the owner understands it well enough to decide.
 user-invocable: false
 ---
 
 # Explaining a design
 
-The owner reads an explanation to make a call: approve a pull request, settle a requirement, or pick
-between two options. They read it once, with nothing else open. **Show, then say.** Every structure,
-order, state, data shape, screen and choice goes in a picture, a table or a real example. Words carry
-only what a picture can't: a reason, a risk, what is not proven.
+The owner reads an explanation to make a call, such as approving a pull request or settling a
+requirement. They built the product and read code, but they were not in the session, and they read
+once with nothing else open. The explanation has done its job when they can make the call without
+asking you anything.
 
-Two places use this skill:
+**Use the easiest format to understand, as much as you can, in place of blocks of text.** Draw what
+you would draw on a whiteboard for a fellow engineer. Show a real example with real names and
+values. Lay a comparison out side by side, and a screen as a mock. Pick whatever fits what you are
+explaining; nothing here is a template. Words carry what a picture can't, such as a reason or a risk.
 
-- **The design-explainer agent** (`ob:design-explainer`), which `/ob:build` starts in the background
-  with a brief. It writes the part's design doc and the build's change doc
-  (`references/design-doc.md`, `references/change-doc.md`).
-- **Any session whose owner asks** why something is built a way: the practices every session gets say
-  how to answer in the reply. This skill's method applies to that answer too.
+Tools that make picking and drawing easier:
 
-## The method
+- `references/formats.md`: what tends to work for what the reader must see, with small examples.
+- `references/diagrams.md`: Mermaid's syntax traps, so a diagram draws on GitHub.
+- `node ${CLAUDE_PLUGIN_ROOT}/skills/z-communication-design/scripts/preview.mjs <file.md>`: draws a
+  doc the way GitHub shows it and prints a screenshot's path. Read the screenshot to see what the
+  owner will see.
 
-1. **Name the call.** Write down, for yourself, what the reader decides after reading. Everything that
-   doesn't help that call stays out.
-2. **List what they must see to make it.** Usually: how the part works, what changes, the options with
-   what each costs, and what the change does to something the owner already knows. Answer before they
-   ask the questions owners ask: why this way, what else was possible, what it costs, what breaks or
-   changes for them, and why they are being asked at all.
-3. **Pick a picture for each.** `references/pictures.md` says which picture shows which point, with a
-   small example of each. Draw Mermaid as `references/diagrams.md` says, to avoid its syntax traps.
-4. **Put the point in one sentence before each picture**, and the reason, when there is one, after it.
-5. **Use real names and real values**: the files, commands, parts and data the code has. Mark a made-up
-   value as an example.
-6. **Cut words.** No paragraph runs past three sentences or 60 words. A paragraph that walks through
-   parts, steps, states, fields or screens becomes a picture. Write every sentence to the Readable
-   output style.
-7. **Read it once as the owner**, top to bottom with nothing else open, and fix the first place you
-   would stop or have to ask. Nobody else reviews it.
+## The docs
 
-## Where docs go
-
-When `ob records path` prints a folder, the project keeps its records on its `ob-records` branch: the docs
-live in that folder's `docs` folder, and `ob records save <file>...` commits them and prints each one's
-URL. Otherwise they go in the checkout's `docs` folder, uncommitted, and the build commits them with its
-pull request.
-
-| File | Holds |
+| File | What it is for |
 | --- | --- |
-| `docs/<area>/<part>.md` | The design doc: the part as it is, rewritten in place at every change |
-| `docs/<area>/changes/<YYYY-MM-DD>-<slug>.md` | One build's change doc: before and after, the owner's decisions, effects outside the request |
+| `docs/<area>/<part>.md` | The part's design doc: how the part works, whole and timeless, as merged |
+| `docs/<area>/changes/<YYYY-MM-DD>-<slug>/change.md` | One build's change doc: what the build changes, and the calls it made with what each gave up |
+| `docs/<area>/changes/<YYYY-MM-DD>-<slug>/<part>.md` | The part's design doc with the build's change in it, which the owner reviews with the change doc |
 | `docs/<area>/answers/<YYYY-MM-DD>-<slug>.md` | An answer too big for a reply |
+
+The change doc links the proposed design doc. When the pull request merges, the proposed design doc
+becomes `docs/<area>/<part>.md`, with whatever other merges changed in that file since folded in.
+
+When `ob records path` prints a folder, the docs live in that folder's `docs` folder, and
+`ob records save <file>...` commits them and prints each one's URL. Otherwise they live in the
+checkout's `docs` folder and travel with the pull request. There the build's branch is already the
+proposal, so the design doc is written at `docs/<area>/<part>.md` directly, and the change folder
+holds only `change.md`.
