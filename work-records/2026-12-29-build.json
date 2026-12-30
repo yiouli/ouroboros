@@ -4,7 +4,7 @@
   "sessions": [
     "cba96dad-6c19-4df3-9407-d29af95ebeba"
   ],
-  "stage": "building",
+  "stage": "delivering",
   "requirements": "Problem: in 14 of build-bench's 20 cases the task text names the cause or the fix, so the bench mostly tests careful execution. The owner said yes to adding vaguer tasks. Users: the owner, who compares ways of building (plain, ob and the others). Goal: add the ten top picks from the owner's candidate list of 30 vague real requests (https://claude.ai/artifact/UKnMs1kDVL7LRWnMRKc4F6) as a second set of cases, scored apart from the first 20, each with a task text that gives only what the reporter wrote, and a verification method drawn from how people reviewed, tested and later fixed the real change, proven on that change and on the untouched base. My calls, open to correction: start with the ten top picks; these cases skip the rule that an issue must say what done means; when an agent asks something, a stand-in requester answers with what was really decided for that case, only when asked, and says 'your recommendation' otherwise. Out of scope: changing the first 20 tasks, and running and comparing the five modes on the new set, which costs a lot and was not asked for; one smoke run proves the new set works end to end.",
   "designs": [
     {
@@ -114,5 +114,5 @@
     "criteria": 12,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T23:56:39.228Z"
+  "updated_at": "2026-12-30T23:58:05.652Z"
 }
