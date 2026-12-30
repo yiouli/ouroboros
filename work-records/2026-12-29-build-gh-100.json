@@ -47,7 +47,7 @@
     {
       "id": "C7",
       "text": "A real `--mode ob` run on one of the 9 cases starts from its completed setup, launches its environment, runs its driver or checks there, and runs no /ob:hello. Verified in its transcript.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -112,5 +112,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T13:42:53.155Z"
+  "updated_at": "2026-12-30T13:42:53.284Z"
 }
