@@ -16,7 +16,7 @@
     {
       "id": "C7",
       "text": "Nine top picks from the candidate list, and jj-8017 from the same list in place of the tenth, are cases in cases.json marked as the vague set, and each task file holds only the issue's title and body as they stood before the fix, with no comments and no mention of the fixing PR. The tenth pick, beekeeper-3334, is out because its real change does not do what the issue asks. Verified by make-tasks.mjs rebuilding the ten files with no difference, and a search for each PR's number finding nothing.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C8",
@@ -104,5 +104,5 @@
     "criteria": 12,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T00:10:07.773Z"
+  "updated_at": "2026-12-30T00:16:22.985Z"
 }
