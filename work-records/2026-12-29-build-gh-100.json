@@ -69,7 +69,7 @@
     {
       "id": "T4",
       "title": "Preset answer for a key or account nobody has: use a stand-in inside the environment and finish the unit. Plus a gap run: /ob:hello gap on top of a saved setup, saved and proven like the first. Done when one case's gap is filled and proven.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T5",
@@ -111,5 +111,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T10:21:56.028Z"
+  "updated_at": "2026-12-30T12:20:04.760Z"
 }
