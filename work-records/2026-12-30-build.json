@@ -21,7 +21,7 @@
     {
       "id": "C2",
       "text": "A thread already stale is repaired at start: with the test copy's stored root row set back to the old record, as GH-100's is, the copy is restarted, and the test user's next reply in the thread gets \"Delivered to the session working on …\". Verified the same way.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -64,5 +64,5 @@
     "criteria": 3,
     "tasks": 2
   },
-  "updated_at": "2026-12-30T20:57:48.625Z"
+  "updated_at": "2026-12-30T20:57:48.731Z"
 }
