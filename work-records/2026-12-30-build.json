@@ -29,12 +29,23 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Make a ticket's thread follow the build to its new work record, in stored roots, replies, ticket lookups, watches and the overview, repairing stale rows at start. Done when its new unit tests, seen failing first, and the supervisor's other tests pass in the environment.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Add a moved-thread run to the command center's driver: as the Slack test user, reply in a thread after its build moved to a new record, and again after a restart with the stored root set back to the old one. Done when both replies reach the session.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 3,
-    "tasks": 0
+    "tasks": 2
   },
-  "updated_at": "2026-12-30T01:01:35.458Z"
+  "updated_at": "2026-12-30T01:01:35.593Z"
 }
