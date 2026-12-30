@@ -46,12 +46,12 @@
   ],
   "tasks": [
     {
-      "id": "T1",
-      "title": "Count only a live message as told: two unit tests in Reports.test.ts fail before the change and pass after it, and the rest of the supervisor's tests still pass.",
-      "state": "building"
+      "id": "T3",
+      "title": "Give a blocker's messages the blocker's own status: unit tests in Reports.test.ts and slack-messenger.test.ts fail before the change and pass after it.",
+      "state": "pending"
     },
     {
-      "id": "T2",
+      "id": "T4",
       "title": "Prove it in the test Slack workspace on the hosted copy, open the pull request with the evidence, and merge it once CI passes.",
       "state": "pending"
     }
@@ -60,8 +60,8 @@
   "blockers": [],
   "issued": {
     "criteria": 11,
-    "tasks": 2
+    "tasks": 4
   },
-  "updated_at": "2026-12-30T20:33:05.876Z",
+  "updated_at": "2026-12-30T20:33:05.905Z",
   "ticket": "GH-109"
 }
