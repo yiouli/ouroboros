@@ -1,5 +1,4 @@
 set -eu
-[ -d /work/verify-repo ] || exit 1
 export PATH="/work/node-$(tr -d 'v \n' < .nvmrc)/bin:$PATH"
 # From here on a failed step is a result, not the end.
 set +e

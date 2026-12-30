@@ -1,5 +1,4 @@
 set -eu
-[ -d /work/verify-repo ] || exit 1
 # The versions make/_shared/tools/00_mod.mk pins.
 T=/work/cm-tools; mkdir -p $T
 get() { curl -fsSL --retry 5 --retry-all-errors "$1" -o "$T/dl" && tar -xzf "$T/dl" -C "$T" "${@:2}" && rm "$T/dl"; }

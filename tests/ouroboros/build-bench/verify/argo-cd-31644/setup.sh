@@ -1,5 +1,4 @@
 set -eu
-[ -d /work/verify-repo ] || exit 1
 corepack enable
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1
 cd ui

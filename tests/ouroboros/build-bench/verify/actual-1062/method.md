@@ -27,9 +27,8 @@ The change is one PR, [#9225](https://github.com/actualbudget/actual/pull/9225).
 ## How the case is verified
 
 `files/schedules-1062.test.ts` runs the real app on a budget file through its public API and reads the dates it gives. It works
-out the right dates by itself for both rules, the last day and the first of the next month. Each check but `last-day` accepts
-either rule, but one rule must explain every date of a check. So a change that follows the other rule loses only the
-expected `last-day`, which the maintainer's words above rest on.
+out the right dates by itself for both rules, the last day and the first of the next month. Each check accepts
+either rule, but one rule must explain every date of a check.
 
 - **Dates.** The issue's own schedule, with and without the day picked, and the 29th and 30th over a leap year and other years.
 - **The app around them.** The editor's list of upcoming dates comes from the handler the editor calls. A schedule that posts by itself
@@ -45,6 +44,8 @@ fails, because existing schedules would go on skipping months.
 
 ## Left out
 
+- Which of the two dates is used. The maintainers settled on the month's last day, but the issue says it has no opinion, so either
+  rule meets every item. A session that asks is told the last day.
 - Yearly schedules that start on 29 February. The author added them late and
   [offered to drop them](https://github.com/actualbudget/actual/pull/9225#issuecomment-7333348335); the issue is about monthly ones.
 - The note in the schedule editor and its color. The issue doesn't ask for it, and the first version came from the author.

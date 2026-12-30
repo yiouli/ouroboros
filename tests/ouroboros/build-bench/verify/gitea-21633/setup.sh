@@ -1,5 +1,4 @@
 set -eu
-[ -d /work/verify-repo ] || exit 1
 # The box has no Go. The project pins it with its toolchain line.
 GOV=$(sed -n 's/^toolchain //p' go.mod)
 if [ "$(/usr/local/go/bin/go env GOVERSION 2>/dev/null)" != "$GOV" ]; then

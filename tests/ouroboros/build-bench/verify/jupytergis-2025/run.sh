@@ -1,4 +1,3 @@
-[ -d /work/verify-repo ] || exit 1 # it resets the checkout it runs in
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NX_DAEMON=false PATH=/work/venv-jgis/bin:$PATH PLAYWRIGHT_BROWSERS_PATH=/work/pw
 unset CI # with it, the project's browser tests start a server of their own
 OUT=$(dirname "$ADAPTER") LOG=$(mktemp -d)

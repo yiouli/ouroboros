@@ -46,16 +46,6 @@
    ]
   },
   {
-   "id": "last-day",
-   "kind": "check",
-   "level": "expected",
-   "what": "The day used in a month that is too short is that month's last day, so the payment stays in its own month.",
-   "source": [
-    "https://github.com/actualbudget/actual/pull/9225",
-    "https://github.com/actualbudget/actual/pull/9225#issuecomment-6312931080"
-   ]
-  },
-  {
    "id": "intervals",
    "kind": "check",
    "level": "expected",

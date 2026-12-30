@@ -191,15 +191,6 @@ test('posted', async () => {
   expect(nextDates[0], 'next date shown after June').toBe(all.find(d => d > '2023-06-05'));
 });
 
-test('last-day', async () => {
-  const rule = await check([
-    { start: '2023-05-31', days: [31], end: '2024-05-15' },
-    { start: '2022-12-30', days: [30], end: '2024-05-15' },
-    { start: '2022-12-29', days: [29], end: '2024-05-15' },
-  ]);
-  expect(rule, 'the day used in a month that is too short').toBe('last');
-});
-
 test('intervals', async () => {
   await check([
     { start: '2026-09-30', days: [30], interval: 5, end: '2030-01-15' },

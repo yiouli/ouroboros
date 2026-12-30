@@ -1,7 +1,4 @@
-set -eu
-[ -d /work/verify-repo ] || exit 1
-# A check that fails must not stop the ones after it.
-set +e
+set -u
 export PATH=/work/cm-tools/go/bin:/work/cm-tools:$PATH KUBEBUILDER_ASSETS=/work/cm-tools/controller-tools/envtest GOFLAGS=-buildvcs=false
 export TEST_ASSET_ETCD=$KUBEBUILDER_ASSETS/etcd TEST_ASSET_KUBE_APISERVER=$KUBEBUILDER_ASSETS/kube-apiserver TEST_ASSET_KUBECTL=$KUBEBUILDER_ASSETS/kubectl
 LOG=$(mktemp -d)

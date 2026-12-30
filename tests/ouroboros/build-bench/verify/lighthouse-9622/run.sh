@@ -1,4 +1,3 @@
-[ -d /work/verify-repo ] || exit 1 # it resets the checkout it runs in
 # Chrome won't start as root with its sandbox on, and the project's tests don't turn it off.
 export CHROME_PATH=/work/chrome-as-root
 printf '#!/bin/sh\nexec google-chrome --no-sandbox "$@"\n' > "$CHROME_PATH"; chmod +x "$CHROME_PATH"

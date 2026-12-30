@@ -1,5 +1,4 @@
 set -eu
-[ -d /work/verify-repo ] || exit 1
 # The project carries its own yarn. Packages stay between changes, since git clean leaves ignored files.
 KEY=$(cat yarn.lock package.json packages/*/package.json | sha256sum | cut -c1-16)
 [ "$(cat node_modules/.bench-key 2>/dev/null)" = "$KEY" ] && exit 0

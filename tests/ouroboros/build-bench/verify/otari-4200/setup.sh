@@ -1,5 +1,4 @@
 set -eu
-[ -d /work/verify-repo ] || exit 1
 T=/work/otari-tools; mkdir -p $T
 # The project refuses any uv outside 0.13.
 [ -x $T/bin/uv ] || UV_TOOL_BIN_DIR=$T/bin UV_TOOL_DIR=$T/uv uv tool install -q 'uv>=0.13.7,<0.14'

@@ -1,4 +1,3 @@
-[ -d /work/verify-repo ] || exit 1 # it resets the checkout it runs in
 YARN="node $PWD/.yarn/releases/yarn-4.19.0.cjs"
 unset CI
 export TZ=UTC

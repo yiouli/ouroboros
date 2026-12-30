@@ -1,4 +1,3 @@
-[ -d /work/verify-repo ] || exit 1 # it resets the checkout it runs in
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1 PLAYWRIGHT_BROWSERS_PATH=/work/pw
 OUT=$(dirname "$ADAPTER") LOG=$(mktemp -d)
 # say <id> <log>: the CHECK line of a command that just ended, with the errors in its log as the reason

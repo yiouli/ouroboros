@@ -1,5 +1,4 @@
 set -eu
-[ -d /work/verify-repo ] || exit 1
 export HUSKY=0 PUPPETEER_SKIP_DOWNLOAD=1
 command -v yarn >/dev/null || npm install -g yarn@1.22.22
 KEY=$(cat yarn.lock package.json | sha256sum | cut -c1-16)

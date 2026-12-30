@@ -1,5 +1,4 @@
 set -eu
-[ -d /work/verify-repo ] || exit 1
 # The project runs on the node its .nvmrc names; the image has a newer one.
 V=$(tr -d 'v \n' < .nvmrc)
 NODE=/work/node-$V

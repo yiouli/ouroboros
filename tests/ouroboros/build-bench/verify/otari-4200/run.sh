@@ -1,7 +1,4 @@
-set -eu
-[ -d /work/verify-repo ] || exit 1
-# A check that fails must not stop the ones after it.
-set +e
+set -u
 T=/work/otari-tools
 export PATH=$T/venv/bin:$PATH TEST_DATABASE_URL=postgresql+psycopg2://otari:otari@localhost:5432/postgres
 LOG=$(mktemp -d)
