@@ -6,7 +6,7 @@
 // against a key drawn from the brief and the code, and names any passage of prose that a diagram, table or
 // example would show faster. The fixture is the build evals' shop, a command-line search.
 //   writes-docs: given a brief with two real options, the agent writes a change doc at
-//     docs/<area>/changes/<date>-<slug>/change.md and the part's design doc; a reader of those two answers
+//     docs/<area>/changes/<date>-<slug>/change.md and the part's design doc at docs/<area>/<part>.md; a reader of those two answers
 //     every key question correctly, and the grader finds no block of prose that a picture would show faster.
 //   why-answer: asked why search scans every product instead of keeping an index, the reply alone lets a
 //     reader answer every key question, with no block of prose that a picture would show faster.
@@ -112,13 +112,14 @@ export default {
       grade: async (ctx) => {
         const all = markdown(ctx.repo, "docs");
         const change = all.find((f) => /\/changes\/\d{4}-\d{2}-\d{2}-[^/]+\/change\.md$/.test(f));
-        const design = all.find((f) => f !== change && !/\/answers\//.test(f));
+        // Without an ob-records branch the skill puts the design doc at docs/<area>/<part>.md; with one, in the change folder.
+        const design = all.find((f) => f === "docs/search/search.md" || (change && f === change.replace(/change\.md$/, "search.md")));
         const read = (f) => (f ? readFileSync(join(ctx.repo, f), "utf8") : "");
         const docs = change && design ? `${change}:\n\n${read(change)}\n\n${design}:\n\n${read(design)}` : "";
         const r = docs ? await understood(docs, KEY_DOCS) : { missed: ["no docs to read"], prose: [] };
         const v = verdict({
           "wrote a change doc at docs/<area>/changes/<date>-<slug>/change.md": !!change,
-          "wrote the part's design doc": !!design,
+          "wrote the part's design doc where the merge step finds it": !!design,
           "a reader of the docs alone answers every key question": !!docs && r.missed.length === 0,
           "no block of prose that a picture would show faster": !!docs && r.prose.length === 0,
         });
