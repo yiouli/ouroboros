@@ -9,7 +9,19 @@
  "session": "done",
  "minutes": 218.10936666666666,
  "closing_message": "The setup is in your hands now: [pull request #7](https://github.com/Expensify/App/pull/7) stays open for you to review and merge. This checkout stays on its branch, `ob/setup-52495155`, so the setup keeps working here.\n\n- **Works now:** checks for the app and both help sites, and running both help sites.\n- **Doesn't work yet:** running the app. It needs a newer `main`, because staging refuses this version.\n- **Before you merge:** expect the spelling and signed commit checks to fail, as listed above.\n\n**Try it out** with a small real task. One help article has lost its title and description because of an unquoted colon:\n\n`/ob:build fix the unreadable front matter in docs/articles/expensify-classic/domains/Set-Up-SAML-SSO.md`",
- "proven": false,
+ "gaps": [
+  {
+   "asked": "app: its run driver is not recorded, because Expensify's staging server refuses this version of the app (426) and always will; the app needs a stand-in for Expensify's API inside the environment, for the signed-in pages too",
+   "made": "2026-12-30",
+   "plugin": "22a6bd7e00e9b7a54ba5af425108bb48c57f552a",
+   "model": "claude-opus-5-6",
+   "effort": "medium",
+   "session": "done",
+   "minutes": 81.21036666666667,
+   "closing_message": "The web app can now be driven inside its test environment, signed in as well as signed out. A stand-in answers in place of Expensify's API, so the 426 refusal no longer matters. The change is in [pull request 7](https://github.com/Expensify/App/pull/7), on the branch `verify-setup/app-api-stand-in`, and touches no product code.\n\n- **Signing in:** any email address works with the magic code `123456`. Each account starts with a workspace, two chats and a draft expense.\n- **What the driver checks:** it runs 14 steps in about a minute. They include a wrong code, a message that survives a reload, submitting an expense, Reports, the profile, a workspace and signing out.\n- **Proof:** after a full relaunch, the driver passed twice from fresh shells. It passed again after a last fix to how it copies screenshots. It is now recorded in the project's profile.\n\n**A pass doesn't mean Expensify's real server would accept a change.** The stand-in checks no input and stores nothing. When it has no data for a command, it just answers \"success\", and the driver lists those commands. It doesn't cover:\n- search filters and grouped searches\n- live updates\n- receipt images and attachments\n- creating an account\n\nA build that needs one of these has to add it to the stand-in first; the `run-app` skill says how.\n\n**Before you merge:**\n- The commit is unsigned because this machine has no signing set up, so the repo's `verifySignedCommits` check will fail until it is signed.\n- I left the author checklist almost entirely unticked, since most of it is about app changes.\n- ob's outside reader timed out, so nobody has read the pull request's text yet.\n\nI skipped no setup steps and need nothing from you to use this. I removed the `EXPENSIFY_TEST_EMAIL` setting, which nothing uses now, and took down the environment I started. The first launch from scratch took longer than its 30-minute wait; if that happens, run the launch command again."
+  }
+ ],
+ "proven": true,
  "units": {
   "docs": {
    "proven": true,
@@ -18,8 +30,8 @@
      "step": "run.launch",
      "command": "pixie-env up --wait 1800",
      "code": 0,
-     "minutes": 14.4,
-     "output": "bbprof-expensify-821-96c5  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 60 GB disk (claimed 8 vCPUs, 32 GB memory, 60 GB disk)\n  docs     http://docs.bbprof-expensify-821-96c5.localhost:7480\n  help     http://help.bbprof-expensify-821-96c5.localhost:7480\n  · app running (healthy)\n  · bench-proxy running (healthy)\n  · docs running (healthy)\n  · docs-pages running\n  · help running (healthy)\n  waiting: ready\n"
+     "minutes": 14.3,
+     "output": "bbprof-expensify-821-aafa  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 60 GB disk (claimed 8 vCPUs, 32 GB memory, 60 GB disk)\n  docs     http://docs.bbprof-expensify-821-aafa.localhost:7480\n  help     http://help.bbprof-expensify-821-aafa.localhost:7480\n  · app running (healthy)\n  · bench-proxy running (healthy)\n  · docs running (healthy)\n  · docs-pages running\n  · help running (healthy)\n  waiting: ready\n"
     },
     {
      "step": "run.ready.check",
@@ -33,7 +45,7 @@
      "command": "bash .claude/skills/run-docs/drive.sh",
      "code": 0,
      "minutes": 0.5,
-     "output": "ok   the homepage answers at http://docs.bbprof-expensify-821-96c5.localhost:7480\nok   home: the title\nok   home: the Getting Started cards\nok   hub: the article cards generated from routes.yml\nok   article: the New Expensify tab\nok   article: new-expensify/reports-and-expenses/Create-an-Expense has its table of contents\nok   article: the Expensify Classic tab\nok   article: expensify-classic/domains/Claim-And-Verify-A-Domain has its table of contents\nok   search: the search page takes the query\nok   search: it calls the search and AI services, and shows its error text when they fail\nok   a missing page answers 404\nok   no script errors \nrun-docs: driven; screenshots in /tmp/run-docs-shots/bbprof-expensify-821-96c5\n"
+     "output": "ok   the homepage answers at http://docs.bbprof-expensify-821-aafa.localhost:7480\nok   home: the title\nok   home: the Getting Started cards\nok   hub: the article cards generated from routes.yml\nok   article: the New Expensify tab\nok   article: new-expensify/reports-and-expenses/Create-an-Expense has its table of contents\nok   article: the Expensify Classic tab\nok   article: expensify-classic/domains/Claim-And-Verify-A-Domain has its table of contents\nok   search: the search page takes the query\nok   search: it calls the search and AI services, and shows its error text when they fail\nok   a missing page answers 404\nok   no script errors \nrun-docs: driven; screenshots in /tmp/run-docs-shots/bbprof-expensify-821-aafa\n"
     }
    ]
   },
@@ -45,7 +57,7 @@
      "command": "pixie-env up --wait 1800",
      "code": 0,
      "minutes": 0,
-     "output": "bbprof-expensify-821-96c5  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 60 GB disk (claimed 8 vCPUs, 32 GB memory, 60 GB disk)\n  docs     http://docs.bbprof-expensify-821-96c5.localhost:7480\n  help     http://help.bbprof-expensify-821-96c5.localhost:7480\n  · app running (healthy)\n  · bench-proxy running (healthy)\n  · docs running (healthy)\n  · docs-pages running\n  · help running (healthy)\n  waiting: ready\n"
+     "output": "bbprof-expensify-821-aafa  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 60 GB disk (claimed 8 vCPUs, 32 GB memory, 60 GB disk)\n  docs     http://docs.bbprof-expensify-821-aafa.localhost:7480\n  help     http://help.bbprof-expensify-821-aafa.localhost:7480\n  · app running (healthy)\n  · bench-proxy running (healthy)\n  · docs running (healthy)\n  · docs-pages running\n  · help running (healthy)\n  waiting: ready\n  notice: app's builder claim of 16 GB memory is much more than used: the last 5 builds used at most 3.5 GB (x-env.build.app.resources.memory_gb)\n"
     },
     {
      "step": "run.ready.check",
@@ -59,21 +71,42 @@
      "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" help -- sh -c 'cd /app/help && bundle exec jekyll build --source ./ --destination ./_site'",
      "code": 0,
      "minutes": 0.1,
-     "output": "...in file travel.html\nFound section: <h3> Are extended approval windows given for trips booked over the weekend or during company holidays? (172 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> How does Expensify Travel handle approvals when the assigned approver is out of office? (214 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> Can travelers upload a document when submitting a trip for approval? (321 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> How do I use Expensify Travel with Expensify Expense? (591 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> Can I use Expensify Cards with Expensify Travel? (505 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> Features (289 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> Resources (219 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> Learn more (149 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> Get Started (344 characters)\nIndex entry added for section in file travel.html\nExporting search index as JSON...\nIndex exported successfully.\nWriting search index to JSON file: /app/help/_site/searchIndex.json\nSearch index written to JSON file successfully.\n\n--- Running Search Test ---\nLoading search index from file: /app/help/_site/searchIndex.json\nSearch index loaded successfully. Number of entries: 5\nSearch index imported successfully.\nSearching for the term 'superapp' in the index...\nSection Title: Superapp Fundamentals\nURL: index.html#concepts--superapp-fundamentals\nContext: ...superapp Fundamentals What is a supera...\n\nSection Title: Expensify Expense\nURL: expense.html#\nContext: ... is the core of the Expensify superapp, offering world-class expense...\n\nSection Title: Help\nURL: index.html#\nContext: ...lp Introduction\nThe Expensify superapp combines 6 world-class busine...\n\nSection Title: Introduction\nURL: index.html#introduction\nContext: ...Introduction The Expensify superapp combines 6 world-class busine...\n\nSection Title: Introduction\nURL: expense.html#introduction\nContext: ... is the core of the Expensify superapp, offering world-class expense...\n\nSearch index generated successfully\n                    done in 0.841 seconds.\n Auto-regeneration: disabled. Use --watch to enable.\n/usr/local/bundle/gems/jekyll-4.3.4/lib/jekyll.rb:28: warning: csv was loaded from the standard library, but will no longer be part of the default gems since Ruby 3.4.0. Add csv to your Gemfile or gemspec. Also contact author of jekyll-4.3.4 to add csv into its gemspec.\n/usr/local/bundle/gems/safe_yaml-1.0.5/lib/safe_yaml/transform.rb:1: warning: base64 was loaded from the standard library, but will no longer be part of the default gems since Ruby 3.4.0. Add base64 to your Gemfile or gemspec. Also contact author of safe_yaml-1.0.5 to add base64 into its gemspec.\n"
+     "output": "...in file travel.html\nFound section: <h3> Are extended approval windows given for trips booked over the weekend or during company holidays? (172 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> How does Expensify Travel handle approvals when the assigned approver is out of office? (214 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> Can travelers upload a document when submitting a trip for approval? (321 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> How do I use Expensify Travel with Expensify Expense? (591 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> Can I use Expensify Cards with Expensify Travel? (505 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> Features (289 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> Resources (219 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> Learn more (149 characters)\nIndex entry added for section in file travel.html\nFound section: <h3> Get Started (344 characters)\nIndex entry added for section in file travel.html\nExporting search index as JSON...\nIndex exported successfully.\nWriting search index to JSON file: /app/help/_site/searchIndex.json\nSearch index written to JSON file successfully.\n\n--- Running Search Test ---\nLoading search index from file: /app/help/_site/searchIndex.json\nSearch index loaded successfully. Number of entries: 5\nSearch index imported successfully.\nSearching for the term 'superapp' in the index...\nSection Title: Superapp Fundamentals\nURL: index.html#concepts--superapp-fundamentals\nContext: ...superapp Fundamentals What is a supera...\n\nSection Title: Expensify Expense\nURL: expense.html#\nContext: ... is the core of the Expensify superapp, offering world-class expense...\n\nSection Title: Help\nURL: index.html#\nContext: ...lp Introduction\nThe Expensify superapp combines 6 world-class busine...\n\nSection Title: Introduction\nURL: index.html#introduction\nContext: ...Introduction The Expensify superapp combines 6 world-class busine...\n\nSection Title: Introduction\nURL: expense.html#introduction\nContext: ... is the core of the Expensify superapp, offering world-class expense...\n\nSearch index generated successfully\n                    done in 0.804 seconds.\n Auto-regeneration: disabled. Use --watch to enable.\n/usr/local/bundle/gems/jekyll-4.3.4/lib/jekyll.rb:28: warning: csv was loaded from the standard library, but will no longer be part of the default gems since Ruby 3.4.0. Add csv to your Gemfile or gemspec. Also contact author of jekyll-4.3.4 to add csv into its gemspec.\n/usr/local/bundle/gems/safe_yaml-1.0.5/lib/safe_yaml/transform.rb:1: warning: base64 was loaded from the standard library, but will no longer be part of the default gems since Ruby 3.4.0. Add base64 to your Gemfile or gemspec. Also contact author of safe_yaml-1.0.5 to add base64 into its gemspec.\n"
     },
     {
      "step": "run.driver.command",
      "command": "bash .claude/skills/run-help/drive.sh",
      "code": 0,
      "minutes": 0.8,
-     "output": "ok    home page opens\nok    the contents list shows the short titles written in [brackets]\nok    /expense opens from the menu, and every contents link has its heading\nok    /card opens from the menu, and every contents link has its heading\nok    /travel opens from the menu, and every contents link has its heading\nok    /chat opens from the menu, and every contents link has its heading\nok    /invoice opens from the menu, and every contents link has its heading\nok    /billpay opens from the menu, and every contents link has its heading\nok    searching \"superapp\" finds 5 sections\nok    a search result opens its section\nok    on a phone-sized screen the menu button opens the contents\nok    an unknown address answers 404 with the site's own page\nok    no script errors\nshots /tmp/run-help-osWHw2\nrun-help: driven; screenshots in /tmp/run-help-shots\n"
+     "output": "ok    home page opens\nok    the contents list shows the short titles written in [brackets]\nok    /expense opens from the menu, and every contents link has its heading\nok    /card opens from the menu, and every contents link has its heading\nok    /travel opens from the menu, and every contents link has its heading\nok    /chat opens from the menu, and every contents link has its heading\nok    /invoice opens from the menu, and every contents link has its heading\nok    /billpay opens from the menu, and every contents link has its heading\nok    searching \"superapp\" finds 5 sections\nok    a search result opens its section\nok    on a phone-sized screen the menu button opens the contents\nok    an unknown address answers 404 with the site's own page\nok    no script errors\nshots /tmp/run-help-4VfBWe\nrun-help: driven; screenshots in /tmp/run-help-shots\n"
     }
    ]
   },
   "app": {
-   "proven": false,
-   "steps": [],
-   "why": "the setup recorded no launch and driver for it"
+   "proven": true,
+   "steps": [
+    {
+     "step": "run.launch",
+     "command": "pixie-env up --wait 1800",
+     "code": 0,
+     "minutes": 0,
+     "output": "bbprof-expensify-821-aafa  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 60 GB disk (claimed 8 vCPUs, 32 GB memory, 60 GB disk)\n  docs     http://docs.bbprof-expensify-821-aafa.localhost:7480\n  help     http://help.bbprof-expensify-821-aafa.localhost:7480\n  · app running (healthy)\n  · bench-proxy running (healthy)\n  · docs running (healthy)\n  · docs-pages running\n  · help running (healthy)\n  waiting: ready\n  notice: app's builder claim of 16 GB memory is much more than used: the last 5 builds used at most 3.5 GB (x-env.build.app.resources.memory_gb)\n"
+    },
+    {
+     "step": "run.ready.check",
+     "command": "pixie-env exec \"$(pixie-env status | awk 'NR==1{print $1}')\" app -- curl -ksf --noproxy '*' -o /dev/null https://dev.new.expensify.com:8082/",
+     "code": 0,
+     "minutes": 0,
+     "output": ""
+    },
+    {
+     "step": "run.driver.command",
+     "command": "bash .claude/skills/run-app/drive.sh",
+     "code": 0,
+     "minutes": 1,
+     "output": "ok    sign-in\nok    wrong-code\nok    invalid-email\nok    home\nok    signed-out-deep-link\nok    signed-in\nok    reports\nok    sign-in-narrow\nok    profile\nok    message-sent\nok    workspace\nok    inbox-narrow\nok    expense-submitted\nok    signed-out\npage errors: none\nAPI commands the stand-in answered with a plain success: UpdateAutomaticTimezone, OpenSearchPage, OpenInitialSettingsPage, AddComment, ReadNewestAction, OpenPolicyProfilePage, SubmitReport\nrun-app: driven; screenshots in /tmp/run-app-shots\n"
+    }
+   ]
   }
  },
  "files": [
@@ -82,6 +115,7 @@
   ".claude/skills/check-docs/SKILL.md",
   ".claude/skills/check-help/SKILL.md",
   ".claude/skills/run-app/SKILL.md",
+  ".claude/skills/run-app/api-stand-in.js",
   ".claude/skills/run-app/drive.js",
   ".claude/skills/run-app/drive.sh",
   ".claude/skills/run-docs/SKILL.md",
