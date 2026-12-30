@@ -39,6 +39,11 @@ replies() {  # <screenshot name> <words>
   echo "the session got exactly: $2"
 }
 
+# The supervisor posts no status message for work its first snapshot finds, so the first record waits for that snapshot.
+for _ in $(seq 1 45); do
+  [ "$(cc node -e 'const {DatabaseSync}=require("node:sqlite"); console.log(new DatabaseSync("/tmp/ccv/home/.pixie-relay/supervisor.db").prepare("SELECT count(*) AS n FROM snapshot").get().n > 0 ? "yes" : "no")' 2>/dev/null | tail -1)" = yes ] && break
+  sleep 2
+done
 record "$A" building "[]"
 root_shows "$A" || fail "the supervisor posted no status message for the first record"
 echo "stored root: $(root)"
