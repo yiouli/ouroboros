@@ -42,7 +42,7 @@
     {
       "id": "C6",
       "text": "envd with PR 101, on the hosted service: after more than 100 environments in one run of the service, each new one answers a command, and so does one kept from the start, also 11 minutes after the last. Verified by the test's printed counts.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C7",
@@ -111,5 +111,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T10:21:27.688Z"
+  "updated_at": "2026-12-30T10:21:55.929Z"
 }
