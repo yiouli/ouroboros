@@ -103,12 +103,12 @@
       "needs": "No action needed; this records what was found. The registry bucket pixie-env-registry-ex-6d1611b0-346704954178 lost the manifests of the ouroboros-graphiti repository, and envd keeps pinning the deleted digest sha256:9ffa3fe0491e…, so a full `pixie-env up` fails at start with \"a pinned image is gone from the registry\". `pixie-env up --services ob` works around it.",
       "why": "Earlier blocker B3, the executor's full disk, cleared on its own: the executor instance was replaced this morning and has 19 GB free. A full environment still can't start, because envd doesn't rebuild an image whose manifest was deleted from its registry. Any build that needs the graph service in a hosted environment will hit this until envd rebuilds that image or the stale pin is dropped.",
       "opened_at": "2026-12-30T19:34:10.016Z",
-      "cleared_at": null
+      "cleared_at": "2026-12-30T19:34:12.948Z"
     }
   ],
   "issued": {
     "criteria": 20,
     "tasks": 4
   },
-  "updated_at": "2026-12-30T19:34:12.915Z"
+  "updated_at": "2026-12-30T19:34:12.948Z"
 }
