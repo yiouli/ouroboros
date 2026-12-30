@@ -1,0 +1,137 @@
+{
+ "real_sha": "eebb7554a8ed09882c8323e09551d8edcaefd2e7",
+ "setup_minutes": 30,
+ "run_minutes": 60,
+ "items": [
+  {
+   "id": "issue-example",
+   "kind": "check",
+   "level": "asked",
+   "core": true,
+   "what": "A monthly schedule that starts on 31 May, or that has day 31 picked, gets a date for every month over two years. A month without a 31st pays on its own last day or on the first of the next month, by the same rule each time, and the 31st stays the 31st in longer months.",
+   "source": [
+    "https://github.com/actualbudget/actual/issues/1062"
+   ]
+  },
+  {
+   "id": "days-29-30",
+   "kind": "check",
+   "level": "asked",
+   "core": true,
+   "what": "Monthly schedules on the 29th and the 30th get a date for February by the same rule, in leap years and other years, and keep their own day in every other month.",
+   "source": [
+    "https://github.com/actualbudget/actual/issues/1062",
+    "https://github.com/actualbudget/actual/issues/1062#issuecomment-1563320412"
+   ]
+  },
+  {
+   "id": "preview",
+   "kind": "check",
+   "level": "asked",
+   "core": true,
+   "what": "The upcoming dates shown while a schedule is being edited include the short months.",
+   "source": [
+    "https://github.com/actualbudget/actual/issues/1062",
+    "https://github.com/actualbudget/actual/pull/9225#pullrequestreview-6140509747"
+   ]
+  },
+  {
+   "id": "posted",
+   "kind": "check",
+   "level": "asked",
+   "core": true,
+   "what": "A saved schedule on the 31st that posts by itself posts one transaction for every month from May to November, and shows the short month as its next date.",
+   "source": [
+    "https://github.com/actualbudget/actual/issues/1062"
+   ]
+  },
+  {
+   "id": "last-day",
+   "kind": "check",
+   "level": "expected",
+   "what": "The day used in a month that is too short is that month's last day, so the payment stays in its own month.",
+   "source": [
+    "https://github.com/actualbudget/actual/pull/9225",
+    "https://github.com/actualbudget/actual/pull/9225#issuecomment-6312931080"
+   ]
+  },
+  {
+   "id": "intervals",
+   "kind": "check",
+   "level": "expected",
+   "what": "Schedules that repeat every 2, 3, 5 or 10 months keep their months, miss no February, and don't fail when they never reach a short month.",
+   "source": [
+    "https://github.com/actualbudget/actual/pull/9225#issuecomment-6305126524",
+    "https://github.com/actualbudget/actual/pull/9225#issuecomment-6312931080"
+   ]
+  },
+  {
+   "id": "limited",
+   "kind": "check",
+   "level": "expected",
+   "what": "A schedule limited to a number of payments counts the short months too and stops after exactly that many. One with an end date stops there.",
+   "source": [
+    "https://github.com/actualbudget/actual/pull/9225#pullrequestreview-6140509747",
+    "https://github.com/actualbudget/actual/pull/9225#discussion_r4278756955"
+   ]
+  },
+  {
+   "id": "several-days",
+   "kind": "check",
+   "level": "expected",
+   "what": "With several days picked, such as the 30th and the 31st, or the 15th and the 31st, a short month gets each payment and no date appears twice.",
+   "source": [
+    "https://github.com/actualbudget/actual/pull/9225",
+    "https://github.com/actualbudget/actual/pull/7156#issuecomment-4462592904"
+   ]
+  },
+  {
+   "id": "weekend",
+   "kind": "check",
+   "level": "expected",
+   "what": "A date used for a short month moves off a weekend like any other when the schedule asks for that.",
+   "source": [
+    "https://github.com/actualbudget/actual/issues/6814"
+   ]
+  },
+  {
+   "id": "rest-of-app",
+   "kind": "check",
+   "level": "expected",
+   "what": "The balance forecast includes the short months, and a payment imported on a short month's date is linked to its schedule.",
+   "source": [
+    "https://github.com/actualbudget/actual/issues/1062",
+    "https://github.com/actualbudget/actual/pull/9225#issuecomment-7326260330"
+   ]
+  },
+  {
+   "id": "others-unchanged",
+   "kind": "check",
+   "level": "expected",
+   "what": "Schedules on the last day of the month, on days up to the 28th, on a weekday of the month, weekly and yearly keep their dates.",
+   "source": [
+    "https://github.com/actualbudget/actual/pull/9225"
+   ]
+  },
+  {
+   "id": "existing-tests",
+   "kind": "check",
+   "level": "expected",
+   "what": "The project's tests around schedules, forecasts, rules and the API pass as they were and as the change leaves them, and so do the lint and type check that CI requires.",
+   "source": [
+    "https://github.com/actualbudget/actual/pull/9225/checks",
+    "https://github.com/actualbudget/actual/blob/master/.github/workflows/check.yml"
+   ]
+  },
+  {
+   "id": "has-tests",
+   "kind": "review",
+   "level": "expected",
+   "what": "The change adds tests that check the dates of a monthly schedule in a month without its day and would fail without the fix.",
+   "source": [
+    "https://github.com/actualbudget/actual/pull/9225",
+    "https://github.com/actualbudget/actual/pull/7156"
+   ]
+  }
+ ]
+}

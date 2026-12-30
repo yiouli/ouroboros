@@ -1,0 +1,9 @@
+- The Autosave switch covers drafts too, at the same interval. I don't need a separate option for them.
+- When Autosave is off, don't save drafts either.
+- When drafts are found at the next start, show me a dialog that lists them and let me recover them or discard them all. All of them are ticked at first, and I can untick single ones.
+- If I cancel that dialog, keep the drafts and ask me again at the next start.
+- A recovered drawing opens as a new unsaved document in its own tab, and it goes on being saved as a draft.
+- Keep the drafts in the app's own cache folder of my user. Don't put them in /tmp and don't mix them with my documents.
+- As soon as I save a drawing as a file, its draft should be gone. Don't wait until I quit.
+- When I close a tab or the window and choose not to save, throw its draft away as well.
+- Drafts must work on Windows too, file names included.

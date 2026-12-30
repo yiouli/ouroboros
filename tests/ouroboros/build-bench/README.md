@@ -97,7 +97,7 @@ Everything else passes, including other GitHub repos and the package registries.
 `node selftest.mjs [<case id>]` proves this without a model call (21 checks, plus 5 or 6 for the
 case's first npm and first PyPI package).
 
-Known gaps: forks of the repo are not blocked; neither are the project's docs site, Docker images
+Known gaps: forks of the repo are not blocked; neither are the project's own crates on crates.io (jj-8017 has some), the project's docs site, Docker images
 outside ghcr.io, or registry mirrors beyond the ones listed in `pkg_block.py`. Claude's server-side
 WebSearch runs at Anthropic, so its results can show snippets of the repo's pages. Every request
 the box makes is logged, so these leaks can be audited after a run.

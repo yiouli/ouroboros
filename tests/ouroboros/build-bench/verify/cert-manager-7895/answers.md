@@ -1,0 +1,10 @@
+- A certificate that is due for renewal, or overdue, but has not expired yet is still ready. Only the expiry makes it not ready.
+- A certificate is valid up to and including the last second it names. It has expired once that second has passed.
+- The status should change by itself within a second or two of the expiry. Nobody should have to restart anything or touch the certificate.
+- It has to work the same when cert-manager was restarted while the certificate was still valid.
+- Show the same reason and message for an expired certificate that cert-manager already shows today after a restart.
+- Some certificates name an expiry centuries away, such as the year 9999. They must stay ready and cost no extra work.
+- Once a certificate shows as not ready, don't keep checking it over and over. Wait until something changes.
+- When someone deletes a Certificate, nothing should stay behind waiting for its expiry.
+- Asking the ACME server when to renew (ARI) must keep its own rhythm, whatever you do for the expiry.
+- Don't change when or how certificates are renewed, and don't add a setting for this.

@@ -1,0 +1,10 @@
+- I use Codex as it comes, with my MCP servers, on several providers. All three errors should go away, not only one of them.
+- The tools from my MCP servers must really work: the model can call them and Codex runs them. Don't just leave them out to get rid of the error.
+- Two servers may have a tool with the same name, and some names are long. Each call has to come back to the right one.
+- If a server describes itself, the model should still see that description.
+- When a provider refuses the reasoning effort, answer the request without it. I don't want to set anything for that.
+- When a provider has no web search and my gateway has a search engine, use the gateway's. I don't want to set anything for that either.
+- When Codex asks only for cached search results, never search the live web. Answer without search.
+- If a request says who should do the search, that still counts.
+- When the gateway has no search engine and the provider refuses search, an error is fine, as long as the docs say what to set in Codex.
+- Providers that support all of this today must keep getting exactly what Codex sends.

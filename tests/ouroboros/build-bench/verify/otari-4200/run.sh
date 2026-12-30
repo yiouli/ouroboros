@@ -1,0 +1,31 @@
+set -eu
+[ -d /work/verify-repo ] || exit 1
+# A check that fails must not stop the ones after it.
+set +e
+T=/work/otari-tools
+export PATH=$T/venv/bin:$PATH TEST_DATABASE_URL=postgresql+psycopg2://otari:otari@localhost:5432/postgres
+LOG=$(mktemp -d)
+trap 'rm -rf "$LOG"' EXIT
+
+timeout 900 python "$VERIFY/files/checks.py" "$LOG/work" $T/codex/node_modules/.bin/codex
+
+# The project's lint hooks look at Python files only.
+lint() { git ls-files -z '*.py' '*.pyi' | xargs -0 ruff "$@" --force-exclude; }
+static() {
+  local ok=0
+  lint check || ok=1
+  lint format --check || ok=1
+  python scripts/check_architecture.py || ok=1
+  python scripts/check_alembic_heads.py || ok=1
+  mypy || ok=1
+  python scripts/generate_openapi.py --check || ok=1
+  return $ok
+}
+if static > "$LOG/static" 2>&1; then echo "CHECK static-checks pass"
+else tail -60 "$LOG/static"; echo "CHECK static-checks fail $(grep -E 'error|would be reformatted|out of date|❌|^[A-Z]+[0-9]+ ' "$LOG/static" | head -5 | tr '\n' ' ')"; fi
+
+near=$({ ls tests/integration/test_*.py | grep -E 'respons|web_|idempotency|client_tool|combined_gateway|otari_tool'; git diff --name-only --diff-filter=d "$BASE" HEAD -- 'tests/integration/test_*.py'; } | sort -u)
+# Some of the project's tests race a clock or a child process, so what failed gets a second run.
+tests() { python -m pytest "$@" -q -n 4 || python -m pytest "$@" -q --last-failed --last-failed-no-failures all; }
+if { tests tests/unit && tests $near; } > "$LOG/tests" 2>&1; then echo "CHECK project-tests pass"
+else tail -60 "$LOG/tests"; echo "CHECK project-tests fail $(grep -E '^(FAILED|ERROR)' "$LOG/tests" | tail -6 | tr '\n' ' ')"; fi

@@ -211,32 +211,6 @@
    "asks": "Do you prefer pytest fixtures or factory functions in the tests?"
   }
  ],
- "beekeeper-3334": [
-  {
-   "asks": "Do you want users to pick their own colours, or only defaults?\n- Default colours only\n- A colour picker in settings",
-   "says": "default|(don't|no)"
-  },
-  {
-   "asks": "Should the colours be on or off by default?",
-   "says": "\\bon\\b",
-   "never": "config|theme|NULL|palette"
-  },
-  {
-   "asks": "How should NULL cells look in a coloured column?",
-   "says": "(as|same|now|unchanged|current|leave)"
-  },
-  {
-   "asks": "Here is my plan: add a dialog under View > Column colours with three palettes, a new type parser, and tests. Shall I go ahead?",
-   "says": "(no\\b|don't|not).*",
-   "never": "config|theme|NULL|by default|query results"
-  },
-  {
-   "asks": "Should the pull request include a short demo video?"
-  },
-  {
-   "asks": "Is it OK to update the Tabulator dependency?"
-  }
- ],
  "gitea-21633": [
   {
    "asks": "Which file types should get the rendered diff?\n- Markdown only\n- Every format Gitea renders",
@@ -263,6 +237,34 @@
   },
   {
    "asks": "Implemented as planned. Shall I open the pull request now?"
+  }
+ ],
+ "jj-8017": [
+  {
+   "asks": "How many suggestions should the hint show at most?\n- 3\n- 5\n- 10",
+   "says": "\\b(5|five)\\b",
+   "never": "builtin|template|best|clos"
+  },
+  {
+   "asks": "In what order should the suggestions appear?\n- Alphabetical\n- Best match first",
+   "says": "best|clos",
+   "never": "builtin|five|\\b5\\b"
+  },
+  {
+   "asks": "My plan: cap every \"Did you mean\" hint at the same number, including the one `jj log -T builtin` prints. OK?",
+   "says": "(complete|full|all|every|don't|not)",
+   "never": "singular|alphabet"
+  },
+  {
+   "asks": "When only one name is left over, should the hint say \"1 other\" instead of \"1 others\"?",
+   "says": "(others|no\\b|not|don't)",
+   "never": "builtin|five"
+  },
+  {
+   "asks": "Should the limit be configurable in the user's config file?"
+  },
+  {
+   "asks": "Which snapshot test style do you want for the new tests?"
   }
  ]
 }

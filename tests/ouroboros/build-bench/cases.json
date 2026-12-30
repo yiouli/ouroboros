@@ -1337,27 +1337,25 @@
   ]
  },
  {
-  "id": "beekeeper-3334",
+  "id": "jj-8017",
   "set": "vague",
   "band": "1",
-  "repo": "beekeeper-studio/beekeeper-studio",
-  "issue": 3334,
-  "pr": 4536,
-  "base_sha": "29d8848533e7a34de824941e67dba61a250e6905",
-  "merge_sha": "95f02806c982db629f98ee0a014be5c9f6ed4ad4",
-  "stack": "TypeScript Electron app (Vue)",
-  "kind": "feature",
-  "closed": "2026-11-09",
-  "change_lines": 86,
-  "change_files": 11,
+  "repo": "jj-vcs/jj",
+  "issue": 8017,
+  "pr": 9811,
+  "base_sha": "2906ef2791a4587d3f885026cc68e5c7474cc1e7",
+  "merge_sha": "96036c47428ebb79ebbf41d7914d31ef959b645b",
+  "stack": "Rust version control command-line tool",
+  "kind": "bug",
+  "closed": "2026-11-02",
+  "change_lines": 214,
+  "change_files": 4,
   "packages": {
-   "npm": [
-    "@beekeeperstudio/ui-kit"
-   ],
+   "npm": [],
    "pypi": []
   },
   "prs": [
-   4536
+   9811
   ]
  },
  {
