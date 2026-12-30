@@ -74,7 +74,7 @@
     {
       "id": "T5",
       "title": "Find why gemini-cli's image build fails, and set the case up again.",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T6",
@@ -112,5 +112,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T22:32:56.293Z"
+  "updated_at": "2026-12-30T22:32:58.633Z"
 }
