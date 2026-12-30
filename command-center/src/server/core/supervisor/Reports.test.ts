@@ -386,6 +386,34 @@ describe("a build's status message (quiet-slack design)", () => {
     expect(cardOf(w)?.stage).toBe("Designing");
     expect(w.messenger.posts[1]?.thread.root).toBeUndefined();
   });
+
+  it("keeps the ticket's thread with its second build, also once the first left the snapshot", async () => {
+    const w = setup();
+    await w.reports.handle([{ kind: "root", key: "work:w1" }], snap(T0, [session()], [work()]));
+    const root = w.db.roots()[0]?.ts;
+    const second = work({ id: "w2", updatedAt: T0 });
+    const moved = session({ workId: "w2" });
+    await w.reports.handle(
+      [{ kind: "root", key: "work:w2" }],
+      snap(T0, [moved], [work({ stage: "delivered" }), second]),
+    );
+    expect(w.db.roots().map((r) => [r.ts, r.work_key])).toEqual([[root, "work:w2"]]);
+    const later = snap(T0, [moved], [{ ...second, blockers: [access] }]);
+    w.db.saveSnapshot(later, () => T0);
+    await w.reports.handle([], later);
+    expect(w.db.openSent("blocker").map((r) => r.thread_ts)).toEqual([root]);
+    expect(w.reports.overview()?.groups[0]?.builds[0]?.row.thread?.id).toBe(root);
+  });
+
+  it("links two builds of one ticket in progress to the thread they share", async () => {
+    const w = setup();
+    const both = snap(T0, [session()], [work(), work({ id: "w2", sessions: [], updatedAt: T0 })]);
+    w.db.saveSnapshot(both, () => T0);
+    await w.reports.handle([{ kind: "root", key: "work:w1" }], both);
+    const root = w.db.roots()[0]?.ts;
+    const builds = w.reports.overview()?.groups.flatMap((g) => g.builds) ?? [];
+    expect(builds.map((b) => b.row.thread?.id)).toEqual([root, root]);
+  });
 });
 
 describe("a build's status message: four states, actions and progress (status-card design)", () => {
