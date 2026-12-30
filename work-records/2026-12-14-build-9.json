@@ -10,6 +10,10 @@
     {
       "title": "Design explanations come back, outside the build (change doc; links the lasting design doc)",
       "url": "https://github.com/yiouli/ouroboros/blob/ob-records/docs/ob/changes/2026-12-14-design-explainer.md"
+    },
+    {
+      "title": "Design explanations: direction and tools, design doc reviewed with the change",
+      "url": "https://github.com/yiouli/ouroboros/blob/ob-records/docs/ob/changes/2026-12-14-design-explainer/change.md"
     }
   ],
   "criteria": [
@@ -92,5 +96,5 @@
     "criteria": 20,
     "tasks": 4
   },
-  "updated_at": "2026-12-14T20:53:44.587Z"
+  "updated_at": "2026-12-30T00:02:16.790Z"
 }
