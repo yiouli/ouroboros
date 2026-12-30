@@ -21,7 +21,7 @@
     {
       "id": "C8",
       "text": "Each of the ten cases has a method folder whose method.md links how people reviewed, tested and later fixed the real change, and whose asked items hold only what any good answer must do. Verified by check-methods.mjs --controls printing the ten rows with no problems: the real change passes every check, and the untouched base fails every core check, in a fresh environment.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C9",
@@ -114,5 +114,5 @@
     "criteria": 12,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T23:56:16.349Z"
+  "updated_at": "2026-12-30T23:56:38.981Z"
 }
