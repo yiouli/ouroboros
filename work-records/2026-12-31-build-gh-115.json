@@ -59,7 +59,7 @@
     {
       "id": "T2",
       "title": "Questions from the work, answered from the message alone, through the evals' model runner. Done when a run on an example lists the questions its message leaves unanswered.",
-      "state": "pending"
+      "state": "verifying"
     },
     {
       "id": "T3",
@@ -73,5 +73,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T10:31:19.856Z"
+  "updated_at": "2026-12-31T10:39:08.773Z"
 }
