@@ -42,6 +42,8 @@ possible p-value is 0.13, so no score can get a line until the owner has judged 
 - **Packages install on first use, not into the image.** uv reads each script's own list of packages. The alternative,
   building them into the `ob` image, would add several GB to every environment of every branch.
 - **Two Python environments.** TextDescriptives needs NumPy 1 and ttlab-coh-metrix needs NumPy 2 and Python 3.14.
+- **Each message answers its questions three times, and the scores are averaged.** One round moved a message from 0.54 to
+  0.69 between two runs. The paper reads a probability from its own model, which Claude does not give.
 - **It runs in the hosted `ob` service**, like the other evals.
 - **The private work behind the example pull requests is not committed.** This repository is public.
 - **A message being scored never counts as its own reference** for invented terms: its folder and the outside-reader
