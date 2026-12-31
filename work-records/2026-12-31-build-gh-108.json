@@ -27,7 +27,7 @@
     {
       "id": "C3",
       "text": "The failure in the issue is reproduced by an automated test on the hosted image service: after the registry drops an environment's images, up fails with 'a pinned image is gone from the registry' on the code before the fix, and ends ready with each lost image built once after it. Verified by running the test before and after the change.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -65,5 +65,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T04:06:52.343Z"
+  "updated_at": "2026-12-31T04:09:20.209Z"
 }
