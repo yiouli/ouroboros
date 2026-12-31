@@ -31,7 +31,7 @@
      "command": "pixie-env up --wait 1800",
      "code": 0,
      "minutes": 2.9,
-     "output": "bbprof-lightrag-4125-39fc  ready  gen 1/1  ec2\n  size m7i-flex.large, 13 GB disk (claimed 3 GB memory, 13 GB disk)\n  web      http://web.bbprof-lightrag-4125-39fc.localhost:7480\n  · bench-proxy running (healthy)\n  · checks running\n  · lightrag running (healthy)\n  · openai-stand-in running (healthy)\n  · postgres running (healthy)\n  waiting: ready\n  notice: lightrag's builder claim of 14 GB disk is too small: a recent build used 13 GB (x-env.build.lightrag.resources.disk_gb)\n"
+     "output": "bbprof-lightrag-4125-e72f  ready  gen 1/1  ec2\n  size m7i-flex.large, 13 GB disk (claimed 3 GB memory, 13 GB disk)\n  web      http://web.bbprof-lightrag-4125-e72f.localhost:7480\n  · bench-proxy running (healthy)\n  · checks running\n  · lightrag running (healthy)\n  · openai-stand-in running (healthy)\n  · postgres running (healthy)\n  waiting: ready\n  notice: lightrag's builder claim of 14 GB disk is too small: a recent build used 13 GB (x-env.build.lightrag.resources.disk_gb)\n"
     },
     {
      "step": "run.ready.check",
@@ -45,14 +45,14 @@
      "command": "pixie-env up --wait 1800",
      "code": 0,
      "minutes": 0,
-     "output": "bbprof-lightrag-4125-39fc  ready  gen 1/1  ec2\n  size m7i-flex.large, 13 GB disk (claimed 3 GB memory, 13 GB disk)\n  web      http://web.bbprof-lightrag-4125-39fc.localhost:7480\n  · bench-proxy running (healthy)\n  · checks running\n  · lightrag running (healthy)\n  · openai-stand-in running (healthy)\n  · postgres running (healthy)\n  waiting: ready\n  notice: lightrag's builder claim of 14 GB disk is too small: a recent build used 13 GB (x-env.build.lightrag.resources.disk_gb)\n"
+     "output": "bbprof-lightrag-4125-e72f  ready  gen 1/1  ec2\n  size m7i-flex.large, 13 GB disk (claimed 3 GB memory, 13 GB disk)\n  web      http://web.bbprof-lightrag-4125-e72f.localhost:7480\n  · bench-proxy running (healthy)\n  · checks running\n  · lightrag running (healthy)\n  · openai-stand-in running (healthy)\n  · postgres running (healthy)\n  waiting: ready\n  notice: lightrag's builder claim of 14 GB disk is too small: a recent build used 13 GB (x-env.build.lightrag.resources.disk_gb)\n"
     },
     {
      "step": "run.driver.command",
      "command": "bash .claude/skills/run-lightrag/drive.sh",
      "code": 0,
      "minutes": 0.5,
-     "output": "ok  /health is healthy and hides the configuration when signed out\nok  a signed-out call to the documents is refused (401)\nok  the WebUI asks for a sign-in, and the sign-in opens it\nok  the Documents, Knowledge Graph and Retrieval pages open\nok  a document went through to processed, in 1 chunk(s)\nok  the Documents page lists it\nok  the graph holds the document's entity, and the Knowledge Graph page draws it with its relations\nok  the Retrieval page answers a question with the document's sentence, by way of the stand-in\n--  removing the document: 200\nrun-lightrag: driven; screenshots in /tmp/run-lightrag-shots/drive-1798621005-13686\n"
+     "output": "ok  /health is healthy and hides the configuration when signed out\nok  a signed-out call to the documents is refused (401)\nok  the WebUI asks for a sign-in, and the sign-in opens it\nok  the Documents, Knowledge Graph and Retrieval pages open\nok  a document went through to processed, in 1 chunk(s)\nok  the Documents page lists it\nok  the graph holds the document's entity, and the Knowledge Graph page draws it with its relations\nok  the Retrieval page answers a question with the document's sentence, by way of the stand-in\n--  removing the document: 200\nrun-lightrag: driven; screenshots in /tmp/run-lightrag-shots/drive-1798634970-7070\n"
     }
    ]
   }

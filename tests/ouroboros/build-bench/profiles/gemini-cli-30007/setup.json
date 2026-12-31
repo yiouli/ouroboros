@@ -30,8 +30,8 @@
      "step": "run.launch",
      "command": "pixie-env up --wait 1800",
      "code": 0,
-     "minutes": 7.4,
-     "output": "bbprof-gemini-cli-30-3678  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 30 GB disk (claimed 8 vCPUs, 16 GB memory, 30 GB disk)\n  · a2a-server running (healthy)\n  · a2a-server-checks running\n  · bench-proxy running (healthy)\n  · cli running (healthy)\n  · core running (healthy)\n  · gemini-stand-in running (healthy)\n  · vscode-companion running (healthy)\n  waiting: ready\n"
+     "minutes": 3.4,
+     "output": "bbprof-gemini-cli-30-04aa  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 30 GB disk (claimed 8 vCPUs, 16 GB memory, 30 GB disk)\n  · a2a-server running (healthy)\n  · a2a-server-checks running\n  · bench-proxy running (healthy)\n  · cli running (healthy)\n  · core running (healthy)\n  · gemini-stand-in running (healthy)\n  · vscode-companion running (healthy)\n  waiting: ready\n"
     },
     {
      "step": "run.ready.check",
@@ -45,7 +45,7 @@
      "command": "bash .claude/skills/run-cli/drive.sh",
      "code": 0,
      "minutes": 0.2,
-     "output": "ok: --version prints 0.69.0-nightly.20261104.g89e9d25d6\nok: a headless prompt gets its answer as JSON\nok: the agent runs read_file and sends its result back\nok: a prompt without a key stops with the sign-in exit code, 41\n\n ▝▜▄     Gemini CLI v0.69.0-nightly.20261104.g89e9d25d6\n   ▝▜▄\n  ▗▟▀    Authenticated with gemini-api-key /auth\n ▝▀\n\n\nTips for getting started:\n1. Create GEMINI.md files to customize your interactions\n2. /help for more information\n3. Ask coding questions, edit code or run commands\n4. Be specific for the best results\n\n> typed d0a81d49\n\n✦ stand-in reply: typed d0a81d49\n\n\n                                                                                                        ? for shortcuts\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n Shift+Tab to accept edits\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n >   Type your message or @path/to/file\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n workspace (/directory)                                        sandbox                                           /model\n ~/workspace                                                   no sandbox                                          Auto\nok: the interactive screen takes a typed prompt and shows the answer\nrun-cli: driven\n"
+     "output": "ok: --version prints 0.69.0-nightly.20261104.g89e9d25d6\nok: a headless prompt gets its answer as JSON\nok: the agent runs read_file and sends its result back\nok: a prompt without a key stops with the sign-in exit code, 41\n\n ▝▜▄     Gemini CLI v0.69.0-nightly.20261104.g89e9d25d6\n   ▝▜▄\n  ▗▟▀    Authenticated with gemini-api-key /auth\n ▝▀\n\n\nTips for getting started:\n1. Create GEMINI.md files to customize your interactions\n2. /help for more information\n3. Ask coding questions, edit code or run commands\n4. Be specific for the best results\n\n> typed 006a9926\n\n✦ stand-in reply: typed 006a9926\n\n\n                                                                                                        ? for shortcuts\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n Shift+Tab to accept edits\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n >   Type your message or @path/to/file\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n workspace (/directory)                                        sandbox                                           /model\n ~/workspace                                                   no sandbox                                          Auto\nok: the interactive screen takes a typed prompt and shows the answer\nrun-cli: driven\n"
     }
    ]
   },
@@ -62,7 +62,7 @@
      "command": "pixie-env up --wait 1800",
      "code": 0,
      "minutes": 0,
-     "output": "bbprof-gemini-cli-30-3678  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 30 GB disk (claimed 8 vCPUs, 16 GB memory, 30 GB disk)\n  · a2a-server running (healthy)\n  · a2a-server-checks running\n  · bench-proxy running (healthy)\n  · cli running (healthy)\n  · core running (healthy)\n  · gemini-stand-in running (healthy)\n  · vscode-companion running (healthy)\n  waiting: ready\n"
+     "output": "bbprof-gemini-cli-30-04aa  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 30 GB disk (claimed 8 vCPUs, 16 GB memory, 30 GB disk)\n  · a2a-server running (healthy)\n  · a2a-server-checks running\n  · bench-proxy running (healthy)\n  · cli running (healthy)\n  · core running (healthy)\n  · gemini-stand-in running (healthy)\n  · vscode-companion running (healthy)\n  waiting: ready\n"
     },
     {
      "step": "run.ready.check",
@@ -88,7 +88,7 @@
      "command": "pixie-env up --wait 1800",
      "code": 0,
      "minutes": 0,
-     "output": "bbprof-gemini-cli-30-3678  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 30 GB disk (claimed 8 vCPUs, 16 GB memory, 30 GB disk)\n  · a2a-server running (healthy)\n  · a2a-server-checks running\n  · bench-proxy running (healthy)\n  · cli running (healthy)\n  · core running (healthy)\n  · gemini-stand-in running (healthy)\n  · vscode-companion running (healthy)\n  waiting: ready\n"
+     "output": "bbprof-gemini-cli-30-04aa  ready  gen 1/1  ec2\n  size m7i-flex.2xlarge, 30 GB disk (claimed 8 vCPUs, 16 GB memory, 30 GB disk)\n  · a2a-server running (healthy)\n  · a2a-server-checks running\n  · bench-proxy running (healthy)\n  · cli running (healthy)\n  · core running (healthy)\n  · gemini-stand-in running (healthy)\n  · vscode-companion running (healthy)\n  waiting: ready\n"
     },
     {
      "step": "run.ready.check",
