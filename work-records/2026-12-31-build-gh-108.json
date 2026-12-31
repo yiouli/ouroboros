@@ -49,7 +49,7 @@
     {
       "id": "T2",
       "title": "The hosted cluster runs an executor release with the fix (needs the first task and the owner's approval to update the pixie-cluster stack). Done when the stack is updated and the executor claims jobs again.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T3",
@@ -81,5 +81,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T07:41:29.142Z"
+  "updated_at": "2026-12-31T07:52:16.637Z"
 }
