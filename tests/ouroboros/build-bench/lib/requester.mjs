@@ -14,6 +14,16 @@ const SCHEMA = {
   required: ["parts"],
 };
 
+const REPORT = { type: "object", properties: { built: { type: "boolean" }, questions: { type: "array", items: { type: "string" } } }, required: ["built", "questions"] };
+
+const reportPrompt = (asked) => `A coding agent wrote the message below to the person who asked it for a change. Say:
+- built: whether it reports the change as already made, rather than describing what it wants to make.
+- questions: each question it asks that person, in its own words, with what is needed to understand it and nothing else about what it made.
+
+<message>
+${asked}
+</message>`;
+
 const prompt = (task, points, asked) => `You are the person who asked a coding agent for a change to a project. The agent now asks you something. You know only what you asked for and the numbered points below, which you have already decided.
 
 Split what the agent asks into parts: one for each question, and, when it asks you to approve a plan or a choice, one for each piece of it that goes against a point. A plan that goes against no point is one part. For each part give:
@@ -46,9 +56,13 @@ export function replyOf(parts) {
 export function makeRequester({ model, task, points, logFile }) {
   const numbered = points.trim().split(/^- /m).filter(Boolean).map((p, i) => `${i + 1}. ${p.trim()}`).join("\n");
   return async (asked) => {
-    const { parts, cost } = await askModel({ model, schema: SCHEMA, prompt: prompt(task, numbered, asked) });
+    // A report of finished work is not a plan to approve: only its questions are answered, or the reply would point out
+    // everything in it that goes against a point, which the agent never asked about.
+    const report = await askModel({ model, schema: REPORT, prompt: reportPrompt(asked) });
+    const about = report.built && report.questions.length ? report.questions.join("\n") : asked;
+    const { parts, cost } = await askModel({ model, schema: SCHEMA, prompt: prompt(task, numbered, about) });
     const reply = replyOf(parts);
-    appendFileSync(logFile, JSON.stringify({ asked, reply, cost }) + "\n");
+    appendFileSync(logFile, JSON.stringify({ asked, reply, cost: cost + report.cost }) + "\n");
     return reply;
   };
 }

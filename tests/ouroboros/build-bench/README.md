@@ -231,10 +231,13 @@ Chrome's own certificate store in the case's HOME. A browser reaches the network
 everything else does: Playwright MCP is told it by `PLAYWRIGHT_MCP_PROXY_SERVER`, and gstack's browser reads
 `HTTPS_PROXY`. ob's test browser starts with an empty sign-in, since a case's apps run locally.
 
+New comparisons cover `plain`, `ob` and `superpowers`. `gstack` and `gsd-core` are left out: in the comparison of 24 December
+they cost far more and resolved fewer cases. Their entries stay, so that their old results can still be compared.
+
 To compare modes, check and grade each run folder ("Judging a change", below), then:
 
 ```sh
-node compare.mjs plain=<folder>[,<rerun folder>] ob=<folder> gstack=<folder> --out compare.md
+node compare.mjs plain=<folder>[,<rerun folder>] ob=<folder> superpowers=<folder> --out compare.md
 ```
 
 Each run writes to `~/.cache/ob-build-bench/runs/<time>/<case id>/`:
