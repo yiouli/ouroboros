@@ -1,0 +1,20 @@
+{
+  "id": "2026-12-31-build-gh-108",
+  "machine": "alienware",
+  "sessions": [
+    "8fb887a1-5fc5-4731-b1b2-fe2b4afca03d"
+  ],
+  "ticket": "GH-108",
+  "stage": "understanding",
+  "requirements": "",
+  "designs": [],
+  "criteria": [],
+  "tasks": [],
+  "prs": [],
+  "blockers": [],
+  "issued": {
+    "criteria": 0,
+    "tasks": 0
+  },
+  "updated_at": "2026-12-31T03:51:18.334Z"
+}
