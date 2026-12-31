@@ -40,12 +40,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "The executor's build step checks the control plane's answers against the registry, so an environment builds the images it lost again and two environments share that build. Done when the tests that reproduce the issue fail before the change and pass after it, envd's checks pass, and the pull request is merged with CI green.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "The hosted cluster runs an executor release with the fix (needs the first task and the owner's approval to update the pixie-cluster stack). Done when the stack is updated and the executor claims jobs again.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "The fix is proven on the hosted service (needs the second task). Done when one pixie-env up starts an environment whose graphiti image the registry lost, and the next up builds nothing.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 5,
-    "tasks": 0
+    "tasks": 3
   },
-  "updated_at": "2026-12-31T03:55:37.977Z"
+  "updated_at": "2026-12-31T03:55:40.561Z"
 }
