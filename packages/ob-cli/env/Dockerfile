@@ -6,6 +6,8 @@ FROM node:24-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates jq make && rm -rf /var/lib/apt/lists/*
 # Claude Code, pinned. A session signs in with the CLAUDE_CODE_OAUTH_TOKEN secret, never an API key.
 RUN npm install -g @anthropic-ai/claude-code@2.1.333 && claude --version
+# uv runs the readability eval's Python scripts (tests/ouroboros/evals/readability), which install their packages on first use.
+COPY --from=ghcr.io/astral-sh/uv:0.9.18 /uv /usr/local/bin/uv
 WORKDIR /repo
 # The checks (typecheck, vitest, bundle check) run here with pnpm and the two packages' dependencies.
 # Install from the manifests alone first, so a change to source only reuses the cached install layer.
