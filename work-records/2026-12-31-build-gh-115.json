@@ -50,12 +50,28 @@
       "status": "pending"
     }
   ],
-  "tasks": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "The scores computed from the text: the six rows other than question answering, for one message or a folder, printed and written as JSON with their sources. Done when the tests of the published counts pass and the command scores the examples in the hosted environment.",
+      "state": "pending"
+    },
+    {
+      "id": "T2",
+      "title": "Questions from the work, answered from the message alone, through the evals' model runner. Done when a run on an example lists the questions its message leaves unanswered.",
+      "state": "pending"
+    },
+    {
+      "id": "T3",
+      "title": "Comparing two sets, and telling accepted from rejected messages, with a pass line only for a score that separates them. Done when the tests and both runs on the examples show it.",
+      "state": "pending"
+    }
+  ],
   "prs": [],
   "blockers": [],
   "issued": {
     "criteria": 7,
-    "tasks": 0
+    "tasks": 3
   },
-  "updated_at": "2026-12-31T09:56:38.793Z"
+  "updated_at": "2026-12-31T09:56:42.024Z"
 }
