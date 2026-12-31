@@ -14,7 +14,7 @@
 // A set holding both accepted and rejected messages also gets how well each score tells them apart, and a pass line for
 // each score that does.
 //
-// Needs uv, which installs the packages on the first run (about 5 GB, kept in uv's cache and ~/.cache), and a
+// Needs uv, which installs the packages on the first run (about 6 GB, kept in uv's cache and ~/.cache), and a
 // signed-in Claude Code for the questions. Run it in the hosted environment, as the run-ob skill says.
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";

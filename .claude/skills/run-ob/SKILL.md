@@ -88,7 +88,7 @@ bash .claude/skills/run-ob/evals.sh readability /tmp/before --against /tmp/after
 bash .claude/skills/run-ob/evals.sh tail readability 400
 ```
 
-The first run installs about 5 GB of packages in the service. After that, a run takes about 40 seconds for each
+The first run installs about 6 GB of packages in the service. After that, a run takes about 40 seconds for each
 message. A message with a verdict is one more entry in `outside-reader/scenarios.json` with its `follow` field.
 
 ## Gotchas
