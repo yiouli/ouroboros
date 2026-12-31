@@ -19,7 +19,7 @@ import neo4j, { type Driver } from "neo4j-driver";
 import { loadProfile } from "@pixie/ob-cli/profile";
 import { partOf, PROJECT, repoPath } from "@pixie/ob-cli/parts";
 import { DOCS_DIR, storeRoot } from "./store.ts";
-import { personSaid, relayedWords } from "./quotes.ts";
+import { personSaid } from "./quotes.ts";
 import { connect, graphAddress, GraphError } from "./connect.ts";
 import { readOntology, walkedLinks, type Ontology } from "./ontology.ts";
 import { GROUP, searchGraph, writeGraph } from "./service.ts";
@@ -31,8 +31,8 @@ type Io = { out: (s: string) => void; err: (s: string) => void; stdin?: () => st
 class Refused extends Error {}
 
 const BY = ["agent", "worker", "inferred"];
-const DOC_FIELDS = ["session", "nodes", "links"];
-const NODE_FIELDS = ["type", "id", "text", "name", "said", "relayed", "area"];
+const DOC_FIELDS = ["nodes", "links"];
+const NODE_FIELDS = ["type", "id", "text", "name", "said", "area"];
 const LINK_FIELDS = ["from", "type", "to", "by", "confidence"];
 const UP = 8;
 const DOWN = 2;
@@ -152,9 +152,7 @@ export function pairProblem(o: Ontology, type: string, a: string, b: string): st
 }
 
 interface RecordDoc {
-  /** The session a `relayed` quote reached: the running one, unless named. */
-  session?: string;
-  nodes?: { type: string; id: string; text: string; name?: string; said?: string; relayed?: string; area?: string }[];
+  nodes?: { type: string; id: string; text: string; name?: string; said?: string; area?: string }[];
   links?: { from: string; type: string; to: string; by?: string; confidence?: number }[];
 }
 
@@ -170,17 +168,13 @@ async function record(from: string | undefined, io: Io, cwd: string, env: NodeJS
     const extra = Object.keys(o).find((k) => !known.includes(k));
     if (extra) refuse(`${who} has a field ${extra}, which record doesn't know; ${takes}`);
   };
-  unknown(doc, DOC_FIELDS, "the document", "it takes session, nodes and links");
-  for (const n of nodes) unknown(n, NODE_FIELDS, n.id ?? "a node", "a node takes type, id, text, name, said, relayed and area");
+  unknown(doc, DOC_FIELDS, "the document", "it takes nodes and links");
+  for (const n of nodes) unknown(n, NODE_FIELDS, n.id ?? "a node", "a node takes type, id, text, name, said and area");
   for (const l of links) unknown(l, LINK_FIELDS, `a link from ${l.from}`, "a link takes from, type, to, by and confidence");
   for (const n of nodes) {
     if (!n.id || !n.text?.trim()) refuse(`a node needs an id and a text: ${JSON.stringify(n).slice(0, 120)}`);
     if (!(n.type in o.entities)) refuse(`${n.id}: ${n.type} is not an entity type of the ontology`);
     if (n.said && !personSaid({ root: cwd, cwd, env }, n.said)) refuse(`${n.id}: no session of this project holds "${n.said}" as words a person typed or answered`);
-    if (n.relayed) {
-      const found = relayedWords({ root: cwd, cwd, env }, n.relayed, doc.session);
-      if ("why" in found) refuse(`${n.id}: ${found.why}`);
-    }
   }
   return withGraph(env, async (driver) => {
     const types = new Map(nodes.map((n) => [n.id, n.type]));
@@ -194,7 +188,7 @@ async function record(from: string | undefined, io: Io, cwd: string, env: NodeJS
       if (l.by && !BY.includes(l.by)) refuse(`a link's by is one of ${BY.join(", ")}, not ${l.by}`);
     }
     const done = await writeGraph(env,
-      nodes.map((n) => ({ id: n.id, type: n.type, name: n.name ?? `${n.id}: ${firstLine(n.text)}`, text: n.text, attributes: { ...(n.said ? { said: n.said } : {}), ...(n.relayed ? { relayed: n.relayed } : {}), ...(n.area ? { area: n.area } : {}) } })),
+      nodes.map((n) => ({ id: n.id, type: n.type, name: n.name ?? `${n.id}: ${firstLine(n.text)}`, text: n.text, attributes: { ...(n.said ? { said: n.said } : {}), ...(n.area ? { area: n.area } : {}) } })),
       links.map((l) => ({ source: l.from, target: l.to, type: l.type, fact: `${l.from} ${l.type} ${l.to}`, attributes: { by: l.by ?? "agent", confidence: l.confidence ?? 1 } })));
     return `recorded ${done.nodes} node${done.nodes === 1 ? "" : "s"} and ${done.links} link${done.links === 1 ? "" : "s"}`;
   });

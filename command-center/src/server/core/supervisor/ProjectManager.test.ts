@@ -6,6 +6,7 @@ import type { MirrorEntry } from "../chat/threads/transcriptEntries.ts";
 import {
   type Conversation,
   NOTHING,
+  ownerSessions,
   PASSING_ON,
   ProjectManager,
   RECORDED,
@@ -107,6 +108,35 @@ describe("runFailure (GH-1017)", () => {
       runFailure("I recorded nothing, because this build has nowhere to put its decisions."),
     ).toContain("nowhere to put its decisions");
     expect(runFailure("")).not.toBeNull();
+  });
+});
+
+describe("ownerSessions (GH-63)", () => {
+  it("names each session the owner's words came into, once, and no session of only the build's replies", () => {
+    const say = (from: "owner" | "build", session: string) => ({
+      from,
+      session,
+      at: null,
+      relayed: false,
+      text: "Use the staging database.",
+    });
+    const conversation = (messages: Conversation["messages"]): Conversation => ({
+      work: "w1",
+      since: null,
+      until: null,
+      messages,
+    });
+    expect(
+      ownerSessions(
+        conversation([
+          say("owner", "s1"),
+          say("build", "s2"),
+          say("owner", "s3"),
+          say("owner", "s1"),
+        ]),
+      ),
+    ).toEqual({ OB_OWNER_SESSIONS: "s1,s3" });
+    expect(ownerSessions(conversation([say("build", "s2")]))).toEqual({ OB_OWNER_SESSIONS: "" });
   });
 });
 

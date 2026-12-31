@@ -4,9 +4,11 @@
  * session, and the graph keeps no copy of them. An entry counts as a person's words when it is:
  *
  *   - a prompt or a slash command whose `turnOrigin` is `human`;
- *   - a prompt whose `turnOrigin` is `sdk`, which a program submitted, and only for a command that
- *     runs in that session: ob's own headless runs submit prompts that hold copies of other text,
- *     an agent's brief among them, so such a prompt of another session says nothing of who wrote it;
+ *   - a prompt whose `turnOrigin` is `sdk`, which a program submitted, for a command that runs in
+ *     that session, or in a session the command center names in `OB_OWNER_SESSIONS` as one it
+ *     passes the owner's Slack replies into, unless it is the supervisor's own message: ob's own
+ *     headless runs submit prompts that hold copies of other text, an agent's brief among them, so
+ *     any other session's such prompt says nothing of who wrote it;
  *   - an answer of an answered question prompt, with its question and options;
  *   - what the person typed when they refused a tool call in a terminal session.
  *
@@ -15,13 +17,11 @@
  * report, a task notification, a tool result, a local command's output, what an agent wrote. A
  * file in which no entry holds a `turnOrigin` is read by what `userText` gives, and a prompt of
  * it counts as a program's when its session ran under one (`entrypoint` is `sdk-cli`).
- *
- * The owner's words the command center relay carried to a session are found in the relay's own session.
  */
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { entries, projectSlug, userText, type SessionEntry } from "@pixie/ob-cli/session";
 
 /** Where a check runs: the repository, the folder it was called in, and its environment. */
@@ -45,7 +45,6 @@ export function quoteIn(text: string, quote: string): string | null {
 
 // ---- what a person said --------------------------------------------------------------------------
 
-const LIMIT = "A sentence can be quoted only on the machine that holds its session, and only while Claude Code still keeps that session.";
 /** What an entry is when no person typed it, as a refusal names it. */
 const NEVER = {
   agent: "what an agent wrote", sidechain: "a helper agent's own conversation", question: "a question prompt's own text", result: "a tool result",
@@ -73,9 +72,10 @@ function answers(result: Record<string, unknown>): Words[] {
 
 /**
  * What an entry holds: the words a person said in it, and what its other text is. `marked` says
- * the file holds a `turnOrigin` somewhere, and `own` that the command runs in the file's session.
+ * the file holds a `turnOrigin` somewhere, `own` that the command runs in the file's session, and
+ * `owner` that the command center passes the owner's Slack replies into it.
  */
-function readEntry(e: SessionEntry, marked: boolean, own: boolean): { words: Words[]; other: string } {
+function readEntry(e: SessionEntry, marked: boolean, own: boolean, owner: boolean): { words: Words[]; other: string } {
   const none = (other: string) => ({ words: [], other });
   if (e.type === "assistant") return none(NEVER.agent);
   if (e.type !== "user") return none("");
@@ -95,7 +95,10 @@ function readEntry(e: SessionEntry, marked: boolean, own: boolean): { words: Wor
   const text = userText(e);
   if (!text.trim()) return none("");
   // A program submitted the prompt: its turnOrigin says so, or, in a file that holds none, the way its session ran.
-  if (marked ? e.turnOrigin === "sdk" : e.entrypoint === "sdk-cli") return own ? { words: [{ kind: "said", text, via: "sdk" }], other: "" } : none(NEVER.program);
+  if (marked ? e.turnOrigin === "sdk" : e.entrypoint === "sdk-cli") {
+    if (own) return { words: [{ kind: "said", text, via: "sdk" }], other: "" };
+    return owner && !text.startsWith(SUPERVISOR) ? { words: [{ kind: "said", text: text.replace(BLOCKER_LINE, ""), via: "sdk" }], other: "" } : none(NEVER.program);
+  }
   if (!marked || e.turnOrigin === "human") return { words: [{ kind: "said", text }], other: "" };
   return none(NEVER.unmarked);
 }
@@ -146,7 +149,7 @@ const SPOKEN = /"type"\s*:\s*"(?:user|assistant)"/;
  * first that holds one, taking its newest such entry. `elsewhere` names up to three sessions
  * that hold the quote only where no person typed it.
  */
-function findSaid(files: SessionFile[], quote: string, own: string | undefined): { said?: Said; elsewhere: { session: string; what: string }[]; unread: number } {
+function findSaid(files: SessionFile[], quote: string, own: string | undefined, owners: Set<string>): { said?: Said; elsewhere: { session: string; what: string }[]; unread: number } {
   // JSON never escapes a letter or a digit, so a line that holds the quote holds each of its runs of
   // them as it is. A file without the three longest is skipped unread. Of the others, only the lines
   // of a user or an assistant entry that hold them are parsed, and the ones that say whether the file
@@ -164,7 +167,7 @@ function findSaid(files: SessionFile[], quote: string, own: string | undefined):
     const marked = all.some((e) => e.type === "user" && typeof e.turnOrigin === "string");
     let other = "";
     for (const e of all.reverse()) {
-      const read = readEntry(e, marked, s.id === own);
+      const read = readEntry(e, marked, s.id === own, owners.has(s.id));
       for (const w of read.words) {
         const found = quoteIn(w.text, quote);
         if (found !== null) return { said: { ...w, session: s.id, ...(isText(e.uuid) ? { entry: e.uuid } : {}), ...(isText(e.timestamp) && !Number.isNaN(Date.parse(e.timestamp)) ? { at: e.timestamp } : {}), quote: found }, elsewhere, unread };
@@ -178,61 +181,14 @@ function findSaid(files: SessionFile[], quote: string, own: string | undefined):
 
 /** Whether a person typed or answered the quote, word for word, in a session of the project that Claude Code still keeps. */
 export function personSaid(c: QuoteContext, quote: string): boolean {
-  return Boolean(findSaid(sessionFiles(sessionFolders(c).folders), quote, c.env.CLAUDE_CODE_SESSION_ID || undefined).said);
+  const owners = new Set((c.env.OB_OWNER_SESSIONS ?? "").split(",").map((s) => s.trim()).filter(Boolean));
+  return Boolean(findSaid(sessionFiles(sessionFolders(c).folders), quote, c.env.CLAUDE_CODE_SESSION_ID || undefined, owners).said);
 }
 
 
-// ---- what the owner said through the command center relay ------------------------------------------
+// ---- the owner's Slack replies the command center passed into a session ----------------------------
 
-/**
- * The folder the command center runs its relay sessions in: `relay/` under its state folder, which
- * is `PIXIE_RELAY_STATE_DIR`, or `~/.pixie-relay` when that is unset (`command-center/relay/src/config.ts`).
- */
-function relayFolder(c: QuoteContext): string {
-  const home = c.env.HOME || homedir();
-  const set = c.env.PIXIE_RELAY_STATE_DIR;
-  const state = set ? (set === "~" ? home : set.startsWith("~/") ? join(home, set.slice(2)) : set) : join(home, ".pixie-relay");
-  return join(resolve(state), "relay");
-}
-
-/** The owner's whole message in a relay's prompt: the text between its `<owner-message>` and `</owner-message>` lines. */
-const OWNER_MESSAGE = /^<owner-message>\n([\s\S]*?)\n<\/owner-message>$/m;
-type Fields = SessionEntry & { origin?: { kind?: unknown; name?: unknown; body?: unknown }; promptSource?: unknown };
-const timeOf = (e: SessionEntry) => (isText(e.timestamp) && !Number.isNaN(Date.parse(e.timestamp)) ? Date.parse(e.timestamp) : null);
-
-/** The relay's prompt that carried the quote into `session` (the running one, unless named), or why none did. */
-export function relayedWords(c: QuoteContext, quote: string, named?: string):
-  { best: { session: string; entry: string; at: number; text: string; quote: string } } | { why: string } {
-  const session = named ?? (c.env.CLAUDE_CODE_SESSION_ID || undefined);
-  if (!session) return { why: "the command names no session: give --session <id>, or run it in the session the relayed message reached" };
-  const { config, folders } = sessionFolders(c);
-  const own = sessionFiles(folders).find((f) => f.id === session);
-  if (!own) return { why: `Claude Code keeps no session ${session} of this project under ${join(config, "projects")}. ${LIMIT}` };
-  let peers: number[] = [];
-  try {
-    peers = (entries(own.file) as Fields[]).filter((e) => e.type === "user" && isObject(e.origin) && e.origin.kind === "peer"
-      && typeof e.origin.name === "string" && e.origin.name.startsWith("relay-") && isText(e.origin.body) && quoteIn(e.origin.body, quote) !== null)
-      .map((e) => timeOf(e) ?? own.changed).sort((a, b) => b - a);
-  } catch { return { why: `session ${session}'s file could not be read` }; }
-  if (!peers.length) return { why: `no peer message from the relay in session ${session} holds the quote word for word` };
-  const latest = peers[0]!;
-  const relayDir = join(config, "projects", projectSlug(relayFolder(c)));
-  let best: { session: string; entry: string; at: number; text: string; quote: string } | undefined;
-  for (const f of sessionFiles([relayDir])) {
-    let all: SessionEntry[];
-    try { all = entries(f.file, (line) => line.includes("owner-message") && SPOKEN.test(line)); } catch { continue; }
-    for (const e of all as Fields[]) {
-      if (e.type !== "user" || e.promptSource !== "sdk" || e.isSidechain || !isText(e.uuid)) continue;
-      const when = timeOf(e);
-      if (when === null || when > latest || (best && when <= best.at)) continue;
-      const content = e.message?.content;
-      const raw = typeof content === "string" ? content : Array.isArray(content) ? content.filter(isObject).filter((b) => b.type === "text").map((b) => String(b.text ?? "")).join("\n") : "";
-      const owner = OWNER_MESSAGE.exec(raw)?.[1];
-      const found = owner === undefined ? null : quoteIn(owner, quote);
-      // A prompt counts only at or before a peer message that holds the same words.
-      if (owner !== undefined && found !== null && peers.some((p) => when <= p)) best = { session: f.id, entry: e.uuid, at: when, text: owner, quote: found };
-    }
-  }
-  if (!best) return { why: `no prompt of the relay's sessions holds the quote word for word between its owner-message lines, at or before the peer message, under ${relayDir}. ${LIMIT}` };
-  return { best };
-}
+/** How the command center's supervisor opens a message of its own (`ProjectManager.ts`): never the owner's words. */
+const SUPERVISOR = "From the command center's supervisor";
+/** The line the command center puts before the owner's words when they answer one of several open blockers (`ownerText` in `OwnerThreads.ts`). */
+const BLOCKER_LINE = /^Re: your blocker "[^\n]*":\n\n/;

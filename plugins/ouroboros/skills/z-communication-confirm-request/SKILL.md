@@ -215,19 +215,17 @@ ob context record confirm.json
 ```
 
 It writes everything or nothing: when it refuses, it says which node or link is wrong. Fix that and
-run it again. The file is `{"session": "<the session of a relayed message>", "nodes": [...],
-"links": [...]}`. A node is `{"type": ..., "id": ..., "text": ...}`, and a node of the owner's words
-also holds `said` or `relayed`, and a requirement `area`: these are fields of the node, never of the
-file. A link is `{"from": "<id>", "type": "<link>", "to": "<id>"}`. Write every text as plain sentences, for an engineer who reads it
+run it again. The file is `{"nodes": [...], "links": [...]}`. A node is `{"type": ..., "id": ...,
+"text": ...}`, and a node of the owner's words also holds `said`, and a requirement `area`: these are
+fields of the node, never of the file. A link is `{"from": "<id>", "type": "<link>", "to": "<id>"}`. Write every text as plain sentences, for an engineer who reads it
 once, months later, with nothing else open, and name each thing by what it is, not only by an id.
 
 - **The owner's words**: a `GeneralContext` node with the id `<ticket>-S<n>`, the next free number.
   Its text says who said it, when and where, then the words: `The owner said, in a session on
   2026-12-06: "<words>"`. The node's `said` holds their words exactly as typed, and `record` refuses them unless
-  a session of the project holds them word for word. For a Slack message the command center relayed
-  to this session, give them as `relayed` instead, with the document's `session` this session. When
-  `record` refuses both, because the session or the relay no longer holds the words, leave the words
-  out and let the requirements rest on the ticket comment's link, named in the decision's text; each
+  a session of the project holds them word for word, a Slack message the command center passed into
+  this session among them. When `record` refuses them, because no session holds the words any more,
+  leave the words out and let the requirements rest on the ticket comment's link, named in the decision's text; each
   is then recorded as the agent's decision with a question, as defaults are below, so the owner is
   asked it.
 - **Each added or changed requirement**: a `Requirement` node with its id, `area` the area, and its
