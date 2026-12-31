@@ -22,7 +22,7 @@
     {
       "id": "C2",
       "text": "An image the registry still holds is not built again. Verified on the real service right after the first criterion: change a file no image is built from, run pixie-env up --wait 1800, and see it end ready with the same image tags and push times in the registry bucket as before.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -81,5 +81,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T07:52:19.668Z"
+  "updated_at": "2026-12-31T07:52:19.695Z"
 }
