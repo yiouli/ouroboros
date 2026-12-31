@@ -64,7 +64,7 @@
     {
       "id": "T3",
       "title": "Comparing two sets, and telling accepted from rejected messages, with a pass line only for a score that separates them. Done when the tests and both runs on the examples show it.",
-      "state": "pending"
+      "state": "verifying"
     }
   ],
   "prs": [],
@@ -73,5 +73,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T10:39:08.773Z"
+  "updated_at": "2026-12-31T10:39:08.869Z"
 }
