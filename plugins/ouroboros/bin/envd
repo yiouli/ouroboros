@@ -251277,7 +251277,8 @@ var Executor = class {
         if (!p5.request) {
           const request3 = await this.deps.buildRequests?.get(p5.requestHash);
           if (!request3) throw new StepError({ code: "source_missing", message: `build ${p5.buildId}'s request hasn't reached this executor through the relay yet`, retryable: true });
-          if (requestHash(request3) !== p5.requestHash || p5.checked && canonicalJson(contentFree(request3)) !== canonicalJson(contentFree(p5.checked))) {
+          const checkable = (r9) => canonicalJson({ ...contentFree(r9), force: void 0 });
+          if (requestHash(request3) !== p5.requestHash || p5.checked && checkable(request3) !== checkable(p5.checked)) {
             throw new StepError({ code: "policy", message: `build ${p5.buildId}'s request doesn't match what the control plane checked`, retryable: false });
           }
           p5 = { ...p5, request: request3 };
@@ -274528,14 +274529,18 @@ var BuildRequestStore = class {
     return requestHash(req) === hash ? req : null;
   }
 };
-function hostedRecords(i42, store) {
+function hostedRecords(i42, store, holds3) {
   return {
-    resolve: (id, images) => i42.resolve(id, images),
+    resolve: async (id, images) => Promise.all((await i42.resolve(id, images)).map(async (r9) => r9.state !== "present" || await holds3(r9.repo, r9.tag, r9.manifestDigest) ? r9 : { repo: r9.repo, tag: r9.tag, state: "absent" })),
     request: async (id, generation, asked) => {
       const req = i42.bareProject ? { ...asked, project: i42.bareProject(id, asked.project) } : asked;
       const hash = requestHash(req);
       await store.put(hash, req);
-      return i42.request(id, generation, { ...contentFree(req), requestHash: hash });
+      const sent = { ...contentFree(req), requestHash: hash };
+      const rec = await i42.request(id, generation, sent);
+      if (rec.reason !== "present" || !("push" in req.output)) return rec;
+      const { repo, tag: tag2 } = req.output.push;
+      return await holds3(repo, tag2, rec.manifestDigest) ? rec : i42.request(id, generation, { ...sent, force: true });
     },
     wait: (id, s3) => i42.wait(id, s3),
     release: (id, b9) => i42.release(id, b9)
@@ -276412,7 +276417,7 @@ async function startExecutorRole(o5) {
   });
   const inputs = new StepInputs({ compiler, projects: allProjects, specFs: workspace.specFs, layout });
   const buildRequests = new BuildRequestStore(join53(stateDir, "build-requests"), bucket);
-  const records = hostedRecords(i42, buildRequests);
+  const records = hostedRecords(i42, buildRequests, async (repo, tag2, digest4) => !images || await images.tagDigest(repo, tag2) === digest4);
   const slugs = /* @__PURE__ */ new Map();
   const machineTags = (p5, tenant) => executorHostSettings(p5, { executorId: o5.executorId, ...tenant ? { tenant } : {}, tenants });
   const forTenant = (job) => {
