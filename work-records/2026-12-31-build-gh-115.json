@@ -17,7 +17,7 @@
     {
       "id": "C1",
       "text": "One command given one message (examples/577-description.md and the work behind it) prints a score for each of the seven problems in the issue's table. For changed subject, noun runs, unattested word pairs, several names for one thing and unanswered questions it also prints the sentences, words or questions behind the score. Verified by running it in the hosted environment.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -75,5 +75,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T11:04:13.758Z"
+  "updated_at": "2026-12-31T11:04:13.903Z"
 }
