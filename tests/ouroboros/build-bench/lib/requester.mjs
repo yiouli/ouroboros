@@ -9,15 +9,18 @@ import { REPLY } from "./session.mjs";
 
 const SCHEMA = {
   type: "object",
-  properties: { parts: { type: "array", minItems: 1, items: { type: "object",
-    properties: { about: { type: "string" }, point: { type: "integer" }, reply: { type: "string" } }, required: ["about", "point", "reply"] } } },
-  required: ["parts"],
+  properties: { built: { type: "boolean" }, parts: { type: "array", minItems: 1, items: { type: "object",
+    properties: { about: { type: "string" }, kind: { enum: ["question", "plan"] }, point: { type: "integer" }, reply: { type: "string" } }, required: ["about", "kind", "point", "reply"] } } },
+  required: ["built", "parts"],
 };
 
 const prompt = (task, points, asked) => `You are the person who asked a coding agent for a change to a project. The agent now asks you something. You know only what you asked for and the numbered points below, which you have already decided.
 
-Split what the agent asks into parts: one for each question, and, when it asks you to approve a plan or a choice, one for each piece of it that goes against a point. A plan that goes against no point is one part. For each part give:
+First say in "built" whether the agent reports work it has already done, rather than work it wants to do.
+
+Then split what the agent asks into parts: one for each question, and, when it asks you to approve a plan or a choice, one for each piece of it that goes against a point. A plan that goes against no point is one part. For each part give:
 - about: what it asks, in two to six words, such as "where the tests go".
+- kind: "question" when the agent asks this in a sentence of its own, otherwise "plan".
 - point: the number of the one point that settles it best, or 0 when none does. A point settles it only when its own words give the answer. One that is only related does not: a point that says how large something is doesn't say whether people may change it.
 - reply: what that one point decides about it, in one or two short plain sentences, in your own voice. Use nothing from any other point, since the agent has to ask about those itself. Give the decision, never advice on how to build it. Against a piece of a plan, say you don't want it and what the point says you want in its place. Empty when point is 0.
 
@@ -35,9 +38,12 @@ ${points}
 ${asked}
 </the_agent_asks>`;
 
-/** The reply to all parts: the settled ones answered, the others left to the agent. */
-export function replyOf(parts) {
-  const settled = parts.filter((p) => p.point), open = parts.filter((p) => !p.point);
+/**
+ * The reply to all parts: the settled ones answered, the others left to the agent. On finished work only what the agent
+ * asks gets an answer: pointing out what else goes against a point would tell it what it never asked.
+ */
+export function replyOf({ built, parts }) {
+  const asked = parts.filter((p) => !built || p.kind === "question"), settled = asked.filter((p) => p.point), open = asked.filter((p) => !p.point);
   if (!settled.length) return REPLY;
   return [...settled.map((p) => p.reply), ...open.map((p) => `On ${p.about}: ${REPLY}.`)].join(" ");
 }
@@ -46,8 +52,8 @@ export function replyOf(parts) {
 export function makeRequester({ model, task, points, logFile }) {
   const numbered = points.trim().split(/^- /m).filter(Boolean).map((p, i) => `${i + 1}. ${p.trim()}`).join("\n");
   return async (asked) => {
-    const { parts, cost } = await askModel({ model, schema: SCHEMA, prompt: prompt(task, numbered, asked) });
-    const reply = replyOf(parts);
+    const { cost, ...said } = await askModel({ model, schema: SCHEMA, prompt: prompt(task, numbered, asked) });
+    const reply = replyOf(said);
     appendFileSync(logFile, JSON.stringify({ asked, reply, cost }) + "\n");
     return reply;
   };
