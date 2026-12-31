@@ -42,7 +42,7 @@
     {
       "id": "C6",
       "text": "The command reports, for each score, how well it tells the 4 accepted messages from the 2 rejected ones in outside-reader, and sets no pass line from them because there are too few. On a larger made-up set where one score does separate the groups, it prints a pass line for that score. Verified by the run on the examples and by a test.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C7",
@@ -75,5 +75,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T11:04:14.801Z"
+  "updated_at": "2026-12-31T11:04:15.125Z"
 }
