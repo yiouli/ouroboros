@@ -37,7 +37,7 @@
     {
       "id": "C5",
       "text": "envd's typecheck, its whole unit suite and the open-boundary check pass on the branch, and CI is green on the pull request and on main after the merge.",
-      "status": "pending"
+      "status": "passed"
     }
   ],
   "tasks": [
@@ -65,5 +65,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T04:09:20.240Z"
+  "updated_at": "2026-12-31T04:18:46.118Z"
 }
