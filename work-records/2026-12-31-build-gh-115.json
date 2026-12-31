@@ -27,7 +27,7 @@
     {
       "id": "C3",
       "text": "Coh-Metrix runs with its downloaded word lists: on examples/451-review.md no value is missing because a word list or resource is missing (the first trial got 64 of 138). Verified by counting values and reading the reason beside each missing one.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C4",
@@ -75,5 +75,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T11:04:14.031Z"
+  "updated_at": "2026-12-31T11:04:14.184Z"
 }
