@@ -1,0 +1,20 @@
+{
+  "id": "2026-12-31-build-gh-115",
+  "machine": "magicbox",
+  "sessions": [
+    "00cbb7ca-ac68-4bea-9c50-8a761e4f4335"
+  ],
+  "ticket": "GH-115",
+  "stage": "understanding",
+  "requirements": "",
+  "designs": [],
+  "criteria": [],
+  "tasks": [],
+  "prs": [],
+  "blockers": [],
+  "issued": {
+    "criteria": 0,
+    "tasks": 0
+  },
+  "updated_at": "2026-12-31T09:53:05.585Z"
+}
