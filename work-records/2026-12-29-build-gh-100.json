@@ -84,7 +84,7 @@
     {
       "id": "T7",
       "title": "One real ob run on a completed case, documentation, review, pull request, merge, and the proof again from main.",
-      "state": "verifying"
+      "state": "done"
     }
   ],
   "prs": [
@@ -113,5 +113,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-31T02:00:16.267Z"
+  "updated_at": "2026-12-31T02:00:16.367Z"
 }
