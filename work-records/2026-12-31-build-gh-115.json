@@ -22,7 +22,7 @@
     {
       "id": "C2",
       "text": "The same command given the examples folder prints scores for all ten messages, and with --json writes a file that holds every score for every message. Verified by running it and counting the messages and scores in the file.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -75,5 +75,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T11:04:13.903Z"
+  "updated_at": "2026-12-31T11:04:14.031Z"
 }
