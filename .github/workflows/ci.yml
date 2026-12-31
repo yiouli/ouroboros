@@ -84,6 +84,8 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      # The harness runs the readability eval's Python tests with uv, pinned as in the ob unit's image.
+      - run: pip install uv==0.9.18
       # The harness's plugin validate step runs Claude Code, pinned as in the ob unit's image.
       - run: npm install -g @anthropic-ai/claude-code@2.1.333
       - name: Type check
