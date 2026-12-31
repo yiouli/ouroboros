@@ -706,7 +706,7 @@ export async function startExecutorRole(o: ExecutorRoleOptions) {
   const inputs = new StepInputs({ compiler, projects: allProjects, specFs: workspace.specFs, layout });
   const buildRequests = new BuildRequestStore(join(stateDir, "build-requests"), bucket);
   // The executor's own env builds keep their requests here too: the control plane's job carries none.
-  const records = hostedRecords(i4, buildRequests);
+  const records = hostedRecords(i4, buildRequests, async (repo, tag, digest) => !images || (await images.tagDigest(repo, tag)) === digest);
 
   // Each env's runtime and host by slug, from the jobs this executor claims, for readiness probes without a gateway.
   const slugs = new Map<string, { runtime: string; handle: RuntimeHandle | null; treeId?: string }>();

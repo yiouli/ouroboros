@@ -11,7 +11,7 @@ import type { EnvDirectory } from "../protocol/live.js";
 import type { Clock, ExecRequest, ExecResult, LogLine, LogsRequest, ObservedPatch, RuntimeHandle, Upstream } from "../protocol/types.js";
 import { redact, redactValue } from "../protocol/redact.js";
 import { secretsKey } from "./tenants.js";
-import { canonicalJson, contentFree, requestHash } from "../protocol/images.js";
+import { canonicalJson, contentFree, requestHash, type BuildRequest } from "../protocol/images.js";
 import { summarize, type CompiledEnv } from "@pixie/env-spec";
 import type { DataProviders } from "../data/types.js";
 import { NeedsHuman, type PluginHost } from "../plugins/api.js";
@@ -313,8 +313,10 @@ export class Executor implements AgentRpc, ImageRpc {
         if (!p.request) {
           const request = await this.deps.buildRequests?.get(p.requestHash);
           if (!request) throw new StepError({ code: "source_missing", message: `build ${p.buildId}'s request hasn't reached this executor through the relay yet`, retryable: true });
-          // The control plane never saw the content: what it queued must be this request, by its hash and its checked fields.
-          if (requestHash(request) !== p.requestHash || (p.checked && canonicalJson(contentFree(request)) !== canonicalJson(contentFree(p.checked)))) {
+          // The control plane never saw the content: what it queued must be this request, by its hash and its checked
+          // fields. `force` says only whether to build, and environments that share a build may differ in it (GH-108).
+          const checkable = (r: BuildRequest) => canonicalJson({ ...contentFree(r), force: undefined });
+          if (requestHash(request) !== p.requestHash || (p.checked && checkable(request) !== checkable(p.checked))) {
             throw new StepError({ code: "policy", message: `build ${p.buildId}'s request doesn't match what the control plane checked`, retryable: false });
           }
           p = { ...p, request };

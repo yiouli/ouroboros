@@ -49,7 +49,8 @@ export interface ImageServiceDeps {
   /**
    * The hosted control plane: a build arrives content-free with the client's request hash, and its job carries no
    * request; the account executor holds the whole one from the relay and checks it (design §13.1, §5.5). Resolve
-   * answers from the build records alone (I12 imageResolve), never asking the executor, which this plane doesn't reach.
+   * answers from the build records alone (I12 imageResolve), never asking the executor, which this plane doesn't reach:
+   * the executor's build step checks each answer against the registry (hostedRecords, GH-108).
    */
   hosted?: boolean;
   /** The local builder's memory, for admission (default this machine's). */

@@ -5,7 +5,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { contentFree, contextsOf, FULL_OBJECT_ID, requestHash, type BuildRequest } from "../protocol/images.js";
+import { contentFree, contextsOf, FULL_OBJECT_ID, requestHash, type BuildRequest, type ResolvedImage } from "../protocol/images.js";
 import type { ImageRecords } from "../protocol/jobs.js";
 import type { ObjectStore } from "../profile/s3.js";
 
@@ -50,17 +50,25 @@ export class BuildRequestStore {
 
 /**
  * The executor's I4 image records, hosted: an env build's whole request stays here under its hash, and I4 carries
- * only its content-free form and that hash (design §13.1).
+ * only its content-free form and that hash (design §13.1). The control plane answers from its build records, which
+ * outlive the images they name, so what it calls present counts only while `holds` finds that digest under the tag in
+ * the registry (GH-108).
  */
-export function hostedRecords(i4: ImageRecords & { bareProject?(envId: string, project: string): string }, store: BuildRequestStore): ImageRecords {
+export function hostedRecords(i4: ImageRecords & { bareProject?(envId: string, project: string): string }, store: BuildRequestStore,
+  holds: (repo: string, tag: string, digest: string) => Promise<boolean>): ImageRecords {
   return {
-    resolve: (id, images) => i4.resolve(id, images),
+    resolve: async (id, images) => Promise.all((await i4.resolve(id, images)).map(async (r): Promise<ResolvedImage> =>
+      r.state !== "present" || await holds(r.repo, r.tag, r.manifestDigest!) ? r : { repo: r.repo, tag: r.tag, state: "absent" })),
     request: async (id, generation, asked) => {
       // Stored, hashed and sent under the project's own name, which the control plane checks and the build job reads.
       const req = i4.bareProject ? { ...asked, project: i4.bareProject(id, asked.project) } : asked;
       const hash = requestHash(req);
       await store.put(hash, req);
-      return i4.request(id, generation, { ...contentFree(req), requestHash: hash } as BuildRequest);
+      const sent = { ...contentFree(req), requestHash: hash } as BuildRequest;
+      const rec = await i4.request(id, generation, sent);
+      if (rec.reason !== "present" || !("push" in req.output)) return rec;
+      const { repo, tag } = req.output.push;
+      return await holds(repo, tag, rec.manifestDigest!) ? rec : i4.request(id, generation, { ...sent, force: true });
     },
     wait: (id, s) => i4.wait(id, s),
     release: (id, b) => i4.release(id, b),

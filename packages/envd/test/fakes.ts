@@ -16,6 +16,7 @@ import { SqliteStore, sqliteStore } from "../src/control/store-sqlite.js";
 import type { Store } from "../src/control/store.js";
 import { ImageApiBuilder } from "../src/agent/build.js";
 import { EnvImageRecords } from "../src/control/env-images.js";
+import { BuildRequestStore, hostedRecords } from "../src/agent/build-requests.js";
 import { Executor, type ExecutorDeps } from "../src/agent/executor.js";
 import { EnvCompiler, type CompilerDeps } from "../src/agent/compile.js";
 import { StepInputs } from "../src/agent/inputs.js";
@@ -26,7 +27,7 @@ import { WorktreeSourceStore } from "../src/agent/source-store.js";
 import type { LocalImageBuilder } from "../src/agent/build/local-builder.js";
 import type { VmImageBuilder } from "../src/agent/build/vm-builder.js";
 import { ImageService } from "../src/control/images.js";
-import { contentFree, requestHash, type BuildEnded, type BuildRequest } from "../src/protocol/images.js";
+import { requestHash, type BuildEnded, type BuildRequest } from "../src/protocol/images.js";
 import { pathspecRegex } from "../src/agent/source.js";
 import type { DataProvider } from "../src/data/types.js";
 import type { EnvPlugin, PluginHost } from "../src/plugins/api.js";
@@ -689,22 +690,24 @@ export function harness(opts: HarnessOptions = {}) {
   });
   ctl = controller;
   const probeLog: string[] = [];
-  // As the executor role does: an env build's request stays with the executor, since a hosted job carries none.
+  // Hosted, the executor role's own records: the request stays with it, and the registry is what vmBuilder still holds.
+  const hostedRequests = new BuildRequestStore(join(stateDir, "build-requests"));
   const ownRequests = new Map<string, BuildRequest>();
   const keepingRequests = (r: EnvImageRecords): EnvImageRecords => Object.assign(Object.create(r) as EnvImageRecords, {
     request: (envId: string, generation: number, req: BuildRequest) => {
-      const hash = requestHash(req);
-      ownRequests.set(hash, req);
-      return r.request(envId, generation, opts.hostedImages ? { ...contentFree(req), requestHash: hash } as BuildRequest : req);
+      ownRequests.set(requestHash(req), req);
+      return r.request(envId, generation, req);
     },
   });
+  const envRecords = new EnvImageRecords({ images, store: controlStore });
+  const records = opts.hostedImages ? hostedRecords(envRecords, hostedRequests, async (_repo, _tag, digest) => vmBuilder.present.has(digest)) : keepingRequests(envRecords);
   const executorDeps = (): ExecutorDeps => ({
     source: controller, agentId: "agent-1", directory: controller, runtimes: runtimesByKind, inputs, compiler,
-    builder: new ImageApiBuilder({ records: keepingRequests(new EnvImageRecords({ images, store: controlStore })), trees: ws }), data: { migrate: opts.migrate ?? data },
+    builder: new ImageApiBuilder({ records, trees: ws }), data: { migrate: opts.migrate ?? data },
     evidenceDir: join(stateDir, "evidence"), verifyClock: clock, ...(opts.evidenceSink ? { evidenceSink: opts.evidenceSink } : {}),
     ...(opts.executorLimits ? { limits: { ...opts.executorLimits, machineId: "m1" } } : {}),
     ...(opts.runners ? { runners: opts.runners } : {}), ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.publicExposer ? { publicExposer: opts.publicExposer } : {}),
-    plugins, heartbeatMs: opts.heartbeatMs ?? 5, ...(opts.rearmMs ? { rearmMs: opts.rearmMs } : {}), images: imageBuilder as unknown as LocalImageBuilder, buildRequests: opts.buildRequests ?? { get: (h: string) => ownRequests.get(h) ?? null }, ...(opts.maxParallel ? { maxParallel: opts.maxParallel } : {}),
+    plugins, heartbeatMs: opts.heartbeatMs ?? 5, ...(opts.rearmMs ? { rearmMs: opts.rearmMs } : {}), images: imageBuilder as unknown as LocalImageBuilder, buildRequests: opts.buildRequests ?? (opts.hostedImages ? hostedRequests : { get: (h: string) => ownRequests.get(h) ?? null }), ...(opts.maxParallel ? { maxParallel: opts.maxParallel } : {}),
     builders: (region) => (imageOpts?.builders?.[region] ? vmBuilder as unknown as VmImageBuilder : null), secrets: async (ref) => (opts.secrets ?? {})[ref.replace(/^env:/, "")] ?? null, clock, pollMs: 1_000,
     probe: async (url) => {
       probeLog.push(url);

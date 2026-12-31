@@ -259,6 +259,77 @@ describe("an image gone from the registry (design §5.7 Retention)", () => {
   });
 });
 
+describe("an image the hosted registry lost (GH-108)", () => {
+  /** A hosted harness whose hosts can pull only what the registry still holds. */
+  function hosted() {
+    const h = harness({ remote: true, hostedImages: true });
+    // A tag's newest record is the one whose build ended last, so builds end when they do, not at the fake's fixed time.
+    h.vmBuilder.next = () => ({ endedAt: h.clock.now() });
+    const boot = h.runtime.awaitBoot.bind(h.runtime);
+    h.runtime.awaitBoot = async (host, ...rest) => {
+      const envId = (host as { id?: string }).id!.replace(/^host-/, "");
+      const pinned = [...h.runtime.fileContents].filter(([p]) => p.includes(envId) && p.endsWith(OVERLAY)).flatMap(([, text]) => [...text.matchAll(/pixie\/shop-\w+@(sha256:[0-9a-f]{64})/g)].map((m) => m[1]!));
+      if (pinned.some((d) => !h.vmBuilder.present.has(d))) h.runtime.nextBoots.push({ exitCode: 1, logTail: ["Error response from daemon: manifest unknown"] });
+      return boot(host, ...rest);
+    };
+    return h;
+  }
+
+  it("builds each lost image once, and the environment starts, though the build records call them present", async () => {
+    const h = hosted();
+    expect((await up(h)).phase).toBe("ready");
+    const builds = h.vmBuilder.builds.length;
+    h.vmBuilder.present.clear();
+    h.git.write(WT, "README.md", "a new tree, the same images");
+    const after = await up(h);
+    expect([after.phase, after.servedGeneration, after.lastError?.message]).toEqual(["ready", 2, undefined]);
+    expect(h.vmBuilder.builds.length).toBe(builds + 3);
+    expect(jobKinds(h.store, after.id).slice(5)).toEqual(["sync", "build", "start", "seed"]);
+    // The new builds are the tags' newest records, so the next up builds nothing.
+    h.git.write(WT, "README.md", "another tree, the same images");
+    expect((await up(h)).phase).toBe("ready");
+    expect(h.vmBuilder.builds.length).toBe(builds + 3);
+  });
+
+  it("builds only what the registry lost", async () => {
+    const h = hosted();
+    const st = await up(h);
+    const builds = h.vmBuilder.builds.length;
+    h.vmBuilder.present.delete(/sha256:[0-9a-f]{64}/.exec(st.build!.services.web!.image)![0]);
+    h.git.write(WT, "README.md", "a new tree, the same images");
+    const after = await up(h);
+    expect(after.phase).toBe("ready");
+    expect(h.vmBuilder.builds.slice(builds).map((b) => ("push" in b.request.output ? b.request.output.push.repo : ""))).toEqual(["pixie/shop-web"]);
+    expect(Object.fromEntries(Object.entries(after.build!.services).map(([k, s]) => [k, s.reason]))).toEqual({ api: "present", migrate: "present", web: "missing" });
+  });
+
+  it("builds a lost image once for two environments that come up together", async () => {
+    const h = hosted();
+    await up(h);
+    h.vmBuilder.present.clear();
+    h.vmBuilder.holdAll = true;
+    const before = h.vmBuilder.builds.length;
+    const envs = await Promise.all(["one", "two"].map((name) => h.local.up("user:alice", { worktree: WT, name })));
+    const waitedByBoth = () => h.store.listBuilds().filter((b) => b.state !== "done" && b.waiters.length === 2).map((b) => b.repo).sort();
+    const release = () => {
+      h.vmBuilder.holdAll = false;
+      for (const b of h.vmBuilder.builds) h.vmBuilder.release(b.buildId);
+    };
+    h.executor.start();
+    try {
+      // web's args carry each env's URLs, so each env has its own; api and migrate are one image for both.
+      await until(() => waitedByBoth().length === 2);
+      expect(waitedByBoth()).toEqual(["pixie/shop-api", "pixie/shop-migrate"]);
+      await until(async () => (await Promise.all(envs.map((e) => h.controller.status(e.id)))).every((s) => s.phase === "ready"), () => { release(); h.clock.advance(1_000); });
+      expect(h.vmBuilder.builds.slice(before).map((b) => ("push" in b.request.output ? b.request.output.push.repo : "")).sort())
+        .toEqual(["pixie/shop-api", "pixie/shop-migrate", "pixie/shop-web", "pixie/shop-web"]);
+    } finally {
+      release();
+      await h.executor.stop();
+    }
+  });
+});
+
 describe("Compose build fields (design §5.7 Compose translation)", () => {
   const withCompose = (compose: string, project = {}) => {
     const h = harness({ project });
