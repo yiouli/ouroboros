@@ -17,7 +17,7 @@
     {
       "id": "C1",
       "text": "`profiles/report.md` says 20 of 20 proven, with no unit marked ✗. Verified by reading the report and by a script that compares every verdict with the exit codes kept in each setup.json.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C2",
@@ -112,5 +112,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-31T00:34:18.354Z"
+  "updated_at": "2026-12-31T00:35:01.030Z"
 }
