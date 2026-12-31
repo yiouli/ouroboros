@@ -37,7 +37,7 @@
     {
       "id": "C5",
       "text": "Every score printed or written names the package or paper it comes from, and scores a package computes are read from that package. Verified by checking that no score in the JSON lacks a source, and by reading the code.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C6",
@@ -75,5 +75,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T11:04:14.399Z"
+  "updated_at": "2026-12-31T11:04:14.801Z"
 }
