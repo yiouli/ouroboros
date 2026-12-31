@@ -54,7 +54,7 @@
     {
       "id": "T3",
       "title": "The fix is proven on the hosted service (needs the second task). Done when one pixie-env up starts an environment whose graphiti image the registry lost, and the next up builds nothing.",
-      "state": "pending"
+      "state": "done"
     }
   ],
   "prs": [
@@ -81,5 +81,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T07:52:19.695Z"
+  "updated_at": "2026-12-31T07:52:19.723Z"
 }
