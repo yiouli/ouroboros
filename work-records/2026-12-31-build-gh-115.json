@@ -70,10 +70,26 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/116"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Read the Proof section of https://github.com/yiouli/ouroboros/pull/116, then reply \"merge it\" here, or merge it on GitHub with a merge commit.",
+      "why": "A merge to main starts the deploy, and nothing in the request or the project's records says a build may merge on its own. The pull request is ready and all four CI jobs pass. Until it merges, the last check on main and the cleanup of the branch and its environment wait.",
+      "question": {
+        "text": "Should I merge pull request #116, which adds the readability scores for people developing ob?",
+        "options": [
+          "Merge it, then check main and clean up",
+          "Leave it open; I will merge it myself",
+          "Change something first"
+        ]
+      },
+      "opened_at": "2026-12-31T11:04:15.458Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T11:04:15.125Z"
+  "updated_at": "2026-12-31T11:04:15.458Z"
 }
