@@ -32,7 +32,7 @@
     {
       "id": "C4",
       "text": "Given two sets of messages, the command prints each score's mean in each set, the difference and a p-value. Verified by comparing two sets made from the examples: the two rejected messages and the rewritten or accepted ones.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -75,5 +75,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T11:04:14.184Z"
+  "updated_at": "2026-12-31T11:04:14.399Z"
 }
