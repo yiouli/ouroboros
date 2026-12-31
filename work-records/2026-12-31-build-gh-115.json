@@ -8,13 +8,49 @@
   "stage": "setting_criteria",
   "requirements": "Problem: the owner finds agent messages hard to follow (invented terms, several names for one thing, a subject that keeps changing), and people developing ob can't measure whether a change to ob makes its messages easier or harder. Users: people developing ob. Goal: one development-only command under tests/ouroboros/ that scores messages with existing packages and published counts, compares two sets, and reports how well each score separates messages the owner accepted from ones they rejected. No measure is invented. Out of scope: anything the plugin ships, ob prose check, ob prose read, ob's writing rules, and collecting new owner verdicts. Known limits: only 2 rejected and 4 accepted messages exist, so no score can earn a pass line yet; the work behind the PR examples is in a private repository, so it is passed in at run time and never committed here.",
   "designs": [],
-  "criteria": [],
+  "criteria": [
+    {
+      "id": "C1",
+      "text": "One command given one message (examples/577-description.md and the work behind it) prints a score for each of the seven problems in the issue's table. For changed subject, noun runs, unattested word pairs, several names for one thing and unanswered questions it also prints the sentences, words or questions behind the score. Verified by running it in the hosted environment.",
+      "status": "pending"
+    },
+    {
+      "id": "C2",
+      "text": "The same command given the examples folder prints scores for all ten messages, and with --json writes a file that holds every score for every message. Verified by running it and counting the messages and scores in the file.",
+      "status": "pending"
+    },
+    {
+      "id": "C3",
+      "text": "Coh-Metrix runs with its downloaded word lists: on examples/451-review.md no value is missing because a word list or resource is missing (the first trial got 64 of 138). Verified by counting values and reading the reason beside each missing one.",
+      "status": "pending"
+    },
+    {
+      "id": "C4",
+      "text": "Given two sets of messages, the command prints each score's mean in each set, the difference and a p-value. Verified by comparing two sets made from the examples: the two rejected messages and the rewritten or accepted ones.",
+      "status": "pending"
+    },
+    {
+      "id": "C5",
+      "text": "Every score printed or written names the package or paper it comes from, and scores a package computes are read from that package. Verified by checking that no score in the JSON lacks a source, and by reading the code.",
+      "status": "pending"
+    },
+    {
+      "id": "C6",
+      "text": "The command reports, for each score, how well it tells the 4 accepted messages from the 2 rejected ones in outside-reader, and sets no pass line from them because there are too few. On a larger made-up set where one score does separate the groups, it prints a pass line for that score. Verified by the run on the examples and by a test.",
+      "status": "pending"
+    },
+    {
+      "id": "C7",
+      "text": "Nothing shipped changes: the merged diff touches no file under plugins/ or packages/*/src, and CI is green on the pull request and on main.",
+      "status": "pending"
+    }
+  ],
   "tasks": [],
   "prs": [],
   "blockers": [],
   "issued": {
-    "criteria": 0,
+    "criteria": 7,
     "tasks": 0
   },
-  "updated_at": "2026-12-31T09:55:29.568Z"
+  "updated_at": "2026-12-31T09:55:32.814Z"
 }
