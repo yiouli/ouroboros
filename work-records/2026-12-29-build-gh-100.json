@@ -22,7 +22,7 @@
     {
       "id": "C2",
       "text": "Every unit in the 20 saved setups either has a launch and a run driver that exited 0 on a clean checkout with only the saved files, or is one /ob:hello itself offers no Run for. Verified by that model-free proof, run once more from merged main for the 9 cases that were incomplete.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C3",
@@ -113,5 +113,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-31T00:36:11.285Z"
+  "updated_at": "2026-12-31T02:00:16.267Z"
 }
