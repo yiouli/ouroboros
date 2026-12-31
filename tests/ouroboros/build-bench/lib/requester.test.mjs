@@ -28,9 +28,7 @@ test("a requester answers each question, and is asked again when it fails", asyn
 });
 
 test("only a settled question gets more than the agent's recommendation", () => {
-  const open = { about: "where the tests go", kind: "question", point: 0, reply: "" }, settled = { about: "the colour", kind: "plan", point: 2, reply: "Blue." };
-  const done = { about: "the size it built", kind: "plan", point: 1, reply: "Small." };
-  assert.equal(replyOf({ parts: [open, open] }), "your recommendation");
-  assert.equal(replyOf({ built: true, parts: [open, done] }), "your recommendation");
-  assert.equal(replyOf({ parts: [open, settled] }), "Blue. On where the tests go: your recommendation.");
+  const open = { about: "where the tests go", point: 0, reply: "" }, settled = { about: "the colour", point: 2, reply: "Blue." };
+  assert.equal(replyOf([open, open]), "your recommendation");
+  assert.equal(replyOf([open, settled]), "Blue. On where the tests go: your recommendation.");
 });
