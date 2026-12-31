@@ -54,7 +54,7 @@
     {
       "id": "T1",
       "title": "The scores computed from the text: the six rows other than question answering, for one message or a folder, printed and written as JSON with their sources. Done when the tests of the published counts pass and the command scores the examples in the hosted environment.",
-      "state": "pending"
+      "state": "building"
     },
     {
       "id": "T2",
@@ -73,5 +73,5 @@
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T09:56:42.117Z"
+  "updated_at": "2026-12-31T09:56:45.171Z"
 }
