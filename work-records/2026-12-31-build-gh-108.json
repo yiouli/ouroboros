@@ -32,7 +32,7 @@
     {
       "id": "C4",
       "text": "Two environments of one project that lose the same image and come up at the same time both end ready, and the image is built once. Verified by an automated test on the hosted image service.",
-      "status": "pending"
+      "status": "passed"
     },
     {
       "id": "C5",
@@ -65,5 +65,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T04:09:20.209Z"
+  "updated_at": "2026-12-31T04:09:20.240Z"
 }
