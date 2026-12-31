@@ -12,6 +12,7 @@
 set -euo pipefail
 cmd="${1:-}"; target="${2:-}"
 [ -n "$cmd" ] && [ -n "$target" ] || { sed -n '2,11p' "$0" >&2; exit 64; }
+[ "$cmd" != put ] || target="$(realpath "$target")"
 cd "$(git rev-parse --show-toplevel)"
 env="$(pixie-env status | awk 'NR==1{print $1}')"
 log="/repo/tests/ouroboros/.reports/$target.log"
