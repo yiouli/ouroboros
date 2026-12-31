@@ -1,13 +1,15 @@
 // What a reader learns from a message: QuestEval's recall with equal weights (arXiv 2103.12693, sections 3 and 4.2).
 // A model picks the names and nouns a summary of the work must contain and writes a question for each. It answers
 // every question from the work, and a question it gets wrong there is dropped. Then it answers from the message
-// alone. The score is the share of questions the message lets it answer.
+// alone, three times, since one round of answers can differ from the next: their mean stands in for the probability
+// that a question can be answered, which the paper reads from its own model. The score is the mean over the questions.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MODEL, ask, json } from "../../lib/model.mjs";
 
 const COUNT = 20;
+const ROUNDS = 3;
 const WRITE = `You write factoid questions about a piece of work, to test whether a message about it tells its reader what matters.
 
 Pick up to ${COUNT} named entities and nouns that a five-sentence summary of the text would have to contain: what was wrong or missing, what changed, for whom, and what decides whether it works. For each, write one question whose only correct answer is that entity or noun, copied word for word from the text and as short as possible. A question must make sense to someone who has not seen the text, and must not give its answer away.
@@ -46,9 +48,14 @@ export async function questionsFor(work, cache) {
   return kept;
 }
 
-/** The score of one message on those questions, with each question it leaves unanswered. */
+/** The score of one message on those questions, with each question most rounds could not answer. */
 export async function recall(message, questions) {
-  const given = await answers(message, questions);
-  const missed = questions.filter((_, i) => given[i] === null);
-  return { value: 1 - missed.length / questions.length, evidence: missed.map((q) => `${q.q} (${q.a})`), questions: questions.map((q, i) => ({ ...q, answered: given[i] })) };
+  const rounds = await Promise.all(Array.from({ length: ROUNDS }, () => answers(message, questions)));
+  const asked = questions.map((q, i) => ({ ...q, answers: rounds.map((r) => r[i]) }));
+  const answered = (q) => q.answers.filter((a) => a !== null).length / ROUNDS;
+  return {
+    value: asked.reduce((sum, q) => sum + answered(q), 0) / asked.length,
+    evidence: asked.filter((q) => answered(q) < 0.5).map((q) => `${q.q} (${q.a})`),
+    questions: asked,
+  };
 }

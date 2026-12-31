@@ -74,6 +74,23 @@ once to see it can fail, and the whole target with its teeth (`start <target>` a
 - `Not logged in` as a sample's final message means the project's `CLAUDE_CODE_OAUTH_TOKEN` secret is missing:
   `pixie-env secret list` must name it, and only the project's owner can store one.
 
+## Score how easy messages are to follow
+
+`tests/ouroboros/evals/readability/run.mjs` scores messages with existing readability packages and published counts. It
+compares two sets, such as before and after a change, and tells how well each score separates the messages the owner
+accepted from the ones they rejected. Its header lists its options.
+
+```bash
+pixie-env up --services ob --wait 1800
+bash .claude/skills/run-ob/evals.sh readability tests/ouroboros/evals/outside-reader      # the messages with a verdict
+bash .claude/skills/run-ob/evals.sh put ~/before && bash .claude/skills/run-ob/evals.sh put ~/after
+bash .claude/skills/run-ob/evals.sh readability /tmp/before --against /tmp/after --json /tmp/scores.json
+bash .claude/skills/run-ob/evals.sh tail readability 400
+```
+
+The first run installs about 5 GB of packages in the service. After that, a run takes about 40 seconds for each
+message. A message with a verdict is one more entry in `outside-reader/scenarios.json` with its `follow` field.
+
 ## Gotchas
 
 - **`ob profile init` detects no units.** In a fresh repo it writes six project settings and `ob part list`
