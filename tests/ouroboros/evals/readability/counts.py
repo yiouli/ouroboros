@@ -56,7 +56,7 @@ def blocks(markdown):
 
 
 def restore(text, code):
-    """The text with each stand-in word replaced by what it stands for."""
+    """The text with each stand-in word replaced by what it stands for, taken in order from code."""
     left = iter(code)
     return re.sub(CODE, lambda _: next(left), text)
 
@@ -105,7 +105,7 @@ SUBJECT, OBJECT = {"nsubj", "nsubjpass"}, {"dobj", "iobj", "pobj"}
 def centers(sentence, code):
     """The noun phrases of a parsed sentence by role: (subjects, objects, others)."""
     left = iter(code)
-    words = [re.sub(CODE, lambda _: next(left), t.text) + t.whitespace_ for t in sentence]
+    words = [restore(t.text, left) + t.whitespace_ for t in sentence]
     roles = ([], [], [])
     for chunk in sentence.noun_chunks:
         phrase = "".join(words[chunk.start : chunk.end]).lower()

@@ -98,7 +98,7 @@ def coh_metrix_document(parsed, code, paragraph_sizes, vocab):
                 feats = dict(f.split("=") for f in (w.feats or "").split("|") if f)
                 vector = vocab[w.text]
                 # The stand-in word keeps what it stands for as its lemma, so two code names are two things.
-                lemma = next(code) if counts.CODE in w.text else w.lemma
+                lemma = counts.restore(w.text, code) if counts.CODE in w.text else w.lemma
                 tokens.append(
                     {
                         "begin": token.start_char, "end": token.end_char, "text": w.text, "lemma": lemma or w.text,
@@ -146,6 +146,8 @@ def main(job_file, out_file):
         # The study leaves headings out of the measures on sentences.
         groups = [g for g in (sentences(b) for b in blocks if not b["heading"]) if g]
         flat = [s for g in groups for s in g]
+        if not flat:
+            sys.exit(f"{message['path']} holds no sentence to score")
         parses = list(nlp.pipe(text for text, _ in flat))
         original = [counts.restore(*s) for s in flat]
         words = sum(not t.is_punct and not t.is_space for p in parses for t in p)
