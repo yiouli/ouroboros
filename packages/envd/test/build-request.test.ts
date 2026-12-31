@@ -92,6 +92,15 @@ describe("the hosted image API takes no content (design §13.1, §14.2)", () => 
     expect(await call("image.wait", { buildId: queued.buildId, timeoutSeconds: 5 })).toMatchObject({ state: "done", outcome: "built" });
   });
 
+  it("the executor builds a request another caller asked for again without force (GH-108)", async () => {
+    const { requests, h, call } = setup();
+    const hash = requestHash(marked);
+    const queued: BuildRecord = await call("image.build", { ...contentFree(marked), force: true, requestHash: hash } as Params["image.build"]);
+    await requests.put(hash, marked);
+    expect(await h.executor.drain()).toEqual(["image_build"]);
+    expect(await call("image.wait", { buildId: queued.buildId, timeoutSeconds: 5 })).toMatchObject({ state: "done", outcome: "built" });
+  });
+
   it("RLY-15: the executor refuses a relayed request that isn't what the control plane checked", async () => {
     const { raw, requests, h, call } = setup();
     // The relayed request pushes to rbb/case-1; the plane is shown one that pushes elsewhere, under the same hash.
@@ -117,7 +126,7 @@ describe("the executor role's env builds over I4, hosted", () => {
     const i4 = { request: async (_e: string, _g: number, r: BuildRequest) => { sent.push(r); return {} as BuildRecord; } } as never;
     const store = new BuildRequestStore(mkdtempSync(join(tmpdir(), "pixie-breq-")));
     const marked: BuildRequest = { ...req, args: { MARK: "marker-77aa" }, context: { files: [{ path: "Dockerfile", mode: "100644", sha256: "2".repeat(64), content: Buffer.from("FROM scratch # marker-77aa").toString("base64") }] } };
-    await hostedRecords(i4, store).request("env_1", 1, marked);
+    await hostedRecords(i4, store, async () => true).request("env_1", 1, marked);
     expect(JSON.stringify(sent)).not.toContain("marker-77aa");
     expect(JSON.stringify(sent)).not.toContain(marked.context.files![0]!.content);
     expect(sent[0]).toMatchObject({ requestHash: requestHash(marked) });
