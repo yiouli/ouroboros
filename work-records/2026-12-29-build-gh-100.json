@@ -79,7 +79,7 @@
     {
       "id": "T6",
       "title": "Fill the gaps of the other 8 cases. Needs the three changes before.",
-      "state": "building"
+      "state": "done"
     },
     {
       "id": "T7",
@@ -112,5 +112,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-30T23:08:14.933Z"
+  "updated_at": "2026-12-31T00:33:20.134Z"
 }
