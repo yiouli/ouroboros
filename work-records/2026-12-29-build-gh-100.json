@@ -89,7 +89,8 @@
   ],
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/104",
-    "https://github.com/yiouli/ouroboros/pull/107"
+    "https://github.com/yiouli/ouroboros/pull/107",
+    "https://github.com/yiouli/ouroboros/pull/112"
   ],
   "blockers": [
     {
@@ -112,5 +113,5 @@
     "criteria": 7,
     "tasks": 7
   },
-  "updated_at": "2026-12-31T00:35:01.030Z"
+  "updated_at": "2026-12-31T00:36:11.285Z"
 }
