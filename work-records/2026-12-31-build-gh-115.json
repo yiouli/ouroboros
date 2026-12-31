@@ -6,7 +6,7 @@
   ],
   "ticket": "GH-115",
   "stage": "understanding",
-  "requirements": "",
+  "requirements": "Problem: the owner finds agent messages hard to follow (invented terms, several names for one thing, a subject that keeps changing), and people developing ob can't measure whether a change to ob makes its messages easier or harder. Users: people developing ob. Goal: one development-only command under tests/ouroboros/ that scores messages with existing packages and published counts, compares two sets, and reports how well each score separates messages the owner accepted from ones they rejected. No measure is invented. Out of scope: anything the plugin ships, ob prose check, ob prose read, ob's writing rules, and collecting new owner verdicts. Known limits: only 2 rejected and 4 accepted messages exist, so no score can earn a pass line yet; the work behind the PR examples is in a private repository, so it is passed in at run time and never committed here.",
   "designs": [],
   "criteria": [],
   "tasks": [],
@@ -16,5 +16,5 @@
     "criteria": 0,
     "tasks": 0
   },
-  "updated_at": "2026-12-31T09:53:09.584Z"
+  "updated_at": "2026-12-31T09:55:29.476Z"
 }
