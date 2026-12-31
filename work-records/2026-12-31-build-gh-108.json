@@ -5,7 +5,7 @@
     "8fb887a1-5fc5-4731-b1b2-fe2b4afca03d"
   ],
   "ticket": "GH-108",
-  "stage": "planning_tasks",
+  "stage": "building",
   "requirements": "Problem: on Pixie's hosted service, an environment whose images the registry no longer holds can't start again, even after pixie-env down and up. Confirmed in the code and live: the executor deletes every image 14 days after its push, the control plane keeps the build record and answers \"present\" from it without asking the registry (presentTag in packages/envd/src/control/images.ts), so the build step builds nothing and the start pulls a digest that is gone. On 2026-12-31 all three images the issue names are gone from the registry bucket, and no ouroboros-graphiti image is left, so every environment of this repo that starts graphiti fails, not only the GH-63 one.\nUsers: anyone, person or agent, who runs pixie-env up on the hosted service for a project with an image that hasn't changed in 14 days.\nGoals: the next pixie-env up builds the lost images and the environment starts. The build step treats an image as present only when the registry still holds the recorded digest. Images the registry holds are still not rebuilt.\nOut of scope: how long images are kept, renewing an image each time it is used, pixie-env rebuild on an environment that isn't ready, and image.resolve called straight over envd's socket on the hosted service, which no pixie-env command, MCP tool or product code does: the control plane can't reach the registry, so that call still answers from records.",
   "designs": [
     {
@@ -63,5 +63,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T03:55:40.561Z"
+  "updated_at": "2026-12-31T03:55:40.590Z"
 }
