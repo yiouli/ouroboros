@@ -51,6 +51,9 @@ class WordPairs(unittest.TestCase):
     def test_pairs_stop_at_marks_numbers_and_code(self):
         self.assertEqual(counts.word_pairs("The check record, 3 new Codespan rows"), [("the", "check"), ("check", "record")])
 
+    def test_a_possessive_is_its_noun_and_a_mark(self):
+        self.assertEqual(counts.word_pairs("the skill's order, step 9's order"), [("the", "skill"), ("skill", "'s"), ("'s", "order")])
+
     def test_a_comment_that_wraps_still_gives_its_pair(self):
         self.assertIn(("check", "record"), counts.reference_pairs("a.ts", "// the check\n// record"))
         self.assertIn(("check", "record"), counts.reference_pairs("a.md", "the **check** record"))
@@ -69,7 +72,7 @@ class Centering(unittest.TestCase):
 
 class Names(unittest.TestCase):
     def test_pronouns_and_articles_make_no_new_name(self):
-        self.assertEqual(counts.names(["The new step", "it", "the new step", "this skill"]), ["new step", "skill"])
+        self.assertEqual(counts.names(["The new step", "it", "the new step's", "this skill"]), ["new step", "skill"])
 
 
 class Compare(unittest.TestCase):

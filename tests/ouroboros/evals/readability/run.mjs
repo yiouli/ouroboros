@@ -71,7 +71,7 @@ function messagesOf(from) {
 
 function script(name, ...args) {
   return new Promise((done, fail) => {
-    const child = execFile("uv", ["run", "--quiet", "--script", join(HERE, name), ...args], { maxBuffer: 2 ** 28 }, (error, stdout) => (error ? fail(new Error(`${name} failed: ${error.message}`)) : done(stdout)));
+    const child = execFile("uv", ["run", "--quiet", "--script", join(HERE, name), ...args], { maxBuffer: 2 ** 28, env: { ...process.env, PYTHONWARNINGS: "ignore", HF_DATASETS_DISABLE_PROGRESS_BARS: "1" } }, (error, stdout) => (error ? fail(new Error(`${name} failed: ${error.message}`)) : done(stdout)));
     child.stderr.pipe(process.stderr);
   });
 }
@@ -116,7 +116,7 @@ function printMessage(m) {
   }
 }
 
-const valuesOf = (messages, name) => messages.map((m) => m.scores.find((s) => s.name === name).value);
+const valuesOf = (messages, name) => messages.map((m) => m.scores.find((s) => s.name === name)?.value ?? null);
 const known = (list) => list.filter((v) => v !== null);
 
 const first = messagesOf(positionals[0]).map((m, i) => ({ ...m, id: `a${i}` }));

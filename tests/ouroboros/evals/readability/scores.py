@@ -4,13 +4,15 @@
 #   "textdescriptives==2.8.4",
 #   "fastcoref==2.1.6",
 #   "transformers==4.45.2",
+#   "pyarrow==18.1.0",  # the last releases for the NumPy 1 that TextDescriptives needs
 #   "stanza==1.15.1",
 #   "spacy-curated-transformers<1",
 #   "syntok==1.4.4",
 #   "markdown-it-py==4.4.0",
-#   "torch",
+#   "torch==2.6.0",  # spacy-curated-transformers needs torch.jit.script
 #   "en-core-web-trf @ https://github.com/explosion/spacy-models/releases/download/en_core_web_trf-3.8.0/en_core_web_trf-3.8.0-py3-none-any.whl",
 #   "en-core-web-lg @ https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl",
+#   "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",  # fastcoref splits words with it
 # ]
 # [tool.uv.sources]
 # torch = { index = "pytorch-cpu" }
@@ -26,6 +28,7 @@ job: {repo, exclude: [file or folder], messages: [{id, path, request?, reader}]}
 out: {<id>: {scores: [...], document: <ttlab-coh-metrix input>}}
 """
 import json
+import logging
 import subprocess
 import sys
 from pathlib import Path
@@ -68,7 +71,7 @@ def repo_pairs(repo, exclude):
     """Every word pair in the repository's own text, leaving out built files and the excluded files and folders."""
     skip = tuple(f"{folder}/" for folder in exclude) + ("plugins/ouroboros/bin/", "pnpm-lock.yaml")
     pairs = set()
-    files = subprocess.run(["git", "-C", repo, "ls-files", "-z"], capture_output=True, text=True, check=True).stdout
+    files = subprocess.run(["git", "-c", f"safe.directory={repo}", "-C", repo, "ls-files", "-z"], capture_output=True, text=True, check=True).stdout
     for name in filter(None, files.split("\0")):
         path = Path(repo, name)
         if name.startswith(skip) or name in exclude or not path.is_file() or path.stat().st_size > 1_000_000:
@@ -120,6 +123,7 @@ def coh_metrix_document(parsed, code, paragraph_sizes, vocab):
 
 
 def main(job_file, out_file):
+    logging.disable(logging.INFO)
     job = json.loads(Path(job_file).read_text())
     nlp = spacy.load("en_core_web_trf", exclude=["ner"])
     nlp.add_pipe("one_sentence", first=True)
@@ -127,8 +131,11 @@ def main(job_file, out_file):
     for part in TD_PARTS:
         descriptives.add_pipe(f"textdescriptives/{part}")
     vocab = spacy.load("en_core_web_lg").vocab
-    stanza.download("en", package="default_accurate", verbose=False)
-    ud = stanza.Pipeline("en", package="default_accurate", processors="tokenize,mwt,pos,lemma,depparse", tokenize_no_ssplit=True, verbose=False, download_method=None)
+    # Small batches give the same parse in less than half the time on a CPU.
+    ud = stanza.Pipeline(
+        "en", package="default_accurate", processors="tokenize,mwt,pos,lemma,depparse", tokenize_no_ssplit=True, pos_batch_size=300,
+        depparse_batch_size=300, verbose=False, download_method=stanza.DownloadMethod.REUSE_RESOURCES,
+    )
     coref = FCoref(device="cpu", enable_progress_bar=False)
     attested_in_repo = repo_pairs(job["repo"], job["exclude"])
 

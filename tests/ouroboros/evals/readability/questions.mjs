@@ -10,7 +10,7 @@ import { MODEL, ask, json } from "../../lib/model.mjs";
 const COUNT = 20;
 const WRITE = `You write factoid questions about a piece of work, to test whether a message about it tells its reader what matters.
 
-Pick up to ${COUNT} named entities and nouns from the text that a good summary of it would have to contain. For each, write one question whose only correct answer is that entity or noun, copied word for word from the text and as short as possible. A question must make sense to someone who has not seen the text, and must not give its answer away.
+Pick up to ${COUNT} named entities and nouns that a five-sentence summary of the text would have to contain: what was wrong or missing, what changed, for whom, and what decides whether it works. For each, write one question whose only correct answer is that entity or noun, copied word for word from the text and as short as possible. A question must make sense to someone who has not seen the text, and must not give its answer away.
 
 Reply with one JSON object and nothing else: {"questions": [{"q": "<question>", "a": "<answer>"}]}`;
 const ANSWER = `You answer questions from a text, using nothing but that text. Answer each with the shortest span of the text that answers it, copied word for word. When the text does not hold the answer, answer null.

@@ -17,7 +17,8 @@ IDENTIFIER = re.compile(
 )
 SYMBOL = re.compile("[\u2190-\u21ff\u2200-\u22ff\u2300-\u27bf\u2b00-\u2bff\U0001f000-\U0001faff\ufe0f]+")
 NOUNS = {"NOUN", "PROPN"}
-WORD = re.compile(r"[A-Za-z]+(?:['’-][A-Za-z]+)*")
+# A word, or the 's after one, which counts as a word of its own as in the usual tokenizers.
+WORD = re.compile(r"(?<![\w'’])[A-Za-z]+(?:-[A-Za-z]+|['’](?!s\b)[A-Za-z]+)*(?!\w)|(?<=[A-Za-z])['’]s\b")
 # What may lie between the two words of a pair in a source file: space, or a line break and a comment's mark.
 FILE_GAP = re.compile(r"\s+|[ \t]*\n[ \t]*(?://+|#+|\*+)[ \t]*")
 
@@ -87,7 +88,7 @@ def word_pairs(text, gap=re.compile(r"\s+")):
     return [
         (a[0].lower().replace("’", "'"), b[0].lower().replace("’", "'"))
         for a, b in zip(words, words[1:])
-        if gap.fullmatch(text[a.end() : b.start()]) and CODE not in a[0] and CODE not in b[0]
+        if (b[0][0] in "'’" and a.end() == b.start() or gap.fullmatch(text[a.end() : b.start()])) and CODE not in a[0] and CODE not in b[0]
     ]
 
 
@@ -145,11 +146,12 @@ DETERMINER = re.compile(r"^(?:(?:an?|the|this|that|these|those|my|your|his|her|i
 
 
 def names(mentions):
-    """The different names among the mentions of one thing. Pronouns are no name, and a leading article or
-    possessive makes no difference."""
+    """The different names among the mentions of one thing. Pronouns are no name, and neither a leading article or
+    possessive nor a final 's makes a difference."""
     out = []
     for mention in mentions:
         name = " ".join(mention.lower().split()).strip(string.punctuation + " ")
+        name = re.sub(r"['’]s$", "", name)
         if name in PRONOUNS:
             continue
         name = DETERMINER.sub("", name)
