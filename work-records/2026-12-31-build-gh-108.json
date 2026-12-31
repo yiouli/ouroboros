@@ -60,10 +60,26 @@
   "prs": [
     "https://github.com/yiouli/ouroboros/pull/114"
   ],
-  "blockers": [],
+  "blockers": [
+    {
+      "id": "B1",
+      "needs": "Answer the question below. On a yes, the agent uploads and signs the new envd release, updates the pixie-cluster stack to it, and replaces the one VM that runs envd there. You run nothing yourself.",
+      "why": "The fix is merged, but the hosted service still runs the envd from December 14, so environments whose images were deleted still fail to start. The release is built from the merge commit, and its stack template matches the live one apart from the version. While the VM is replaced, starts and image builds on the hosted service pause, and one in progress may have to be run again.",
+      "question": {
+        "text": "May I release the fix to the hosted service: upload and sign envd release 0.2.0-gh108.1, update the pixie-cluster stack to it, and terminate its current envd VM so that a new one starts on that release?",
+        "options": [
+          "Yes, release it now",
+          "Yes, but wait until no image build or environment start is running",
+          "No, leave the hosted service as it is"
+        ]
+      },
+      "opened_at": "2026-12-31T04:18:46.219Z",
+      "cleared_at": null
+    }
+  ],
   "issued": {
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T04:18:46.185Z"
+  "updated_at": "2026-12-31T04:18:46.219Z"
 }
