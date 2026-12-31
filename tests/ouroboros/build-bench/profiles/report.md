@@ -1,6 +1,6 @@
 # The cases' ob setups
 
-19 of 20 proven. Written by `setup-profiles.mjs` from each case's `setup.json`, which holds the commands and what they printed.
+20 of 20 proven. Written by `setup-profiles.mjs` from each case's `setup.json`, which holds the commands and what they printed.
 Proven means that, on a clean checkout of the base with only the saved files added, each unit launched with its profile's own command and its run driver exited 0.
 A unit has nothing to run when /ob:hello itself offered no launch for it, as for a library; its checks are set up, and it doesn't count.
 
@@ -21,7 +21,7 @@ A unit has nothing to run when /ob:hello itself offered no launch for it, as for
 | pytest-13893 | proven | pytest ✓ |  |
 | scrapy-6916 | proven | scrapy ✓ |  |
 | gitnexus-2959 | proven | gitnexus ✓, gitnexus-web ✓, gitnexus-claude-plugin ✓ |  |
-| expensify-97971 | not proven | victory-chart-renderer ✓, help ✓, mobile ✗, web ✓ | the session was stopped at its limit of 360 minutes, before it had recorded every unit; mobile: run.driver.command failed (1). `run-mobile: lost the environment` |
+| expensify-97971 | proven | victory-chart-renderer ✓, help ✓, mobile ✓, web ✓ |  |
 | expensify-82193 | proven | docs ✓, help ✓, app ✓ |  |
 | streamlit-5827 | proven | component-v2-lib (nothing to run), streamlit ✓ |  |
 | ha-frontend-54788 | proven | demo ✓, gallery ✓, frontend ✓ |  |
