@@ -44,7 +44,7 @@
     {
       "id": "T1",
       "title": "The executor's build step checks the control plane's answers against the registry, so an environment builds the images it lost again and two environments share that build. Done when the tests that reproduce the issue fail before the change and pass after it, envd's checks pass, and the pull request is merged with CI green.",
-      "state": "verifying"
+      "state": "done"
     },
     {
       "id": "T2",
@@ -65,5 +65,5 @@
     "criteria": 5,
     "tasks": 3
   },
-  "updated_at": "2026-12-31T04:18:46.118Z"
+  "updated_at": "2026-12-31T04:18:46.153Z"
 }
