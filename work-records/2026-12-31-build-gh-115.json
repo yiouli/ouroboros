@@ -85,11 +85,26 @@
       },
       "opened_at": "2026-12-31T11:04:15.458Z",
       "cleared_at": "2027-01-01T02:07:33.766Z"
+    },
+    {
+      "id": "B2",
+      "needs": "Read https://claude.ai/artifact/K6qWnRMwXjaxFuwLBbk9Af, comment on any proposed change you want different, then reply here with the changes to make.",
+      "why": "The proof runs did not show that any score tells readable messages from unreadable ones, and the output does not say what the scores mean. Pull request #116 stays open and unmerged until the owner picks the changes. One of them replaces the reference text the issue asked for, which only the owner can decide.",
+      "question": {
+        "text": "Which of the six proposed changes should go into pull request #116 before it merges?",
+        "options": [
+          "All six, with new word pairs tried against ordinary English beside the current version",
+          "All but the ordinary English reference",
+          "Something else, as commented in the document"
+        ]
+      },
+      "opened_at": "2027-01-01T02:07:37.171Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2027-01-01T02:07:33.766Z"
+  "updated_at": "2027-01-01T02:07:37.171Z"
 }
