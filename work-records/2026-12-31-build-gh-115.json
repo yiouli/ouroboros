@@ -143,11 +143,18 @@
       },
       "opened_at": "2027-01-01T07:22:58.606Z",
       "cleared_at": "2027-01-01T08:45:11.835Z"
+    },
+    {
+      "id": "B6",
+      "needs": "Open https://claude.ai/artifact/7XJz3XQ2fdxAX7HCSaFTX4 and label the 20 messages under \"Mark sentences\" and the 10 pairs under \"Compare versions\". Then tell this session you are done.",
+      "why": "The next step compares four ways of scoring one message with your own judgment, and only you can give it. The six messages you have already judged are too few to tell a good score from luck. The labeling page is built, filled and tested.",
+      "opened_at": "2027-01-01T08:54:51.619Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2027-01-01T08:45:11.835Z"
+  "updated_at": "2027-01-01T08:54:51.619Z"
 }
