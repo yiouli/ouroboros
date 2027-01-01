@@ -29,7 +29,7 @@ export function outsideRead(text, { reader = "owner", seen = [], job, reads = 1,
     // Eval graders pass reads: 3, so a verdict is the middle of three reads, as the writing step's is.
     if (reads > 1) args.push("--reads", String(reads));
     const runEnv = { ...process.env, OB_PROFILE_DIR: profileDir, OB_STATE_HOME: join(dir, "state"), ...env };
-    for (const k of Object.keys(runEnv)) if (k === "CLAUDECODE" || k.startsWith("CLAUDE_CODE_")) delete runEnv[k];
+    for (const k of Object.keys(runEnv)) if (k === "CLAUDECODE" || (k.startsWith("CLAUDE_CODE_") && k !== "CLAUDE_CODE_OAUTH_TOKEN")) delete runEnv[k];
     let stdout = "";
     let code = 0;
     try {

@@ -84,10 +84,11 @@ describe("the fingerprint", () => {
 });
 
 describe("ob prose read", () => {
-  it("makes two model calls with no tools, settings or Claude Code variables, and passes a clean text", () => {
+  it("makes two model calls with no tools, settings or Claude Code variables but the sign-in token, and passes a clean text", () => {
     const calls: { args: string[]; input: string; env: NodeJS.ProcessEnv; cwd?: string }[] = [];
     process.env.CLAUDECODE = "1";
     process.env.CLAUDE_CODE_ENTRYPOINT = "cli";
+    process.env.CLAUDE_CODE_OAUTH_TOKEN = "token";
     const r = proseRead({ file: file("m.md", TEXT), reader: "owner", seen: [], state, runner: fake(allOk, allKeep, calls) });
     expect(r.code).toBe(0);
     expect(calls).toHaveLength(2);
@@ -96,6 +97,7 @@ describe("ob prose read", () => {
       expect(c.input).toContain("[1] # Title");
       expect(c.env.CLAUDECODE).toBeUndefined();
       expect(c.env.CLAUDE_CODE_ENTRYPOINT).toBeUndefined();
+      expect(c.env.CLAUDE_CODE_OAUTH_TOKEN).toBe("token");
       expect(c.env.OB_NESTED).toBe("1");
       expect(c.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
     }
