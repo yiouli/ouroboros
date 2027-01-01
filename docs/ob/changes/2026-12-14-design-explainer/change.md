@@ -1,54 +1,40 @@
-# Design explanations come back, outside the build
+# A background agent explains each build's design choices
 
-Proposed design doc: [Design explanations](design-explanations.md)
+When a build makes a design choice, you get two docs to read with its pull request: a change doc
+like this one, and the part's design doc with the change in it. A background agent writes both, so the
+build never waits for them. The design doc this change proposes is
+[Design explanations](design-explanations.md).
 
-Builds explain their design calls again, written by a background agent the build never waits on.
+## What changes for you
 
-| | Before (ob on main) | After |
-| --- | --- | --- |
-| Design calls | In the design file the build writes itself | A change doc and the proposed design doc, for you to review with the PR |
-| The build | Writes and saves its design file before going on | Hands a brief to the explainer and carries on |
-| The part's design doc | Saved on `ob-records` before the PR is reviewed | Changes only when a PR merges |
-| You ask "why" | A prose reply | An answer in the easiest format, and a doc when it needs a diagram |
+- You review the design doc together with the pull request, and it stays current as the pull
+  request changes.
+- The part's design doc changes only when the pull request merges. Today the build saves it to
+  `ob-records`, the branch where ob keeps a project's docs, before you have reviewed anything.
+- When you ask why something is built the way it is, the answer shows it with an example, a table
+  or a sketch where it can, and names the alternative with what it would cost.
 
-## Calls
+## The choices this build made
 
-**1. Where the proposed design doc waits until the merge**
+**Until the merge, the proposed design doc waits on `ob-records`, next to the change doc.** You open both from one link, and the code repository stays free of docs. The cost is one
+more background run at merge to make it the part's design doc.
 
-| | In the change folder on `ob-records` (taken) | On the PR's branch |
-| --- | --- | --- |
-| You review it | From the same link as the change doc | In the PR's files |
-| Projects with `ob-records` | Code repo stays free of docs | Docs land in the code repo |
-| Cost | The explainer runs once more at merge | None at merge |
+**At merge, the background agent rewrites the part's design doc rather than the build copying the
+file over.** Another pull request may have changed the same design doc in the meantime, and a plain
+copy would erase that change.
 
-Not costly to undo.
+**The new `design-explainer` eval passes an explanation only when a model that reads nothing else
+answers the key questions about it.** The questions are what was chosen, what was given up, and
+what each costs. A second model marks the answers, and ob's outside reader (`ob prose read`) must be
+able to follow the docs. Checks on the docs' shape alone can't tell a doc that is hard to read. Each
+sample costs a few model calls, and a lenient marking model may let a weak explanation through.
 
-**2. Who makes it the lasting design doc at merge**
+**The agent can screenshot a doc the way GitHub draws it, to check its diagrams, and that needs a
+network connection and Chromium.** Without them, the script prints the path of an HTML file
+instead.
 
-The explainer, in the background, not a file copy by the build. Another PR may have merged a change
-to the same design doc meanwhile, and a copy would wipe it out. The cost is one more background run
-per build. Not costly to undo.
+## What else changes
 
-**3. How the eval grades an explanation**
-
-| | A reader model answers key questions (taken) | Checks on shape |
-| --- | --- | --- |
-| Catches a doc that is hard to follow | Yes | No: PR #81's first version passed them |
-| Cost per sample | Two model calls | None |
-| Noise | A judge can mark loosely | None |
-
-Not costly to undo.
-
-**4. The preview tool needs a network and Chromium**
-
-It loads the Markdown and Mermaid libraries from a CDN and screenshots with Playwright, which ob's
-browser tools already install. Without them it says so and prints the HTML file's path instead. Not
-costly to undo.
-
-## Effects outside the request
-
-| Where | What you'd notice |
-| --- | --- |
-| `docs/ob/design-explanations.md` on ob-records | Removed: PR #81 had saved it before merging. It returns at merge |
-| Every session | The "why" practice now gives direction instead of a fixed shape |
-| Builds without a design call | Unchanged |
+- An earlier version of this pull request saved `docs/ob/design-explanations.md` to `ob-records`
+  before review. I removed it, and it returns when this pull request merges.
+- A build that makes no design choice works as it does today.
