@@ -190,7 +190,7 @@ function lock(path: string, waitMs: number): (() => void) | undefined {
 
 function cleanEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
-  for (const [k, v] of Object.entries(env)) if (k !== "CLAUDECODE" && !k.startsWith("CLAUDE_CODE_")) out[k] = v;
+  for (const [k, v] of Object.entries(env)) if (k !== "CLAUDECODE" && (!k.startsWith("CLAUDE_CODE_") || k === "CLAUDE_CODE_OAUTH_TOKEN")) out[k] = v;
   return { ...out, OB_NESTED: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
 }
 
