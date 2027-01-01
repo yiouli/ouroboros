@@ -128,11 +128,26 @@
       },
       "opened_at": "2027-01-01T07:12:49.375Z",
       "cleared_at": "2027-01-01T07:22:55.577Z"
+    },
+    {
+      "id": "B5",
+      "needs": "Try the mocks at https://claude.ai/artifact/EDRPv8btMV5oKZshLdvrXf, then reply in this session with the labeling screen to build.",
+      "why": "The readability scores can't be tested until the owner labels real ob messages, and the owner asked to see how labeling would work before agreeing to it.",
+      "question": {
+        "text": "Which labeling screen should I build and fill with the first 20 ob messages?",
+        "options": [
+          "Mark the sentences that lost you, plus about 10 pairs of old and rewritten versions to compare",
+          "Only mark the sentences that lost you",
+          "Judge every passage as clear or not"
+        ]
+      },
+      "opened_at": "2027-01-01T07:22:58.606Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2027-01-01T07:22:55.577Z"
+  "updated_at": "2027-01-01T07:22:58.606Z"
 }
