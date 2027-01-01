@@ -100,11 +100,25 @@
       },
       "opened_at": "2027-01-01T02:07:37.171Z",
       "cleared_at": "2027-01-01T03:10:17.686Z"
+    },
+    {
+      "id": "B3",
+      "needs": "Read the top three sections of https://claude.ai/artifact/K6qWnRMwXjaxFuwLBbk9Af, then reply in this session with a yes or no to the question.",
+      "why": "The owner requires a score that is reliable on one message. The scores built in pull request #116 are not. Ob's outside reader judged all six known messages correctly, but using it departs from the issue's rule to use only existing published tools, and testing it needs the owner's verdicts on new messages.",
+      "question": {
+        "text": "Should the readability score be built around ob's outside reader and tested on 20 new messages that you mark as easy or hard to follow?",
+        "options": [
+          "Yes, build it around the outside reader, and I will mark 20 messages",
+          "No, keep only published tools, used to point at hard sentences without a verdict"
+        ]
+      },
+      "opened_at": "2027-01-01T03:10:24.402Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2027-01-01T03:10:17.686Z"
+  "updated_at": "2027-01-01T03:10:24.402Z"
 }
