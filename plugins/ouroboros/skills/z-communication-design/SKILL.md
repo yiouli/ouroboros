@@ -16,6 +16,11 @@ you would draw on a whiteboard for a fellow engineer. Show a real example with r
 values. Lay a comparison out side by side, and a screen as a mock. Pick whatever fits what you are
 explaining; nothing here is a template. Words carry what a picture can't, such as a reason or a risk.
 
+**Write the words to the Readable output style.** Open with what changes for the owner. Give each
+call as a sentence that says what was chosen, then one that says why. A table is for comparing
+several things along the same lines, never for a reason broken into cells. Name things by what the
+owner already calls them, not by labels you made up while working.
+
 Tools that make picking and drawing easier:
 
 - `references/formats.md`: what tends to work for what the reader must see, with small examples.
@@ -23,6 +28,8 @@ Tools that make picking and drawing easier:
 - `node ${CLAUDE_PLUGIN_ROOT}/skills/z-communication-design/scripts/preview.mjs <file.md>`: draws a
   doc the way GitHub shows it and prints a screenshot's path. Read the screenshot to see what the
   owner will see.
+- `ob prose read <file.md> --reader owner`: an outside reader marks each sentence the owner could
+  not follow or could do without, so you can cut or reword it.
 
 ## The docs
 

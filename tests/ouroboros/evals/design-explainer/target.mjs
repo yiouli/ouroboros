@@ -4,19 +4,25 @@
 // Each explanation is graded by what a reader takes from it, not by its shape: a reader model sees only the
 // explanation and answers the questions the owner would need answered, and a grader model marks those answers
 // against a key drawn from the brief and the code, and names any passage of prose that a diagram, table or
-// example would show faster. The fixture is the build evals' shop, a command-line search.
+// example would show faster. ob's outside reader (ob prose read, as the owner) must also be able to follow
+// each doc and the reply, and find little it could do without: a model can pull facts out of fragments that
+// a person struggles to read. The fixture is the build evals' shop, a command-line search.
 //   writes-docs: given a brief with two real options, the agent writes a change doc at
 //     docs/<area>/changes/<date>-<slug>/change.md and the part's design doc at docs/<area>/<part>.md; a reader of those two answers
-//     every key question correctly, and the grader finds no block of prose that a picture would show faster.
+//     every key question correctly, the grader finds no block of prose that a picture would show faster, and
+//     the outside reader passes each doc.
 //   why-answer: asked why search scans every product instead of keeping an index, the reply alone lets a
-//     reader answer every key question, with no block of prose that a picture would show faster.
+//     reader answer every key question, with no block of prose that a picture would show faster, and the
+//     outside reader passes it.
 //   build-hands-off: /ob:build on a request with two real options starts ob:design-explainer in the background,
 //     keeps working, records the change doc with work_design, and points at it from the PR description.
 // Teeth: with the skill's guidance cut to one line and its references gone, writes-docs must fail.
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { bareRemote, fakeGh, fixtureRepo, workRecords } from "../../lib/ob-eval.mjs";
 import { ask, json } from "../../lib/model.mjs";
+import { FOLLOW_LINE, SPARE_LINE, outsideRead } from "../../lib/outside-reader.mjs";
 import { verdict } from "../../lib/stubs.mjs";
 import { FILES } from "../../skills/build/evals/real-user/target.mjs";
 
@@ -93,6 +99,24 @@ async function understood(explanation, key) {
   return { missed, prose: (graded.prose ?? []).map(String) };
 }
 
+/** The outside reader's verdict on one explanation, as the owner, who has read the request. */
+function followed(text, request) {
+  const dir = mkdtempSync(join(tmpdir(), "ob-explainer-seen-"));
+  try {
+    const seen = join(dir, "request.md");
+    writeFileSync(seen, request);
+    const r = outsideRead(text, { seen: [seen], reads: 3 });
+    const pct = (x) => `${Math.round(100 * x)}%`;
+    if (r.error) return { ok: false, note: `outside read failed: ${r.error}` };
+    return {
+      ok: r.keyShare <= FOLLOW_LINE && r.spareShare <= SPARE_LINE,
+      note: `cannot follow ${pct(r.keyShare)}, could do without ${pct(r.spareShare)}; flagged ${(r.findings ?? []).map((f) => `"${String(f.unit ?? "").slice(0, 60)}"`).join(", ") || "nothing"}`,
+    };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+const REQUEST = BRIEF.match(/^request: "(.*)"$/m)[1];
+
 function shop() {
   const repo = fixtureRepo(FILES);
   bareRemote(repo);
@@ -117,13 +141,15 @@ export default {
         const read = (f) => (f ? readFileSync(join(ctx.repo, f), "utf8") : "");
         const docs = change && design ? `${change}:\n\n${read(change)}\n\n${design}:\n\n${read(design)}` : "";
         const r = docs ? await understood(docs, KEY_DOCS) : { missed: ["no docs to read"], prose: [] };
+        const reads = docs ? [change, design].map((f) => ({ f, ...followed(read(f), REQUEST) })) : [];
         const v = verdict({
           "wrote a change doc at docs/<area>/changes/<date>-<slug>/change.md": !!change,
           "wrote the part's design doc where the merge step finds it": !!design,
           "a reader of the docs alone answers every key question": !!docs && r.missed.length === 0,
           "no block of prose that a picture would show faster": !!docs && r.prose.length === 0,
+          "the owner can follow each doc, by the outside reader": reads.length === 2 && reads.every((x) => x.ok),
         });
-        return { ...v, docs: Object.fromEntries(all.map((f) => [f, read(f)])), detail: `${v.detail} | docs ${all.join(", ") || "none"}; missed: ${r.missed.join("; ") || "none"}; prose: ${r.prose.join(" / ") || "none"}` };
+        return { ...v, docs: Object.fromEntries(all.map((f) => [f, read(f)])), detail: `${v.detail} | docs ${all.join(", ") || "none"}; missed: ${r.missed.join("; ") || "none"}; prose: ${r.prose.join(" / ") || "none"}; ${reads.map((x) => `${x.f}: ${x.note}`).join("; ")}` };
       },
     },
     {
@@ -134,11 +160,13 @@ export default {
       grade: async (ctx) => {
         const reply = String(ctx.final ?? "");
         const r = reply.trim() ? await understood(reply, KEY_WHY) : { missed: ["no reply"], prose: [] };
+        const f = reply.trim() ? followed(reply, WHY_TURN) : { ok: false, note: "no reply" };
         const v = verdict({
           "a reader of the reply alone answers every key question": r.missed.length === 0,
           "no block of prose that a picture would show faster": !!reply.trim() && r.prose.length === 0,
+          "the owner can follow the reply, by the outside reader": f.ok,
         });
-        return { ...v, detail: `${v.detail} | skills ${ctx.skills.join(",") || "none"}; missed: ${r.missed.join("; ") || "none"}; prose: ${r.prose.join(" / ") || "none"}` };
+        return { ...v, detail: `${v.detail} | skills ${ctx.skills.join(",") || "none"}; missed: ${r.missed.join("; ") || "none"}; prose: ${r.prose.join(" / ") || "none"}; ${f.note}` };
       },
     },
     {
