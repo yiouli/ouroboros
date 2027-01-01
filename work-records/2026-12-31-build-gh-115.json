@@ -114,11 +114,25 @@
       },
       "opened_at": "2027-01-01T03:10:24.402Z",
       "cleared_at": "2027-01-01T07:12:46.313Z"
+    },
+    {
+      "id": "B4",
+      "needs": "Reply in this session with a yes or no to the question.",
+      "why": "The scores built in pull request #116 can't judge one message, which the owner requires. The owner called comparing four candidates reasonable: ob's outside reader, word predictability, a count of unknown terms and a comprehension test. They then asked how to tell whether the experiments work. The answer proposes 40 messages the owner labels, 20 to tune on and 20 kept aside for one final check, and the owner has not yet agreed to it.",
+      "question": {
+        "text": "Should I go ahead with the labeling plan: first collect your past complaints and public rated texts, then give you 20 messages on a page where you mark the sentences that lost you, and 20 more later for the final check?",
+        "options": [
+          "Yes, go ahead with the 40-message plan",
+          "No, change the plan first"
+        ]
+      },
+      "opened_at": "2027-01-01T07:12:49.375Z",
+      "cleared_at": null
     }
   ],
   "issued": {
     "criteria": 7,
     "tasks": 3
   },
-  "updated_at": "2027-01-01T07:12:46.313Z"
+  "updated_at": "2027-01-01T07:12:49.375Z"
 }
